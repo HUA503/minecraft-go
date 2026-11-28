@@ -22,7 +22,7 @@ Last checked: 2026-11-28 against the project's `vanillaCreativeTabOrder` and the
 
 ## Direct creative-tab mapping gaps
 
-The table counts references in the official category lists that have no matching local registry entry. Items present in more than one tab count more than once. It measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
+The table counts references in the official category lists that have no matching local registry entry. Items present in more than one tab count more than once. Some unmatched names are family selectors rather than concrete items (for example wool, carpet, beds and banners), so 411 is not a count of 411 missing item variants; those selectors need expansion before reporting a true concrete-item coverage percentage. It measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
 
 | Category | Java 26.3 entries | Unmapped references |
 |---|---:|---:|
