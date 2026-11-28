@@ -76,6 +76,7 @@ func CreativeCatalog(category CreativeCategory) []CreativeItem {
 		items = append(items, CreativeItem{ID: definition.RuntimeID, Name: definition.Display, Category: definition.Category})
 		itemIDs[definition.RuntimeID] = struct{}{}
 	}
+	items = dedupeCreativeItemsByRegistryName(items)
 	if category != CreativeAll {
 		filtered := make([]CreativeItem, 0, len(items))
 		included := make(map[int32]struct{}, len(items))
@@ -109,6 +110,42 @@ func CreativeCatalog(category CreativeCategory) []CreativeItem {
 	}
 	sortCreativeItemsByVanillaOrder(items, category == CreativeAll)
 	return items
+}
+
+func dedupeCreativeItemsByRegistryName(items []CreativeItem) []CreativeItem {
+	unique := make([]CreativeItem, 0, len(items))
+	indexByName := make(map[string]int, len(items))
+	for _, item := range items {
+		name := creativeItemRegistryName(item.ID)
+		if index, exists := indexByName[name]; exists {
+			if creativeItemDefinitionPriority(item.ID) > creativeItemDefinitionPriority(unique[index].ID) {
+				unique[index] = item
+			}
+			continue
+		}
+		indexByName[name] = len(unique)
+		unique = append(unique, item)
+	}
+	return unique
+}
+
+func creativeItemDefinitionPriority(itemID int32) int {
+	if _, ok := ExtendedBlockByID(itemID); ok {
+		return 4
+	}
+	if _, ok := ModernCreativeItemByID(itemID); ok {
+		return 3
+	}
+	if _, ok := FoodItemByID(itemID); ok {
+		return 3
+	}
+	if _, ok := SpawnEggByID(itemID); ok {
+		return 3
+	}
+	if itemID == ItemBoneMeal {
+		return 3
+	}
+	return 1
 }
 
 func sortCreativeItemsByVanillaOrder(items []CreativeItem, groupByCategory bool) {
@@ -182,8 +219,9 @@ func SearchCreativeCatalog(category CreativeCategory, query string) []CreativeIt
 // CreativeItemDisplayName returns the localized catalog label for an item.
 // Items outside the implemented creative catalog still receive a stable ID label.
 func CreativeItemDisplayName(itemID int32) string {
+	registryName := creativeItemRegistryName(itemID)
 	for _, item := range CreativeCatalog(CreativeAll) {
-		if item.ID == itemID {
+		if item.ID == itemID || creativeItemRegistryName(item.ID) == registryName {
 			return item.Name
 		}
 	}
