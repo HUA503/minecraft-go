@@ -73,6 +73,8 @@ const (
 	ScreenWorldSelect
 	ScreenNewWorld
 	ScreenOptions
+	ScreenMultiplayer
+	ScreenServerEntry
 	ScreenPlaying
 )
 
@@ -97,6 +99,21 @@ type Client struct {
 	optionsScaleBtn          [4]int
 	optionsDoneBtn           [4]int
 	guiScaleChoice           int
+	multiplayerServers       []render.ServerListEntry
+	selectedServerIdx        int
+	serverListButtons        render.MultiplayerScreenButtons
+	serverEntryTitle         string
+	serverEntryName          string
+	serverEntryAddress       string
+	serverEntryStatus        string
+	serverEntryActiveField   int
+	serverEntryNameRect      [4]int
+	serverEntryAddressRect   [4]int
+	serverEntryPrimary       [4]int
+	serverEntryCancel        [4]int
+	serverScreenStatus       string
+	connectResult            chan error
+	connecting               bool
 	wsPlayBtn                [4]int
 	wsNewBtn                 [4]int
 	wsBackBtn                [4]int
@@ -1146,37 +1163,39 @@ func NewClient(serverAddr, username string, isSingleplayer bool, width, height i
 	rand.Read(u[:])
 
 	cli := &Client{
-		serverAddr:        serverAddr,
-		username:          username,
-		uuid:              u,
-		state:             protocol.StateHandshake,
-		framebuf:          render.NewFramebuffer(width, height),
-		camera:            render.NewCamera(8.0, 66.62, 8.0),
-		craftingMgr:       inventory.NewCraftingManager(),
-		isLocal:           isSingleplayer,
-		meshCache:         make(map[[3]int32]*render.Mesh),
-		meshRevisions:     make(map[[3]int32]uint64),
-		meshJobsPending:   make(map[[3]int32]sectionMeshJob),
-		meshJobsRunning:   make(map[[3]int32]sectionMeshJob),
-		meshJobsWake:      make(chan struct{}, 1),
-		streamJobsPending: make(map[chunkStreamKey]chunkStreamJob),
-		streamJobsRunning: make(map[chunkStreamKey]chunkStreamJob),
-		streamJobsWake:    make(chan struct{}, 1),
-		streamJobsIdle:    make(chan struct{}, 1),
-		loadedChunks:      make(map[world.ChunkPos]bool),
-		remotePlayers:     make(map[string]*RemotePlayer),
-		lastChunkX:        -999,
-		lastChunkZ:        -999,
-		currentEyeHeight:  1.62,
-		targetFov:         70.0,
-		equipProgress:     1.0,
-		lastSelectedSlot:  1,
-		creativeTab:       inventory.CreativeAll,
-		creativeHotbars:   loadCreativeHotbarPresets(),
-		guiScaleChoice:    loadClientGUIScaleChoice(),
-		screenState:       ScreenTitle,
-		newWorldName:      "新世界",
-		newWorldMode:      0,
+		serverAddr:         serverAddr,
+		username:           username,
+		uuid:               u,
+		state:              protocol.StateHandshake,
+		framebuf:           render.NewFramebuffer(width, height),
+		camera:             render.NewCamera(8.0, 66.62, 8.0),
+		craftingMgr:        inventory.NewCraftingManager(),
+		isLocal:            isSingleplayer,
+		meshCache:          make(map[[3]int32]*render.Mesh),
+		meshRevisions:      make(map[[3]int32]uint64),
+		meshJobsPending:    make(map[[3]int32]sectionMeshJob),
+		meshJobsRunning:    make(map[[3]int32]sectionMeshJob),
+		meshJobsWake:       make(chan struct{}, 1),
+		streamJobsPending:  make(map[chunkStreamKey]chunkStreamJob),
+		streamJobsRunning:  make(map[chunkStreamKey]chunkStreamJob),
+		streamJobsWake:     make(chan struct{}, 1),
+		streamJobsIdle:     make(chan struct{}, 1),
+		loadedChunks:       make(map[world.ChunkPos]bool),
+		remotePlayers:      make(map[string]*RemotePlayer),
+		lastChunkX:         -999,
+		lastChunkZ:         -999,
+		currentEyeHeight:   1.62,
+		targetFov:          70.0,
+		equipProgress:      1.0,
+		lastSelectedSlot:   1,
+		creativeTab:        inventory.CreativeAll,
+		creativeHotbars:    loadCreativeHotbarPresets(),
+		guiScaleChoice:     loadClientGUIScaleChoice(),
+		multiplayerServers: loadClientServers(),
+		selectedServerIdx:  -1,
+		screenState:        ScreenTitle,
+		newWorldName:       "新世界",
+		newWorldMode:       0,
 	}
 	render.SetGUIScaleOverride(cli.guiScaleChoice)
 
@@ -1230,6 +1249,105 @@ func saveClientGUIScaleChoice(choice int) error {
 		return err
 	}
 	return os.WriteFile(path, append(data, '\n'), 0o600)
+}
+
+func clientServersPath() (string, error) {
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(configDir, "minecraft-go", "servers.json"), nil
+}
+
+func loadClientServers() []render.ServerListEntry {
+	path, err := clientServersPath()
+	if err != nil {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) > 1<<20 {
+		return nil
+	}
+	var servers []render.ServerListEntry
+	if json.Unmarshal(data, &servers) != nil || len(servers) > 256 {
+		return nil
+	}
+	valid := servers[:0]
+	for _, server := range servers {
+		server.Name = strings.TrimSpace(server.Name)
+		server.Address = strings.TrimSpace(server.Address)
+		if server.Name != "" && server.Address != "" && len(server.Name) <= 128 && len(server.Address) <= 255 {
+			valid = append(valid, server)
+		}
+	}
+	return valid
+}
+
+func saveClientServers(servers []render.ServerListEntry) error {
+	path, err := clientServersPath()
+	if err != nil {
+		return err
+	}
+	if len(servers) > 256 {
+		return fmt.Errorf("too many saved servers")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(servers, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o600)
+}
+
+func (c *Client) openServerEntry(title, name, address string) {
+	c.serverEntryTitle = title
+	c.serverEntryName = name
+	c.serverEntryAddress = address
+	c.serverEntryStatus = ""
+	c.serverEntryActiveField = 1
+	if title != "直接连接" {
+		c.serverEntryActiveField = 0
+	}
+	c.screenState = ScreenServerEntry
+}
+
+func (c *Client) beginServerConnect(address string) {
+	address = strings.TrimSpace(address)
+	if address == "" || c.connecting {
+		return
+	}
+	c.serverAddr = address
+	c.serverScreenStatus = "正在连接 " + address + "…"
+	c.connecting = true
+	c.connectResult = make(chan error, 1)
+	go func() { c.connectResult <- c.Connect() }()
+}
+
+func (c *Client) saveServerEntry() {
+	name, address := strings.TrimSpace(c.serverEntryName), strings.TrimSpace(c.serverEntryAddress)
+	if name == "" || address == "" || len([]rune(name)) > 64 || len(address) > 255 {
+		c.serverEntryStatus = "请填写有效的服务器名称和地址"
+		return
+	}
+	entry := render.ServerListEntry{Name: name, Address: address}
+	if c.serverEntryTitle == "编辑服务器信息" && c.selectedServerIdx >= 0 && c.selectedServerIdx < len(c.multiplayerServers) {
+		c.multiplayerServers[c.selectedServerIdx] = entry
+	} else {
+		c.multiplayerServers = append(c.multiplayerServers, entry)
+		c.selectedServerIdx = len(c.multiplayerServers) - 1
+	}
+	if err := saveClientServers(c.multiplayerServers); err != nil {
+		c.serverEntryStatus = "保存失败：" + err.Error()
+		return
+	}
+	c.serverEntryStatus = ""
+	c.screenState = ScreenMultiplayer
+}
+
+func pointInRect(x, y int, r [4]int) bool {
+	return r[2] > 0 && r[3] > 0 && x >= r[0] && x < r[0]+r[2] && y >= r[1] && y < r[1]+r[3]
 }
 
 func creativeHotbarPresetPath() (string, error) {
@@ -5827,6 +5945,20 @@ func runGraphicalWindow(c *Client, w, h int) {
 			}
 			return
 		}
+		if c.screenState == ScreenMultiplayer {
+			if vkCode == 0x1B {
+				c.screenState = ScreenTitle
+				c.serverScreenStatus = ""
+			}
+			return
+		}
+		if c.screenState == ScreenServerEntry {
+			if vkCode == 0x1B {
+				c.screenState = ScreenMultiplayer
+				c.serverEntryStatus = ""
+			}
+			return
+		}
 		if c.screenState == ScreenOptions {
 			if vkCode == 0x1B {
 				c.screenState = ScreenTitle
@@ -6084,6 +6216,45 @@ func runGraphicalWindow(c *Client, w, h int) {
 		if c.quitSaving.Load() || c.worldStarting.Load() {
 			return
 		}
+		if c.screenState == ScreenServerEntry {
+			if ch == '\r' || ch == '\n' {
+				if c.serverEntryTitle == "直接连接" {
+					c.beginServerConnect(c.serverEntryAddress)
+					if !c.connecting {
+						c.serverEntryStatus = "请输入服务器地址"
+					}
+				} else {
+					c.saveServerEntry()
+				}
+				return
+			}
+			if ch == '\t' && c.serverEntryTitle != "直接连接" {
+				c.serverEntryActiveField = 1 - c.serverEntryActiveField
+				return
+			}
+			if ch == '\b' {
+				if c.serverEntryActiveField == 0 {
+					r := []rune(c.serverEntryName)
+					if len(r) > 0 {
+						c.serverEntryName = string(r[:len(r)-1])
+					}
+				} else {
+					r := []rune(c.serverEntryAddress)
+					if len(r) > 0 {
+						c.serverEntryAddress = string(r[:len(r)-1])
+					}
+				}
+				return
+			}
+			if ch >= 32 && ch != 127 {
+				if c.serverEntryActiveField == 0 && len([]rune(c.serverEntryName)) < 64 {
+					c.serverEntryName += string(ch)
+				} else if c.serverEntryActiveField == 1 && len([]rune(c.serverEntryAddress)) < 255 {
+					c.serverEntryAddress += string(ch)
+				}
+			}
+			return
+		}
 		if c.screenState == ScreenNewWorld {
 			if ch == '\r' || ch == '\n' { // Enter: create world
 				dirName := fmt.Sprintf("world_%d", time.Now().Unix())
@@ -6186,13 +6357,9 @@ func runGraphicalWindow(c *Client, w, h int) {
 				}
 				// Multiplayer button
 				if mx >= c.titleMpBtn[0] && mx <= c.titleMpBtn[0]+c.titleMpBtn[2] && my >= c.titleMpBtn[1] && my <= c.titleMpBtn[1]+c.titleMpBtn[3] {
-					c.serverAddr = "127.0.0.1:25565"
-					if err := c.Connect(); err != nil {
-						log.Printf("[Client] Failed to connect: %v", err)
-					} else {
-						c.screenState = ScreenPlaying
-						wnd.SetMouseCaptured(true)
-					}
+					c.serverScreenStatus = ""
+					c.selectedServerIdx = -1
+					c.screenState = ScreenMultiplayer
 					return
 				}
 				// Quit button
@@ -6203,6 +6370,71 @@ func runGraphicalWindow(c *Client, w, h int) {
 				if mx >= c.titleOptionsBtn[0] && mx <= c.titleOptionsBtn[0]+c.titleOptionsBtn[2] && my >= c.titleOptionsBtn[1] && my <= c.titleOptionsBtn[1]+c.titleOptionsBtn[3] {
 					c.screenState = ScreenOptions
 					return
+				}
+			}
+			return
+		}
+		if c.screenState == ScreenMultiplayer {
+			if btn != 1 {
+				return
+			}
+			for i, row := range c.serverListButtons.Rows {
+				if i < len(c.multiplayerServers) && pointInRect(mx, my, row) {
+					c.selectedServerIdx = i
+					return
+				}
+			}
+			selected := c.selectedServerIdx >= 0 && c.selectedServerIdx < len(c.multiplayerServers)
+			switch {
+			case pointInRect(mx, my, c.serverListButtons.Join) && selected:
+				c.beginServerConnect(c.multiplayerServers[c.selectedServerIdx].Address)
+			case pointInRect(mx, my, c.serverListButtons.Direct):
+				c.openServerEntry("直接连接", "", "")
+			case pointInRect(mx, my, c.serverListButtons.Add):
+				c.openServerEntry("添加服务器", "", "")
+			case pointInRect(mx, my, c.serverListButtons.Edit) && selected:
+				server := c.multiplayerServers[c.selectedServerIdx]
+				c.openServerEntry("编辑服务器信息", server.Name, server.Address)
+			case pointInRect(mx, my, c.serverListButtons.Delete) && selected:
+				c.multiplayerServers = append(c.multiplayerServers[:c.selectedServerIdx], c.multiplayerServers[c.selectedServerIdx+1:]...)
+				if len(c.multiplayerServers) == 0 {
+					c.selectedServerIdx = -1
+				} else if c.selectedServerIdx >= len(c.multiplayerServers) {
+					c.selectedServerIdx = len(c.multiplayerServers) - 1
+				}
+				if err := saveClientServers(c.multiplayerServers); err != nil {
+					c.serverScreenStatus = "保存失败：" + err.Error()
+				}
+			case pointInRect(mx, my, c.serverListButtons.Done):
+				c.screenState = ScreenTitle
+			}
+			return
+		}
+		if c.screenState == ScreenServerEntry {
+			if btn != 1 {
+				return
+			}
+			if pointInRect(mx, my, c.serverEntryNameRect) && c.serverEntryTitle != "直接连接" {
+				c.serverEntryActiveField = 0
+				return
+			}
+			if pointInRect(mx, my, c.serverEntryAddressRect) {
+				c.serverEntryActiveField = 1
+				return
+			}
+			if pointInRect(mx, my, c.serverEntryCancel) {
+				c.serverEntryStatus = ""
+				c.screenState = ScreenMultiplayer
+				return
+			}
+			if pointInRect(mx, my, c.serverEntryPrimary) {
+				if c.serverEntryTitle == "直接连接" {
+					c.beginServerConnect(c.serverEntryAddress)
+					if !c.connecting {
+						c.serverEntryStatus = "请输入服务器地址"
+					}
+				} else {
+					c.saveServerEntry()
 				}
 			}
 			return
@@ -6764,6 +6996,22 @@ func runGraphicalWindow(c *Client, w, h int) {
 		if !wnd.PollEvents() {
 			break
 		}
+		if c.connecting {
+			select {
+			case err := <-c.connectResult:
+				c.connecting = false
+				if err != nil {
+					c.serverScreenStatus = err.Error()
+					c.serverEntryStatus = err.Error()
+					c.conn = nil
+				} else {
+					c.serverScreenStatus = ""
+					c.screenState = ScreenPlaying
+					wnd.SetMouseCaptured(true)
+				}
+			default:
+			}
+		}
 		if c.worldStarting.Load() {
 			c.framebuf.Clear(0xFF171717)
 			text := "正在加载世界，请稍候..."
@@ -6825,7 +7073,9 @@ func runGraphicalWindow(c *Client, w, h int) {
 			dt = 0.05
 		}
 		lastTime = now
-		c.AdvanceSimulation(dt)
+		if !c.connecting {
+			c.AdvanceSimulation(dt)
+		}
 		if !c.quitSaving.Load() && !c.worldStarting.Load() && c.isLocal && c.screenState == ScreenPlaying && c.engine != nil && c.saveMgr != nil &&
 			c.player != nil && c.player.Health > 0 && now.Sub(lastAutosave) >= time.Minute &&
 			c.autosaveRunning.CompareAndSwap(false, true) {
@@ -6863,6 +7113,24 @@ func runGraphicalWindow(c *Client, w, h int) {
 			}
 		}
 
+		if c.screenState == ScreenMultiplayer {
+			time.Sleep(16 * time.Millisecond)
+			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			c.serverListButtons = c.framebuf.DrawMultiplayerScreen(c.multiplayerServers, c.selectedServerIdx, c.serverScreenStatus, mx, my)
+			wnd.Present(c.framebuf)
+			continue
+		}
+		if c.screenState == ScreenServerEntry {
+			time.Sleep(16 * time.Millisecond)
+			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			status := c.serverEntryStatus
+			if c.connecting {
+				status = c.serverScreenStatus
+			}
+			c.serverEntryNameRect, c.serverEntryAddressRect, c.serverEntryPrimary, c.serverEntryCancel = c.framebuf.DrawServerEntryScreen(c.serverEntryTitle, c.serverEntryName, c.serverEntryAddress, status, c.serverEntryActiveField, mx, my)
+			wnd.Present(c.framebuf)
+			continue
+		}
 		if c.screenState == ScreenTitle {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)

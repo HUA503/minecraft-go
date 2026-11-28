@@ -4,6 +4,7 @@ Last checked: 2026-11-28 against the project's `vanillaCreativeTabOrder` and the
 
 ## Current batch
 
+- Replaced the Multiplayer title-button loopback shortcut with a saved-server browser, add/edit/delete forms, direct-connect entry and non-blocking connection attempt. Server endpoints are stored in the per-user `minecraft-go/servers.json`; the UI does not implement vanilla server ping/status icons, resource-pack prompts, LAN discovery or full 26.3 screenshot parity. Small-window draw/hit-region coverage was added.
 - Added the eight missing tree-leaf items (jungle, acacia, dark oak, mangrove, cherry, pale oak and both azalea leaf types) and ten sapling items (spruce, birch, jungle, acacia, dark oak, mangrove propagule, cherry, pale oak and both azalea types).
 - The items appear in the Natural creative tab and use bundled 26.3 block textures. Saplings can be placed on supported soil; they use crossed-plane rendering and are replaceable. Leaves use cutout cube rendering, drop their corresponding sapling chance when broken normally, and drop themselves with shears. Unsupported saplings are removed when the soil is mined.
 - Sapling growth, tree-specific generation, leaf distance/persistence/decay, exact loot probabilities and drops for sticks/apples are not implemented. These entries therefore do not mean tree ecology matches vanilla.
