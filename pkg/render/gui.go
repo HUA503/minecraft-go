@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -43,17 +44,38 @@ type WorldInfo struct {
 }
 
 // CalculateGUIScaleFromDimensions calculates the authentic Minecraft GUI scale factor for arbitrary dimensions.
+var guiScaleOverride atomic.Int32
+
+// SetGUIScaleOverride selects Auto (0) or a manual GUI scale used by all UI hit
+// testing and rendering paths.
+func SetGUIScaleOverride(scale int) {
+	if scale < 0 {
+		scale = 0
+	}
+	guiScaleOverride.Store(int32(scale))
+}
+
 func CalculateGUIScaleFromDimensions(w, h int) int {
+	maxScale := MaximumGUIScaleFromDimensions(w, h)
+	if requested := int(guiScaleOverride.Load()); requested > 0 && requested < maxScale {
+		return requested
+	}
+	return maxScale
+}
+
+// MaximumGUIScaleFromDimensions returns the largest scale that preserves the
+// minimum logical GUI dimensions.
+func MaximumGUIScaleFromDimensions(w, h int) int {
 	sW := w / 320
 	sH := h / 240
-	scale := sW
-	if sH < scale {
-		scale = sH
+	maxScale := sW
+	if sH < maxScale {
+		maxScale = sH
 	}
-	if scale < 1 {
-		scale = 1
+	if maxScale < 1 {
+		maxScale = 1
 	}
-	return scale
+	return maxScale
 }
 
 // HitTestCraftingGUI calculates which slot the mouse coordinates land on in the crafting/inventory GUI.
@@ -659,9 +681,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 	}
 }
 
-// TitleScreenButtons contains the action rectangles used by the Java title
-// screen. Unsupported online/settings actions are drawn disabled until their
-// screens and services are implemented.
+// TitleScreenButtons contains the action rectangles used by the Java title screen.
 type TitleScreenButtons struct {
 	Singleplayer  [4]int
 	Multiplayer   [4]int
@@ -738,7 +758,7 @@ func (fb *Framebuffer) DrawTitleScreenWithActions(mouseX, mouseY int) (buttons T
 	bottomY := menuY + 96*scale
 	leftX := (logicalW/2 - 100) * scale
 	rightX := (logicalW/2 + 2) * scale
-	buttons.Options = drawMenuButton(leftX, bottomY, 98*scale, "选项", false)
+	buttons.Options = drawMenuButton(leftX, bottomY, 98*scale, "选项", true)
 	buttons.Quit = drawMenuButton(rightX, bottomY, 98*scale, "退出游戏", true)
 
 	copyRight := "Mojang AB"
@@ -757,6 +777,63 @@ func drawTitleIconButton(fb *Framebuffer, x, y, scale int, iconPath string, mous
 		drawTitleImageRegion(fb, x+2*scale, y+2*scale, scale, icon, 15, 15)
 	}
 	return [4]int{x, y, w, h}
+}
+
+// DrawOptionsScreen presents the first functional client setting and its
+// return action. The chosen GUI scale is shared by rendering and hit testing.
+func (fb *Framebuffer) DrawOptionsScreen(guiScaleChoice, mouseX, mouseY int) (scaleButton, doneButton [4]int) {
+	if fb == nil || fb.Width < 1 || fb.Height < 1 {
+		return scaleButton, doneButton
+	}
+	drawTitlePanorama(fb)
+	for i, color := range fb.Color {
+		r := ((color >> 16) & 0xFF) / 4
+		g := ((color >> 8) & 0xFF) / 4
+		b := (color & 0xFF) / 4
+		fb.Color[i] = 0xFF000000 | (r << 16) | (g << 8) | b
+	}
+	scale := CalculateGUIScaleFromDimensions(fb.Width, fb.Height)
+	panelW := min(320*scale, fb.Width-16*scale)
+	panelH := min(180*scale, fb.Height-16*scale)
+	if panelW < 120 || panelH < 90 {
+		return scaleButton, doneButton
+	}
+	x, y := (fb.Width-panelW)/2, (fb.Height-panelH)/2
+	fb.DrawRect(x, y, panelW, panelH, 0xFF282828)
+	fb.DrawRect(x+2*scale, y+2*scale, panelW-4*scale, panelH-4*scale, 0xFF3C3C3C)
+	fb.DrawText5x7(x+(panelW-MeasureText5x7("选项", 2*scale))/2, y+12*scale, "选项", 0xFFFFFFFF, 2*scale)
+	fb.DrawText5x7(x+18*scale, y+58*scale, "界面缩放", 0xFFFFFFFF, scale)
+	buttonW, buttonH := 90*scale, 20*scale
+	buttonX, buttonY := x+panelW-108*scale, y+52*scale
+	scaleButton = [4]int{buttonX, buttonY, buttonW, buttonH}
+	drawGUIOptionButton(fb, scaleButton, scale, mouseX, mouseY)
+	label := "自动"
+	if guiScaleChoice > 0 {
+		label = fmt.Sprintf("%dx", min(guiScaleChoice, MaximumGUIScaleFromDimensions(fb.Width, fb.Height)))
+	}
+	textW := MeasureText5x7(label, scale)
+	fb.DrawText5x7(buttonX+(buttonW-textW)/2, buttonY+(buttonH-7*scale)/2, label, 0xFFFFFFFF, scale)
+	doneW, doneH := 100*scale, 20*scale
+	doneX, doneY := x+(panelW-doneW)/2, y+panelH-34*scale
+	doneButton = [4]int{doneX, doneY, doneW, doneH}
+	drawGUIOptionButton(fb, doneButton, scale, mouseX, mouseY)
+	doneLabel := "完成"
+	doneTextW := MeasureText5x7(doneLabel, scale)
+	fb.DrawText5x7(doneX+(doneW-doneTextW)/2, doneY+(doneH-7*scale)/2, doneLabel, 0xFFFFFFFF, scale)
+	return scaleButton, doneButton
+}
+
+func drawGUIOptionButton(fb *Framebuffer, rect [4]int, scale, mouseX, mouseY int) {
+	hovered := mouseX >= rect[0] && mouseX < rect[0]+rect[2] && mouseY >= rect[1] && mouseY < rect[1]+rect[3]
+	texture := "gui/sprites/widget/button.png"
+	if hovered {
+		texture = "gui/sprites/widget/button_highlighted.png"
+	}
+	if sprite, ok := GetOfficialImage(texture); ok {
+		drawNineSliceRawImage(fb, sprite, rect[0], rect[1], scale, rect[2], rect[3], 3, true)
+	} else {
+		fb.DrawButton(rect[0], rect[1], rect[2], rect[3], "", hovered)
+	}
 }
 
 // drawTitleImageRegion converts Mojang's four-times title textures into their

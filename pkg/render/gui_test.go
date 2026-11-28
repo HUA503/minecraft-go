@@ -182,6 +182,28 @@ func TestTitleScreenUsesOfficial26_3Panorama(t *testing.T) {
 	}
 }
 
+func TestManualGUIScaleAppliesToAllGUIGeometry(t *testing.T) {
+	SetGUIScaleOverride(0)
+	defer SetGUIScaleOverride(0)
+	if got := CalculateGUIScaleFromDimensions(1200, 700); got != 2 {
+		t.Fatalf("automatic GUI scale = %d, want 2", got)
+	}
+	SetGUIScaleOverride(1)
+	if got := CalculateGUIScaleFromDimensions(1200, 700); got != 1 {
+		t.Fatalf("manual GUI scale = %d, want 1", got)
+	}
+	SetGUIScaleOverride(8)
+	if got := CalculateGUIScaleFromDimensions(1200, 700); got != 2 {
+		t.Fatalf("GUI scale exceeding the window limit = %d, want 2", got)
+	}
+	fb := NewFramebuffer(640, 480)
+	SetGUIScaleOverride(0)
+	scaleButton, doneButton := fb.DrawOptionsScreen(0, -1, -1)
+	if scaleButton[2] == 0 || doneButton[2] == 0 || doneButton[1] <= scaleButton[1] {
+		t.Fatalf("options controls have invalid geometry: scale=%v done=%v", scaleButton, doneButton)
+	}
+}
+
 func TestCreativeInventoryCatalogAndHitTesting(t *testing.T) {
 	if tab := creativeTabForCategory(inventory.CreativeFood); tab.icon != inventory.ItemGoldenApple {
 		t.Fatalf("Java 26.3 food tab icon = %d, want golden apple (%d)", tab.icon, inventory.ItemGoldenApple)

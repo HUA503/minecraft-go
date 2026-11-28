@@ -72,6 +72,7 @@ const (
 	ScreenTitle ClientScreenState = iota
 	ScreenWorldSelect
 	ScreenNewWorld
+	ScreenOptions
 	ScreenPlaying
 )
 
@@ -92,6 +93,10 @@ type Client struct {
 	titleSpBtn               [4]int
 	titleMpBtn               [4]int
 	titleQuitBtn             [4]int
+	titleOptionsBtn          [4]int
+	optionsScaleBtn          [4]int
+	optionsDoneBtn           [4]int
+	guiScaleChoice           int
 	wsPlayBtn                [4]int
 	wsNewBtn                 [4]int
 	wsBackBtn                [4]int
@@ -1168,10 +1173,12 @@ func NewClient(serverAddr, username string, isSingleplayer bool, width, height i
 		lastSelectedSlot:  1,
 		creativeTab:       inventory.CreativeAll,
 		creativeHotbars:   loadCreativeHotbarPresets(),
+		guiScaleChoice:    loadClientGUIScaleChoice(),
 		screenState:       ScreenTitle,
 		newWorldName:      "新世界",
 		newWorldMode:      0,
 	}
+	render.SetGUIScaleOverride(cli.guiScaleChoice)
 
 	if isSingleplayer && serverAddr == "" {
 		cli.scanSavedWorlds()
@@ -1180,6 +1187,49 @@ func NewClient(serverAddr, username string, isSingleplayer bool, width, height i
 	}
 
 	return cli
+}
+
+func clientOptionsPath() (string, error) {
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(configDir, "minecraft-go", "options.json"), nil
+}
+
+func loadClientGUIScaleChoice() int {
+	path, err := clientOptionsPath()
+	if err != nil {
+		return 0
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	var options struct {
+		GUIScale int `json:"guiScale"`
+	}
+	if json.Unmarshal(data, &options) != nil || options.GUIScale < 0 || options.GUIScale > 8 {
+		return 0
+	}
+	return options.GUIScale
+}
+
+func saveClientGUIScaleChoice(choice int) error {
+	path, err := clientOptionsPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(struct {
+		GUIScale int `json:"guiScale"`
+	}{GUIScale: choice}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o600)
 }
 
 func creativeHotbarPresetPath() (string, error) {
@@ -5777,6 +5827,12 @@ func runGraphicalWindow(c *Client, w, h int) {
 			}
 			return
 		}
+		if c.screenState == ScreenOptions {
+			if vkCode == 0x1B {
+				c.screenState = ScreenTitle
+			}
+			return
+		}
 		if c.screenState == ScreenWorldSelect {
 			if vkCode == 0x1B { // Esc: return to title
 				c.screenState = ScreenTitle
@@ -6143,6 +6199,28 @@ func runGraphicalWindow(c *Client, w, h int) {
 				if mx >= c.titleQuitBtn[0] && mx <= c.titleQuitBtn[0]+c.titleQuitBtn[2] && my >= c.titleQuitBtn[1] && my <= c.titleQuitBtn[1]+c.titleQuitBtn[3] {
 					wnd.Close()
 					return
+				}
+				if mx >= c.titleOptionsBtn[0] && mx <= c.titleOptionsBtn[0]+c.titleOptionsBtn[2] && my >= c.titleOptionsBtn[1] && my <= c.titleOptionsBtn[1]+c.titleOptionsBtn[3] {
+					c.screenState = ScreenOptions
+					return
+				}
+			}
+			return
+		}
+		if c.screenState == ScreenOptions {
+			if btn != 1 {
+				return
+			}
+			if mx >= c.optionsDoneBtn[0] && mx <= c.optionsDoneBtn[0]+c.optionsDoneBtn[2] && my >= c.optionsDoneBtn[1] && my <= c.optionsDoneBtn[1]+c.optionsDoneBtn[3] {
+				c.screenState = ScreenTitle
+				return
+			}
+			if mx >= c.optionsScaleBtn[0] && mx <= c.optionsScaleBtn[0]+c.optionsScaleBtn[2] && my >= c.optionsScaleBtn[1] && my <= c.optionsScaleBtn[1]+c.optionsScaleBtn[3] {
+				maximum := render.MaximumGUIScaleFromDimensions(c.framebuf.Width, c.framebuf.Height)
+				c.guiScaleChoice = (c.guiScaleChoice + 1) % (maximum + 1)
+				render.SetGUIScaleOverride(c.guiScaleChoice)
+				if err := saveClientGUIScaleChoice(c.guiScaleChoice); err != nil {
+					log.Printf("[Client] Could not save GUI scale: %v", err)
 				}
 			}
 			return
@@ -6788,7 +6866,9 @@ func runGraphicalWindow(c *Client, w, h int) {
 		if c.screenState == ScreenTitle {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
-			c.titleSpBtn, c.titleMpBtn, c.titleQuitBtn = c.framebuf.DrawTitleScreen(mx, my)
+			titleButtons := c.framebuf.DrawTitleScreenWithActions(mx, my)
+			c.titleSpBtn, c.titleMpBtn, c.titleQuitBtn = titleButtons.Singleplayer, titleButtons.Multiplayer, titleButtons.Quit
+			c.titleOptionsBtn = titleButtons.Options
 			if c.quitSaveFailed.Load() || c.autosaveFailed.Load() || c.worldStartFailed.Load() || c.networkDisconnected.Load() {
 				msg := "操作失败，请查看 crash.log"
 				if c.networkDisconnected.Load() {
@@ -6801,6 +6881,13 @@ func runGraphicalWindow(c *Client, w, h int) {
 				textWidth := render.MeasureText5x7(msg, 1)
 				c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height-60, msg, 0xFFFF7777, 1)
 			}
+			wnd.Present(c.framebuf)
+			continue
+		}
+		if c.screenState == ScreenOptions {
+			time.Sleep(16 * time.Millisecond)
+			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			c.optionsScaleBtn, c.optionsDoneBtn = c.framebuf.DrawOptionsScreen(c.guiScaleChoice, mx, my)
 			wnd.Present(c.framebuf)
 			continue
 		}
