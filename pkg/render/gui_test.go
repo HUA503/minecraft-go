@@ -121,15 +121,22 @@ func TestTitleScreenUsesJava263AssetsAndScaledGeometry(t *testing.T) {
 		{name: "scaled", w: 1200, h: 700},
 	} {
 		fb := NewFramebuffer(path.w, path.h)
-		sp, mp, quit := fb.DrawTitleScreen(-1, -1)
+		buttons := fb.DrawTitleScreenWithActions(-1, -1)
 		scale := CalculateGUIScaleFromDimensions(path.w, path.h)
 		menuY := (path.h/scale/4 + 48) * scale
 		wantW, wantH := 200*scale, 20*scale
-		if sp != [4]int{(path.w - wantW) / 2, menuY, wantW, wantH} {
-			t.Fatalf("%s singleplayer button geometry = %v", path.name, sp)
+		if buttons.Singleplayer != [4]int{(path.w - wantW) / 2, menuY, wantW, wantH} {
+			t.Fatalf("%s singleplayer button geometry = %v", path.name, buttons.Singleplayer)
 		}
-		if mp[1] != menuY+24*scale || quit[1] != menuY+48*scale {
-			t.Fatalf("%s button row geometry = multiplayer %v quit %v", path.name, mp, quit)
+		if buttons.Multiplayer[1] != menuY+24*scale || buttons.Online[1] != menuY+48*scale {
+			t.Fatalf("%s main button row geometry = multiplayer %v online %v", path.name, buttons.Multiplayer, buttons.Online)
+		}
+		if buttons.Options != [4]int{(path.w/scale/2 - 100) * scale, menuY + 96*scale, 98 * scale, wantH} ||
+			buttons.Quit != [4]int{(path.w/scale/2 + 2) * scale, menuY + 96*scale, 98 * scale, wantH} {
+			t.Fatalf("%s bottom options/quit geometry = %v / %v", path.name, buttons.Options, buttons.Quit)
+		}
+		if buttons.Friends[1] != menuY+72*scale || buttons.Language[1] != menuY+72*scale || buttons.Accessibility[1] != menuY+72*scale {
+			t.Fatalf("%s title icon row geometry = friends %v language %v accessibility %v", path.name, buttons.Friends, buttons.Language, buttons.Accessibility)
 		}
 	}
 	for _, asset := range []struct {
@@ -140,6 +147,10 @@ func TestTitleScreenUsesJava263AssetsAndScaledGeometry(t *testing.T) {
 		{path: "gui/title/edition.png", w: 512, h: 64},
 		{path: "gui/sprites/widget/button.png", w: 200, h: 20},
 		{path: "gui/sprites/widget/button_highlighted.png", w: 200, h: 20},
+		{path: "gui/sprites/widget/button_disabled.png", w: 200, h: 20},
+		{path: "gui/sprites/icon/language.png", w: 15, h: 15},
+		{path: "gui/sprites/icon/accessibility.png", w: 15, h: 15},
+		{path: "gui/sprites/friends/friends.png", w: 16, h: 16},
 	} {
 		img, ok := GetOfficialImage(asset.path)
 		if !ok || img.Width != asset.w || img.Height != asset.h {

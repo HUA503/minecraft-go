@@ -659,9 +659,30 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 	}
 }
 
-// DrawTitleScreen renders the title screen using Java 26.3's official logo,
-// edition mark, button sprites and GUI-scaled menu geometry.
+// TitleScreenButtons contains the action rectangles used by the Java title
+// screen. Unsupported online/settings actions are drawn disabled until their
+// screens and services are implemented.
+type TitleScreenButtons struct {
+	Singleplayer  [4]int
+	Multiplayer   [4]int
+	Online        [4]int
+	Options       [4]int
+	Quit          [4]int
+	Friends       [4]int
+	Language      [4]int
+	Accessibility [4]int
+}
+
+// DrawTitleScreen renders the supported title screen actions and retains the
+// legacy three-rectangle return value for existing callers.
 func (fb *Framebuffer) DrawTitleScreen(mouseX, mouseY int) (spBtn, mpBtn, quitBtn [4]int) {
+	buttons := fb.DrawTitleScreenWithActions(mouseX, mouseY)
+	return buttons.Singleplayer, buttons.Multiplayer, buttons.Quit
+}
+
+// DrawTitleScreenWithActions follows Java 26.3's menu row spacing, bottom
+// options/quit split, icon row and official sprite assets.
+func (fb *Framebuffer) DrawTitleScreenWithActions(mouseX, mouseY int) (buttons TitleScreenButtons) {
 	drawTitlePanorama(fb)
 
 	scale := CalculateGUIScaleFromDimensions(fb.Width, fb.Height)
@@ -676,38 +697,66 @@ func (fb *Framebuffer) DrawTitleScreen(mouseX, mouseY int) (spBtn, mpBtn, quitBt
 		drawTitleImageRegion(fb, (logicalW-128)/2*scale, (30+44-7)*scale, scale, edition, 128, 16)
 	}
 
-	btnW, btnH := 200*scale, 20*scale
-	btnX := (fb.Width - btnW) / 2
 	menuY := (logicalH/4 + 48) * scale
-	button := func(y int, label string) [4]int {
-		rect := [4]int{btnX, y, btnW, btnH}
-		hovered := mouseX >= btnX && mouseX < btnX+btnW && mouseY >= y && mouseY < y+btnH
-		texture := "gui/sprites/widget/button.png"
-		if hovered {
-			texture = "gui/sprites/widget/button_highlighted.png"
+	mainWidth, buttonHeight := 200*scale, 20*scale
+	mainX := (logicalW - 200) / 2 * scale
+	drawMenuButton := func(x, y, width int, label string, enabled bool) [4]int {
+		rect := [4]int{x, y, width, buttonHeight}
+		hovered := enabled && mouseX >= x && mouseX < x+width && mouseY >= y && mouseY < y+buttonHeight
+		texture := "gui/sprites/widget/button_disabled.png"
+		if enabled {
+			texture = "gui/sprites/widget/button.png"
+			if hovered {
+				texture = "gui/sprites/widget/button_highlighted.png"
+			}
 		}
 		if sprite, ok := GetOfficialImage(texture); ok {
-			drawNineSliceRawImage(fb, sprite, btnX, y, scale, btnW, btnH, 3, true)
+			drawNineSliceRawImage(fb, sprite, x, y, scale, width, buttonHeight, 3, true)
 		} else {
-			fb.DrawButton(btnX, y, btnW, btnH, "", hovered)
+			fb.DrawButton(x, y, width, buttonHeight, "", hovered)
 		}
 		textWidth := MeasureText5x7(label, scale)
-		textY := y + (btnH-7*scale)/2
-		fb.DrawText5x7(btnX+(btnW-textWidth)/2, textY, label, 0xFFFFFFFF, scale)
+		textY := y + (buttonHeight-7*scale)/2
+		textColor := uint32(0xFFFFFFFF)
+		if !enabled {
+			textColor = 0xFF9B9B9B
+		}
+		fb.DrawText5x7(x+(width-textWidth)/2, textY, label, textColor, scale)
 		return rect
 	}
 
-	// The existing client routes these three actions. The title menu follows
-	// vanilla's 200x20 buttons and 24px row pitch at the configured GUI scale.
-	spBtn = button(menuY, "单人游戏")
-	mpBtn = button(menuY+24*scale, "多人游戏")
-	quitBtn = button(menuY+48*scale, "退出游戏")
+	// Java lays out three 200x20 action rows, a 20px icon row, then two
+	// 98x20 buttons separated by four logical pixels.
+	buttons.Singleplayer = drawMenuButton(mainX, menuY, mainWidth, "单人游戏", true)
+	buttons.Multiplayer = drawMenuButton(mainX, menuY+24*scale, mainWidth, "多人游戏", true)
+	buttons.Online = drawMenuButton(mainX, menuY+48*scale, mainWidth, "在线游戏", false)
+	iconY := menuY + 72*scale
+	iconStartX := (logicalW/2 - 34) * scale
+	buttons.Friends = drawTitleIconButton(fb, iconStartX, iconY, scale, "gui/sprites/friends/friends.png", mouseX, mouseY)
+	buttons.Language = drawTitleIconButton(fb, iconStartX+24*scale, iconY, scale, "gui/sprites/icon/language.png", mouseX, mouseY)
+	buttons.Accessibility = drawTitleIconButton(fb, iconStartX+48*scale, iconY, scale, "gui/sprites/icon/accessibility.png", mouseX, mouseY)
+	bottomY := menuY + 96*scale
+	leftX := (logicalW/2 - 100) * scale
+	rightX := (logicalW/2 + 2) * scale
+	buttons.Options = drawMenuButton(leftX, bottomY, 98*scale, "选项", false)
+	buttons.Quit = drawMenuButton(rightX, bottomY, 98*scale, "退出游戏", true)
 
 	copyRight := "Mojang AB"
 	copyWidth := MeasureText5x7(copyRight, scale)
 	fb.DrawText5x7(fb.Width-copyWidth-2*scale, fb.Height-10*scale, copyRight, 0xFFFFFFFF, scale)
 
-	return spBtn, mpBtn, quitBtn
+	return buttons
+}
+
+func drawTitleIconButton(fb *Framebuffer, x, y, scale int, iconPath string, mouseX, mouseY int) [4]int {
+	w, h := 20*scale, 20*scale
+	if button, ok := GetOfficialImage("gui/sprites/widget/button_disabled.png"); ok {
+		drawNineSliceRawImage(fb, button, x, y, scale, w, h, 3, true)
+	}
+	if icon, ok := GetOfficialImage(iconPath); ok {
+		drawTitleImageRegion(fb, x+2*scale, y+2*scale, scale, icon, 15, 15)
+	}
+	return [4]int{x, y, w, h}
 }
 
 // drawTitleImageRegion converts Mojang's four-times title textures into their
