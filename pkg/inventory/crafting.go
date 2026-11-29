@@ -885,6 +885,18 @@ func (cm *CraftingManager) registerSpearRecipes() {
 }
 
 func (cm *CraftingManager) registerDyeRecipes() {
+	plankIDs := []int32{ItemOakPlanks}
+	seenPlanks := map[int32]struct{}{ItemOakPlanks: {}}
+	for _, block := range ExtendedBlockDefinitions() {
+		if !strings.HasSuffix(block.Name, "_planks") {
+			continue
+		}
+		if _, seen := seenPlanks[block.RuntimeID]; seen {
+			continue
+		}
+		seenPlanks[block.RuntimeID] = struct{}{}
+		plankIDs = append(plankIDs, block.RuntimeID)
+	}
 	colors := []struct {
 		name  string
 		dyeID int32
@@ -929,6 +941,23 @@ func (cm *CraftingManager) registerDyeRecipes() {
 				Recipe{Width: 2, Height: 1, Pattern: []int32{woolID, woolID}, Output: ItemStack{ItemID: carpet.RuntimeID, Count: 3}},
 				Recipe{Width: 1, Height: 2, Pattern: []int32{woolID, woolID}, Output: ItemStack{ItemID: carpet.RuntimeID, Count: 3}},
 			)
+		}
+		if bed, ok := ExtendedBlockByName("minecraft:" + color.name + "_bed"); ok && woolID != 0 {
+			for _, plankID := range plankIDs {
+				cm.Recipes = append(cm.Recipes, Recipe{
+					Width: 3, Height: 2,
+					Pattern: []int32{woolID, woolID, woolID, plankID, plankID, plankID},
+					Output:  ItemStack{ItemID: bed.RuntimeID, Count: 1},
+				})
+			}
+		}
+		if color.name != "white" {
+			if bed, ok := ExtendedBlockByName("minecraft:" + color.name + "_bed"); ok {
+				cm.Recipes = append(cm.Recipes, Recipe{
+					Shapeless: true, Pattern: []int32{FirstColoredBedItem, color.dyeID},
+					Output: ItemStack{ItemID: bed.RuntimeID, Count: 1},
+				})
+			}
 		}
 		if stainedGlass, ok := ExtendedBlockByName("minecraft:" + color.name + "_stained_glass"); ok {
 			cm.Recipes = append(cm.Recipes, Recipe{

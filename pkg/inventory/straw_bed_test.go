@@ -47,3 +47,64 @@ func TestStrawBedStatesPairHorizontallyForEveryFacing(t *testing.T) {
 		}
 	}
 }
+
+func TestColoredBedsAreCatalogedPlaceableAndCraftable(t *testing.T) {
+	crafting := NewCraftingManager()
+	if got := LastColoredBedItem - FirstColoredBedItem + 1; got != 16 {
+		t.Fatalf("colored bed variants = %d, want 16", got)
+	}
+	for index, color := range bedColors {
+		id := FirstColoredBedItem + int32(index)
+		definition, ok := ExtendedBlockByID(id)
+		wantName := "minecraft:" + color.name + "_bed"
+		if !ok || definition.Name != wantName || definition.Category != CreativeFunctional {
+			t.Errorf("bed %s definition = %+v, %t", wantName, definition, ok)
+			continue
+		}
+		if !IsPlaceableBlock(id) || GetMaxStackSize(id) != 1 {
+			t.Errorf("bed %s must be placeable and non-stackable", wantName)
+		}
+		if found := SearchCreativeCatalog(CreativeFunctional, wantName); len(found) != 1 || found[0].ID != id {
+			t.Errorf("functional catalog entry for %s = %+v", wantName, found)
+		}
+		for facing := 0; facing < 4; facing++ {
+			foot := BedBlockState(id, facing, false)
+			mattress, legs, modelOK := BedModelBoxes(foot)
+			if !modelOK || len(legs) != 2 || mattress.MinY != 3.0/16 || mattress.MaxY != 9.0/16 {
+				t.Errorf("bed %s model geometry = %+v / %+v / %t", wantName, mattress, legs, modelOK)
+			}
+			for _, leg := range legs {
+				if leg.MinY != 0 || leg.MaxY != 3.0/16 {
+					t.Errorf("bed %s facing %d leg vertical extent = [%v,%v]", wantName, facing, leg.MinY, leg.MaxY)
+				}
+			}
+			dx, dz, head, valid := BedOtherHalf(foot)
+			gotItem, gotFacing, gotHead, stateValid := BedStateProperties(head)
+			if !valid || !stateValid || gotItem != id || gotFacing != facing || !gotHead {
+				t.Errorf("bed %s facing %d paired state = %d (%d,%d,%t,%t)", wantName, facing, head, gotItem, gotFacing, gotHead, stateValid)
+			}
+			backX, backZ, back, backValid := BedOtherHalf(head)
+			if !backValid || back != foot || backX != -dx || backZ != -dz {
+				t.Errorf("bed %s facing %d reverse pair = %d (%d,%d,%t)", wantName, facing, back, backX, backZ, backValid)
+			}
+		}
+		woolID := int32(35)
+		if color.name != "white" {
+			wool, exists := ExtendedBlockByName("minecraft:" + color.name + "_wool")
+			if !exists {
+				t.Fatalf("missing %s wool source for bed recipe", color.name)
+			}
+			woolID = wool.RuntimeID
+		}
+		grid := []int32{woolID, woolID, woolID, ItemOakPlanks, ItemOakPlanks, ItemOakPlanks, ItemAir, ItemAir, ItemAir}
+		crafted, matched := crafting.MatchCrafting(grid, 3)
+		if !matched || crafted.ItemID != id || crafted.Count != 1 {
+			t.Errorf("bed recipe for %s = %+v, %t", color.name, crafted, matched)
+		}
+	}
+	red, _ := ExtendedBlockByName("minecraft:red_bed")
+	dyed, ok := crafting.MatchCrafting([]int32{FirstColoredBedItem, ItemRedDye, ItemAir, ItemAir}, 2)
+	if !ok || dyed.ItemID != red.RuntimeID || dyed.Count != 1 {
+		t.Fatalf("white-bed dye recipe = %+v, %t", dyed, ok)
+	}
+}

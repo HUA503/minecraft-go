@@ -4,6 +4,7 @@ Last checked: 2026-11-29 against the project's `vanillaCreativeTabOrder` and the
 
 ## Current batch
 
+- Added all 16 colored vanilla beds to the Functional and Decoration tabs. Beds have unique registry-backed items, official color textures, one-item stacks, matching-wool recipes with homogeneous planks, white-bed dye recipes, two-part placement/removal, support loss handling, mattress-and-leg section geometry, nighttime sleep with a safe adjacent respawn point, and non-Overworld explosion behavior. Existing straw-bed state IDs and its one-use behavior remain compatible. The 3D bed model and inventory icon are still approximations: pillow/headboard UVs and side-face rotation are not modeled, sleep pose/weather/multiplayer sleep consensus are absent, and explosion resistance/damage are simplified.
 - Fixed legacy chunk read failures caused by serializing every edited block twice: its complete state array and a `ModifiedBlocks` list containing five NBT nodes per edited block. New saves omit that redundant list, while the decoder now accepts the maximum valid legacy list (bounded by chunk capacity and NBT byte/list limits). The server rebuilds its login-sync delta by comparing the loaded spawn chunk to the initial spawn terrain, including removed blocks. Regressions round-trip 20,001 legacy edits, check new snapshots omit the duplicate list, and cover persisted multiplayer placement after a server restart. This addresses the `NBT tag count exceeds maximum 100000` failure mode without regenerating unreadable chunks.
 - Replaced the Multiplayer title-button loopback shortcut with a saved-server browser, add/edit/delete forms, direct-connect entry and non-blocking connection attempt. Server endpoints are stored in the per-user `minecraft-go/servers.json`; the UI does not implement vanilla server ping/status icons, resource-pack prompts, LAN discovery or full 26.3 screenshot parity. Small-window draw/hit-region coverage was added.
 - Added the eight missing tree-leaf items (jungle, acacia, dark oak, mangrove, cherry, pale oak and both azalea leaf types) and ten sapling items (spruce, birch, jungle, acacia, dark oak, mangrove propagule, cherry, pale oak and both azalea types).
@@ -28,16 +29,16 @@ The table counts references in the official category lists that have no matching
 | Category | Java 26.3 entries | Unmapped references |
 |---|---:|---:|
 | Building Blocks | 387 | 0 |
-| Colored Blocks | 162 | 12 |
+| Colored Blocks | 177 | 11 |
 | Natural | 254 | 79 |
-| Functional | 149 | 107 |
+| Functional | 164 | 106 |
 | Redstone | 67 | 39 |
 | Tools & Utilities | 118 | 73 |
 | Combat | 78 | 19 |
 | Food & Drinks | 45 | 3 |
 | Ingredients | 151 | 0 |
 | Spawn Eggs | 89 | 79 |
-| **Total references** | **1,500** | **411** |
+| **Total references** | **1,530** | **409** |
 
 ## UI and runtime gaps
 

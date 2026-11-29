@@ -217,8 +217,8 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if IsCushionBlock(blockID) {
 		return cushionVisualBox, true
 	}
-	if _, _, _, ok := StrawBedStateProperties(blockID); ok {
-		return strawBedCollisionBox, true
+	if _, _, _, ok := BedStateProperties(blockID); ok {
+		return bedCollisionBox, true
 	}
 	if IsThinCarpetBlock(blockID) {
 		return carpetCollisionBox, true
@@ -489,7 +489,7 @@ func BlockItemForState(blockID int32) int32 {
 	if itemID, _, _, ok := ShelfMushroomStateProperties(blockID); ok {
 		return itemID
 	}
-	if itemID, _, _, ok := StrawBedStateProperties(blockID); ok {
+	if itemID, _, _, ok := BedStateProperties(blockID); ok {
 		return itemID
 	}
 	if itemID, _, ok := TallFlowerStateProperties(blockID); ok {

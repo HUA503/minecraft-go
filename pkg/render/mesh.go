@@ -151,6 +151,11 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addStairBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
 					continue
 				}
+				if mattress, legs, isBed := inventory.BedModelBoxes(blockID); isBed {
+					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, []inventory.BlockBox{mattress}, getBlock)
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.ItemOakPlanks, legs, getBlock)
+					continue
+				}
 				if inventory.IsFenceBlock(blockID) {
 					boxes, _ := inventory.FenceCollisionBoxesAt(blockID, originX+x, originY+y, originZ+z, getBlock)
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock)

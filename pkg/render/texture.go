@@ -987,6 +987,23 @@ func initOfficialBlockTextures() {
 		upperState, _ := inventory.TallFlowerBlockState(block.RuntimeID, true)
 		loadBlock(upperState, block.TextureTop, block.TextureTop, block.TextureTop)
 	}
+	for itemID := inventory.FirstColoredBedItem; itemID <= inventory.LastColoredBedItem; itemID++ {
+		definition, ok := inventory.ExtendedBlockByID(itemID)
+		if !ok {
+			continue
+		}
+		for facing := 0; facing < 4; facing++ {
+			for _, head := range []bool{false, true} {
+				state := inventory.BedBlockState(itemID, facing, head)
+				half := "foot"
+				if head {
+					half = "head"
+				}
+				texturePrefix := definition.TextureTop[:len(definition.TextureTop)-len("_bed_head_up")]
+				loadBlock(state, texturePrefix+"_bed_"+half+"_up", "bed_down", texturePrefix+"_bed_"+half+"_east")
+			}
+		}
+	}
 	for facing := 0; facing < 4; facing++ {
 		for _, head := range []bool{false, true} {
 			state := inventory.StrawBedBlockState(inventory.ItemStrawBed, facing, head)

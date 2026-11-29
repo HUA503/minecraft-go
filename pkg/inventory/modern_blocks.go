@@ -106,6 +106,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	}
 	definitions = append(definitions, modernFullCubeDefinitions()...)
 	definitions = append(definitions, strawBedBlockDefinition())
+	definitions = append(definitions, coloredBedBlockDefinitions()...)
 	definitions = append(definitions, woodCubeDefinitions()...)
 	definitions = append(definitions, coloredBlockDefinitions()...)
 	definitions = append(definitions, coloredConcretePowderDefinitions()...)

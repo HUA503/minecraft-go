@@ -2,6 +2,7 @@ package render
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,66 @@ func TestCommon26CubesHaveOfficialFaceTextures(t *testing.T) {
 			if _, ok := GetOfficialTexture("block", face.texture); !ok {
 				t.Errorf("%s %s texture %q is missing from bundled vanilla assets", block.Name, face.name, face.texture)
 			}
+		}
+	}
+}
+
+func TestColoredBedStatesAndInventoryIconsUseBundledTextures(t *testing.T) {
+	var firstSprite [16][16]uint32
+	for itemID := inventory.FirstColoredBedItem; itemID <= inventory.LastColoredBedItem; itemID++ {
+		definition, ok := inventory.ExtendedBlockByID(itemID)
+		if !ok {
+			t.Fatalf("missing colored bed definition for item %d", itemID)
+		}
+		color := strings.TrimSuffix(strings.TrimPrefix(definition.Name, "minecraft:"), "_bed")
+		for facing := 0; facing < 4; facing++ {
+			for _, head := range []bool{false, true} {
+				state := inventory.BedBlockState(itemID, facing, head)
+				textures := Textures[state]
+				if textures == nil {
+					t.Fatalf("bed state %d (%s, facing %d, head %t) has no textures", state, definition.Name, facing, head)
+				}
+				half := "foot"
+				if head {
+					half = "head"
+				}
+				for _, textureName := range []string{color + "_bed_" + half + "_up", color + "_bed_" + half + "_east", "bed_down"} {
+					if _, found := GetOfficialTexture("block", textureName); !found {
+						t.Errorf("bed %s is missing bundled texture %q", definition.Name, textureName)
+					}
+				}
+				for face, texture := range map[string][16][16]uint32{"top": textures.Top, "side": textures.Side} {
+					empty := true
+					for y := range texture {
+						for x := range texture[y] {
+							if texture[y][x]>>24 != 0 {
+								empty = false
+								break
+							}
+						}
+					}
+					if empty {
+						t.Errorf("bed %s %s texture is transparent", definition.Name, face)
+					}
+				}
+			}
+		}
+		sprite := GetItemSprite16x16(itemID)
+		nonTransparent := 0
+		for y := range sprite {
+			for x := range sprite[y] {
+				if sprite[y][x]>>24 != 0 {
+					nonTransparent++
+				}
+			}
+		}
+		if nonTransparent == 0 {
+			t.Errorf("bed item %s has a blank inventory icon", definition.Name)
+		}
+		if itemID == inventory.FirstColoredBedItem {
+			firstSprite = sprite
+		} else if itemID == inventory.FirstColoredBedItem+14 && sprite == firstSprite {
+			t.Error("white and red bed inventory icons are identical")
 		}
 	}
 }

@@ -6,9 +6,9 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
-// strawBedPartsForBreak captures both bed cells when mining either half or
-// the support block directly underneath either half.
-func strawBedPartsForBreak(engine *sim.Engine, brokenPos world.BlockPos) []world.BlockPos {
+// bedPartsForBreak captures both bed cells when mining either half or the
+// support block directly underneath either half.
+func bedPartsForBreak(engine *sim.Engine, brokenPos world.BlockPos) []world.BlockPos {
 	if engine == nil {
 		return nil
 	}
@@ -19,10 +19,10 @@ func strawBedPartsForBreak(engine *sim.Engine, brokenPos world.BlockPos) []world
 		{X: brokenPos.X, Y: brokenPos.Y + 1, Z: brokenPos.Z},
 	} {
 		state := engine.GetBlockIfLoaded(candidate.X, candidate.Y, candidate.Z)
-		if _, _, _, isBed := inventory.StrawBedStateProperties(state); !isBed {
+		if _, _, _, isBed := inventory.BedStateProperties(state); !isBed {
 			continue
 		}
-		dx, dz, otherState, ok := inventory.StrawBedOtherHalf(state)
+		dx, dz, otherState, ok := inventory.BedOtherHalf(state)
 		if !ok {
 			continue
 		}

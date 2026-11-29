@@ -21,6 +21,12 @@ func applyLighting(c uint32, factor float32) uint32 {
 // RenderIsometricBlock16x16 rasterizes an authentic 16x16 3D isometric voxel block icon.
 // Light angles match vanilla Minecraft GUI: Top face (1.0x), Left face (0.8x), Right face (0.6x).
 func RenderIsometricBlock16x16(blockID int32) [16][16]uint32 {
+	if inventory.IsBedItem(blockID) {
+		state := inventory.BedBlockState(blockID, 0, false)
+		if boxes, ok := inventory.BlockCollisionBoxes(state); ok && len(boxes) > 0 {
+			return renderIsometricPartialBlock16x16(state, boxes[0])
+		}
+	}
 	if inventory.IsFenceBlock(blockID) || inventory.IsWoodFenceGateBlock(blockID) || inventory.IsWoodDoorBlock(blockID) || inventory.IsTrapdoorBlock(blockID) || inventory.IsMasonryWallBlock(blockID) || inventory.IsPaneBlock(blockID) || inventory.IsIronChainBlock(blockID) || inventory.IsPressurePlateBlock(blockID) {
 		return renderIsometricConnectedBlock16x16(blockID)
 	}
