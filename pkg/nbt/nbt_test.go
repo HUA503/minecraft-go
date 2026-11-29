@@ -2,9 +2,27 @@ package nbt
 
 import (
 	"bytes"
+	"encoding/binary"
 	"strings"
 	"testing"
 )
+
+func TestUnmarshalRejectsDuplicateCompoundNames(t *testing.T) {
+	var encoded bytes.Buffer
+	encoded.WriteByte(byte(TagCompound))
+	_ = binary.Write(&encoded, binary.BigEndian, uint16(0)) // root name
+	for _, value := range []int32{1, 2} {
+		encoded.WriteByte(byte(TagInt))
+		_ = binary.Write(&encoded, binary.BigEndian, uint16(4))
+		encoded.WriteString("Data")
+		_ = binary.Write(&encoded, binary.BigEndian, value)
+	}
+	encoded.WriteByte(byte(TagEnd))
+
+	if _, _, err := Unmarshal(encoded.Bytes()); err == nil || !strings.Contains(err.Error(), `duplicate NBT compound tag "Data"`) {
+		t.Fatalf("duplicate-name decode error = %v, want duplicate Data error", err)
+	}
+}
 
 func TestUnmarshalRejectsExcessiveNestedLists(t *testing.T) {
 	var nested Tag = &ByteTag{Value: 1}

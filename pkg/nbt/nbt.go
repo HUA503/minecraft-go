@@ -454,6 +454,9 @@ func (d *Decoder) readCompoundPayload() (*CompoundTag, error) {
 		if err != nil {
 			return nil, err
 		}
+		if _, duplicate := c.Value[name]; duplicate {
+			return nil, fmt.Errorf("duplicate NBT compound tag %q", name)
+		}
 		c.Put(name, payload)
 	}
 	return c, nil
