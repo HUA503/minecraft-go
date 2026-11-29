@@ -3633,6 +3633,17 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 
 	sel := c.player.Inventory.GetSelectedItem()
+	if props, isShovel := inventory.GetToolProperties(sel.ItemID); isShovel && props.Type == inventory.ToolShovel {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget && c.engine.UseShovelOnDirtPath(c.player.ID, c.targetedPos) {
+			c.RebuildAffectedMeshes(c.targetedPos)
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: inventory.ItemDirtPath})
+			}
+			sound.PlayHardwareFeedback("minecraft:item.shovel.flatten")
+			c.placeCooldown = 0.3
+		}
+		return
+	}
 	if cropKind, isCropItem := inventory.CropKindForPlantingItem(sel.ItemID); isCropItem {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget &&
 			c.engine.PlantCrop(c.player.ID, c.targetedPos, cropKind) {

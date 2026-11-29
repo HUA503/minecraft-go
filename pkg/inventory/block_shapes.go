@@ -30,6 +30,7 @@ const (
 var bottomSlabBox = []BlockBox{{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: .5, MaxZ: 1}}
 var topSlabBox = []BlockBox{{MinX: 0, MinY: .5, MinZ: 0, MaxX: 1, MaxY: 1, MaxZ: 1}}
 var fullBlockBox = []BlockBox{{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 1, MaxZ: 1}}
+var dirtPathBox = []BlockBox{{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 15.0 / 16, MaxZ: 1}}
 var cushionVisualBox = []BlockBox{{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: .25, MaxZ: 1}}
 
 type woodSlabDefinition struct {
@@ -193,6 +194,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if blockID == ItemDirtPath {
+		return dirtPathBox, true
+	}
 	if IsFarmland(blockID) {
 		return []BlockBox{{MaxX: 1, MaxY: 15.0 / 16, MaxZ: 1}}, true
 	}

@@ -131,6 +131,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		RequiresHarvestTool: true, DropRuntimeID: ItemBlueIce,
 	})
 	extendedBlockDisplayNames["minecraft:blue_ice"] = "蓝冰"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemDirtPath, Name: "minecraft:dirt_path",
+		TextureTop: "dirt_path_top", TextureBottom: "dirt", TextureSide: "dirt_path_side", TextureItem: "dirt_path_top",
+		Category: CreativeNatural, Hardness: 0.65, HarvestTool: ToolShovel, DropRuntimeID: ItemDirt,
+	})
+	extendedBlockDisplayNames["minecraft:dirt_path"] = "泥土径"
 	definitions = append(definitions, woodSlabBlockDefinitions()...)
 	definitions = append(definitions, colorSlabBlockDefinitions()...)
 	definitions = append(definitions, colorStairBlockDefinitions()...)
@@ -479,6 +485,19 @@ func IsDryVegetationSupport(blockID int32) bool {
 	}
 	if definition, ok := ExtendedBlockByID(blockID); ok {
 		return definition.Name == "minecraft:terracotta" || strings.HasSuffix(definition.Name, "_terracotta") || definition.Name == "minecraft:red_sand"
+	}
+	return false
+}
+
+// IsDirtPathSoil reports blocks that a shovel can flatten into a dirt path.
+func IsDirtPathSoil(blockID int32) bool {
+	if blockID == ItemGrass || blockID == ItemDirt {
+		return true
+	}
+	for _, name := range []string{"coarse_dirt", "rooted_dirt", "podzol", "mycelium"} {
+		if definition, ok := ExtendedBlockByName("minecraft:" + name); ok && definition.RuntimeID == blockID {
+			return true
+		}
 	}
 	return false
 }

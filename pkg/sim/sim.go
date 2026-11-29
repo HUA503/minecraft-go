@@ -1244,6 +1244,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	}
 	e.removeUnsupportedFarmlandAbove(playerID, pos, false)
 	e.removeUnsupportedCropAbove(playerID, pos, false)
+	e.revertUnsupportedDirtPath(pos)
 	e.removeWoodDoorOtherHalf(pos, origBlock)
 	if origBlock == 61 || origBlock == 62 {
 		e.mu.Lock()
@@ -1403,6 +1404,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	e.removeUnsupportedFarmlandAbove(playerID, pos, true)
 	e.removeUnsupportedCropAbove(playerID, pos, true)
+	e.revertUnsupportedDirtPath(pos)
 	// Java 26.3 cushions are destroyed when their supporting block is broken.
 	// Remove the unsupported block and return its item to the player as well.
 	if pos.Y < world.MaxWorldY {

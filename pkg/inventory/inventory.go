@@ -78,6 +78,7 @@ const (
 	ItemNetherQuartz   int32 = 406
 	ItemPackedIce      int32 = 174
 	ItemBlueIce        int32 = 14225
+	ItemDirtPath       int32 = 14226
 
 	// Gold Tools
 	ItemGoldenSword   int32 = 283
