@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // CreativeCategory groups the catalog shown by the creative inventory.
@@ -218,12 +219,28 @@ func SearchCreativeCatalog(category CreativeCategory, query string) []CreativeIt
 
 // CreativeItemDisplayName returns the localized catalog label for an item.
 // Items outside the implemented creative catalog still receive a stable ID label.
-func CreativeItemDisplayName(itemID int32) string {
-	registryName := creativeItemRegistryName(itemID)
+var (
+	creativeDisplayNamesOnce   sync.Once
+	creativeDisplayNamesByID   map[int32]string
+	creativeDisplayNamesByName map[string]string
+)
+
+func initializeCreativeDisplayNames() {
+	creativeDisplayNamesByID = make(map[int32]string, len(creativeCatalog)+len(extendedBlockDefinitions)+len(spawnEggDefinitions))
+	creativeDisplayNamesByName = make(map[string]string, len(creativeDisplayNamesByID))
 	for _, item := range CreativeCatalog(CreativeAll) {
-		if item.ID == itemID || creativeItemRegistryName(item.ID) == registryName {
-			return item.Name
-		}
+		creativeDisplayNamesByID[item.ID] = item.Name
+		creativeDisplayNamesByName[creativeItemRegistryName(item.ID)] = item.Name
+	}
+}
+
+func CreativeItemDisplayName(itemID int32) string {
+	creativeDisplayNamesOnce.Do(initializeCreativeDisplayNames)
+	if name, ok := creativeDisplayNamesByID[itemID]; ok {
+		return name
+	}
+	if name, ok := creativeDisplayNamesByName[creativeItemRegistryName(itemID)]; ok {
+		return name
 	}
 	return fmt.Sprintf("物品 #%d", itemID)
 }

@@ -32,3 +32,17 @@ func TestCreativeDisplayNamesResolveLegacyAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestCreativeDisplayNameLookupDoesNotRebuildCatalog(t *testing.T) {
+	if got := CreativeItemDisplayName(ItemStone); got != "石头" {
+		t.Fatalf("stone display name = %q, want 石头", got)
+	}
+	allocations := testing.AllocsPerRun(100, func() {
+		if got := CreativeItemDisplayName(ItemStone); got != "石头" {
+			t.Fatalf("stone display name = %q, want 石头", got)
+		}
+	})
+	if allocations != 0 {
+		t.Fatalf("cached display-name lookup allocated %.2f objects per call, want 0", allocations)
+	}
+}
