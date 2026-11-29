@@ -206,8 +206,48 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		return os.ErrClosed
 	}
 
+	datPath := filepath.Join(sm.worldDir, "level.dat")
 	root := nbt.NewCompound()
 	dataTag := nbt.NewCompound()
+	if existingFile, openErr := os.Open(datPath); openErr == nil {
+		_, existingRoot, readErr := nbt.ReadGzipped(existingFile)
+		closeErr := existingFile.Close()
+		if readErr != nil {
+			return fmt.Errorf("refuse to replace unreadable level.dat: %w", readErr)
+		}
+		if closeErr != nil {
+			return fmt.Errorf("close existing level.dat after read: %w", closeErr)
+		}
+		if existingRoot == nil {
+			return fmt.Errorf("refuse to replace invalid level.dat: missing root compound")
+		}
+		existingData, ok := existingRoot.Get("Data").(*nbt.CompoundTag)
+		if !ok || existingData == nil {
+			return fmt.Errorf("refuse to replace invalid level.dat: missing Data compound")
+		}
+		if playerRaw := existingData.Get("Player"); playerRaw != nil {
+			playerTag, ok := playerRaw.(*nbt.CompoundTag)
+			if !ok || playerTag == nil {
+				return fmt.Errorf("refuse to replace invalid level.dat: Player is not a compound")
+			}
+			if data.Player != nil {
+				if _, err := loadSavedInventory(playerTag); err != nil {
+					return fmt.Errorf("refuse to replace invalid level.dat player inventory: %w", err)
+				}
+			}
+		}
+		root = existingRoot
+		dataTag = existingData
+	} else if !os.IsNotExist(openErr) {
+		return fmt.Errorf("open existing level.dat: %w", openErr)
+	}
+	if data.Player != nil {
+		playerTag, ok := dataTag.Get("Player").(*nbt.CompoundTag)
+		if !ok || playerTag == nil {
+			playerTag = nbt.NewCompound()
+			dataTag.Put("Player", playerTag)
+		}
+	}
 	dataTag.Put("DataVersion", &nbt.IntTag{Value: 5023})
 	dataTag.Put("RandomSeed", &nbt.LongTag{Value: data.Seed})
 	dataTag.Put("Time", &nbt.LongTag{Value: data.Time})
@@ -219,7 +259,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	dataTag.Put("GameType", &nbt.IntTag{Value: int32(data.GameMode)})
 
 	if data.Player != nil {
-		pTag := nbt.NewCompound()
+		pTag := dataTag.Get("Player").(*nbt.CompoundTag)
 		posList := &nbt.ListTag{ElementType: nbt.TagDouble}
 		posList.Elements = []nbt.Tag{
 			&nbt.DoubleTag{Value: data.Player.X},
@@ -250,9 +290,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 			effectTag.Put("amplifier", &nbt.ByteTag{Value: int8(effect.Amplifier)})
 			effectsList.Elements = append(effectsList.Elements, effectTag)
 		}
-		if len(effectsList.Elements) > 0 {
-			pTag.Put("ActiveEffects", effectsList)
-		}
+		pTag.Put("ActiveEffects", effectsList)
 
 		invList := &nbt.ListTag{ElementType: nbt.TagCompound}
 		for _, it := range data.Player.Inventory {
@@ -290,7 +328,6 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 
 	root.Put("Data", dataTag)
 
-	datPath := filepath.Join(sm.worldDir, "level.dat")
 	f, err := os.CreateTemp(sm.worldDir, "level.dat.tmp-*")
 	if err != nil {
 		return err

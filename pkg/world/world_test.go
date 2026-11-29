@@ -974,3 +974,140 @@ func TestLoadLevelRejectsMalformedInventoryWithoutReplacingSave(t *testing.T) {
 		})
 	}
 }
+
+func TestSaveLevelPreservesUnknownTagsAndRefusesUnreadableExistingFile(t *testing.T) {
+	t.Run("preserves unknown world and player tags", func(t *testing.T) {
+		dir := t.TempDir()
+		manager, err := NewSaveManager(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer manager.Close()
+		level := &LevelData{Seed: 42, LevelName: "preserve tags", GameMode: 0,
+			Player: &PlayerSaveData{X: 1, Y: 64, Z: 2, Health: 20, Hunger: 20, Saturation: 5,
+				Inventory: []SavedItemStack{{Slot: 0, ItemID: 1, Count: 1}}}}
+		if err := manager.SaveLevel(level); err != nil {
+			t.Fatal(err)
+		}
+
+		path := filepath.Join(dir, "level.dat")
+		encoded, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, root, err := nbt.ReadGzipped(bytes.NewReader(encoded))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dataTag := root.Get("Data").(*nbt.CompoundTag)
+		dataTag.Put("CustomWorldTag", &nbt.StringTag{Value: "keep-world"})
+		playerTag := dataTag.Get("Player").(*nbt.CompoundTag)
+		playerTag.Put("CustomPlayerTag", &nbt.StringTag{Value: "keep-player"})
+		var withUnknownTags bytes.Buffer
+		if err := nbt.WriteGzipped(&withUnknownTags, "", root); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, withUnknownTags.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		level.Time = 99
+		level.Player.X = 15
+		if err := manager.SaveLevel(level); err != nil {
+			t.Fatalf("save updated level: %v", err)
+		}
+		updated, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, updatedRoot, err := nbt.ReadGzipped(bytes.NewReader(updated))
+		if err != nil {
+			t.Fatal(err)
+		}
+		updatedData := updatedRoot.Get("Data").(*nbt.CompoundTag)
+		if got := updatedData.GetString("CustomWorldTag"); got != "keep-world" {
+			t.Fatalf("unknown world tag = %q, want keep-world", got)
+		}
+		updatedPlayer := updatedData.Get("Player").(*nbt.CompoundTag)
+		if got := updatedPlayer.GetString("CustomPlayerTag"); got != "keep-player" {
+			t.Fatalf("unknown player tag = %q, want keep-player", got)
+		}
+		if got := updatedData.GetLong("Time"); got != 99 {
+			t.Fatalf("known world field Time = %d, want 99", got)
+		}
+	})
+
+	t.Run("preserves unreadable existing level.dat", func(t *testing.T) {
+		dir := t.TempDir()
+		manager, err := NewSaveManager(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer manager.Close()
+		path := filepath.Join(dir, "level.dat")
+		corrupt := []byte("not a gzip encoded NBT save")
+		if err := os.WriteFile(path, corrupt, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		level := &LevelData{Seed: 42, LevelName: "must not replace corruption", GameMode: 0}
+		if err := manager.SaveLevel(level); err == nil {
+			t.Fatal("SaveLevel replaced an unreadable existing level.dat")
+		}
+		after, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(after, corrupt) {
+			t.Fatal("refusing to save modified the unreadable level.dat")
+		}
+	})
+
+	t.Run("refuses to replace malformed player inventory", func(t *testing.T) {
+		dir := t.TempDir()
+		manager, err := NewSaveManager(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer manager.Close()
+		level := &LevelData{Seed: 42, LevelName: "keep malformed inventory", GameMode: 0,
+			Player: &PlayerSaveData{X: 1, Y: 64, Z: 2, Health: 20, Hunger: 20, Saturation: 5,
+				Inventory: []SavedItemStack{{Slot: 0, ItemID: 1, Count: 1}}}}
+		if err := manager.SaveLevel(level); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "level.dat")
+		encoded, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, root, err := nbt.ReadGzipped(bytes.NewReader(encoded))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dataTag := root.Get("Data").(*nbt.CompoundTag)
+		playerTag := dataTag.Get("Player").(*nbt.CompoundTag)
+		inventory := playerTag.Get("Inventory").(*nbt.ListTag)
+		inventory.Elements[0].(*nbt.CompoundTag).Put("Count", &nbt.StringTag{Value: "1"})
+		var malformed bytes.Buffer
+		if err := nbt.WriteGzipped(&malformed, "", root); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, malformed.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		preserved, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.SaveLevel(level); err == nil {
+			t.Fatal("SaveLevel replaced a malformed player inventory")
+		}
+		after, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(after, preserved) {
+			t.Fatal("refusing to save modified malformed player inventory")
+		}
+	})
+}
