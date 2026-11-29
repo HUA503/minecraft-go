@@ -1112,6 +1112,59 @@ func TestSaveLevelPreservesUnknownTagsAndRefusesUnreadableExistingFile(t *testin
 	})
 }
 
+func TestSaveLevelRotatesLastGoodBackup(t *testing.T) {
+	dir := t.TempDir()
+	manager, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	level := &LevelData{Seed: 1, LevelName: "backup rotation", GameMode: 0}
+	if err := manager.SaveLevel(level); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "level.dat")
+	firstSave, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level.Seed = 2
+	if err := manager.SaveLevel(level); err != nil {
+		t.Fatal(err)
+	}
+	backupPath := filepath.Join(dir, "level.dat_old")
+	backup, err := os.ReadFile(backupPath)
+	if err != nil {
+		t.Fatalf("read previous-level backup: %v", err)
+	}
+	if !bytes.Equal(backup, firstSave) {
+		t.Fatal("level.dat_old does not contain the prior complete level.dat")
+	}
+	loaded, err := manager.LoadLevel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Seed != 2 {
+		t.Fatalf("current level seed = %d, want latest value 2", loaded.Seed)
+	}
+
+	secondSave, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level.Seed = 3
+	if err := manager.SaveLevel(level); err != nil {
+		t.Fatal(err)
+	}
+	backup, err = os.ReadFile(backupPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(backup, secondSave) {
+		t.Fatal("level.dat_old was not rotated to the immediately previous save")
+	}
+}
+
 func TestLoadLevelRejectsMalformedArmorEffectsAndAdvancements(t *testing.T) {
 	tests := []struct {
 		name       string

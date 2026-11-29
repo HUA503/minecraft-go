@@ -3,6 +3,7 @@ package world
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -209,6 +210,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	datPath := filepath.Join(sm.worldDir, "level.dat")
 	root := nbt.NewCompound()
 	dataTag := nbt.NewCompound()
+	hasExistingLevel := false
 	if existingFile, openErr := os.Open(datPath); openErr == nil {
 		_, existingRoot, readErr := nbt.ReadGzipped(existingFile)
 		closeErr := existingFile.Close()
@@ -271,6 +273,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		}
 		root = existingRoot
 		dataTag = existingData
+		hasExistingLevel = true
 	} else if !os.IsNotExist(openErr) {
 		return fmt.Errorf("open existing level.dat: %w", openErr)
 	}
@@ -378,10 +381,42 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	if hasExistingLevel {
+		if err := backupFileAtomically(datPath, datPath+"_old"); err != nil {
+			return fmt.Errorf("preserve previous level.dat: %w", err)
+		}
+	}
 	if err := replaceFile(tmpPath, datPath); err != nil {
 		return fmt.Errorf("replace level.dat: %w", err)
 	}
 	return nil
+}
+
+func backupFileAtomically(sourcePath, backupPath string) error {
+	source, err := os.Open(sourcePath)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+
+	backup, err := os.CreateTemp(filepath.Dir(backupPath), filepath.Base(backupPath)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := backup.Name()
+	defer os.Remove(tmpPath)
+	if _, err := io.Copy(backup, source); err != nil {
+		_ = backup.Close()
+		return err
+	}
+	if err := backup.Sync(); err != nil {
+		_ = backup.Close()
+		return err
+	}
+	if err := backup.Close(); err != nil {
+		return err
+	}
+	return replaceFile(tmpPath, backupPath)
 }
 
 // validateLevelDataForSave prevents narrowing conversions in the player NBT
