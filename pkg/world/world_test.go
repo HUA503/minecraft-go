@@ -125,6 +125,26 @@ func TestChunkFromNBTRejectsMissingOrMalformedCoordinates(t *testing.T) {
 	}
 }
 
+func FuzzChunkFromNBTMalformedInput(f *testing.F) {
+	valid, err := nbt.Marshal("", NewChunk(ChunkPos{}).ToNBT())
+	if err != nil {
+		f.Fatalf("encode valid chunk seed: %v", err)
+	}
+	f.Add(valid)
+	f.Add([]byte{})
+	f.Add([]byte{byte(nbt.TagCompound), 0, 0, byte(nbt.TagEnd)})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 64*1024*1024+1 {
+			t.Skip()
+		}
+		_, tag, err := nbt.Unmarshal(data)
+		if err != nil {
+			return
+		}
+		_, _ = ChunkFromNBT(tag)
+	})
+}
+
 func TestLoadChunkDoesNotTreatCorruptOriginCoordinatesAsNewChunk(t *testing.T) {
 	dir := t.TempDir()
 	storage, err := NewSaveManager(dir)
