@@ -31,7 +31,7 @@ Last checked: 2026-11-29 against the project's `vanillaCreativeTabOrder` and the
 
 ## Direct creative-tab mapping gaps
 
-The table counts references in the official category lists that have no matching local registry entry. Items present in more than one tab count more than once. Some unmatched names are family selectors rather than concrete items (for example wool, carpet, beds and banners), so 411 is not a count of 411 missing item variants; those selectors need expansion before reporting a true concrete-item coverage percentage. It measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
+The table counts references in the official category lists that have no matching local registry entry. Items present in more than one tab count more than once. Some unmatched names are family selectors rather than concrete items (for example wool, carpet, beds and banners), so 409 is not a count of 409 missing item variants; those selectors need expansion before reporting a true concrete-item coverage percentage. It measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
 
 | Category | Java 26.3 entries | Unmapped references |
 |---|---:|---:|
@@ -62,6 +62,7 @@ The table counts references in the official category lists that have no matching
 
 ## Verification log
 
+- 2026-11-29 creative mapping audit: re-counted every registry name in all ten Java 26.3 creative tabs against the catalog. Result: 1,530 tab references and 409 unmapped references (some family selectors, not concrete item variants); corrected the compatibility notes that still reported 1,500/411. No game launch was needed.
 - 2026-11-29 creative-tooltip lookup: added a regression requiring zero allocations for repeated known-item name lookup and retained alias/unknown-ID checks. Focused inventory tests, `go test -count=1 ./...`, native and Windows/amd64 builds, and `go vet ./...` passed. The game GUI was not launched.
 - 2026-11-29 creative catalog hot path: the client renderer, hit testing, and inventory interactions now reuse cached catalog/search views; the compatibility APIs still return copies. Tests check zero allocations for repeated cached lookups and prove caller mutations cannot alter shared data. Full tests, native and Windows/amd64 builds, and `go vet ./...` passed. The game GUI was not launched.
 - 2026-11-29: `go test -count=1 ./...`, `go build ./...`, and Windows/amd64 `go build ./...` passed without launching the GUI. The natural-spawn deadlock regression passed 100 repetitions; interrupted region commit, failed-save dirty retention, and invalid-journal preservation tests passed 20 repetitions. The local `crash.log` has no entry newer than 2026-11-23, so there is no new crash stack to target; this does not establish long-session GUI stability.
