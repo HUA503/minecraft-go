@@ -933,6 +933,29 @@ func (e *Engine) IsChunkSectionEmptyInDimension(dim int, cp world.ChunkPos, sect
 	return chunk.Sections[sectionIndex].IsEmpty(), nil
 }
 
+// NonEmptyChunkSectionsInDimension returns the non-air section bitmap for one
+// chunk. It is intended for client mesh scheduling to avoid queueing empty
+// vertical sections.
+func (e *Engine) NonEmptyChunkSectionsInDimension(dim int, cp world.ChunkPos) ([world.NumSections]bool, error) {
+	var nonEmpty [world.NumSections]bool
+	if _, err := e.GetChunkInDimensionWithError(dim, cp); err != nil {
+		return nonEmpty, err
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if dim < 0 || dim >= len(e.DimensionWorlds) {
+		return nonEmpty, fmt.Errorf("dimension %d is out of range", dim)
+	}
+	chunk := e.DimensionWorlds[dim][cp]
+	if chunk == nil {
+		return nonEmpty, nil
+	}
+	for index, section := range chunk.Sections {
+		nonEmpty[index] = !section.IsEmpty()
+	}
+	return nonEmpty, nil
+}
+
 func (e *Engine) GetBlock(x, y, z int32) int32 {
 	if !world.ValidBlockCoordinates(x, y, z) {
 		return 0

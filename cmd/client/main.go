@@ -1835,11 +1835,35 @@ func (c *Client) EnsureChunksAroundPlayer(playerX, playerZ float64, radius int32
 	// Pass 2: Progressive section meshing (build at most 2 sections per frame)
 	// Prioritize sections closest to player camera (covering Y=-64 up to Y=256)
 	camSY := int32(math.Floor(c.camera.Y / 16.0))
-	c.meshMu.RLock()
 	unmeshed := make([]sectionMeshJob, 0, 2)
 	orderedSY := sectionBuildOrder(camSY)
 
 	for _, cp := range nearbyChunkPositions(pcx, pcz, radius) {
+		c.meshMu.RLock()
+		loaded := c.loadedChunks[cp]
+		generation := c.meshGeneration
+		var revisions [world.NumSections]uint64
+		for sectionIndex := range revisions {
+			key := [3]int32{cp.X, int32(sectionIndex) + world.MinSectionY, cp.Z}
+			revisions[sectionIndex] = c.meshRevisions[key]
+		}
+		c.meshMu.RUnlock()
+		if !loaded {
+			continue
+		}
+		nonEmptySections, err := engine.NonEmptyChunkSectionsInDimension(dimension, cp)
+		if err != nil {
+			log.Printf("[Client] Could not inspect loaded chunk %v for mesh scheduling: %v", cp, err)
+			continue
+		}
+		c.meshMu.Lock()
+		if c.meshGeneration != generation || c.engine != engine {
+			c.meshMu.Unlock()
+			continue
+		}
+		if c.meshCache == nil {
+			c.meshCache = make(map[[3]int32]*render.Mesh)
+		}
 		dx, dz := int64(cp.X-pcx), int64(cp.Z-pcz)
 		horizontalPriority := (dx*dx + dz*dz) * int64(world.NumSections+1)
 		for verticalPriority, sy := range orderedSY {
@@ -1847,25 +1871,33 @@ func (c *Client) EnsureChunksAroundPlayer(playerX, playerZ float64, radius int32
 			if c.meshCache[key] != nil {
 				continue
 			}
+			sectionIndex := int(sy - world.MinSectionY)
+			if c.meshRevisions[key] != revisions[sectionIndex] {
+				continue
+			}
+			if !nonEmptySections[sectionIndex] {
+				c.meshCache[key] = &render.Mesh{}
+				continue
+			}
 			job := sectionMeshJob{
 				key:        key,
-				generation: c.meshGeneration,
-				revision:   c.meshRevisions[key],
+				generation: generation,
+				revision:   revisions[sectionIndex],
 				priority:   horizontalPriority + int64(verticalPriority),
 				engine:     engine,
 			}
 			if !c.meshJobPending(key, job.generation, job.revision) {
 				unmeshed = append(unmeshed, job)
 				if len(unmeshed) == cap(unmeshed) {
+					c.meshMu.Unlock()
 					goto meshesSelected
 				}
 			}
 		}
+		c.meshMu.Unlock()
 	}
 
 meshesSelected:
-	c.meshMu.RUnlock()
-
 	if len(unmeshed) == 0 {
 		return
 	}

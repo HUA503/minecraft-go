@@ -67,6 +67,29 @@ func TestTickNaturalMobSpawnDoesNotDeadlock(t *testing.T) {
 	}
 }
 
+func TestNonEmptyChunkSectionsInDimensionTracksStoredBlocks(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{X: -2, Z: 3})
+	sectionIndex := (int32(64) / 16) - world.MinSectionY
+	chunk.SetBlock(-32, 64, 48, 1)
+	engine.LoadGeneratedChunkInDimension(0, chunk.Pos, chunk)
+
+	sections, err := engine.NonEmptyChunkSectionsInDimension(0, chunk.Pos)
+	if err != nil {
+		t.Fatalf("read section occupancy: %v", err)
+	}
+	for index, nonEmpty := range sections {
+		want := index == int(sectionIndex)
+		if nonEmpty != want {
+			t.Errorf("section %d non-empty = %v, want %v", index, nonEmpty, want)
+		}
+	}
+
+	if _, err := engine.NonEmptyChunkSectionsInDimension(99, chunk.Pos); err == nil {
+		t.Fatal("invalid dimension unexpectedly returned section occupancy")
+	}
+}
+
 func TestMaceSmashKnocksBackNearbyMobs(t *testing.T) {
 	eng := NewEngine()
 	target := eng.SpawnMob(MobZombie, Vec3{X: 4, Y: 64, Z: 4})

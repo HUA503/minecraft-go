@@ -7,6 +7,7 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
+	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
 
 func TestAffectedMeshSectionsIncludesThreeAxisCornerNeighbors(t *testing.T) {
@@ -124,5 +125,62 @@ func TestMeshWorkerCachesEmptySectionsWithoutBuildingTerrainGeometry(t *testing.
 	}
 	if len(mesh.Vertices) != 0 || len(mesh.Indices) != 0 {
 		t.Fatalf("empty section mesh contains geometry: vertices=%d indices=%d", len(mesh.Vertices), len(mesh.Indices))
+	}
+}
+
+func TestChunkStreamingSchedulesOnlyNonEmptySectionsForMeshing(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(0, 0, 0, 1)
+	engine.LoadGeneratedChunkInDimension(0, world.ChunkPos{}, chunk)
+	loaded := make(map[world.ChunkPos]bool)
+	for x := int32(-1); x <= 1; x++ {
+		for z := int32(-1); z <= 1; z++ {
+			loaded[world.ChunkPos{X: x, Z: z}] = true
+		}
+	}
+	client := &Client{
+		engine:          engine,
+		camera:          render.NewCamera(8, 64, 8),
+		genOverworld:    gen.NewGenerator(1, gen.DimensionOverworld),
+		meshCache:       make(map[[3]int32]*render.Mesh),
+		meshRevisions:   make(map[[3]int32]uint64),
+		loadedChunks:    loaded,
+		meshJobsPending: make(map[[3]int32]sectionMeshJob),
+		meshJobsRunning: make(map[[3]int32]sectionMeshJob),
+	}
+	client.EnsureChunksAroundPlayer(8, 8, 0)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		client.meshMu.RLock()
+		meshCount := len(client.meshCache)
+		client.meshMu.RUnlock()
+		client.meshJobsMu.Lock()
+		pending, running := len(client.meshJobsPending), len(client.meshJobsRunning)
+		client.meshJobsMu.Unlock()
+		if meshCount == world.NumSections && pending == 0 && running == 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	client.meshMu.RLock()
+	defer client.meshMu.RUnlock()
+	if len(client.meshCache) != world.NumSections {
+		t.Fatalf("completed mesh cache has %d sections, want %d", len(client.meshCache), world.NumSections)
+	}
+	for index := 0; index < world.NumSections; index++ {
+		key := [3]int32{0, int32(index) + world.MinSectionY, 0}
+		mesh, ok := client.meshCache[key]
+		if !ok {
+			t.Fatalf("section %v was not completed", key)
+		}
+		if index == (0/16)-world.MinSectionY {
+			if len(mesh.Indices) == 0 {
+				t.Fatal("section containing the stone block has no mesh geometry")
+			}
+		} else if len(mesh.Indices) != 0 {
+			t.Fatalf("air-only section %v unexpectedly has %d indices", key, len(mesh.Indices))
+		}
 	}
 }
