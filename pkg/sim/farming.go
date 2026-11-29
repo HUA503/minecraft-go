@@ -38,6 +38,12 @@ func (e *Engine) TillFarmland(playerID int32, pos world.BlockPos) bool {
 // PlantWheat plants one seed on loaded farmland and consumes it outside
 // Creative mode. The soil position is the block the player targeted.
 func (e *Engine) PlantWheat(playerID int32, soilPos world.BlockPos) bool {
+	return e.PlantCrop(playerID, soilPos, inventory.CropWheat)
+}
+
+// PlantCrop consumes the selected crop item only after a supported farmland
+// placement succeeds.
+func (e *Engine) PlantCrop(playerID int32, soilPos world.BlockPos, kind inventory.CropKind) bool {
 	plantPos := world.BlockPos{X: soilPos.X, Y: soilPos.Y + 1, Z: soilPos.Z}
 	if !world.ValidBlockCoordinates(soilPos.X, soilPos.Y, soilPos.Z) || !world.ValidBlockCoordinates(plantPos.X, plantPos.Y, plantPos.Z) {
 		return false
@@ -56,17 +62,18 @@ func (e *Engine) PlantWheat(playerID int32, soilPos world.BlockPos) bool {
 		return false
 	}
 	selected := &player.Inventory.Slots[slotIndex]
-	if selected.ItemID != inventory.ItemWheatSeeds || selected.Count < 1 {
+	if selected.ItemID != inventory.CropPlantingItem(kind) || selected.Count < 1 {
 		return false
 	}
-	e.setBlockLocked(plantPos.X, plantPos.Y, plantPos.Z, inventory.WheatCropBlockState(0))
+	state := inventory.CropBlockState(kind, 0)
+	e.setBlockLocked(plantPos.X, plantPos.Y, plantPos.Z, state)
 	if player.GameMode != 1 {
 		selected.Count--
 		if selected.Count == 0 {
 			*selected = inventory.ItemStack{}
 		}
 	}
-	return e.getBlockLocked(plantPos.X, plantPos.Y, plantPos.Z) == inventory.WheatCropBlockState(0)
+	return e.getBlockLocked(plantPos.X, plantPos.Y, plantPos.Z) == state
 }
 
 func (e *Engine) farmlandMoistureLocked(pos world.BlockPos) int {
@@ -99,9 +106,9 @@ func (e *Engine) randomTickFarmlandLocked(pos world.BlockPos, state int32) {
 	}
 }
 
-func (e *Engine) randomTickWheatLocked(pos world.BlockPos, state int32) {
-	age, ok := inventory.WheatCropAge(state)
-	if !ok || age >= 7 {
+func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
+	kind, age, ok := inventory.CropStateProperties(state)
+	if !ok || age >= inventory.CropMaxAge(kind) {
 		return
 	}
 	soil := e.getBlockLocked(pos.X, pos.Y-1, pos.Z)
@@ -116,6 +123,67 @@ func (e *Engine) randomTickWheatLocked(pos world.BlockPos, state int32) {
 		chance = 6
 	}
 	if e.nextRandomTickValueLocked()%chance == 0 {
-		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.WheatCropBlockState(age+1))
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CropBlockState(kind, age+1))
+	}
+}
+
+func (e *Engine) breakCropBlock(playerID int32, pos world.BlockPos, state int32, collect bool) (int32, bool) {
+	kind, age, ok := inventory.CropStateProperties(state)
+	if !ok || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+		return 0, false
+	}
+	drops := e.rollCropDrops(kind, age)
+	if collect {
+		e.mu.Lock()
+		if player := e.Players[playerID]; player != nil && player.Inventory != nil {
+			for _, drop := range drops {
+				player.Inventory.AddItemStack(drop)
+			}
+		}
+		e.mu.Unlock()
+	} else {
+		center := Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}
+		for _, drop := range drops {
+			e.SpawnItemDropWithDelay(drop.ItemID, drop.Count, center, Vec3{Y: .18}, .2)
+		}
+	}
+	if len(drops) == 0 {
+		return 0, true
+	}
+	return drops[0].ItemID, true
+}
+
+func (e *Engine) rollCropDrops(kind inventory.CropKind, age int) []inventory.ItemStack {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	product := inventory.CropProduceItem(kind)
+	plantingItem := inventory.CropPlantingItem(kind)
+	if age < inventory.CropMaxAge(kind) {
+		if kind == inventory.CropCarrot || kind == inventory.CropPotato {
+			return []inventory.ItemStack{{ItemID: product, Count: 1}}
+		}
+		return []inventory.ItemStack{{ItemID: plantingItem, Count: 1}}
+	}
+	switch kind {
+	case inventory.CropWheat:
+		return []inventory.ItemStack{
+			{ItemID: product, Count: 1 + int(e.nextRandomTickValueLocked()%3)},
+			{ItemID: plantingItem, Count: 1 + int(e.nextRandomTickValueLocked()%4)},
+		}
+	case inventory.CropCarrot:
+		return []inventory.ItemStack{{ItemID: product, Count: 1 + int(e.nextRandomTickValueLocked()%4)}}
+	case inventory.CropPotato:
+		drops := []inventory.ItemStack{{ItemID: product, Count: 1 + int(e.nextRandomTickValueLocked()%4)}}
+		if e.nextRandomTickValueLocked()%50 == 0 {
+			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemPoisonousPotato, Count: 1})
+		}
+		return drops
+	case inventory.CropBeetroot:
+		return []inventory.ItemStack{
+			{ItemID: product, Count: 1},
+			{ItemID: plantingItem, Count: 1 + int(e.nextRandomTickValueLocked()%4)},
+		}
+	default:
+		return nil
 	}
 }

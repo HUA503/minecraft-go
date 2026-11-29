@@ -47,3 +47,24 @@ func TestFarmlandUsesOfficialMoistureTexturesAndCreativeIcon(t *testing.T) {
 		t.Fatal("farmland creative icon could not be rendered from the official block texture")
 	}
 }
+
+func TestRootVegetableCropsUseOfficialStageAndSeedTextures(t *testing.T) {
+	for _, crop := range []struct {
+		kind    inventory.CropKind
+		texture string
+	}{
+		{inventory.CropCarrot, "carrots_stage"},
+		{inventory.CropPotato, "potatoes_stage"},
+		{inventory.CropBeetroot, "beetroots_stage"},
+	} {
+		for age := 0; age <= inventory.CropMaxAge(crop.kind); age++ {
+			state := inventory.CropBlockState(crop.kind, age)
+			if Textures[state] == nil || !IsFoliage(state) {
+				t.Fatalf("crop %d age %d lacks its cutout texture", crop.kind, age)
+			}
+		}
+	}
+	if _, ok := GetOfficialItemSprite(inventory.ItemBeetrootSeeds); !ok {
+		t.Fatal("beetroot seeds have no official inventory icon")
+	}
+}

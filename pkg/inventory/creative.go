@@ -420,7 +420,7 @@ var legacyCreativeRegistryNames = map[int32]string{
 	343: "furnace_minecart", 344: "egg", 345: "compass", 346: "fishing_rod", 351: "bone_meal", 352: "bone",
 	359: "shears", 360: "melon_slice", 363: "beef", 364: "cooked_beef", 365: "chicken", 366: "cooked_chicken",
 	367: "rotten_flesh", 368: "ender_pearl", 371: "gold_nugget", 375: "spider_eye", 381: "ender_eye", 383: "slime_spawn_egg",
-	406: "quartz", 423: "mutton", 424: "cooked_mutton",
+	406: "quartz", 423: "mutton", 424: "cooked_mutton", ItemBeetrootSeeds: "beetroot_seeds",
 }
 
 var creativeCatalog = []CreativeItem{
@@ -464,7 +464,7 @@ var creativeCatalog = []CreativeItem{
 
 	{262, "箭", CreativeMaterials}, {263, "煤炭", CreativeMaterials}, {264, "钻石", CreativeMaterials}, {265, "铁锭", CreativeMaterials}, {266, "金锭", CreativeMaterials},
 	{280, "木棍", CreativeMaterials}, {331, "红石粉", CreativeRedstone}, {352, "骨头", CreativeMaterials}, {351, "骨粉", CreativeMaterials}, {288, "羽毛", CreativeMaterials},
-	{289, "火药", CreativeMaterials}, {287, "线", CreativeMaterials}, {334, "皮革", CreativeMaterials}, {318, "燧石", CreativeMaterials}, {295, "小麦种子", CreativeMaterials}, {296, "小麦", CreativeMaterials},
+	{289, "火药", CreativeMaterials}, {287, "线", CreativeMaterials}, {334, "皮革", CreativeMaterials}, {318, "燧石", CreativeMaterials}, {295, "小麦种子", CreativeMaterials}, {ItemBeetrootSeeds, "甜菜种子", CreativeMaterials}, {296, "小麦", CreativeMaterials},
 	{322, "金苹果", CreativeFood}, {325, "铁桶", CreativeTools}, {326, "水桶", CreativeTools}, {327, "熔岩桶", CreativeTools}, {346, "钓鱼竿", CreativeTools},
 	{332, "雪球", CreativeTools}, {344, "鸡蛋", CreativeTools}, {368, "末影珍珠", CreativeTools}, {324, "橡木门", CreativeBlocks},
 	{330, "铁门", CreativeFunctional}, {336, "砖", CreativeMaterials}, {337, "黏土球", CreativeMaterials}, {340, "书", CreativeTools}, {345, "指南针", CreativeTools}, {371, "金粒", CreativeMaterials}, {375, "蜘蛛眼", CreativeFood}, {381, "末影之眼", CreativeTools}, {406, "下界石英", CreativeMaterials},

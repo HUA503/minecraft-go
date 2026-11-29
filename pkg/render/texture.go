@@ -1005,6 +1005,18 @@ func initOfficialBlockTextures() {
 		state := inventory.WheatCropBlockState(age)
 		loadSingle(state, fmt.Sprintf("wheat_stage%d", age))
 	}
+	for _, crop := range []struct {
+		kind    inventory.CropKind
+		texture string
+	}{
+		{inventory.CropCarrot, "carrots_stage"},
+		{inventory.CropPotato, "potatoes_stage"},
+		{inventory.CropBeetroot, "beetroots_stage"},
+	} {
+		for age := 0; age <= inventory.CropMaxAge(crop.kind); age++ {
+			loadSingle(inventory.CropBlockState(crop.kind, age), fmt.Sprintf("%s%d", crop.texture, age))
+		}
+	}
 	loadSingle(7, "bedrock")
 	loadBlock(24, "sandstone_top", "sandstone_bottom", "sandstone")
 	loadSingle(25, "note_block")

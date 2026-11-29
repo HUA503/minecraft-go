@@ -39,7 +39,7 @@ func TestHoePlantsAndHarvestsWheat(t *testing.T) {
 	engine.mu.Lock()
 	engine.randomTickFarmlandLocked(soil, engine.getBlockLocked(soil.X, soil.Y, soil.Z))
 	for i := 0; i < 500; i++ {
-		engine.randomTickWheatLocked(crop, engine.getBlockLocked(crop.X, crop.Y, crop.Z))
+		engine.randomTickCropLocked(crop, engine.getBlockLocked(crop.X, crop.Y, crop.Z))
 	}
 	if age, ok := inventory.WheatCropAge(engine.getBlockLocked(crop.X, crop.Y, crop.Z)); !ok || age == 0 {
 		engine.mu.Unlock()
@@ -69,6 +69,42 @@ func TestHoePlantsAndHarvestsWheat(t *testing.T) {
 	}
 	if len(engine.ItemDrops) != 2 {
 		t.Fatalf("mature crop produced %d item-drop stacks, want wheat and seeds", len(engine.ItemDrops))
+	}
+}
+
+func TestCarrotPotatoAndBeetrootCropLoop(t *testing.T) {
+	for _, kind := range []inventory.CropKind{inventory.CropCarrot, inventory.CropPotato, inventory.CropBeetroot} {
+		t.Run(map[inventory.CropKind]string{inventory.CropCarrot: "carrot", inventory.CropPotato: "potato", inventory.CropBeetroot: "beetroot"}[kind], func(t *testing.T) {
+			engine := NewEngine()
+			chunkPos := world.ChunkPos{}
+			engine.World[chunkPos] = world.NewChunk(chunkPos)
+			player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+			plantingItem := inventory.CropPlantingItem(kind)
+			player.Inventory.Slots[0] = inventory.ItemStack{ItemID: plantingItem, Count: 2}
+			soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+			engine.SetBlock(soil.X, soil.Y, soil.Z, inventory.FarmlandBlockState(7))
+			if !engine.PlantCrop(player.ID, soil, kind) {
+				t.Fatal("crop did not plant on hydrated farmland")
+			}
+			if got := player.Inventory.Slots[0].Count; got != 1 {
+				t.Fatalf("planting item count = %d, want 1", got)
+			}
+			crop := world.BlockPos{X: soil.X, Y: soil.Y + 1, Z: soil.Z}
+			engine.SetBlock(crop.X, crop.Y, crop.Z, inventory.CropBlockState(kind, inventory.CropMaxAge(kind)))
+			wantProduct := inventory.CropProduceItem(kind)
+			if got, ok := engine.BreakBlockWithTool(player.ID, crop, inventory.ItemAir); !ok || got != wantProduct {
+				t.Fatalf("mature crop primary drop = %d (harvested=%v), want %d", got, ok, wantProduct)
+			}
+			foundProduct := false
+			for _, drop := range engine.ItemDrops {
+				if drop.ItemID == wantProduct && drop.Count > 0 {
+					foundProduct = true
+				}
+			}
+			if !foundProduct {
+				t.Fatalf("mature crop did not drop produce item %d", wantProduct)
+			}
+		})
 	}
 }
 

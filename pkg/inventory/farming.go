@@ -3,8 +3,21 @@ package inventory
 // FarmlandStateBase and WheatCropStateBase allocate internal runtime state
 // ranges. They are not Mojang protocol registry IDs.
 const (
-	FarmlandStateBase  int32 = 54200
-	WheatCropStateBase int32 = 54210
+	FarmlandStateBase     int32 = 54200
+	WheatCropStateBase    int32 = 54210
+	CarrotCropStateBase   int32 = 54220
+	PotatoCropStateBase   int32 = 54230
+	BeetrootCropStateBase int32 = 54240
+	ItemBeetrootSeeds     int32 = 435
+)
+
+type CropKind uint8
+
+const (
+	CropWheat CropKind = iota
+	CropCarrot
+	CropPotato
+	CropBeetroot
 )
 
 func FarmlandBlockState(moisture int) int32 {
@@ -33,23 +46,101 @@ func IsFarmland(state int32) bool {
 }
 
 func WheatCropBlockState(age int) int32 {
-	if age < 0 {
-		age = 0
-	}
-	if age > 7 {
-		age = 7
-	}
-	return WheatCropStateBase + int32(age)
+	return CropBlockState(CropWheat, age)
 }
 
 func WheatCropAge(state int32) (int, bool) {
-	if state < WheatCropStateBase || state > WheatCropStateBase+7 {
-		return 0, false
-	}
-	return int(state - WheatCropStateBase), true
+	kind, age, ok := CropStateProperties(state)
+	return age, ok && kind == CropWheat
 }
 
 func IsWheatCrop(state int32) bool {
-	_, ok := WheatCropAge(state)
+	kind, _, ok := CropStateProperties(state)
+	return ok && kind == CropWheat
+}
+
+func CropBlockState(kind CropKind, age int) int32 {
+	if age < 0 {
+		age = 0
+	}
+	if age > CropMaxAge(kind) {
+		age = CropMaxAge(kind)
+	}
+	return cropStateBase(kind) + int32(age)
+}
+
+func CropStateProperties(state int32) (CropKind, int, bool) {
+	for kind := CropWheat; kind <= CropBeetroot; kind++ {
+		base := cropStateBase(kind)
+		if state >= base && state <= base+int32(CropMaxAge(kind)) {
+			return kind, int(state - base), true
+		}
+	}
+	return 0, 0, false
+}
+
+func IsCrop(state int32) bool {
+	_, _, ok := CropStateProperties(state)
 	return ok
+}
+
+func CropMaxAge(kind CropKind) int {
+	if kind == CropWheat {
+		return 7
+	}
+	return 3
+}
+
+func CropPlantingItem(kind CropKind) int32 {
+	switch kind {
+	case CropWheat:
+		return ItemWheatSeeds
+	case CropCarrot:
+		return ItemCarrot
+	case CropPotato:
+		return ItemPotato
+	case CropBeetroot:
+		return ItemBeetrootSeeds
+	default:
+		return ItemAir
+	}
+}
+
+func CropKindForPlantingItem(itemID int32) (CropKind, bool) {
+	for kind := CropWheat; kind <= CropBeetroot; kind++ {
+		if CropPlantingItem(kind) == itemID {
+			return kind, true
+		}
+	}
+	return 0, false
+}
+
+func CropProduceItem(kind CropKind) int32 {
+	switch kind {
+	case CropWheat:
+		return ItemWheat
+	case CropCarrot:
+		return ItemCarrot
+	case CropPotato:
+		return ItemPotato
+	case CropBeetroot:
+		return ItemBeetroot
+	default:
+		return ItemAir
+	}
+}
+
+func cropStateBase(kind CropKind) int32 {
+	switch kind {
+	case CropWheat:
+		return WheatCropStateBase
+	case CropCarrot:
+		return CarrotCropStateBase
+	case CropPotato:
+		return PotatoCropStateBase
+	case CropBeetroot:
+		return BeetrootCropStateBase
+	default:
+		return WheatCropStateBase
+	}
 }

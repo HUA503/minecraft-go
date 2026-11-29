@@ -7,7 +7,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1082
+const expectedCreativeCatalogSize = 1083
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -32,6 +32,42 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	}
 	if !foundFarmland {
 		t.Fatal("farmland is missing from the Natural creative tab")
+	}
+}
+
+func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
+	total, missing := 0, 0
+	wantUnmatched := map[CreativeCategory]int{
+		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 77, CreativeFunctional: 106,
+		CreativeRedstone: 39, CreativeTools: 73, CreativeCombat: 19, CreativeFood: 3,
+		CreativeMaterials: 0, CreativeSpawnEggs: 79,
+	}
+	for _, category := range []CreativeCategory{
+		CreativeBlocks, CreativeDecoration, CreativeNatural, CreativeFunctional,
+		CreativeRedstone, CreativeTools, CreativeCombat, CreativeFood, CreativeMaterials, CreativeSpawnEggs,
+	} {
+		catalog := CreativeCatalog(category)
+		categoryMissing := 0
+		for _, name := range vanillaCreativeTabOrder[category] {
+			total++
+			found := false
+			for _, item := range catalog {
+				if creativeItemRegistryName(item.ID) == name {
+					found = true
+					break
+				}
+			}
+			if !found {
+				categoryMissing++
+			}
+		}
+		missing += categoryMissing
+		if categoryMissing != wantUnmatched[category] {
+			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
+		}
+	}
+	if total != 1530 || missing != 407 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 407 unmapped", total, missing)
 	}
 }
 

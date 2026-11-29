@@ -196,7 +196,7 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if IsFarmland(blockID) {
 		return []BlockBox{{MaxX: 1, MaxY: 15.0 / 16, MaxZ: 1}}, true
 	}
-	if IsWheatCrop(blockID) {
+	if IsCrop(blockID) {
 		return nil, false
 	}
 	if _, facing, age, ok := ShelfMushroomStateProperties(blockID); ok {

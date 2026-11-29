@@ -3619,9 +3619,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 
 	sel := c.player.Inventory.GetSelectedItem()
-	if sel.ItemID == inventory.ItemWheatSeeds {
+	if cropKind, isCropItem := inventory.CropKindForPlantingItem(sel.ItemID); isCropItem {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget &&
-			c.engine.PlantWheat(c.player.ID, c.targetedPos) {
+			c.engine.PlantCrop(c.player.ID, c.targetedPos, cropKind) {
 			cropPos := world.BlockPos{X: c.targetedPos.X, Y: c.targetedPos.Y + 1, Z: c.targetedPos.Z}
 			c.RebuildAffectedMeshes(cropPos)
 			if c.conn != nil {

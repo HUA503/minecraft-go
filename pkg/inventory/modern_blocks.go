@@ -1112,7 +1112,7 @@ func BlockTextureForState(blockID int32) int32 {
 	if _, ok := FarmlandMoisture(blockID); ok && blockID != 60 {
 		return blockID
 	}
-	if _, ok := WheatCropAge(blockID); ok {
+	if IsCrop(blockID) {
 		return blockID
 	}
 	if _, _, _, ok := BedStateProperties(blockID); ok {

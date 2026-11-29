@@ -23,4 +23,16 @@ func TestFarmlandAndWheatRuntimeStates(t *testing.T) {
 	if WheatCropBlockState(-1) != WheatCropStateBase || WheatCropBlockState(8) != WheatCropStateBase+7 {
 		t.Fatal("crop age helper did not clamp invalid values")
 	}
+	for _, kind := range []CropKind{CropCarrot, CropPotato, CropBeetroot} {
+		for age := 0; age <= CropMaxAge(kind); age++ {
+			state := CropBlockState(kind, age)
+			gotKind, gotAge, ok := CropStateProperties(state)
+			if !ok || gotKind != kind || gotAge != age || !IsReplaceableBlock(state) {
+				t.Fatalf("crop state kind=%d age=%d decoded as (%d, %d, %v)", kind, age, gotKind, gotAge, ok)
+			}
+		}
+		if got, ok := CropKindForPlantingItem(CropPlantingItem(kind)); !ok || got != kind {
+			t.Fatalf("planting item for crop %d decoded as (%d, %v)", kind, got, ok)
+		}
+	}
 }
