@@ -304,22 +304,6 @@ func (c *Chunk) ToNBT() *nbt.CompoundTag {
 
 	root.Put("sections", sectionsList)
 
-	if len(c.ModifiedBlocks) > 0 {
-		modList := &nbt.ListTag{
-			ElementType: nbt.TagCompound,
-			Elements:    make([]nbt.Tag, 0, len(c.ModifiedBlocks)),
-		}
-		for pos, state := range c.ModifiedBlocks {
-			bt := nbt.NewCompound()
-			bt.Put("x", &nbt.IntTag{Value: pos.X})
-			bt.Put("y", &nbt.IntTag{Value: pos.Y})
-			bt.Put("z", &nbt.IntTag{Value: pos.Z})
-			bt.Put("state", &nbt.IntTag{Value: state})
-			modList.Elements = append(modList.Elements, bt)
-		}
-		root.Put("ModifiedBlocks", modList)
-	}
-
 	return root
 }
 

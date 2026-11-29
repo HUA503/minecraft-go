@@ -38,6 +38,44 @@ type Server struct {
 	running        bool
 }
 
+func createInitialSpawnChunk() *world.Chunk {
+	chunk := world.NewChunk(world.ChunkPos{X: 0, Z: 0})
+	for x := int32(0); x < world.ChunkWidth; x++ {
+		for z := int32(0); z < world.ChunkWidth; z++ {
+			chunk.SetBlock(x, -64, z, 1)
+			for y := int32(-63); y <= 60; y++ {
+				chunk.SetBlock(x, y, z, 1)
+			}
+			chunk.SetBlock(x, 61, z, 3)
+			chunk.SetBlock(x, 62, z, 3)
+			chunk.SetBlock(x, 63, z, 3)
+			chunk.SetBlock(x, 64, z, 2)
+		}
+	}
+	chunk.ModifiedBlocks = make(map[world.BlockPos]int32)
+	chunk.IsDirty = false
+	return chunk
+}
+
+func collectSpawnChunkChanges(chunk *world.Chunk) map[world.BlockPos]int32 {
+	changes := make(map[world.BlockPos]int32)
+	if chunk == nil {
+		return changes
+	}
+	baseline := createInitialSpawnChunk()
+	for x := int32(0); x < world.ChunkWidth; x++ {
+		for z := int32(0); z < world.ChunkWidth; z++ {
+			for y := int32(world.MinWorldY); y <= world.MaxWorldY; y++ {
+				state := chunk.GetBlock(x, y, z)
+				if state != baseline.GetBlock(x, y, z) {
+					changes[world.BlockPos{X: x, Y: y, Z: z}] = state
+				}
+			}
+		}
+	}
+	return changes
+}
+
 type ClientSession struct {
 	ID       int32
 	conn     net.Conn
@@ -84,30 +122,13 @@ func NewServer(addr, worldDir string) *Server {
 	if s.saveManager != nil {
 		if loaded, err := s.saveManager.LoadChunk(spawnPos); err == nil && loaded != nil {
 			spawnChunk = loaded
-			for pos, b := range spawnChunk.ModifiedBlocks {
-				s.modifiedBlocks[pos] = b
-			}
-			log.Printf("[Server] Loaded spawn chunk from persistent storage (%d modified blocks)", len(s.modifiedBlocks))
+			s.modifiedBlocks = collectSpawnChunkChanges(spawnChunk)
+			log.Printf("[Server] Loaded spawn chunk from persistent storage (%d blocks differ from the initial spawn terrain)", len(s.modifiedBlocks))
 		}
 	}
 
 	if spawnChunk == nil {
-		// Initialize fresh spawn chunk at (0, 0)
-		spawnChunk = world.NewChunk(spawnPos)
-		for x := int32(0); x < 16; x++ {
-			for z := int32(0); z < 16; z++ {
-				spawnChunk.SetBlock(x, -64, z, 1)
-				for y := int32(-63); y <= 60; y++ {
-					spawnChunk.SetBlock(x, y, z, 1)
-				}
-				spawnChunk.SetBlock(x, 61, z, 3)
-				spawnChunk.SetBlock(x, 62, z, 3)
-				spawnChunk.SetBlock(x, 63, z, 3)
-				spawnChunk.SetBlock(x, 64, z, 2)
-			}
-		}
-		spawnChunk.ModifiedBlocks = make(map[world.BlockPos]int32)
-		spawnChunk.IsDirty = false
+		spawnChunk = createInitialSpawnChunk()
 	}
 	s.simEngine.LoadChunk(spawnPos, spawnChunk)
 

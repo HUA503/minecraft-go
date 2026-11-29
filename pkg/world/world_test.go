@@ -53,6 +53,51 @@ func Test26xRedShrubRuntimeIDSurvivesChunkNBT(t *testing.T) {
 	}
 }
 
+func TestChunkNBTReadsLargeLegacyModifiedBlockListsWithoutRewritingThem(t *testing.T) {
+	const editCount = 20_001 // Five NBT nodes per entry exceeds the former 100,000-node limit.
+	chunk := NewChunk(ChunkPos{})
+	for i := 0; i < editCount; i++ {
+		x := int32(i % ChunkWidth)
+		z := int32((i / ChunkWidth) % ChunkWidth)
+		y := int32(MinWorldY + i/(ChunkWidth*ChunkWidth))
+		chunk.SetBlock(x, y, z, int32(i%255+1))
+	}
+
+	root := chunk.ToNBT()
+	if root.Get("ModifiedBlocks") != nil {
+		t.Fatal("new chunk serialization duplicated section block states as ModifiedBlocks")
+	}
+	legacyEdits := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, editCount)}
+	for pos, state := range chunk.ModifiedBlocks {
+		entry := nbt.NewCompound()
+		entry.Put("x", &nbt.IntTag{Value: pos.X})
+		entry.Put("y", &nbt.IntTag{Value: pos.Y})
+		entry.Put("z", &nbt.IntTag{Value: pos.Z})
+		entry.Put("state", &nbt.IntTag{Value: state})
+		legacyEdits.Elements = append(legacyEdits.Elements, entry)
+	}
+	root.Put("ModifiedBlocks", legacyEdits)
+
+	var encoded bytes.Buffer
+	if err := nbt.NewEncoder(&encoded).EncodeNamed("", root); err != nil {
+		t.Fatalf("encode legacy chunk: %v", err)
+	}
+	_, decoded, err := nbt.NewDecoder(bytes.NewReader(encoded.Bytes())).DecodeNamed()
+	if err != nil {
+		t.Fatalf("decode valid legacy chunk with %d edits: %v", editCount, err)
+	}
+	reloaded, err := ChunkFromNBT(decoded)
+	if err != nil {
+		t.Fatalf("load legacy chunk with %d edits: %v", editCount, err)
+	}
+	if len(reloaded.ModifiedBlocks) != editCount {
+		t.Fatalf("reloaded legacy edit map has %d entries, want %d", len(reloaded.ModifiedBlocks), editCount)
+	}
+	if got, want := reloaded.GetBlock(0, MinWorldY, 0), int32(1); got != want {
+		t.Fatalf("reloaded first edited block = %d, want %d", got, want)
+	}
+}
+
 func TestChunkFromNBTRejectsMissingOrMalformedCoordinates(t *testing.T) {
 	tests := []struct {
 		name string

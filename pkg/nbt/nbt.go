@@ -272,8 +272,12 @@ const (
 	maxNBTBytes      = 64 * 1024 * 1024
 	maxNBTArrayBytes = 64 * 1024 * 1024
 	maxNBTListLength = 100_000
-	maxNBTNodes      = 100_000
-	maxNBTDepth      = 256
+	// A full legacy chunk may carry one ModifiedBlocks compound plus four
+	// scalar tags for each of its 98,304 block positions. Keep enough headroom
+	// to read those existing saves; new chunks no longer emit that redundant
+	// list because Sections already contain the complete block-state snapshot.
+	maxNBTNodes = 600_000
+	maxNBTDepth = 256
 )
 
 func NewDecoder(r io.Reader) *Decoder {
