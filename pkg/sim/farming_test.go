@@ -180,3 +180,32 @@ func TestFarmlandReturnsToDirtWhenItsSupportBreaks(t *testing.T) {
 		t.Fatalf("crop support failure did not drop mature produce and seeds: %v", counts)
 	}
 }
+
+func TestBoneMealAdvancesCropAndOnlyConsumesOnSuccess(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBoneMeal, Count: 2}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	engine.SetBlock(pos.X, pos.Y-1, pos.Z, inventory.FarmlandBlockState(7))
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.CropBlockState(inventory.CropBeetroot, 0))
+	state, ok := engine.UseBoneMealOnCrop(player.ID, pos)
+	if !ok {
+		t.Fatal("bone meal did not advance a growing crop")
+	}
+	kind, age, valid := inventory.CropStateProperties(state)
+	if !valid || kind != inventory.CropBeetroot || age < 2 || age > inventory.CropMaxAge(kind) {
+		t.Fatalf("bone meal produced invalid crop state %d (kind=%d age=%d valid=%v)", state, kind, age, valid)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("bone meal remaining = %d, want 1", got)
+	}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.CropBlockState(inventory.CropBeetroot, inventory.CropMaxAge(inventory.CropBeetroot)))
+	if _, ok := engine.UseBoneMealOnCrop(player.ID, pos); ok {
+		t.Fatal("bone meal advanced a mature crop")
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("failed mature-crop use consumed bone meal; remaining=%d", got)
+	}
+}

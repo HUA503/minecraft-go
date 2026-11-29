@@ -3686,6 +3686,14 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				c.spawnBlockDebris(grown, newState, 6)
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
+			} else if newState, ok := c.engine.UseBoneMealOnCrop(c.player.ID, c.targetedPos); ok {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				c.spawnBlockDebris(c.targetedPos, newState, 6)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+				}
+				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
+				c.placeCooldown = 0.3
 			}
 		}
 		return

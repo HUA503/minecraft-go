@@ -76,6 +76,45 @@ func (e *Engine) PlantCrop(playerID int32, soilPos world.BlockPos, kind inventor
 	return e.getBlockLocked(plantPos.X, plantPos.Y, plantPos.Z) == state
 }
 
+// UseBoneMealOnCrop advances a supported crop by two to five growth stages.
+// Bone meal is consumed only when the crop can grow, except in Creative mode.
+func (e *Engine) UseBoneMealOnCrop(playerID int32, pos world.BlockPos) (int32, bool) {
+	if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return 0, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil || e.CurrentDimension != 0 || e.World[pos.ToChunkPos()] == nil {
+		return 0, false
+	}
+	kind, age, ok := inventory.CropStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !ok || age >= inventory.CropMaxAge(kind) {
+		return 0, false
+	}
+	slotIndex := player.Inventory.SelectedHotbar
+	if slotIndex < 0 || slotIndex >= len(player.Inventory.Slots) {
+		return 0, false
+	}
+	selected := &player.Inventory.Slots[slotIndex]
+	if selected.ItemID != inventory.ItemBoneMeal || selected.Count < 1 {
+		return 0, false
+	}
+	newAge := age + 2 + int(e.nextRandomTickValueLocked()%4)
+	if newAge > inventory.CropMaxAge(kind) {
+		newAge = inventory.CropMaxAge(kind)
+	}
+	state := inventory.CropBlockState(kind, newAge)
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, state)
+	if player.GameMode != 1 {
+		selected.Count--
+		if selected.Count == 0 {
+			*selected = inventory.ItemStack{}
+		}
+	}
+	return state, true
+}
+
 func (e *Engine) farmlandMoistureLocked(pos world.BlockPos) int {
 	for dy := int32(0); dy <= 1; dy++ {
 		for dx := int32(-4); dx <= 4; dx++ {
