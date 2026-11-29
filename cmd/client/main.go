@@ -967,17 +967,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 		}
 
 		if c.saveMgr != nil && c.player != nil {
-			savedInv := make([]world.SavedItemStack, 0, 36)
-			for slotIdx, s := range c.player.Inventory.Slots {
-				if !s.IsEmpty() {
-					savedInv = append(savedInv, world.SavedItemStack{
-						Slot:   slotIdx,
-						ItemID: s.ItemID,
-						Count:  s.Count,
-						Damage: s.Damage,
-					})
-				}
-			}
+			savedInv := savedInventoryStacks(c.player.Inventory)
 			savedArmor := savedArmorStacks(c.player.Inventory)
 			gm := 0
 			if c.isCreative {
@@ -1109,17 +1099,7 @@ func (c *Client) snapshotLevelData() *world.LevelData {
 	if c.genOverworld != nil {
 		seed = c.genOverworld.Seed
 	}
-	inventory := make([]world.SavedItemStack, 0, len(c.player.Inventory.Slots)+1)
-	for slot, stack := range c.player.Inventory.Slots {
-		if stack.IsEmpty() {
-			continue
-		}
-		inventory = append(inventory, world.SavedItemStack{Slot: slot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage})
-	}
-	if !c.player.Inventory.Offhand.IsEmpty() {
-		stack := c.player.Inventory.Offhand
-		inventory = append(inventory, world.SavedItemStack{Slot: world.PlayerOffhandInventorySlot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage})
-	}
+	inventory := savedInventoryStacks(c.player.Inventory)
 	ticks, dayTime := c.engine.GetWorldClock()
 	position := c.player.Position
 	spawnPos := savedWorldSpawn(c.player)
@@ -1137,6 +1117,23 @@ func (c *Client) snapshotLevelData() *world.LevelData {
 			Armor: savedArmorStacks(c.player.Inventory),
 		},
 	}
+}
+
+func savedInventoryStacks(inv *inventory.PlayerInventory) []world.SavedItemStack {
+	if inv == nil {
+		return nil
+	}
+	saved := make([]world.SavedItemStack, 0, len(inv.Slots)+1)
+	for slot, stack := range inv.Slots {
+		if stack.IsEmpty() {
+			continue
+		}
+		saved = append(saved, world.SavedItemStack{Slot: slot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage})
+	}
+	if stack := inv.Offhand; !stack.IsEmpty() {
+		saved = append(saved, world.SavedItemStack{Slot: world.PlayerOffhandInventorySlot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage})
+	}
+	return saved
 }
 
 func (c *Client) recordAutosaveResult(saveErrors []error) {

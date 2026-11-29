@@ -45,3 +45,26 @@ func TestSavedOffhandRestoresFromLegacyPlayerSlot(t *testing.T) {
 		t.Fatalf("offhand item was incorrectly restored to hotbar: %+v", got)
 	}
 }
+
+func TestSavedInventoryStacksIncludesOffhandSlot(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 32, Damage: 2}
+	inv.Offhand = inventory.ItemStack{ItemID: inventory.ItemTorch, Count: 1, Damage: 7}
+
+	saved := savedInventoryStacks(inv)
+	if len(saved) != 2 {
+		t.Fatalf("saved inventory has %d stacks, want hotbar and offhand: %+v", len(saved), saved)
+	}
+	if saved[0] != (world.SavedItemStack{Slot: 0, ItemID: inventory.ItemStone, Count: 32, Damage: 2}) {
+		t.Fatalf("saved hotbar stack = %+v", saved[0])
+	}
+	if saved[1] != (world.SavedItemStack{Slot: world.PlayerOffhandInventorySlot, ItemID: inventory.ItemTorch, Count: 1, Damage: 7}) {
+		t.Fatalf("saved offhand stack = %+v", saved[1])
+	}
+
+	restored := inventory.NewPlayerInventory()
+	restoreSavedInventory(restored, saved)
+	if restored.Offhand != inv.Offhand {
+		t.Fatalf("restored offhand = %+v, want %+v", restored.Offhand, inv.Offhand)
+	}
+}
