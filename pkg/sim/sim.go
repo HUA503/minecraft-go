@@ -1178,6 +1178,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.spawnItemDropLocked(flower, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
+	e.removeUnsupportedCropAbove(playerID, pos, false)
 	e.removeWoodDoorOtherHalf(pos, origBlock)
 	if origBlock == 61 || origBlock == 62 {
 		e.mu.Lock()
@@ -1247,6 +1248,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			dropItem = 295
 		case 37, 38, 45, 49, 50, 87, 89, 121, 150:
 			dropItem = origBlock
+		}
+		if inventory.IsFarmland(origBlock) {
+			dropItem = inventory.ItemDirt
 		}
 		if definition, ok := inventory.ExtendedBlockByID(inventory.BlockItemForState(origBlock)); ok && !inventory.IsExtendedLeaves(origBlock) {
 			if definition.DropsNothing {
@@ -1332,6 +1336,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		}
 		e.mu.Unlock()
 	}
+	e.removeUnsupportedCropAbove(playerID, pos, true)
 	// Java 26.3 cushions are destroyed when their supporting block is broken.
 	// Remove the unsupported block and return its item to the player as well.
 	if pos.Y < world.MaxWorldY {
@@ -1396,6 +1401,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		dropItem = inventory.ItemLapisLazuli
 	case 129: // Emerald Ore -> Emerald
 		dropItem = inventory.ItemEmerald
+	}
+	if inventory.IsFarmland(origBlock) {
+		dropItem = inventory.ItemDirt
 	}
 	if definition, ok := inventory.ExtendedBlockByID(inventory.BlockItemForState(origBlock)); ok && !inventory.IsExtendedLeaves(origBlock) {
 		if definition.DropsNothing {

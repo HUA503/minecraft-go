@@ -123,3 +123,29 @@ func TestPlantWheatRejectsInvalidSoilAndDoesNotConsumeSeed(t *testing.T) {
 		t.Fatalf("failed planting consumed seed: %+v", stack)
 	}
 }
+
+func TestCropIsHarvestedWhenItsFarmlandSupportBreaks(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+	crop := world.BlockPos{X: 8, Y: 64, Z: 8}
+	engine.SetBlock(soil.X, soil.Y, soil.Z, inventory.FarmlandBlockState(7))
+	engine.SetBlock(crop.X, crop.Y, crop.Z, inventory.WheatCropBlockState(7))
+	if got := engine.BreakBlock(player.ID, soil); got != inventory.ItemDirt {
+		t.Fatalf("farmland break returned item %d, want dirt", got)
+	}
+	if got := engine.GetBlock(crop.X, crop.Y, crop.Z); got != 0 {
+		t.Fatalf("unsupported crop remained at %d", got)
+	}
+	counts := make(map[int32]int)
+	for _, stack := range player.Inventory.Slots {
+		if !stack.IsEmpty() {
+			counts[stack.ItemID] += stack.Count
+		}
+	}
+	if counts[inventory.ItemWheat] < 1 || counts[inventory.ItemWheatSeeds] < 1 {
+		t.Fatalf("support loss did not harvest mature wheat: inventory counts=%v", counts)
+	}
+}

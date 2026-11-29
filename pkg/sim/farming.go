@@ -153,6 +153,17 @@ func (e *Engine) breakCropBlock(playerID int32, pos world.BlockPos, state int32,
 	return drops[0].ItemID, true
 }
 
+func (e *Engine) removeUnsupportedCropAbove(playerID int32, supportPos world.BlockPos, collect bool) {
+	cropPos := world.BlockPos{X: supportPos.X, Y: supportPos.Y + 1, Z: supportPos.Z}
+	if !world.ValidBlockCoordinates(cropPos.X, cropPos.Y, cropPos.Z) ||
+		!inventory.IsCrop(e.GetBlock(cropPos.X, cropPos.Y, cropPos.Z)) ||
+		inventory.IsFarmland(e.GetBlock(supportPos.X, supportPos.Y, supportPos.Z)) {
+		return
+	}
+	state := e.GetBlock(cropPos.X, cropPos.Y, cropPos.Z)
+	_, _ = e.breakCropBlock(playerID, cropPos, state, collect)
+}
+
 func (e *Engine) rollCropDrops(kind inventory.CropKind, age int) []inventory.ItemStack {
 	e.mu.Lock()
 	defer e.mu.Unlock()
