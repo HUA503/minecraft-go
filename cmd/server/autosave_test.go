@@ -124,3 +124,27 @@ func TestServerRefusesToReplaceCorruptSpawnChunk(t *testing.T) {
 		t.Fatal("server modified the corrupt region during rejected startup")
 	}
 }
+
+func TestServerRefusesToStartWhenRequestedWorldStorageIsUnavailable(t *testing.T) {
+	worldDir := filepath.Join(t.TempDir(), "world-path-is-a-file")
+	original := []byte("keep this file intact")
+	if err := os.WriteFile(worldDir, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer("127.0.0.1:0", worldDir)
+	if server.startupErr == nil {
+		t.Fatal("server silently accepted unavailable persistent storage")
+	}
+	if err := server.Start(); err == nil {
+		t.Fatal("server started without the requested persistent storage")
+	}
+	server.Stop()
+
+	after, err := os.ReadFile(worldDir)
+	if err != nil {
+		t.Fatalf("read requested storage path after rejected startup: %v", err)
+	}
+	if string(after) != string(original) {
+		t.Fatal("server modified the unavailable storage path")
+	}
+}

@@ -114,7 +114,8 @@ func NewServer(addr, worldDir string) *Server {
 		sm, err := world.NewSaveManager(worldDir)
 		if err == nil {
 			if err := s.simEngine.SetStorage(sm); err != nil {
-				log.Printf("[Server] Warning: failed to init dimension storage: %v", err)
+				s.startupErr = fmt.Errorf("initialize dimension storage: %w", err)
+				log.Printf("[Server] Refusing to run without persistent world storage: %v", s.startupErr)
 				_ = sm.Close()
 			} else {
 				s.saveManager = sm
@@ -128,7 +129,8 @@ func NewServer(addr, worldDir string) *Server {
 				}
 			}
 		} else {
-			log.Printf("[Server] Warning: failed to init SaveManager: %v", err)
+			s.startupErr = fmt.Errorf("initialize world storage: %w", err)
+			log.Printf("[Server] Refusing to run without persistent world storage: %v", s.startupErr)
 		}
 	}
 
