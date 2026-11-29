@@ -458,7 +458,11 @@ func (c *Client) scanSavedWorlds() {
 	c.worldScanResult = result
 	c.worldScanPending = true
 	go func() {
-		result <- loadSavedWorlds()
+		var worlds []render.WorldInfo
+		_ = runClientTaskWithPanicLog("saved world scan", func() {
+			worlds = loadSavedWorlds()
+		})
+		result <- worlds
 	}()
 }
 
@@ -1319,7 +1323,17 @@ func (c *Client) beginServerConnect(address string) {
 	c.serverScreenStatus = "正在连接 " + address + "…"
 	c.connecting = true
 	c.connectResult = make(chan error, 1)
-	go func() { c.connectResult <- c.Connect() }()
+	result := c.connectResult
+	go func() {
+		var connectErr error
+		panicErr := runClientTaskWithPanicLog("server connect", func() {
+			connectErr = c.Connect()
+		})
+		if panicErr != nil {
+			connectErr = panicErr
+		}
+		result <- connectErr
+	}()
 }
 
 func (c *Client) saveServerEntry() {
@@ -5933,6 +5947,20 @@ func main() {
 	}
 
 	runGraphicalWindow(client, *width, *height)
+}
+
+func runClientTaskWithPanicLog(taskName string, task func()) (taskErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			stack := debug.Stack()
+			msg := fmt.Sprintf("CLIENT BACKGROUND TASK PANIC (%s): %v\n\nStack:\n%s", taskName, recovered, stack)
+			log.Print(msg)
+			writeCrashLog(msg)
+			taskErr = fmt.Errorf("%s failed after an unexpected panic: %v", taskName, recovered)
+		}
+	}()
+	task()
+	return nil
 }
 
 func writeCrashLog(contents string) {
