@@ -3281,7 +3281,7 @@ func (c *Client) ExecuteCommand(input string) {
 		case "furnace":
 			itemID = 61
 		default:
-			if id, err := strconv.Atoi(itemStr); err == nil && id > 0 {
+			if id, err := strconv.ParseInt(itemStr, 10, 32); err == nil && id > 0 {
 				itemID = int32(id)
 			} else {
 				c.AddChatMessage("Unknown item: " + itemStr)
@@ -3290,9 +3290,15 @@ func (c *Client) ExecuteCommand(input string) {
 		}
 
 		if c.player != nil && c.player.Inventory != nil {
-			c.player.Inventory.AddItem(itemID, count)
-			c.AddChatMessage(fmt.Sprintf("[Give] Gave %d [%s] to %s", count, itemStr, c.username))
-			sound.PlayHardwareFeedback("minecraft:item.pickup")
+			remaining := c.player.Inventory.AddItem(itemID, count)
+			inserted := count - remaining
+			if inserted > 0 {
+				c.AddChatMessage(fmt.Sprintf("[Give] Gave %d [%s] to %s", inserted, itemStr, c.username))
+				sound.PlayHardwareFeedback("minecraft:item.pickup")
+			}
+			if remaining > 0 {
+				c.AddChatMessage(fmt.Sprintf("[Give] Inventory full; %d [%s] did not fit", remaining, itemStr))
+			}
 		}
 
 	case "/tp":
