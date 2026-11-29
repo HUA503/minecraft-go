@@ -54,3 +54,4 @@ The table counts references in the official category lists that have no matching
 ## Verification log
 
 - 2026-11-29: `go test -count=1 ./...`, `go build ./...`, and Windows/amd64 `go build ./...` passed without launching the GUI. The natural-spawn deadlock regression passed 100 repetitions; interrupted region commit, failed-save dirty retention, and invalid-journal preservation tests passed 20 repetitions. The local `crash.log` has no entry newer than 2026-11-23, so there is no new crash stack to target; this does not establish long-session GUI stability.
+- 2026-11-29 colored-bed batch: full `go test -count=1 ./...`, native and Windows/amd64 builds, `go vet ./...`, and the focused bed inventory/simulation/render tests passed. The GUI was not launched.
