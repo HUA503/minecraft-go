@@ -125,7 +125,8 @@ func NewServer(addr, worldDir string) *Server {
 				} else if os.IsNotExist(loadErr) {
 					s.levelData = &world.LevelData{Seed: 1, DayTime: 6000, SpawnY: 64, LevelName: "Minecraft-Go Server"}
 				} else {
-					log.Printf("[Server] Warning: preserving unreadable level metadata without overwriting it: %v", loadErr)
+					s.startupErr = fmt.Errorf("load persistent level metadata: %w", loadErr)
+					log.Printf("[Server] Refusing to start with unreadable level metadata: %v", s.startupErr)
 				}
 			}
 		} else {

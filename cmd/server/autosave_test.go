@@ -82,6 +82,12 @@ func TestServerDoesNotOverwriteUnreadableLevelMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := NewServer("127.0.0.1:0", worldDir)
+	if server.startupErr == nil {
+		t.Fatal("server accepted unreadable persistent level metadata")
+	}
+	if err := server.Start(); err == nil {
+		t.Fatal("server started with unreadable level metadata")
+	}
 	server.Stop()
 
 	after, err := os.ReadFile(path)
