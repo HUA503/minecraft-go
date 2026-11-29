@@ -3303,13 +3303,17 @@ func (c *Client) ExecuteCommand(input string) {
 		x, err1 := strconv.ParseFloat(parts[1], 64)
 		y, err2 := strconv.ParseFloat(parts[2], 64)
 		z, err3 := strconv.ParseFloat(parts[3], 64)
-		if err1 == nil && err2 == nil && err3 == nil && c.player != nil {
+		if err1 == nil && err2 == nil && err3 == nil && c.player != nil && c.camera != nil &&
+			validSavedPlayerPosition(sim.Vec3{X: x, Y: y, Z: z}) {
 			c.player.Position = sim.Vec3{X: x, Y: y, Z: z}
 			c.camera.X = x
 			c.camera.Y = y + 1.62
 			c.camera.Z = z
+			c.publishPlayerSnapshot()
 			c.EnsureChunksAroundPlayer(x, z, 3)
 			c.AddChatMessage(fmt.Sprintf("[Teleport] Teleported %s to (%.1f, %.1f, %.1f)", c.username, x, y, z))
+		} else {
+			c.AddChatMessage("Invalid teleport coordinates")
 		}
 
 	case "/dimension":
