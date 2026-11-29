@@ -361,13 +361,16 @@ func (e *Engine) UpdateClientPlayerSnapshot(id int32, pos Vec3, gameMode int) {
 }
 
 func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
+	if !validMobType(mobType) || !validPlayerKinematics(pos, 0, 0) {
+		return nil
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	id := e.nextMobID
-	e.nextMobID++
-	mob := NewMobEntity(id, mobType, pos)
-	e.Mobs[id] = mob
-	return mob
+	return e.spawnMobLocked(mobType, pos)
+}
+
+func validMobType(mobType MobType) bool {
+	return mobType >= MobZombie && mobType <= MobSpider
 }
 
 func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemStack, killed bool) {
@@ -2992,6 +2995,9 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 }
 
 func (e *Engine) spawnMobLocked(mobType MobType, pos Vec3) *MobEntity {
+	if !validMobType(mobType) || !validPlayerKinematics(pos, 0, 0) {
+		return nil
+	}
 	id := e.nextMobID
 	e.nextMobID++
 	m := NewMobEntity(id, mobType, pos)
