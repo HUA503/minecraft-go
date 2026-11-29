@@ -690,13 +690,15 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 // mob. The primary target is excluded; the ordinary melee hit already applies
 // its own knockback to that mob.
 func (e *Engine) ApplyMaceSmashKnockback(targetMobID int32, center Vec3, radius, strength float64) {
+	if !validPlayerKinematics(center, 0, 0) ||
+		math.IsNaN(radius) || math.IsInf(radius, 0) || radius <= 0 || radius > 128 ||
+		math.IsNaN(strength) || math.IsInf(strength, 0) || strength <= 0 || strength > 128 {
+		return
+	}
 	e.mobMu.Lock()
 	defer e.mobMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if radius <= 0 || strength <= 0 {
-		return
-	}
 	for id, mob := range e.Mobs {
 		if id == targetMobID || !mob.IsAlive {
 			continue
@@ -2190,6 +2192,9 @@ func (e *Engine) DamagePlayer(id int32, amount float32, reason string) {
 }
 
 func (e *Engine) RespawnPlayer(id int32, spawnPos Vec3) {
+	if !validPlayerKinematics(spawnPos, 0, 0) {
+		return
+	}
 	e.mu.Lock()
 	p, ok := e.Players[id]
 	if ok {
@@ -3225,7 +3230,7 @@ func (e *Engine) SetDragonHealingCrystal(crystalID int32) {
 }
 
 func (e *Engine) damageEnderDragonLocked(damage float32) bool {
-	if e.EnderDragon == nil || !e.EnderDragon.IsAlive || e.EnderDragon.IsDying {
+	if !validDamageAmount(damage) || e.EnderDragon == nil || !e.EnderDragon.IsAlive || e.EnderDragon.IsDying {
 		return false
 	}
 	e.EnderDragon.Health -= damage

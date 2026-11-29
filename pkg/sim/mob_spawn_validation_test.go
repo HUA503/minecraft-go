@@ -141,3 +141,67 @@ func TestSpawnItemDropRejectsInvalidInputsWithoutConsumingID(t *testing.T) {
 		t.Fatalf("valid item drop = %+v, want first ID %d", drop, firstDropID)
 	}
 }
+
+func TestMaceKnockbackRejectsInvalidNumericInputs(t *testing.T) {
+	engine := NewEngine()
+	primary := engine.SpawnMob(MobZombie, Vec3{X: 0, Y: 64, Z: 0})
+	victim := engine.SpawnMob(MobCow, Vec3{X: 1, Y: 64, Z: 0})
+	if primary == nil || victim == nil {
+		t.Fatal("failed to set up mace knockback targets")
+	}
+	invalid := []struct {
+		name     string
+		center   Vec3
+		radius   float64
+		strength float64
+	}{
+		{name: "nan center", center: Vec3{X: math.NaN()}, radius: 3, strength: 1},
+		{name: "nan radius", center: Vec3{}, radius: math.NaN(), strength: 1},
+		{name: "infinite radius", center: Vec3{}, radius: math.Inf(1), strength: 1},
+		{name: "negative radius", center: Vec3{}, radius: -1, strength: 1},
+		{name: "nan strength", center: Vec3{}, radius: 3, strength: math.NaN()},
+		{name: "infinite strength", center: Vec3{}, radius: 3, strength: math.Inf(1)},
+		{name: "excessive strength", center: Vec3{}, radius: 3, strength: 129},
+	}
+	for _, test := range invalid {
+		t.Run(test.name, func(t *testing.T) {
+			engine.ApplyMaceSmashKnockback(primary.ID, test.center, test.radius, test.strength)
+			if victim.Velocity != (Vec3{}) {
+				t.Fatalf("invalid knockback changed velocity to %+v", victim.Velocity)
+			}
+		})
+	}
+}
+
+func TestRespawnRejectsInvalidPositionWithoutResurrectingPlayer(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("tester", [16]byte{}, Vec3{X: 1, Y: 64, Z: 1})
+	engine.DamagePlayer(player.ID, 1000, "command")
+	if player.IsAlive {
+		t.Fatal("test setup did not kill the player")
+	}
+	originalPosition := player.Position
+	for _, pos := range []Vec3{
+		{X: math.NaN(), Y: 64, Z: 1},
+		{X: 1, Y: math.Inf(1), Z: 1},
+		{X: 30_000_000, Y: 64, Z: 1},
+	} {
+		engine.RespawnPlayer(player.ID, pos)
+		if player.IsAlive || player.Position != originalPosition || player.SpawnPos != originalPosition {
+			t.Fatalf("invalid respawn at %+v changed player state: alive=%v pos=%+v spawn=%+v", pos, player.IsAlive, player.Position, player.SpawnPos)
+		}
+	}
+}
+
+func TestEnderDragonRejectsInvalidDamageWithoutHealthCorruption(t *testing.T) {
+	engine := NewEngine()
+	engine.EnderDragon = &EnderDragon{Health: 200, IsAlive: true}
+	for _, damage := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		if engine.DamageEnderDragon(damage) {
+			t.Fatalf("invalid dragon damage %v reported a kill", damage)
+		}
+		if engine.EnderDragon.Health != 200 || !engine.EnderDragon.IsAlive || engine.EnderDragon.IsDying {
+			t.Fatalf("invalid damage %v changed dragon state: %+v", damage, engine.EnderDragon)
+		}
+	}
+}
