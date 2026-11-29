@@ -154,19 +154,45 @@ func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
 		return
 	}
 	soil := e.getBlockLocked(pos.X, pos.Y-1, pos.Z)
-	moisture, farmland := inventory.FarmlandMoisture(soil)
+	_, farmland := inventory.FarmlandMoisture(soil)
 	if !farmland {
 		return
 	}
-	// Crops advance only on occasional random ticks; hydrated farmland grows
-	// roughly three times as often as dry farmland in this simplified model.
-	chance := uint64(18)
-	if moisture > 0 || e.farmlandMoistureLocked(world.BlockPos{X: pos.X, Y: pos.Y - 1, Z: pos.Z}) > 0 {
-		chance = 6
-	}
-	if e.nextRandomTickValueLocked()%chance == 0 {
+	speed := e.cropGrowthSpeedLocked(pos, kind)
+	bound := uint64(25/speed) + 1
+	if e.nextRandomTickValueLocked()%bound == 0 {
 		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CropBlockState(kind, age+1))
 	}
+}
+
+func (e *Engine) cropGrowthSpeedLocked(cropPos world.BlockPos, kind inventory.CropKind) float64 {
+	speed := 1.0
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dz := int32(-1); dz <= 1; dz++ {
+			soilPos := world.BlockPos{X: cropPos.X + dx, Y: cropPos.Y - 1, Z: cropPos.Z + dz}
+			soil := e.getBlockLocked(soilPos.X, soilPos.Y, soilPos.Z)
+			moisture, ok := inventory.FarmlandMoisture(soil)
+			if !ok {
+				continue
+			}
+			soilSpeed := 1.0
+			if moisture > 0 {
+				soilSpeed = 3.0
+			}
+			if dx != 0 || dz != 0 {
+				soilSpeed /= 4.0
+			}
+			speed += soilSpeed
+		}
+	}
+	for _, offset := range [][2]int32{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+		neighbor := e.getBlockLocked(cropPos.X+offset[0], cropPos.Y, cropPos.Z+offset[1])
+		neighborKind, _, isCrop := inventory.CropStateProperties(neighbor)
+		if isCrop && neighborKind == kind {
+			return speed / 2
+		}
+	}
+	return speed
 }
 
 func (e *Engine) breakCropBlock(playerID int32, pos world.BlockPos, state int32, collect bool) (int32, bool) {

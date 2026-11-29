@@ -249,3 +249,42 @@ func TestBoneMealRejectsCropWithoutFarmlandSupport(t *testing.T) {
 		t.Fatalf("failed bone-meal use consumed item; count=%d", got)
 	}
 }
+
+func TestCropGrowthSpeedUsesHydratedNeighboringFarmlandAndRowPenalty(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	engine.SetBlock(pos.X, pos.Y-1, pos.Z, inventory.FarmlandBlockState(0))
+	engine.mu.Lock()
+	drySpeed := engine.cropGrowthSpeedLocked(pos, inventory.CropWheat)
+	engine.mu.Unlock()
+	if drySpeed != 2 {
+		t.Fatalf("dry center farmland growth speed = %.2f, want 2", drySpeed)
+	}
+	engine.SetBlock(pos.X, pos.Y-1, pos.Z, inventory.FarmlandBlockState(7))
+	engine.mu.Lock()
+	centerHydratedSpeed := engine.cropGrowthSpeedLocked(pos, inventory.CropWheat)
+	engine.mu.Unlock()
+	if centerHydratedSpeed != 4 {
+		t.Fatalf("hydrated center farmland growth speed = %.2f, want 4", centerHydratedSpeed)
+	}
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dz := int32(-1); dz <= 1; dz++ {
+			engine.SetBlock(pos.X+dx, pos.Y-1, pos.Z+dz, inventory.FarmlandBlockState(7))
+		}
+	}
+	engine.mu.Lock()
+	fullPlotSpeed := engine.cropGrowthSpeedLocked(pos, inventory.CropWheat)
+	engine.mu.Unlock()
+	if fullPlotSpeed != 10 {
+		t.Fatalf("fully hydrated 3x3 farmland growth speed = %.2f, want 10", fullPlotSpeed)
+	}
+	engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.CropBlockState(inventory.CropWheat, 1))
+	engine.mu.Lock()
+	rowSpeed := engine.cropGrowthSpeedLocked(pos, inventory.CropWheat)
+	engine.mu.Unlock()
+	if rowSpeed != fullPlotSpeed/2 {
+		t.Fatalf("same-crop row growth speed = %.2f, want half of %.2f", rowSpeed, fullPlotSpeed)
+	}
+}
