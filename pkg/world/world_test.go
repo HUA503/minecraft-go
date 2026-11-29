@@ -753,7 +753,7 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 			Hunger:     16,
 			Saturation: 3.25,
 			Absorption: 4,
-			Effects:    []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 1}},
+			Effects:    []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 200}},
 			GameMode:   0,
 			Inventory: []SavedItemStack{
 				{Slot: 0, ItemID: 270, Count: 1, Damage: 5},
@@ -1110,4 +1110,130 @@ func TestSaveLevelPreservesUnknownTagsAndRefusesUnreadableExistingFile(t *testin
 			t.Fatal("refusing to save modified malformed player inventory")
 		}
 	})
+}
+
+func TestLoadLevelRejectsMalformedArmorEffectsAndAdvancements(t *testing.T) {
+	tests := []struct {
+		name       string
+		rejectSave bool
+		mutate     func(*testing.T, *nbt.CompoundTag)
+	}{
+		{
+			name:       "armor list has wrong tag type",
+			rejectSave: true,
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("ArmorItems", &nbt.StringTag{Value: "not armor"})
+			},
+		},
+		{
+			name:       "duplicate armor slots",
+			rejectSave: true,
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list := player.Get("ArmorItems").(*nbt.ListTag)
+				list.Elements = append(list.Elements, list.Elements[0])
+			},
+		},
+		{
+			name:       "active effects has wrong tag type",
+			rejectSave: true,
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("ActiveEffects", &nbt.StringTag{Value: "not effects"})
+			},
+		},
+		{
+			name:       "effect is incomplete",
+			rejectSave: true,
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list := player.Get("ActiveEffects").(*nbt.ListTag)
+				delete(list.Elements[0].(*nbt.CompoundTag).Value, "duration")
+			},
+		},
+		{
+			name:       "advancements has wrong tag type",
+			rejectSave: true,
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("Advancements", &nbt.IntTag{Value: 1})
+			},
+		},
+		{
+			name:       "advancement element has wrong tag type",
+			rejectSave: true,
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list := player.Get("Advancements").(*nbt.ListTag)
+				list.ElementType = nbt.TagInt
+				list.Elements[0] = &nbt.IntTag{Value: 1}
+			},
+		},
+		{
+			name:       "position has wrong list shape",
+			rejectSave: true,
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("Pos", &nbt.ListTag{ElementType: nbt.TagDouble, Elements: []nbt.Tag{&nbt.DoubleTag{Value: 1}}})
+			},
+		},
+		{
+			name:       "health has wrong tag type",
+			rejectSave: true,
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("Health", &nbt.IntTag{Value: 20})
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			manager, err := NewSaveManager(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer manager.Close()
+			level := &LevelData{Seed: 42, LevelName: "player metadata preservation", GameMode: 0,
+				Player: &PlayerSaveData{X: 1, Y: 64, Z: 2, Health: 20, Hunger: 20, Saturation: 5,
+					Effects:      []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 1}},
+					Inventory:    []SavedItemStack{{Slot: 0, ItemID: 1, Count: 1}},
+					Armor:        []SavedItemStack{{Slot: 0, ItemID: 2, Count: 1}},
+					Advancements: []string{"minecraft:story/root"}}}
+			if err := manager.SaveLevel(level); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "level.dat")
+			encoded, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, root, err := nbt.ReadGzipped(bytes.NewReader(encoded))
+			if err != nil {
+				t.Fatal(err)
+			}
+			player := root.Get("Data").(*nbt.CompoundTag).Get("Player").(*nbt.CompoundTag)
+			test.mutate(t, player)
+			var malformed bytes.Buffer
+			if err := nbt.WriteGzipped(&malformed, "", root); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, malformed.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			preserved, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := manager.LoadLevel(); err == nil {
+				t.Fatal("LoadLevel accepted malformed player metadata")
+			}
+			if test.rejectSave {
+				if err := manager.SaveLevel(level); err == nil {
+					t.Fatal("SaveLevel replaced malformed player metadata")
+				}
+			}
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(after, preserved) {
+				t.Fatal("rejected malformed player metadata modified level.dat")
+			}
+		})
+	}
 }

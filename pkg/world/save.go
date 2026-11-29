@@ -225,14 +225,47 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		if !ok || existingData == nil {
 			return fmt.Errorf("refuse to replace invalid level.dat: missing Data compound")
 		}
+		for _, field := range []struct {
+			name   string
+			typeID nbt.TagType
+		}{
+			{"RandomSeed", nbt.TagLong}, {"Time", nbt.TagLong}, {"DayTime", nbt.TagLong},
+			{"SpawnX", nbt.TagInt}, {"SpawnY", nbt.TagInt}, {"SpawnZ", nbt.TagInt},
+			{"LevelName", nbt.TagString}, {"GameType", nbt.TagInt},
+		} {
+			if err := validateOptionalTagType(existingData, field.name, field.typeID); err != nil {
+				return fmt.Errorf("refuse to replace invalid level.dat: %w", err)
+			}
+		}
 		if playerRaw := existingData.Get("Player"); playerRaw != nil {
 			playerTag, ok := playerRaw.(*nbt.CompoundTag)
 			if !ok || playerTag == nil {
 				return fmt.Errorf("refuse to replace invalid level.dat: Player is not a compound")
 			}
 			if data.Player != nil {
-				if _, err := loadSavedInventory(playerTag); err != nil {
-					return fmt.Errorf("refuse to replace invalid level.dat player inventory: %w", err)
+				for _, validate := range []struct {
+					name string
+					load func(*nbt.CompoundTag) error
+				}{
+					{"inventory", func(tag *nbt.CompoundTag) error { _, err := loadSavedInventory(tag); return err }},
+					{"armor", func(tag *nbt.CompoundTag) error { _, err := loadSavedArmor(tag); return err }},
+					{"active effects", func(tag *nbt.CompoundTag) error { _, err := loadSavedEffects(tag); return err }},
+					{"advancements", func(tag *nbt.CompoundTag) error { _, err := loadSavedAdvancements(tag); return err }},
+					{"Health", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "Health", nbt.TagFloat) }},
+					{"foodLevel", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "foodLevel", nbt.TagInt) }},
+					{"foodSaturationLevel", func(tag *nbt.CompoundTag) error {
+						return validateOptionalTagType(tag, "foodSaturationLevel", nbt.TagFloat)
+					}},
+					{"AbsorptionAmount", func(tag *nbt.CompoundTag) error {
+						return validateOptionalTagType(tag, "AbsorptionAmount", nbt.TagFloat)
+					}},
+					{"playerGameType", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "playerGameType", nbt.TagInt) }},
+					{"Pos", func(tag *nbt.CompoundTag) error { return validateOptionalPlayerList(tag, "Pos", nbt.TagDouble, 3) }},
+					{"Rotation", func(tag *nbt.CompoundTag) error { return validateOptionalPlayerList(tag, "Rotation", nbt.TagFloat, 2) }},
+				} {
+					if err := validate.load(playerTag); err != nil {
+						return fmt.Errorf("refuse to replace invalid level.dat player %s: %w", validate.name, err)
+					}
 				}
 			}
 		}
@@ -380,7 +413,7 @@ func validateLevelDataForSave(data *LevelData) error {
 		return fmt.Errorf("player hunger %d does not fit the saved byte field", p.Hunger)
 	}
 	for _, effect := range p.Effects {
-		if effect.ID == "" || len(effect.ID) > 128 || effect.DurationTicks <= 0 || effect.Amplifier < 0 || effect.Amplifier > 127 {
+		if effect.ID == "" || len(effect.ID) > 128 || effect.DurationTicks <= 0 || int64(effect.DurationTicks) > 1<<31-1 || effect.Amplifier < 0 || effect.Amplifier > 255 {
 			return fmt.Errorf("invalid player status effect %q", effect.ID)
 		}
 	}
@@ -405,6 +438,30 @@ func validateLevelDataForSave(data *LevelData) error {
 	}
 	if err := validateStacks("armor", p.Armor, true); err != nil {
 		return err
+	}
+	return nil
+}
+
+func validateOptionalTagType(tag *nbt.CompoundTag, key string, expected nbt.TagType) error {
+	if raw := tag.Get(key); raw != nil && raw.Type() != expected {
+		return fmt.Errorf("invalid %s tag: expected %s, got %s", key, expected, raw.Type())
+	}
+	return nil
+}
+
+func validateOptionalPlayerList(tag *nbt.CompoundTag, key string, elementType nbt.TagType, count int) error {
+	raw := tag.Get(key)
+	if raw == nil {
+		return nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok || len(list.Elements) != count || list.ElementType != elementType {
+		return fmt.Errorf("invalid player %s tag: expected a list of %d %s values", key, count, elementType)
+	}
+	for index, element := range list.Elements {
+		if element == nil || element.Type() != elementType {
+			return fmt.Errorf("invalid player %s element %d: expected %s", key, index, elementType)
+		}
 	}
 	return nil
 }
@@ -473,6 +530,129 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 	return stacks, nil
 }
 
+func loadSavedArmor(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
+	raw := tag.Get("ArmorItems")
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok {
+		return nil, fmt.Errorf("invalid level.dat player armor: expected TAG_List, got %s", raw.Type())
+	}
+	if len(list.Elements) == 0 {
+		return nil, nil
+	}
+	if list.ElementType != nbt.TagCompound {
+		return nil, fmt.Errorf("invalid level.dat player armor: expected compound elements, got %s", list.ElementType)
+	}
+
+	stacks := make([]SavedItemStack, 0, len(list.Elements))
+	seenSlots := make(map[int]struct{}, len(list.Elements))
+	for index, element := range list.Elements {
+		item, ok := element.(*nbt.CompoundTag)
+		if !ok || item == nil {
+			return nil, fmt.Errorf("invalid level.dat player armor entry %d: expected TAG_Compound", index)
+		}
+		slotTag, hasSlot := item.Get("Slot").(*nbt.ByteTag)
+		countTag, hasCount := item.Get("Count").(*nbt.ByteTag)
+		var itemID int32
+		var hasID bool
+		switch idTag := item.Get("id").(type) {
+		case *nbt.IntTag:
+			itemID, hasID = idTag.Value, true
+		case *nbt.ShortTag:
+			itemID, hasID = int32(idTag.Value), true
+		}
+		damage := int32(0)
+		if damageRaw := item.Get("Damage"); damageRaw != nil {
+			damageTag, valid := damageRaw.(*nbt.ShortTag)
+			if !valid || damageTag.Value < 0 {
+				return nil, fmt.Errorf("invalid level.dat player armor entry %d: malformed Damage tag", index)
+			}
+			damage = int32(damageTag.Value)
+		}
+		if !hasSlot && !hasCount && !hasID && item.Get("Damage") == nil {
+			continue
+		}
+		if !hasCount || !hasID {
+			return nil, fmt.Errorf("invalid level.dat player armor entry %d: incomplete stack", index)
+		}
+		slot := index
+		if hasSlot {
+			slot = int(slotTag.Value)
+		} else if len(list.Elements) != 4 {
+			return nil, fmt.Errorf("invalid level.dat player armor entry %d: missing Slot tag", index)
+		}
+		if slot < 0 || slot >= 4 || itemID <= 0 || countTag.Value <= 0 {
+			return nil, fmt.Errorf("invalid level.dat player armor entry %d: slot %d, item id %d, or count %d is invalid", index, slot, itemID, countTag.Value)
+		}
+		if _, duplicate := seenSlots[slot]; duplicate {
+			return nil, fmt.Errorf("invalid level.dat player armor: duplicate slot %d", slot)
+		}
+		seenSlots[slot] = struct{}{}
+		stacks = append(stacks, SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage)})
+	}
+	return stacks, nil
+}
+
+func loadSavedEffects(tag *nbt.CompoundTag) ([]PlayerStatusEffect, error) {
+	raw := tag.Get("ActiveEffects")
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok {
+		return nil, fmt.Errorf("invalid level.dat active effects: expected TAG_List, got %s", raw.Type())
+	}
+	if len(list.Elements) == 0 {
+		return nil, nil
+	}
+	if list.ElementType != nbt.TagCompound {
+		return nil, fmt.Errorf("invalid level.dat active effects: expected compound elements, got %s", list.ElementType)
+	}
+	effects := make([]PlayerStatusEffect, 0, len(list.Elements))
+	for index, element := range list.Elements {
+		effectTag, ok := element.(*nbt.CompoundTag)
+		if !ok || effectTag == nil {
+			return nil, fmt.Errorf("invalid level.dat active effect %d: expected TAG_Compound", index)
+		}
+		idTag, hasID := effectTag.Get("id").(*nbt.StringTag)
+		durationTag, hasDuration := effectTag.Get("duration").(*nbt.IntTag)
+		amplifierTag, hasAmplifier := effectTag.Get("amplifier").(*nbt.ByteTag)
+		if !hasID || !hasDuration || !hasAmplifier || idTag.Value == "" || len(idTag.Value) > 128 || durationTag.Value <= 0 {
+			return nil, fmt.Errorf("invalid level.dat active effect %d: incomplete or invalid fields", index)
+		}
+		effects = append(effects, PlayerStatusEffect{ID: idTag.Value, DurationTicks: int(durationTag.Value), Amplifier: int(uint8(amplifierTag.Value))})
+	}
+	return effects, nil
+}
+
+func loadSavedAdvancements(tag *nbt.CompoundTag) ([]string, error) {
+	raw := tag.Get("Advancements")
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok {
+		return nil, fmt.Errorf("invalid level.dat advancements: expected TAG_List, got %s", raw.Type())
+	}
+	if len(list.Elements) == 0 {
+		return nil, nil
+	}
+	if list.ElementType != nbt.TagString {
+		return nil, fmt.Errorf("invalid level.dat advancements: expected string elements, got %s", list.ElementType)
+	}
+	ids := make([]string, 0, len(list.Elements))
+	for index, element := range list.Elements {
+		idTag, ok := element.(*nbt.StringTag)
+		if !ok || idTag == nil || idTag.Value == "" || len(idTag.Value) > 256 {
+			return nil, fmt.Errorf("invalid level.dat advancement %d: invalid id", index)
+		}
+		ids = append(ids, idTag.Value)
+	}
+	return ids, nil
+}
+
 // LoadLevel reads level.dat if present.
 func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 	sm.mu.Lock()
@@ -496,6 +676,18 @@ func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 	if !ok || dataTag == nil {
 		return nil, fmt.Errorf("invalid level.dat: missing Data compound")
 	}
+	for _, field := range []struct {
+		name   string
+		typeID nbt.TagType
+	}{
+		{"RandomSeed", nbt.TagLong}, {"Time", nbt.TagLong}, {"DayTime", nbt.TagLong},
+		{"SpawnX", nbt.TagInt}, {"SpawnY", nbt.TagInt}, {"SpawnZ", nbt.TagInt},
+		{"LevelName", nbt.TagString}, {"GameType", nbt.TagInt},
+	} {
+		if err := validateOptionalTagType(dataTag, field.name, field.typeID); err != nil {
+			return nil, fmt.Errorf("invalid level.dat Data: %w", err)
+		}
+	}
 
 	res := &LevelData{
 		Seed:      dataTag.GetLong("RandomSeed"),
@@ -517,54 +709,77 @@ func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 			Health:     20.0,
 			Hunger:     20,
 			Saturation: 5.0,
-			GameMode:   int(pTag.GetInt("playerGameType")),
 		}
-		if hTag, hasH := pTag.Get("Health").(*nbt.FloatTag); hasH {
-			pd.Health = hTag.Value
+		if raw := pTag.Get("playerGameType"); raw != nil {
+			gameModeTag, ok := raw.(*nbt.IntTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player playerGameType: expected TAG_Int")
+			}
+			pd.GameMode = int(gameModeTag.Value)
 		}
-		if fTag, hasF := pTag.Get("foodLevel").(*nbt.IntTag); hasF {
-			pd.Hunger = int(fTag.Value)
+		if raw := pTag.Get("Health"); raw != nil {
+			healthTag, ok := raw.(*nbt.FloatTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player Health: expected TAG_Float")
+			}
+			pd.Health = healthTag.Value
 		}
-		if saturationTag, ok := pTag.Get("foodSaturationLevel").(*nbt.FloatTag); ok {
+		if raw := pTag.Get("foodLevel"); raw != nil {
+			foodTag, ok := raw.(*nbt.IntTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player foodLevel: expected TAG_Int")
+			}
+			pd.Hunger = int(foodTag.Value)
+		}
+		if raw := pTag.Get("foodSaturationLevel"); raw != nil {
+			saturationTag, ok := raw.(*nbt.FloatTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player foodSaturationLevel: expected TAG_Float")
+			}
 			pd.Saturation = saturationTag.Value
 		}
-		if absorptionTag, ok := pTag.Get("AbsorptionAmount").(*nbt.FloatTag); ok {
+		if raw := pTag.Get("AbsorptionAmount"); raw != nil {
+			absorptionTag, ok := raw.(*nbt.FloatTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player AbsorptionAmount: expected TAG_Float")
+			}
 			pd.Absorption = absorptionTag.Value
 		}
-		if effects, ok := pTag.Get("ActiveEffects").(*nbt.ListTag); ok {
-			for _, raw := range effects.Elements {
-				effectTag, ok := raw.(*nbt.CompoundTag)
-				if !ok || effectTag == nil {
-					continue
+		pd.Effects, err = loadSavedEffects(pTag)
+		if err != nil {
+			return nil, err
+		}
+
+		if raw := pTag.Get("Pos"); raw != nil {
+			posList, ok := raw.(*nbt.ListTag)
+			if !ok || len(posList.Elements) != 3 || posList.ElementType != nbt.TagDouble {
+				return nil, fmt.Errorf("invalid level.dat player Pos: expected a list of three doubles")
+			}
+			coords := [3]*float64{&pd.X, &pd.Y, &pd.Z}
+			for index, element := range posList.Elements {
+				doubleTag, ok := element.(*nbt.DoubleTag)
+				if !ok {
+					return nil, fmt.Errorf("invalid level.dat player Pos element %d: expected TAG_Double", index)
 				}
-				id := effectTag.GetString("id")
-				duration := int(effectTag.GetInt("duration"))
-				amplifier := int(effectTag.GetByte("amplifier"))
-				if id == "" || len(id) > 128 || duration <= 0 || amplifier < 0 || amplifier > 255 {
-					continue
-				}
-				pd.Effects = append(pd.Effects, PlayerStatusEffect{ID: id, DurationTicks: duration, Amplifier: amplifier})
+				*coords[index] = doubleTag.Value
 			}
 		}
 
-		if posList, ok := pTag.Get("Pos").(*nbt.ListTag); ok && len(posList.Elements) >= 3 {
-			if d0, ok := posList.Elements[0].(*nbt.DoubleTag); ok {
-				pd.X = d0.Value
+		if raw := pTag.Get("Rotation"); raw != nil {
+			rotationList, ok := raw.(*nbt.ListTag)
+			if !ok || len(rotationList.Elements) != 2 || rotationList.ElementType != nbt.TagFloat {
+				return nil, fmt.Errorf("invalid level.dat player Rotation: expected a list of two floats")
 			}
-			if d1, ok := posList.Elements[1].(*nbt.DoubleTag); ok {
-				pd.Y = d1.Value
-			}
-			if d2, ok := posList.Elements[2].(*nbt.DoubleTag); ok {
-				pd.Z = d2.Value
-			}
-		}
-
-		if rotList, ok := pTag.Get("Rotation").(*nbt.ListTag); ok && len(rotList.Elements) >= 2 {
-			if r0, ok := rotList.Elements[0].(*nbt.FloatTag); ok {
-				pd.Yaw = r0.Value
-			}
-			if r1, ok := rotList.Elements[1].(*nbt.FloatTag); ok {
-				pd.Pitch = r1.Value
+			for index, element := range rotationList.Elements {
+				rotationTag, ok := element.(*nbt.FloatTag)
+				if !ok {
+					return nil, fmt.Errorf("invalid level.dat player Rotation element %d: expected TAG_Float", index)
+				}
+				if index == 0 {
+					pd.Yaw = rotationTag.Value
+				} else {
+					pd.Pitch = rotationTag.Value
+				}
 			}
 		}
 
@@ -572,24 +787,18 @@ func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 		if err != nil {
 			return nil, err
 		}
-		if armorList, ok := pTag.Get("ArmorItems").(*nbt.ListTag); ok {
-			for _, itemRaw := range armorList.Elements {
-				if itemComp, ok := itemRaw.(*nbt.CompoundTag); ok {
-					pd.Armor = append(pd.Armor, SavedItemStack{
-						Slot: int(itemComp.GetByte("Slot")), ItemID: itemComp.GetInt("id"),
-						Count: int(itemComp.GetByte("Count")), Damage: int(itemComp.GetShort("Damage")),
-					})
-				}
-			}
+		pd.Armor, err = loadSavedArmor(pTag)
+		if err != nil {
+			return nil, err
 		}
-		if advancements, ok := pTag.Get("Advancements").(*nbt.ListTag); ok {
-			for _, raw := range advancements.Elements {
-				if id, ok := raw.(*nbt.StringTag); ok && id.Value != "" {
-					pd.Advancements = append(pd.Advancements, id.Value)
-				}
-			}
+		pd.Advancements, err = loadSavedAdvancements(pTag)
+		if err != nil {
+			return nil, err
 		}
 		res.Player = pd
+	}
+	if err := validateLevelDataForSave(res); err != nil {
+		return nil, fmt.Errorf("invalid level.dat contents: %w", err)
 	}
 
 	return res, nil
