@@ -60,3 +60,39 @@ func TestPickupAdvancementUsesLocalPlayerItemEvent(t *testing.T) {
 		t.Fatal("another player's diamond pickup unlocked a local advancement")
 	}
 }
+
+func TestFurnaceOutputUnlocksAdvancementOnlyWhenCollected(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	furnace := &inventory.FurnaceBlockEntity{OutputSlot: inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}}
+
+	if !client.collectFurnaceOutput(furnace) {
+		t.Fatal("expected empty cursor to collect furnace output")
+	}
+	if client.cursorItem.ItemID != inventory.ItemIronIngot || client.cursorItem.Count != 1 {
+		t.Fatalf("collected cursor item = %+v, want one iron ingot", client.cursorItem)
+	}
+	if !furnace.OutputSlot.IsEmpty() {
+		t.Fatalf("furnace output was not cleared: %+v", furnace.OutputSlot)
+	}
+	if !client.advancements["minecraft:story/smelt_iron"] {
+		t.Fatal("collecting a smelted iron ingot did not unlock smelt_iron")
+	}
+}
+
+func TestFurnaceOutputBlockedCursorDoesNotUnlockAdvancement(t *testing.T) {
+	client := &Client{
+		cursorItem:   inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1},
+		advancements: make(map[string]bool),
+	}
+	furnace := &inventory.FurnaceBlockEntity{OutputSlot: inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}}
+
+	if client.collectFurnaceOutput(furnace) {
+		t.Fatal("collected furnace output into an incompatible cursor")
+	}
+	if client.advancements["minecraft:story/smelt_iron"] {
+		t.Fatal("smelt_iron unlocked although the output was not collected")
+	}
+	if furnace.OutputSlot.ItemID != inventory.ItemIronIngot || furnace.OutputSlot.Count != 1 {
+		t.Fatalf("blocked output was changed: %+v", furnace.OutputSlot)
+	}
+}

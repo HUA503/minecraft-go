@@ -4344,6 +4344,25 @@ func (c *Client) recordObtainedItem(itemID int32) {
 	}
 }
 
+// collectFurnaceOutput transfers a completed smelting result to the cursor and
+// records inventory-based advancement criteria only when that transfer succeeds.
+func (c *Client) collectFurnaceOutput(furnace *inventory.FurnaceBlockEntity) bool {
+	if furnace == nil || furnace.OutputSlot.IsEmpty() {
+		return false
+	}
+	itemID := furnace.OutputSlot.ItemID
+	if c.cursorItem.IsEmpty() {
+		c.cursorItem = furnace.OutputSlot
+	} else if c.cursorItem.ItemID == itemID && c.cursorItem.Count+furnace.OutputSlot.Count <= 64 {
+		c.cursorItem.Count += furnace.OutputSlot.Count
+	} else {
+		return false
+	}
+	furnace.OutputSlot = inventory.ItemStack{}
+	c.recordObtainedItem(itemID)
+	return true
+}
+
 func isLogItem(itemID int32) bool {
 	if itemID == 17 || itemID == 22 { // Legacy oak and spruce logs.
 		return true
@@ -6862,15 +6881,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 			}
 			if btn == 1 { // Left click
 				if hit.Type == render.SlotFurnaceOutput {
-					if !furnace.OutputSlot.IsEmpty() {
-						if c.cursorItem.IsEmpty() {
-							c.cursorItem = furnace.OutputSlot
-							furnace.OutputSlot = inventory.ItemStack{}
-						} else if c.cursorItem.ItemID == furnace.OutputSlot.ItemID && c.cursorItem.Count+furnace.OutputSlot.Count <= 64 {
-							c.cursorItem.Count += furnace.OutputSlot.Count
-							furnace.OutputSlot = inventory.ItemStack{}
-						}
-					}
+					c.collectFurnaceOutput(furnace)
 					return
 				}
 				if hit.Type == render.SlotFurnaceInput {
