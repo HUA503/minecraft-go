@@ -197,6 +197,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	if data == nil {
 		return nil
 	}
+	if err := validateLevelDataForSave(data); err != nil {
+		return err
+	}
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 	if sm.closed {
@@ -307,6 +310,64 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	}
 	if err := replaceFile(tmpPath, datPath); err != nil {
 		return fmt.Errorf("replace level.dat: %w", err)
+	}
+	return nil
+}
+
+// validateLevelDataForSave prevents narrowing conversions in the player NBT
+// serializer from silently wrapping values and corrupting an otherwise valid
+// world save. In particular, inventory counts/slots use signed bytes and item
+// damage uses a signed short in the legacy player format.
+func validateLevelDataForSave(data *LevelData) error {
+	if data.GameMode < 0 || data.GameMode > 3 {
+		return fmt.Errorf("invalid world game mode %d", data.GameMode)
+	}
+	if data.Player == nil {
+		return nil
+	}
+	p := data.Player
+	if p.GameMode < 0 || p.GameMode > 3 {
+		return fmt.Errorf("invalid player game mode %d", p.GameMode)
+	}
+	for name, value := range map[string]float64{
+		"X": float64(p.X), "Y": float64(p.Y), "Z": float64(p.Z),
+		"Yaw": float64(p.Yaw), "Pitch": float64(p.Pitch),
+		"Health": float64(p.Health), "Saturation": float64(p.Saturation),
+		"Absorption": float64(p.Absorption),
+	} {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return fmt.Errorf("invalid non-finite player %s", name)
+		}
+	}
+	if p.Hunger < 0 || p.Hunger > 127 {
+		return fmt.Errorf("player hunger %d does not fit the saved byte field", p.Hunger)
+	}
+	for _, effect := range p.Effects {
+		if effect.ID == "" || len(effect.ID) > 128 || effect.DurationTicks <= 0 || effect.Amplifier < 0 || effect.Amplifier > 127 {
+			return fmt.Errorf("invalid player status effect %q", effect.ID)
+		}
+	}
+	validateStacks := func(label string, stacks []SavedItemStack, armor bool) error {
+		seen := make(map[int]struct{}, len(stacks))
+		for _, stack := range stacks {
+			if stack.ItemID <= 0 || stack.Count <= 0 || stack.Count > 127 || stack.Damage < 0 || stack.Damage > 32767 {
+				return fmt.Errorf("invalid %s item stack: slot=%d id=%d count=%d damage=%d", label, stack.Slot, stack.ItemID, stack.Count, stack.Damage)
+			}
+			if stack.Slot < -128 || stack.Slot > 127 || (armor && (stack.Slot < 0 || stack.Slot >= 4)) {
+				return fmt.Errorf("invalid %s item slot %d", label, stack.Slot)
+			}
+			if _, duplicate := seen[stack.Slot]; duplicate {
+				return fmt.Errorf("duplicate %s item slot %d", label, stack.Slot)
+			}
+			seen[stack.Slot] = struct{}{}
+		}
+		return nil
+	}
+	if err := validateStacks("inventory", p.Inventory, false); err != nil {
+		return err
+	}
+	if err := validateStacks("armor", p.Armor, true); err != nil {
+		return err
 	}
 	return nil
 }

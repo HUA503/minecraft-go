@@ -4,6 +4,7 @@ Last checked: 2026-11-29 against the project's `vanillaCreativeTabOrder` and the
 
 ## Current batch
 
+- `level.dat` writes now validate values before serializing fields that narrow to signed bytes/shorts. Invalid stack counts, slots, damage values, duplicate slots, non-finite player numbers, and unsupported game-mode values are rejected before the atomic replacement; regression tests confirm the previous save remains byte-for-byte intact after rejection. This protects against silent save corruption but does not add backup rotation or recovery for already-corrupt files.
 - Creative item tooltips now use a lazily built registry-name/display-name index instead of rebuilding and sorting the full catalog for every lookup. This removes repeated catalog allocations from per-frame hover rendering; the catalog contents and unknown-item fallback are unchanged.
 - Creative category catalogs are now built once and reused by the render and hit-test paths. A read-only view API keeps per-frame draws and repeated search queries from rebuilding/sorting the 1,081-entry catalog; existing public catalog/search APIs still return independent slices so callers cannot mutate shared cache state.
 - Empty chunk sections now maintain a non-air block count through edits, cloning and NBT decode. Mesh scheduling reads a lock-protected occupancy bitmap, marks air-only sections as empty without queueing a geometry job, and sends only populated sections to the worker. The worker also skips its 4,096-position scan if a queued section becomes empty before processing. This reduces initial work across the 24-section world height; it does not change geometry for populated sections.
@@ -63,6 +64,7 @@ The table counts references in the official category lists that have no matching
 
 ## Verification log
 
+- 2026-11-29 level.dat narrowing guard: malformed in-memory player metadata that would wrap NBT byte/short fields or encode NaN/Inf is rejected before replacing the existing file. Regression tests verify the prior save bytes survive each rejected write. `go test -count=1 ./...`, `go build ./...`, Windows/amd64 cross-build, and `go vet ./...` passed. The GUI was not launched.
 - 2026-11-29 empty-section meshing: added section-count mutation/clone/NBT round-trip coverage and a client worker regression for empty mesh caching. Full tests, native and Windows/amd64 builds, and `go vet ./...` passed. The GUI was not launched.
 - 2026-11-29 empty-section scheduling: a generated one-block chunk regression verifies that all 23 air-only sections are cached empty and only the populated section is meshed. Full tests, native and Windows/amd64 builds, and `go vet ./...` passed. The GUI was not launched.
 - 2026-11-29 creative mapping audit: re-counted every registry name in all ten Java 26.3 creative tabs against the catalog. Result: 1,530 tab references and 409 unmapped references (some family selectors, not concrete item variants); corrected the compatibility notes that still reported 1,500/411. No game launch was needed.

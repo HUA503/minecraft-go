@@ -3,6 +3,7 @@ package world
 import (
 	"bytes"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -805,5 +806,60 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if len(loaded.Player.Armor) != 2 || loaded.Player.Armor[0].Slot != 0 || loaded.Player.Armor[0].ItemID != 313 || loaded.Player.Armor[0].Damage != 7 || loaded.Player.Armor[1].Slot != 3 || loaded.Player.Armor[1].ItemID != 310 {
 		t.Errorf("Player armor round trip mismatch: %+v", loaded.Player.Armor)
+	}
+}
+
+func TestSaveLevelRejectsNarrowingAndNonFiniteValuesWithoutReplacingSave(t *testing.T) {
+	tmpDir := t.TempDir()
+	sm, err := NewSaveManager(tmpDir)
+	if err != nil {
+		t.Fatalf("NewSaveManager failed: %v", err)
+	}
+	defer sm.Close()
+	baseline := &LevelData{
+		Seed: 9, LevelName: "preserve me", GameMode: 0,
+		Player: &PlayerSaveData{
+			X: 1, Y: 64, Z: 2, Health: 20, Hunger: 20, Saturation: 5,
+			Inventory: []SavedItemStack{{Slot: 0, ItemID: 1, Count: 1}},
+		},
+	}
+	if err := sm.SaveLevel(baseline); err != nil {
+		t.Fatalf("save baseline: %v", err)
+	}
+	path := filepath.Join(tmpDir, "level.dat")
+	wantBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read baseline: %v", err)
+	}
+	tests := []struct {
+		name   string
+		mutate func(*LevelData)
+	}{
+		{"count exceeds signed byte", func(data *LevelData) { data.Player.Inventory[0].Count = 128 }},
+		{"slot exceeds signed byte", func(data *LevelData) { data.Player.Inventory[0].Slot = 128 }},
+		{"damage exceeds signed short", func(data *LevelData) { data.Player.Inventory[0].Damage = 32768 }},
+		{"non-finite player position", func(data *LevelData) { data.Player.X = math.NaN() }},
+		{"non-finite player health", func(data *LevelData) { data.Player.Health = float32(math.Inf(1)) }},
+		{"duplicate inventory slot", func(data *LevelData) { data.Player.Inventory = append(data.Player.Inventory, data.Player.Inventory[0]) }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			invalid := *baseline
+			player := *baseline.Player
+			player.Inventory = append([]SavedItemStack(nil), baseline.Player.Inventory...)
+			player.Armor = append([]SavedItemStack(nil), baseline.Player.Armor...)
+			invalid.Player = &player
+			test.mutate(&invalid)
+			if err := sm.SaveLevel(&invalid); err == nil {
+				t.Fatal("SaveLevel accepted data that would wrap or serialize invalid values")
+			}
+			gotBytes, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("read preserved save: %v", err)
+			}
+			if !bytes.Equal(gotBytes, wantBytes) {
+				t.Fatal("rejected save modified the previous level.dat")
+			}
+		})
 	}
 }
