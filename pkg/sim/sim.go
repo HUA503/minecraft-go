@@ -373,7 +373,20 @@ func validMobType(mobType MobType) bool {
 	return mobType >= MobZombie && mobType <= MobSpider
 }
 
+func validDamageAmount(damage float32) bool {
+	return damage > 0 && !math.IsNaN(float64(damage)) && !math.IsInf(float64(damage), 0)
+}
+
+func finiteVec3(value Vec3) bool {
+	return !math.IsNaN(value.X) && !math.IsInf(value.X, 0) &&
+		!math.IsNaN(value.Y) && !math.IsInf(value.Y, 0) &&
+		!math.IsNaN(value.Z) && !math.IsInf(value.Z, 0)
+}
+
 func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemStack, killed bool) {
+	if !validDamageAmount(damage) {
+		return nil, false
+	}
 	e.mobMu.Lock()
 	defer e.mobMu.Unlock()
 	e.mu.Lock()
@@ -424,6 +437,13 @@ func (e *Engine) GetMobs() []MobEntity {
 }
 
 func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float32) (int32, bool, bool, Vec3) {
+	if !validDamageAmount(damage) || !validPlayerKinematics(origin, 0, 0) ||
+		math.IsNaN(reach) || math.IsInf(reach, 0) || reach <= 0 ||
+		math.IsNaN(look.X) || math.IsInf(look.X, 0) ||
+		math.IsNaN(look.Y) || math.IsInf(look.Y, 0) ||
+		math.IsNaN(look.Z) || math.IsInf(look.Z, 0) {
+		return 0, false, false, Vec3{}
+	}
 	e.mobMu.Lock()
 	defer e.mobMu.Unlock()
 	e.mu.Lock()
@@ -532,6 +552,13 @@ type MobAttackResult struct {
 // intersecting the ray segment. The target center is approximated by the
 // existing mob combat center, with hitboxMargin expanding its horizontal hitbox.
 func (e *Engine) AttackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitboxMargin float64, damage float32) []MobAttackResult {
+	if !validDamageAmount(damage) || !validPlayerKinematics(origin, 0, 0) || !finiteVec3(look) ||
+		math.IsNaN(minReach) || math.IsInf(minReach, 0) ||
+		math.IsNaN(maxReach) || math.IsInf(maxReach, 0) ||
+		math.IsNaN(hitboxMargin) || math.IsInf(hitboxMargin, 0) ||
+		minReach < 0 || maxReach <= minReach || hitboxMargin < 0 {
+		return nil
+	}
 	return e.attackMobsAlongRay(origin, look, minReach, maxReach, hitboxMargin, func(*MobEntity) (float32, float64, bool) {
 		return damage, 0.25, damage > 0
 	})
@@ -541,7 +568,8 @@ func (e *Engine) AttackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 // the Java item-component thresholds. elapsedTicks is measured after the
 // material-specific charge delay.
 func (e *Engine) AttackMobsWithSpearCharge(origin, look, attackerVelocity Vec3, properties inventory.SpearProperties, elapsedTicks int) []MobAttackResult {
-	if elapsedTicks < 0 || elapsedTicks > properties.DamageWindowTicks {
+	if elapsedTicks < 0 || elapsedTicks > properties.DamageWindowTicks ||
+		!validPlayerKinematics(origin, 0, 0) || !finiteVec3(look) || !finiteVec3(attackerVelocity) {
 		return nil
 	}
 	look = look.Normalize()
@@ -566,7 +594,11 @@ func (e *Engine) AttackMobsWithSpearCharge(origin, look, attackerVelocity Vec3, 
 }
 
 func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitboxMargin float64, damageFor func(*MobEntity) (float32, float64, bool)) []MobAttackResult {
-	if maxReach <= minReach || hitboxMargin < 0 || damageFor == nil {
+	if !validPlayerKinematics(origin, 0, 0) || !finiteVec3(look) ||
+		math.IsNaN(minReach) || math.IsInf(minReach, 0) ||
+		math.IsNaN(maxReach) || math.IsInf(maxReach, 0) ||
+		math.IsNaN(hitboxMargin) || math.IsInf(hitboxMargin, 0) ||
+		minReach < 0 || maxReach <= minReach || hitboxMargin < 0 || damageFor == nil {
 		return nil
 	}
 	look = look.Normalize()
@@ -612,7 +644,8 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 			continue
 		}
 		damage, knockbackStrength, shouldDamage := damageFor(mob)
-		if !shouldDamage || damage <= 0 {
+		if !shouldDamage || !validDamageAmount(damage) || math.IsNaN(knockbackStrength) ||
+			math.IsInf(knockbackStrength, 0) || knockbackStrength < 0 {
 			continue
 		}
 		mob.Health -= damage

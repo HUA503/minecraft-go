@@ -3,6 +3,8 @@ package sim
 import (
 	"math"
 	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
 func TestSpawnMobRejectsInvalidTypeAndCoordinates(t *testing.T) {
@@ -35,5 +37,73 @@ func TestSpawnMobRejectsInvalidTypeAndCoordinates(t *testing.T) {
 	mob := engine.SpawnMob(MobZombie, Vec3{X: 1, Y: 64, Z: 1})
 	if mob == nil || mob.ID != firstMobID || engine.Mobs[firstMobID] != mob {
 		t.Fatalf("valid spawn = %+v, want mob ID %d installed in the engine", mob, firstMobID)
+	}
+}
+
+func TestMobDamageAPIsRejectNonFiniteAndNonPositiveDamage(t *testing.T) {
+	engine := NewEngine()
+	mob := engine.SpawnMob(MobZombie, Vec3{X: 0.5, Y: 64, Z: 2})
+	if mob == nil {
+		t.Fatal("failed to set up damage target")
+	}
+	invalidDamage := []struct {
+		name   string
+		amount float32
+	}{
+		{name: "zero", amount: 0},
+		{name: "negative", amount: -1},
+		{name: "nan", amount: float32(math.NaN())},
+		{name: "positive infinity", amount: float32(math.Inf(1))},
+		{name: "negative infinity", amount: float32(math.Inf(-1))},
+	}
+	for _, test := range invalidDamage {
+		t.Run(test.name, func(t *testing.T) {
+			if drops, killed := engine.DamageMob(mob.ID, test.amount); killed || len(drops) != 0 {
+				t.Fatalf("DamageMob returned drops=%v killed=%v for %v damage", drops, killed, test.amount)
+			}
+			if id, killed, hit, _ := engine.AttackMobInFront(
+				Vec3{X: 0.5, Y: 64, Z: 0.5}, Vec3{Z: 1}, 5, test.amount,
+			); id != 0 || killed || hit {
+				t.Fatalf("AttackMobInFront returned id=%d killed=%v hit=%v for %v damage", id, killed, hit, test.amount)
+			}
+			if results := engine.AttackMobsAlongRay(
+				Vec3{X: 0.5, Y: 64, Z: 0.5}, Vec3{Z: 1}, 0, 5, 0, test.amount,
+			); len(results) != 0 {
+				t.Fatalf("AttackMobsAlongRay returned %v for %v damage", results, test.amount)
+			}
+			if mob.Health != mob.MaxHealth || mob.HurtTime != 0 || !mob.IsAlive || engine.Mobs[mob.ID] != mob {
+				t.Fatalf("invalid damage changed mob state: health=%v hurt=%d alive=%v", mob.Health, mob.HurtTime, mob.IsAlive)
+			}
+		})
+	}
+}
+
+func TestMobAttackAPIsRejectNonFiniteGeometry(t *testing.T) {
+	engine := NewEngine()
+	mob := engine.SpawnMob(MobZombie, Vec3{X: 0.5, Y: 64, Z: 2})
+	if mob == nil {
+		t.Fatal("failed to set up attack target")
+	}
+	if id, killed, hit, _ := engine.AttackMobInFront(
+		Vec3{X: math.NaN(), Y: 64}, Vec3{Z: 1}, 5, 2,
+	); id != 0 || killed || hit {
+		t.Fatalf("AttackMobInFront accepted a NaN origin: id=%d killed=%v hit=%v", id, killed, hit)
+	}
+	if results := engine.AttackMobsAlongRay(
+		Vec3{X: 0.5, Y: 64, Z: 0.5}, Vec3{Z: math.Inf(1)}, 0, 5, 0, 2,
+	); len(results) != 0 {
+		t.Fatalf("AttackMobsAlongRay accepted an infinite look vector: %v", results)
+	}
+	properties, ok := inventory.GetSpearProperties(inventory.ItemWoodenSpear)
+	if !ok {
+		t.Fatal("wooden spear properties are missing")
+	}
+	if results := engine.AttackMobsWithSpearCharge(
+		Vec3{X: 0.5, Y: 64}, Vec3{Z: 1}, Vec3{X: math.NaN()}, properties, 20,
+	); len(results) != 0 {
+		t.Fatalf("AttackMobsWithSpearCharge accepted a NaN velocity: %v", results)
+	}
+	if mob.Health != mob.MaxHealth || mob.HurtTime != 0 || !mob.IsAlive {
+		t.Fatalf("invalid geometry changed mob state: health=%v hurt=%d alive=%v", mob.Health, mob.HurtTime, mob.IsAlive)
 	}
 }
