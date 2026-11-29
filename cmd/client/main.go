@@ -6039,7 +6039,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 			vkCode >= 0x31 && vkCode <= 0x39 && c.player != nil && c.player.Inventory != nil && c.framebuf != nil {
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			hit := render.HitTestCreativeInventory(c.framebuf.Width, c.framebuf.Height, c.creativeTab, c.creativeSearch, c.creativeScrollRow, mx, my, c.creativeHotbars)
-			items := inventory.SearchCreativeCatalog(c.creativeTab, c.creativeSearch)
+			items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
 			if c.creativeTab == inventory.CreativeHotbar {
 				if applyCreativeHotbarKey(c.player.Inventory, hit, items, vkCode-0x31, c.creativeHotbars) {
 					return
@@ -6188,7 +6188,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 			return
 		}
 		if c.showInventoryGUI && c.isCreative && !c.isCraftingTableOpen {
-			items := inventory.SearchCreativeCatalog(c.creativeTab, c.creativeSearch)
+			items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
 			maxScroll := render.CreativeCatalogMaxScroll(len(items))
 			c.creativeScrollRow, c.creativeWheelRemainder = scrollCreativeCatalog(c.creativeScrollRow, delta, maxScroll, c.creativeWheelRemainder)
 			return
@@ -6231,7 +6231,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 			c.creativeScrollDrag = false
 			return
 		}
-		items := inventory.SearchCreativeCatalog(c.creativeTab, c.creativeSearch)
+		items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
 		maxScroll := render.CreativeCatalogMaxScroll(len(items))
 		_, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		c.creativeScrollRow = render.CreativeScrollRowAtPointer(c.framebuf.Width, c.framebuf.Height, my, maxScroll, c.creativeScrollOffset)
@@ -6617,7 +6617,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 					c.creativeScrollRow = 0
 				case render.SlotCreativeScroll:
 					c.creativeSearchActive = false
-					items := inventory.SearchCreativeCatalog(c.creativeTab, c.creativeSearch)
+					items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
 					maxScroll := render.CreativeCatalogMaxScroll(len(items))
 					if maxScroll > 0 {
 						thumbY := render.CreativeScrollThumbY(c.framebuf.Width, c.framebuf.Height, c.creativeScrollRow, maxScroll)
@@ -6633,7 +6633,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 					}
 				case render.SlotCreativeItem:
 					c.creativeSearchActive = false
-					items := inventory.SearchCreativeCatalog(c.creativeTab, c.creativeSearch)
+					items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
 					if c.creativeTab == inventory.CreativeHotbar {
 						if hit.Index < 0 || hit.Index >= 81 || (btn != 1 && btn != 2) {
 							break

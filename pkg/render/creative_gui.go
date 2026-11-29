@@ -150,7 +150,7 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 		}
 	}
 
-	items := inventory.SearchCreativeCatalog(category, query)
+	items := inventory.SearchCreativeCatalogView(category, query)
 	if category == inventory.CreativeHotbar {
 		items = creativeHotbarItems(presets)
 	}
@@ -1082,7 +1082,7 @@ func HitTestCreativeInventory(w, h int, category inventory.CreativeCategory, que
 	if mouseX >= trackX && mouseX < trackX+12*scale && mouseY >= trackY && mouseY < trackY+trackH {
 		return GUISlotHit{Type: SlotCreativeScroll, Index: (mouseY - trackY) * 100 / max(1, trackH-1)}
 	}
-	items := inventory.SearchCreativeCatalog(category, query)
+	items := inventory.SearchCreativeCatalogView(category, query)
 	if category == inventory.CreativeHotbar {
 		var presets inventory.CreativeHotbarPresets
 		if len(presetValues) > 0 {

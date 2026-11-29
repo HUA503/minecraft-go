@@ -46,3 +46,38 @@ func TestCreativeDisplayNameLookupDoesNotRebuildCatalog(t *testing.T) {
 		t.Fatalf("cached display-name lookup allocated %.2f objects per call, want 0", allocations)
 	}
 }
+
+func TestCreativeCatalogPublicResultsDoNotExposeCachedStorage(t *testing.T) {
+	items := CreativeCatalog(CreativeAll)
+	if len(items) == 0 {
+		t.Fatal("creative catalog is empty")
+	}
+	original := CreativeCatalogView(CreativeAll)[0]
+	items[0].Name = "mutated"
+	if got := CreativeCatalogView(CreativeAll)[0]; got != original {
+		t.Fatalf("public catalog mutation changed cached view: got %+v, want %+v", got, original)
+	}
+
+	results := SearchCreativeCatalog(CreativeAll, "stone")
+	if len(results) == 0 {
+		t.Fatal("stone search returned no results")
+	}
+	results[0].Name = "mutated"
+	if got := SearchCreativeCatalogView(CreativeAll, "stone")[0].Name; got == "mutated" {
+		t.Fatal("public search mutation changed cached search results")
+	}
+}
+
+func TestCreativeCatalogViewsAreCachedWithoutAllocations(t *testing.T) {
+	CreativeCatalogView(CreativeAll)
+	SearchCreativeCatalogView(CreativeAll, "stone")
+	for name, lookup := range map[string]func() []CreativeItem{
+		"catalog": func() []CreativeItem { return CreativeCatalogView(CreativeAll) },
+		"search":  func() []CreativeItem { return SearchCreativeCatalogView(CreativeAll, "stone") },
+	} {
+		allocations := testing.AllocsPerRun(100, func() { _ = lookup() })
+		if allocations != 0 {
+			t.Errorf("cached %s view allocated %.2f objects per call, want 0", name, allocations)
+		}
+	}
+}

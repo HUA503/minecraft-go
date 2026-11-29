@@ -36,10 +36,43 @@ type CreativeItem struct {
 	Category CreativeCategory
 }
 
-// CreativeCatalog returns the currently implemented creative items in a
-// stable, vanilla-like order. The catalog is intentionally limited to items
-// with a corresponding local block, item behavior, or sprite implementation.
+var (
+	creativeCatalogsOnce sync.Once
+	creativeCatalogs     map[CreativeCategory][]CreativeItem
+	creativeSearchMu     sync.RWMutex
+	creativeSearchKey    struct {
+		category CreativeCategory
+		query    string
+	}
+	creativeSearchItems []CreativeItem
+)
+
+func initializeCreativeCatalogs() {
+	creativeCatalogs = make(map[CreativeCategory][]CreativeItem, CreativeSpawnEggs+1)
+	for category := CreativeAll; category <= CreativeSpawnEggs; category++ {
+		creativeCatalogs[category] = buildCreativeCatalog(category)
+	}
+}
+
+// CreativeCatalogView returns the stable, cached catalog for rendering and
+// read-only lookups. Callers must not modify the returned slice or its items.
+func CreativeCatalogView(category CreativeCategory) []CreativeItem {
+	if category < CreativeAll || category > CreativeSpawnEggs {
+		return nil
+	}
+	creativeCatalogsOnce.Do(initializeCreativeCatalogs)
+	return creativeCatalogs[category]
+}
+
+// CreativeCatalog returns an independent copy of the currently implemented
+// creative items in stable, vanilla-like order.
 func CreativeCatalog(category CreativeCategory) []CreativeItem {
+	return append([]CreativeItem(nil), CreativeCatalogView(category)...)
+}
+
+// buildCreativeCatalog constructs one category in the stable, vanilla-like
+// order. The catalog only includes entries with local content definitions.
+func buildCreativeCatalog(category CreativeCategory) []CreativeItem {
 	if category == CreativeHotbar || category == CreativeInventory {
 		return nil
 	}
@@ -189,14 +222,28 @@ func sortCreativeItemsByVanillaOrder(items []CreativeItem, groupByCategory bool)
 	})
 }
 
-// SearchCreativeCatalog filters the selected category by its localized item name.
-func SearchCreativeCatalog(category CreativeCategory, query string) []CreativeItem {
-	items := CreativeCatalog(category)
+// SearchCreativeCatalogView returns a cached, read-only view of items matching
+// the localized name or registry name. It is intended for per-frame UI use.
+func SearchCreativeCatalogView(category CreativeCategory, query string) []CreativeItem {
+	items := CreativeCatalogView(category)
 	rawQuery := strings.ToLower(strings.TrimSpace(query))
 	query = normalizeCreativeSearch(query)
 	if query == "" {
 		return items
 	}
+	key := struct {
+		category CreativeCategory
+		query    string
+	}{category: category, query: rawQuery}
+	creativeSearchMu.RLock()
+	if key == creativeSearchKey {
+		cached := creativeSearchItems
+		creativeSearchMu.RUnlock()
+		return cached
+	}
+	creativeSearchMu.RUnlock()
+
+	var result []CreativeItem
 	if strings.Contains(rawQuery, ":") {
 		exact := make([]CreativeItem, 0, 1)
 		for _, item := range items {
@@ -205,16 +252,27 @@ func SearchCreativeCatalog(category CreativeCategory, query string) []CreativeIt
 			}
 		}
 		if len(exact) != 0 {
-			return exact
+			result = exact
 		}
 	}
-	filtered := make([]CreativeItem, 0, len(items))
-	for _, item := range items {
-		if strings.Contains(normalizeCreativeSearch(item.Name), query) || strings.Contains(normalizeCreativeSearch(creativeItemRegistryName(item.ID)), query) {
-			filtered = append(filtered, item)
+	if result == nil {
+		filtered := make([]CreativeItem, 0, len(items))
+		for _, item := range items {
+			if strings.Contains(normalizeCreativeSearch(item.Name), query) || strings.Contains(normalizeCreativeSearch(creativeItemRegistryName(item.ID)), query) {
+				filtered = append(filtered, item)
+			}
 		}
+		result = filtered
 	}
-	return filtered
+	creativeSearchMu.Lock()
+	creativeSearchKey, creativeSearchItems = key, result
+	creativeSearchMu.Unlock()
+	return result
+}
+
+// SearchCreativeCatalog returns an independent copy of the matching items.
+func SearchCreativeCatalog(category CreativeCategory, query string) []CreativeItem {
+	return append([]CreativeItem(nil), SearchCreativeCatalogView(category, query)...)
 }
 
 // CreativeItemDisplayName returns the localized catalog label for an item.
@@ -228,7 +286,7 @@ var (
 func initializeCreativeDisplayNames() {
 	creativeDisplayNamesByID = make(map[int32]string, len(creativeCatalog)+len(extendedBlockDefinitions)+len(spawnEggDefinitions))
 	creativeDisplayNamesByName = make(map[string]string, len(creativeDisplayNamesByID))
-	for _, item := range CreativeCatalog(CreativeAll) {
+	for _, item := range CreativeCatalogView(CreativeAll) {
 		creativeDisplayNamesByID[item.ID] = item.Name
 		creativeDisplayNamesByName[creativeItemRegistryName(item.ID)] = item.Name
 	}
