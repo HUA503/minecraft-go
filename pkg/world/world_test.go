@@ -863,3 +863,114 @@ func TestSaveLevelRejectsNarrowingAndNonFiniteValuesWithoutReplacingSave(t *test
 		})
 	}
 }
+
+func TestLoadLevelRejectsMalformedInventoryWithoutReplacingSave(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*testing.T, *nbt.CompoundTag)
+	}{
+		{
+			name: "inventory has wrong tag type",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("Inventory", &nbt.StringTag{Value: "not an inventory list"})
+			},
+		},
+		{
+			name: "stack has wrong count tag type",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list, ok := player.Get("Inventory").(*nbt.ListTag)
+				if !ok || len(list.Elements) == 0 {
+					t.Fatal("saved inventory list missing")
+				}
+				item := list.Elements[0].(*nbt.CompoundTag)
+				item.Put("Count", &nbt.StringTag{Value: "64"})
+			},
+		},
+		{
+			name: "stack has zero count",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list := player.Get("Inventory").(*nbt.ListTag)
+				item := list.Elements[0].(*nbt.CompoundTag)
+				item.Put("Count", &nbt.ByteTag{Value: 0})
+			},
+		},
+		{
+			name: "stack has invalid item id",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list := player.Get("Inventory").(*nbt.ListTag)
+				item := list.Elements[0].(*nbt.CompoundTag)
+				item.Put("id", &nbt.IntTag{Value: 0})
+			},
+		},
+		{
+			name: "stack is incomplete",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list := player.Get("Inventory").(*nbt.ListTag)
+				item := list.Elements[0].(*nbt.CompoundTag)
+				delete(item.Value, "id")
+			},
+		},
+		{
+			name: "duplicate stack slots",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list, ok := player.Get("Inventory").(*nbt.ListTag)
+				if !ok || len(list.Elements) == 0 {
+					t.Fatal("saved inventory list missing")
+				}
+				list.Elements = append(list.Elements, list.Elements[0])
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			manager, err := NewSaveManager(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer manager.Close()
+			baseline := &LevelData{Seed: 42, LevelName: "inventory preservation", GameMode: 0,
+				Player: &PlayerSaveData{X: 1, Y: 64, Z: 2, Health: 20, Hunger: 20, Saturation: 5,
+					Inventory: []SavedItemStack{{Slot: 0, ItemID: 1, Count: 64}}}}
+			if err := manager.SaveLevel(baseline); err != nil {
+				t.Fatal(err)
+			}
+
+			path := filepath.Join(dir, "level.dat")
+			encoded, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, root, err := nbt.ReadGzipped(bytes.NewReader(encoded))
+			if err != nil {
+				t.Fatal(err)
+			}
+			dataTag := root.Get("Data").(*nbt.CompoundTag)
+			player := dataTag.Get("Player").(*nbt.CompoundTag)
+			test.mutate(t, player)
+
+			var malformed bytes.Buffer
+			if err := nbt.WriteGzipped(&malformed, "", root); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, malformed.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			preserved, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := manager.LoadLevel(); err == nil {
+				t.Fatal("LoadLevel accepted malformed inventory instead of refusing a lossy load")
+			}
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(after, preserved) {
+				t.Fatal("rejected malformed inventory modified level.dat")
+			}
+		})
+	}
+}

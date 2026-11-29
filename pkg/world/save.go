@@ -372,6 +372,70 @@ func validateLevelDataForSave(data *LevelData) error {
 	return nil
 }
 
+func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
+	raw := tag.Get("Inventory")
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok {
+		return nil, fmt.Errorf("invalid level.dat player inventory: expected TAG_List, got %s", raw.Type())
+	}
+	if len(list.Elements) == 0 {
+		return nil, nil
+	}
+	if list.ElementType != nbt.TagCompound {
+		return nil, fmt.Errorf("invalid level.dat player inventory: expected compound elements, got %s", list.ElementType)
+	}
+
+	stacks := make([]SavedItemStack, 0, len(list.Elements))
+	seenSlots := make(map[int]struct{}, len(list.Elements))
+	for index, element := range list.Elements {
+		item, ok := element.(*nbt.CompoundTag)
+		if !ok || item == nil {
+			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: expected TAG_Compound", index)
+		}
+		slotTag, hasSlot := item.Get("Slot").(*nbt.ByteTag)
+		countTag, hasCount := item.Get("Count").(*nbt.ByteTag)
+		var itemID int32
+		var hasID bool
+		switch idTag := item.Get("id").(type) {
+		case *nbt.IntTag:
+			itemID, hasID = idTag.Value, true
+		case *nbt.ShortTag:
+			itemID, hasID = int32(idTag.Value), true
+		}
+		damage := int32(0)
+		if damageRaw := item.Get("Damage"); damageRaw != nil {
+			damageTag, valid := damageRaw.(*nbt.ShortTag)
+			if !valid || damageTag.Value < 0 {
+				return nil, fmt.Errorf("invalid level.dat player inventory entry %d: malformed Damage tag", index)
+			}
+			damage = int32(damageTag.Value)
+		}
+
+		// Empty item compounds occur in some vanilla player lists. Ignore them,
+		// but fail closed on partially present stacks so a later save cannot
+		// silently replace unreadable items with an empty or zero-valued stack.
+		if !hasSlot && !hasCount && !hasID && item.Get("Damage") == nil {
+			continue
+		}
+		if !hasSlot || !hasCount || !hasID {
+			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: incomplete stack", index)
+		}
+		if itemID <= 0 || countTag.Value <= 0 {
+			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: item id %d or count %d is invalid", index, itemID, countTag.Value)
+		}
+		slot := int(slotTag.Value)
+		if _, duplicate := seenSlots[slot]; duplicate {
+			return nil, fmt.Errorf("invalid level.dat player inventory: duplicate slot %d", slot)
+		}
+		seenSlots[slot] = struct{}{}
+		stacks = append(stacks, SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage)})
+	}
+	return stacks, nil
+}
+
 // LoadLevel reads level.dat if present.
 func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 	sm.mu.Lock()
@@ -407,7 +471,11 @@ func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 		GameMode:  int(dataTag.GetInt("GameType")),
 	}
 
-	if pTag, ok := dataTag.Get("Player").(*nbt.CompoundTag); ok && pTag != nil {
+	if playerRaw := dataTag.Get("Player"); playerRaw != nil {
+		pTag, ok := playerRaw.(*nbt.CompoundTag)
+		if !ok || pTag == nil {
+			return nil, fmt.Errorf("invalid level.dat: Player is not a compound")
+		}
 		pd := &PlayerSaveData{
 			Health:     20.0,
 			Hunger:     20,
@@ -463,21 +531,9 @@ func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 			}
 		}
 
-		if invList, ok := pTag.Get("Inventory").(*nbt.ListTag); ok {
-			for _, itemRaw := range invList.Elements {
-				if itemComp, ok := itemRaw.(*nbt.CompoundTag); ok {
-					slot := int(itemComp.GetByte("Slot"))
-					id := itemComp.GetInt("id")
-					cnt := int(itemComp.GetByte("Count"))
-					dmg := int(itemComp.GetShort("Damage"))
-					pd.Inventory = append(pd.Inventory, SavedItemStack{
-						Slot:   slot,
-						ItemID: id,
-						Count:  cnt,
-						Damage: dmg,
-					})
-				}
-			}
+		pd.Inventory, err = loadSavedInventory(pTag)
+		if err != nil {
+			return nil, err
 		}
 		if armorList, ok := pTag.Get("ArmorItems").(*nbt.ListTag); ok {
 			for _, itemRaw := range armorList.Elements {
