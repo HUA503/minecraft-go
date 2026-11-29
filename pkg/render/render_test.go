@@ -65,13 +65,20 @@ func TestColoredBedStatesAndInventoryIconsUseBundledTextures(t *testing.T) {
 						t.Errorf("bed %s %s texture is transparent", definition.Name, face)
 					}
 				}
-				for _, face := range []int{0, 1} {
-					if textures.SideFaces[face] == nil {
-						t.Errorf("bed %s state %d has no directional texture for face %d", definition.Name, state, face)
-					}
+				modelSides := map[int]string{
+					bedModelWorldFace(0, facing): color + "_bed_" + half + "_east",
+					bedModelWorldFace(1, facing): color + "_bed_" + half + "_west",
 				}
-				if !head && textures.SideFaces[4] == nil {
-					t.Errorf("bed %s foot state %d has no south-end texture", definition.Name, state)
+				if head {
+					modelSides[bedModelWorldFace(5, facing)] = "bed_head_north"
+				} else {
+					modelSides[bedModelWorldFace(4, facing)] = color + "_bed_foot_south"
+				}
+				for face, textureName := range modelSides {
+					wantTexture, found := GetOfficialTexture("block", textureName)
+					if !found || textures.SideFaces[face] == nil || *textures.SideFaces[face] != BlockTexture(wantTexture) {
+						t.Errorf("bed %s state %d has wrong/missing side texture %q on face %d", definition.Name, state, textureName, face)
+					}
 				}
 			}
 		}
@@ -104,7 +111,7 @@ func TestBedPairHidesInteriorMattressSeam(t *testing.T) {
 	getBlock := func(bx, by, bz int32) int32 { return world[[3]int32{bx, by, bz}] }
 	mesh := BuildSectionMesh(getBlock, 0, 0, 0)
 	for _, vertex := range mesh.Vertices {
-		if vertex.BlockID == foot && vertex.FaceIndex == 4 || vertex.BlockID == head && vertex.FaceIndex == 5 {
+		if vertex.Y > float32(y)+3.0/16 && (vertex.BlockID == foot && vertex.FaceIndex == 4 || vertex.BlockID == head && vertex.FaceIndex == 5) {
 			t.Fatal("mattress seam face is visible between matching bed halves")
 		}
 	}

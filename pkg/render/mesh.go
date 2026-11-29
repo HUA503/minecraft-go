@@ -153,7 +153,7 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 				}
 				if mattress, legs, isBed := inventory.BedModelBoxes(blockID); isBed {
 					addBedHalfMesh(mesh, originX+x, originY+y, originZ+z, blockID, mattress, getBlock)
-					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.ItemOakPlanks, legs, getBlock)
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, legs, getBlock)
 					continue
 				}
 				if inventory.IsFenceBlock(blockID) {

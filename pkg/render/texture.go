@@ -23,6 +23,27 @@ func init() {
 	initOfficialBlockTextures()
 }
 
+// bedModelWorldFace rotates a face from the north-facing vanilla bed model to
+// the world face selected by the block state's facing property.
+func bedModelWorldFace(modelFace, facing int) int {
+	// Face order around the block clockwise from north: north, east, south, west.
+	clockwiseFaces := [...]int{5, 0, 4, 1}
+	modelDirection := -1
+	for index, face := range clockwiseFaces {
+		if face == modelFace {
+			modelDirection = index
+			break
+		}
+	}
+	if modelDirection < 0 || facing < 0 || facing > 3 {
+		return modelFace
+	}
+	// Bed facing IDs are south, west, north, east. The vanilla blockstate
+	// rotates the north-facing model by 180, 270, 0, and 90 degrees.
+	modelTurns := [...]int{2, 3, 0, 1}[facing]
+	return clockwiseFaces[(modelDirection+modelTurns)%len(clockwiseFaces)]
+}
+
 // texHash produces a fast, deterministic pseudo-random hash for organic texture dithering.
 func texHash(x, y, seed int) int {
 	h := (x*374761393 + y*668265263 + seed*374761393) ^ 0x5DEECE66D
@@ -1006,13 +1027,17 @@ func initOfficialBlockTextures() {
 				loadBlock(state, texturePrefix+"_bed_"+half+"_up", "bed_down", texturePrefix+"_bed_"+half+"_east")
 				bedTextures := Textures[state]
 				if bedTextures != nil {
-					for face, suffix := range [...]string{"east", "west", "", "", "south", ""} {
-						if suffix == "" {
-							continue
-						}
-						if side, found := GetOfficialTexture("block", texturePrefix+"_bed_"+half+"_"+suffix); found {
+					modelSides := map[int]string{0: texturePrefix + "_bed_" + half + "_east", 1: texturePrefix + "_bed_" + half + "_west"}
+					if head {
+						modelSides[5] = "bed_head_north"
+					} else {
+						modelSides[4] = texturePrefix + "_bed_foot_south"
+					}
+					for modelFace, textureName := range modelSides {
+						if side, found := GetOfficialTexture("block", textureName); found {
 							directionalTexture := BlockTexture(side)
-							bedTextures.SideFaces[face] = &directionalTexture
+							worldFace := bedModelWorldFace(modelFace, facing)
+							bedTextures.SideFaces[worldFace] = &directionalTexture
 						}
 					}
 				}
