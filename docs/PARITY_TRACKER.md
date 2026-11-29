@@ -1,6 +1,6 @@
 # Java 26.3 parity tracker
 
-Last checked: 2026-11-28 against the project's `vanillaCreativeTabOrder` and the local Java 26.3 client assets.
+Last checked: 2026-11-29 against the project's `vanillaCreativeTabOrder` and the local Java 26.3 client assets.
 
 ## Current batch
 
@@ -49,3 +49,7 @@ The table counts references in the official category lists that have no matching
 - Go's race detector could not run in this Windows environment: `CGO_ENABLED=0`, with no `gcc` available on `PATH`. Race-level verification remains open.
 - Save recovery beyond tested region scenarios, renderer stability and long-session behavior remain open verification areas.
 - Achievements/advancements, multiplayer synchronization, complete entity ecology, world generation and protocol interoperability are not at vanilla parity.
+
+## Verification log
+
+- 2026-11-29: `go test -count=1 ./...`, `go build ./...`, and Windows/amd64 `go build ./...` passed without launching the GUI. The natural-spawn deadlock regression passed 100 repetitions; interrupted region commit, failed-save dirty retention, and invalid-journal preservation tests passed 20 repetitions. The local `crash.log` has no entry newer than 2026-11-23, so there is no new crash stack to target; this does not establish long-session GUI stability.
