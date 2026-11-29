@@ -2046,6 +2046,23 @@ func (c *Client) processMeshJob(job sectionMeshJob) {
 	if !current || job.engine == nil || !c.meshJobWithinCurrentRadius(job.key) {
 		return
 	}
+	cp := world.ChunkPos{X: job.key[0], Z: job.key[2]}
+	empty, err := job.engine.IsChunkSectionEmptyInDimension(job.engine.GetDimension(), cp, int(job.key[1]-world.MinSectionY))
+	if err != nil {
+		log.Printf("[Client] Could not inspect chunk section %v for meshing: %v", job.key, err)
+		return
+	}
+	if empty {
+		if !c.meshGenerationIs(job.generation) || !c.meshJobWithinCurrentRadius(job.key) {
+			return
+		}
+		c.meshMu.Lock()
+		if c.meshGeneration == job.generation && c.meshRevisions[job.key] == job.revision {
+			c.meshCache[job.key] = &render.Mesh{}
+		}
+		c.meshMu.Unlock()
+		return
+	}
 	mesh := buildSectionMeshSafely(job.engine, job.key)
 	if !c.meshJobWithinCurrentRadius(job.key) {
 		return

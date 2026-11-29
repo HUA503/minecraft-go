@@ -62,6 +62,7 @@ type Section struct {
 	YIndex      int // 0 to 23
 	BlockStates *PalettedContainer
 	Biomes      *PalettedContainer
+	NonAirCount int
 }
 
 func NewSection(yIndex int) *Section {
@@ -88,7 +89,18 @@ func (s *Section) SetBlock(localX, localY, localZ int, state int32) {
 		s.BlockStates = NewPalettedContainer(4096, 0)
 	}
 	idx := (localY << 8) | (localZ << 4) | localX
+	previous := s.BlockStates.Get(idx)
+	if previous == 0 && state != 0 {
+		s.NonAirCount++
+	} else if previous != 0 && state == 0 {
+		s.NonAirCount--
+	}
 	s.BlockStates.Set(idx, state)
+}
+
+// IsEmpty reports whether a section contains only air blocks.
+func (s *Section) IsEmpty() bool {
+	return s == nil || s.NonAirCount == 0
 }
 
 func (s *Section) SetBiome(bx, by, bz int, biomeID int32) {
@@ -168,6 +180,7 @@ func (c *Chunk) Clone() *Chunk {
 			YIndex:      section.YIndex,
 			BlockStates: clonePalette(section.BlockStates),
 			Biomes:      clonePalette(section.Biomes),
+			NonAirCount: section.NonAirCount,
 		}
 	}
 	return clone
@@ -362,7 +375,10 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 					if val < 0 {
 						return nil, fmt.Errorf("chunk section Y %d has negative block state", secY)
 					}
-					sec.BlockStates.Set(idx, val)
+					localX := idx & 15
+					localY := idx >> 8
+					localZ := (idx >> 4) & 15
+					sec.SetBlock(localX, localY, localZ, val)
 				}
 			}
 			if biomesValue := secTag.Get("Biomes"); biomesValue != nil {

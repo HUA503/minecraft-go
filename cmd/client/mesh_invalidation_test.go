@@ -107,3 +107,22 @@ func TestRebuildAffectedMeshesInitializesZeroValueCacheBeforeWorkerRuns(t *testi
 		t.Fatal("background mesh job completed without an initialized cache map")
 	}
 }
+
+func TestMeshWorkerCachesEmptySectionsWithoutBuildingTerrainGeometry(t *testing.T) {
+	engine := sim.NewEngine()
+	engine.LoadGeneratedChunkInDimension(0, world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	key := [3]int32{0, world.MinSectionY, 0}
+	client := &Client{
+		engine:        engine,
+		meshCache:     make(map[[3]int32]*render.Mesh),
+		meshRevisions: make(map[[3]int32]uint64),
+	}
+	client.processMeshJob(sectionMeshJob{key: key, engine: engine})
+	mesh, ok := client.meshCache[key]
+	if !ok {
+		t.Fatal("empty section was not recorded as a completed mesh")
+	}
+	if len(mesh.Vertices) != 0 || len(mesh.Indices) != 0 {
+		t.Fatalf("empty section mesh contains geometry: vertices=%d indices=%d", len(mesh.Vertices), len(mesh.Indices))
+	}
+}

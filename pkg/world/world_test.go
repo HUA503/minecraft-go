@@ -40,6 +40,41 @@ func TestChunkBlockAccess(t *testing.T) {
 	}
 }
 
+func TestSectionNonAirCountTracksMutationAndChunkRoundTrip(t *testing.T) {
+	chunk := NewChunk(ChunkPos{})
+	sectionIndex := BlockPos{Y: 64}.ToSectionY()
+	section := chunk.Sections[sectionIndex]
+	if !section.IsEmpty() || section.NonAirCount != 0 {
+		t.Fatalf("new section should be empty: count=%d", section.NonAirCount)
+	}
+
+	chunk.SetBlock(2, 64, 3, 1)
+	chunk.SetBlock(4, 65, 5, 2)
+	if section.IsEmpty() || section.NonAirCount != 2 {
+		t.Fatalf("two placed blocks: empty=%v count=%d", section.IsEmpty(), section.NonAirCount)
+	}
+	chunk.SetBlock(2, 64, 3, 3)
+	if section.NonAirCount != 2 {
+		t.Fatalf("replacing a non-air block changed count to %d, want 2", section.NonAirCount)
+	}
+	chunk.SetBlock(2, 64, 3, 0)
+	if section.NonAirCount != 1 {
+		t.Fatalf("removing one block left count %d, want 1", section.NonAirCount)
+	}
+
+	clone := chunk.Clone()
+	if got := clone.Sections[sectionIndex].NonAirCount; got != 1 {
+		t.Fatalf("cloned section non-air count = %d, want 1", got)
+	}
+	reloaded, err := ChunkFromNBT(chunk.ToNBT())
+	if err != nil {
+		t.Fatalf("reload chunk: %v", err)
+	}
+	if got := reloaded.Sections[sectionIndex].NonAirCount; got != 1 {
+		t.Fatalf("reloaded section non-air count = %d, want 1", got)
+	}
+}
+
 func Test26xRedShrubRuntimeIDSurvivesChunkNBT(t *testing.T) {
 	chunk := NewChunk(ChunkPos{X: 0, Z: 0})
 	chunk.SetBlock(7, 64, 9, 10100)

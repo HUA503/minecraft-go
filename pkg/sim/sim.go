@@ -911,6 +911,28 @@ func (e *Engine) getBlockLocked(x, y, z int32) int32 {
 	return chunk.GetBlock(x, y, z)
 }
 
+// IsChunkSectionEmptyInDimension reports whether a loaded or stored chunk
+// section contains only air. The section count is read while holding the
+// engine lock so concurrent block mutations cannot race the result.
+func (e *Engine) IsChunkSectionEmptyInDimension(dim int, cp world.ChunkPos, sectionIndex int) (bool, error) {
+	if sectionIndex < 0 || sectionIndex >= world.NumSections {
+		return false, fmt.Errorf("chunk section index %d is out of range", sectionIndex)
+	}
+	if _, err := e.GetChunkInDimensionWithError(dim, cp); err != nil {
+		return false, err
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if dim < 0 || dim >= len(e.DimensionWorlds) {
+		return false, fmt.Errorf("dimension %d is out of range", dim)
+	}
+	chunk := e.DimensionWorlds[dim][cp]
+	if chunk == nil {
+		return true, nil
+	}
+	return chunk.Sections[sectionIndex].IsEmpty(), nil
+}
+
 func (e *Engine) GetBlock(x, y, z int32) int32 {
 	if !world.ValidBlockCoordinates(x, y, z) {
 		return 0
