@@ -218,3 +218,29 @@ func TestEnderDragonRejectsInvalidDamageWithoutHealthCorruption(t *testing.T) {
 		}
 	}
 }
+
+func TestGetMobsAndTickIgnoreCorruptedMobStates(t *testing.T) {
+	engine := NewEngine()
+	valid := engine.SpawnMob(MobCow, Vec3{X: 1, Y: 64, Z: 1})
+	if valid == nil {
+		t.Fatal("failed to set up valid mob")
+	}
+	engine.Mobs[1] = nil
+	engine.Mobs[2] = NewMobEntity(2, MobZombie, Vec3{X: math.NaN(), Y: 64, Z: 1})
+	engine.Mobs[3] = NewMobEntity(3, MobSpider, Vec3{X: 1, Y: 64, Z: 1})
+	engine.Mobs[3].Velocity.X = math.Inf(1)
+	engine.Mobs[4] = NewMobEntity(4, MobType(99), Vec3{X: 1, Y: 64, Z: 1})
+	engine.Mobs[5] = NewMobEntity(5, MobSheep, Vec3{X: 1, Y: 64, Z: 1})
+	engine.Mobs[5].Health = float32(math.NaN())
+
+	if got := engine.GetMobs(); len(got) != 1 || got[0].ID != valid.ID {
+		t.Fatalf("GetMobs returned invalid entries: %+v", got)
+	}
+	if _, killed := engine.DamageMob(2, 1); killed {
+		t.Fatal("DamageMob accepted a corrupted mob")
+	}
+	engine.Tick()
+	if len(engine.Mobs) != 1 || engine.Mobs[valid.ID] != valid {
+		t.Fatalf("tick did not retain only the valid mob: %+v", engine.Mobs)
+	}
+}

@@ -101,7 +101,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 		nearestT := 2.0
 		var hitMob *MobEntity
 		for _, mob := range e.Mobs {
-			if mob == nil || !mob.IsAlive {
+			if !validMobState(mob) {
 				continue
 			}
 			height := mobProjectileHeight(mob.Type)

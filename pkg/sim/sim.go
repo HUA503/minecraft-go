@@ -391,6 +391,14 @@ func validMobType(mobType MobType) bool {
 	return mobType >= MobZombie && mobType <= MobSpider
 }
 
+func validMobState(mob *MobEntity) bool {
+	return mob != nil && mob.IsAlive && validMobType(mob.Type) &&
+		validPlayerKinematics(mob.Position, mob.Yaw, mob.Pitch) && finiteMovementDelta(mob.Velocity) &&
+		!math.IsNaN(float64(mob.Health)) && !math.IsInf(float64(mob.Health), 0) &&
+		!math.IsNaN(float64(mob.MaxHealth)) && !math.IsInf(float64(mob.MaxHealth), 0) &&
+		mob.MaxHealth > 0 && mob.Health > 0 && mob.Health <= mob.MaxHealth
+}
+
 func validDamageAmount(damage float32) bool {
 	return damage > 0 && !math.IsNaN(float64(damage)) && !math.IsInf(float64(damage), 0)
 }
@@ -410,7 +418,7 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	mob, ok := e.Mobs[mobID]
-	if !ok || !mob.IsAlive {
+	if !ok || !validMobState(mob) {
 		return nil, false
 	}
 	if mob.HurtTime > 5 {
@@ -447,7 +455,7 @@ func (e *Engine) GetMobs() []MobEntity {
 	defer e.mu.RUnlock()
 	res := make([]MobEntity, 0, len(e.Mobs))
 	for _, m := range e.Mobs {
-		if m.IsAlive {
+		if validMobState(m) {
 			res = append(res, *m)
 		}
 	}
@@ -503,7 +511,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 	closestDist := reach
 
 	for _, mob := range e.Mobs {
-		if !mob.IsAlive {
+		if !validMobState(mob) {
 			continue
 		}
 		// Target mob center/chest (~0.9m above feet) for authentic hit registration
@@ -635,7 +643,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 
 	candidates := make([]candidate, 0, len(e.Mobs))
 	for _, mob := range e.Mobs {
-		if mob == nil || !mob.IsAlive {
+		if !validMobState(mob) {
 			continue
 		}
 		toCenter := mob.Position.Add(Vec3{Y: 0.9}).Sub(origin)
@@ -662,7 +670,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 			continue
 		}
 		damage, knockbackStrength, shouldDamage := damageFor(mob)
-		if !shouldDamage || !validDamageAmount(damage) || math.IsNaN(knockbackStrength) ||
+		if !validMobState(mob) || !shouldDamage || !validDamageAmount(damage) || math.IsNaN(knockbackStrength) ||
 			math.IsInf(knockbackStrength, 0) || knockbackStrength < 0 {
 			continue
 		}
@@ -707,7 +715,7 @@ func (e *Engine) ApplyMaceSmashKnockback(targetMobID int32, center Vec3, radius,
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for id, mob := range e.Mobs {
-		if id == targetMobID || !mob.IsAlive {
+		if id == targetMobID || !validMobState(mob) {
 			continue
 		}
 		dx := mob.Position.X - center.X
@@ -2448,6 +2456,11 @@ func (e *Engine) Tick() {
 		e.mu.Unlock()
 		return
 	}
+	for id, mob := range e.Mobs {
+		if !validMobState(mob) {
+			delete(e.Mobs, id)
+		}
+	}
 	e.TickCount++
 	e.WorldTime = (e.WorldTime + 1) % 24000
 	for pos, releaseTick := range e.buttonReleaseAt {
@@ -2693,7 +2706,7 @@ func (e *Engine) Tick() {
 
 	var activeMobs []*MobEntity
 	for _, m := range e.Mobs {
-		if m.IsAlive {
+		if validMobState(m) {
 			activeMobs = append(activeMobs, m)
 		}
 	}
@@ -2702,6 +2715,11 @@ func (e *Engine) Tick() {
 	// Tick mob AI and behaviors outside the mutex
 	for _, m := range activeMobs {
 		m.TickMob(e)
+		e.mu.Lock()
+		if e.Mobs[m.ID] == m && !validMobState(m) {
+			delete(e.Mobs, m.ID)
+		}
+		e.mu.Unlock()
 	}
 }
 
