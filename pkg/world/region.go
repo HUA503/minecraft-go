@@ -114,7 +114,12 @@ func (r *Region) chunkRangeOverlaps(index, offset, sectors int) (bool, error) {
 	if _, err := r.file.ReadAt(locations, 0); err != nil {
 		return false, err
 	}
-	end := offset + sectors
+	info, err := r.file.Stat()
+	if err != nil {
+		return false, err
+	}
+	target := sectorRange{start: offset, end: offset + sectors}
+	allocations := make([]sectorRange, 0, ChunksPerRegion-1)
 	for other := 0; other < ChunksPerRegion; other++ {
 		if other == index {
 			continue
@@ -122,10 +127,26 @@ func (r *Region) chunkRangeOverlaps(index, offset, sectors int) (bool, error) {
 		base := other * 4
 		otherOffset := (int(locations[base]) << 16) | (int(locations[base+1]) << 8) | int(locations[base+2])
 		otherSectors := int(locations[base+3])
-		if otherOffset < 2 || otherSectors == 0 {
+		if otherOffset == 0 && otherSectors == 0 {
 			continue
 		}
-		if offset < otherOffset+otherSectors && otherOffset < end {
+		if otherOffset < 2 || otherSectors == 0 {
+			return false, fmt.Errorf("corrupt chunk location entry %d: offset %d, sector count %d", other, otherOffset, otherSectors)
+		}
+		allocation := sectorRange{start: otherOffset, end: otherOffset + otherSectors}
+		if int64(allocation.end)*SectorSize > info.Size() {
+			return false, fmt.Errorf("corrupt chunk location entry %d: sectors [%d, %d) exceed region size %d", other, allocation.start, allocation.end, info.Size())
+		}
+		allocations = append(allocations, allocation)
+	}
+	sort.Slice(allocations, func(i, j int) bool {
+		return allocations[i].start < allocations[j].start
+	})
+	for i, allocation := range allocations {
+		if i > 0 && allocation.start < allocations[i-1].end {
+			return false, fmt.Errorf("corrupt region location table: overlapping allocations at sector %d", allocation.start)
+		}
+		if target.start < allocation.end && allocation.start < target.end {
 			return true, nil
 		}
 	}

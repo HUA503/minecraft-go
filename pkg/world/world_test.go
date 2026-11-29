@@ -294,6 +294,77 @@ func TestRegionFileRoundTrip(t *testing.T) {
 	}
 }
 
+func TestReadChunkRejectsCorruptUnrelatedLocationEntries(t *testing.T) {
+	newChunk := func(name string) *nbt.CompoundTag {
+		chunk := nbt.NewCompound()
+		chunk.Put("Status", &nbt.StringTag{Value: name})
+		return chunk
+	}
+
+	t.Run("partial location", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "r.0.0.mca")
+		region, err := OpenRegion(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer region.Close()
+		if err := region.WriteChunkData(1, 1, newChunk("target")); err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		badEntry := []byte{0, 0, 0, 1}
+		if _, err := file.WriteAt(badEntry, int64(chunkIndex(2, 2)*4)); err != nil {
+			_ = file.Close()
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := region.ReadChunkData(1, 1); err == nil {
+			t.Fatal("read accepted a region with a partial unrelated location entry")
+		}
+	})
+
+	t.Run("overlapping unrelated allocations", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "r.0.0.mca")
+		region, err := OpenRegion(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer region.Close()
+		if err := region.WriteChunkData(1, 1, newChunk("target")); err != nil {
+			t.Fatal(err)
+		}
+		if err := region.WriteChunkData(2, 2, newChunk("other")); err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sharedAllocation [4]byte
+		if _, err := file.ReadAt(sharedAllocation[:], int64(chunkIndex(2, 2)*4)); err != nil {
+			_ = file.Close()
+			t.Fatal(err)
+		}
+		for _, coordinates := range [][2]int32{{3, 3}, {4, 4}} {
+			if _, err := file.WriteAt(sharedAllocation[:], int64(chunkIndex(coordinates[0], coordinates[1])*4)); err != nil {
+				_ = file.Close()
+				t.Fatal(err)
+			}
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := region.ReadChunkData(1, 1); err == nil {
+			t.Fatal("read accepted duplicate sector allocations in unrelated entries")
+		}
+	})
+}
+
 func TestOpenRegionInitializesCompleteHeaders(t *testing.T) {
 	mcaPath := filepath.Join(t.TempDir(), "r.0.0.mca")
 	region, err := OpenRegion(mcaPath)
