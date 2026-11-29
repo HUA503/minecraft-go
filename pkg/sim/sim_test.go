@@ -24,6 +24,47 @@ func TestAABBIntersection(t *testing.T) {
 	}
 }
 
+func TestPlayerMovementRejectsNonFiniteAndUnboundedTransforms(t *testing.T) {
+	engine := NewEngine()
+	initial := Vec3{X: 4.5, Y: 64, Z: -2.5}
+	player := engine.AddPlayer("transform-guard", [16]byte{}, initial)
+	engine.SetPlayerClientDriven(player.ID, true)
+	for len(engine.Events) > 0 {
+		<-engine.Events
+	}
+
+	engine.MovePlayer(player.ID, Vec3{X: math.NaN(), Y: 64, Z: 0}, 0, 0, true)
+	engine.MovePlayer(player.ID, Vec3{X: 4, Y: 64, Z: 0}, float32(math.Inf(1)), 0, true)
+	engine.UpdateClientPlayerSnapshot(player.ID, Vec3{X: 1e100, Y: 64, Z: 0}, 0)
+	resolved, onGround, hitCeiling := engine.MovePlayerRelativeWithSneaking(player.ID, Vec3{X: 1e100}, 0, 0, false)
+	if resolved != initial || !onGround || hitCeiling {
+		t.Fatalf("invalid relative movement returned state (%+v, onGround=%v, hitCeiling=%v)", resolved, onGround, hitCeiling)
+	}
+	resolved, _, _ = engine.MovePlayerRelativeWithSneaking(player.ID, Vec3{X: math.NaN()}, 0, 0, false)
+	if resolved != initial {
+		t.Fatalf("NaN relative movement returned position %+v, want %+v", resolved, initial)
+	}
+
+	players := engine.GetPlayerList()
+	if len(players) != 1 || players[0].Position != initial {
+		t.Fatalf("invalid transform changed player snapshot: %+v", players)
+	}
+	select {
+	case event := <-engine.Events:
+		t.Fatalf("invalid movement emitted a world event: %+v", event)
+	default:
+	}
+}
+
+func TestAddPlayerFallsBackFromInvalidSpawnTransform(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("invalid-spawn", [16]byte{}, Vec3{X: 0, Y: math.NaN(), Z: 0})
+	want := Vec3{X: 8, Y: 66, Z: 8}
+	if player.Position != want || player.SpawnPos != want {
+		t.Fatalf("invalid spawn was retained: position=%+v spawn=%+v", player.Position, player.SpawnPos)
+	}
+}
+
 func TestTickNaturalMobSpawnDoesNotDeadlock(t *testing.T) {
 	eng := NewEngine()
 	player := eng.AddPlayer("test", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})

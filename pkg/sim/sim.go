@@ -202,6 +202,25 @@ func NewEngine() *Engine {
 	return eng
 }
 
+// validPlayerKinematics rejects non-finite or unbounded transforms before they
+// reach collision and chunk-coordinate conversions. The wider Y range allows
+// falling and recovery above/below the playable world without permitting
+// float-to-int overflow.
+func validPlayerKinematics(position Vec3, yaw, pitch float32) bool {
+	return !math.IsNaN(position.X) && !math.IsInf(position.X, 0) && math.Abs(position.X) <= world.WorldBorderLimit &&
+		!math.IsNaN(position.Y) && !math.IsInf(position.Y, 0) && position.Y >= -2048 && position.Y <= 2048 &&
+		!math.IsNaN(position.Z) && !math.IsInf(position.Z, 0) && math.Abs(position.Z) <= world.WorldBorderLimit &&
+		!math.IsNaN(float64(yaw)) && !math.IsInf(float64(yaw), 0) &&
+		!math.IsNaN(float64(pitch)) && !math.IsInf(float64(pitch), 0) && pitch >= -90 && pitch <= 90
+}
+
+func finiteMovementDelta(delta Vec3) bool {
+	const maxPerTickMovement = 128.0
+	return !math.IsNaN(delta.X) && !math.IsInf(delta.X, 0) && math.Abs(delta.X) <= maxPerTickMovement &&
+		!math.IsNaN(delta.Y) && !math.IsInf(delta.Y, 0) && math.Abs(delta.Y) <= maxPerTickMovement &&
+		!math.IsNaN(delta.Z) && !math.IsInf(delta.Z, 0) && math.Abs(delta.Z) <= maxPerTickMovement
+}
+
 // GetWorldTime returns the authoritative 24000-tick Minecraft world time.
 func (e *Engine) GetWorldTime() int64 {
 	e.mu.RLock()
@@ -329,6 +348,9 @@ func (e *Engine) SetPlayerClientDriven(id int32, enabled bool) {
 
 // UpdateClientPlayerSnapshot publishes client-owned movement state for mob AI.
 func (e *Engine) UpdateClientPlayerSnapshot(id int32, pos Vec3, gameMode int) {
+	if !validPlayerKinematics(pos, 0, 0) || gameMode < 0 || gameMode > 3 {
+		return
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if snapshot, ok := e.clientPlayers[id]; ok {
@@ -1964,6 +1986,9 @@ func (e *Engine) UseBoneMealOnShelfMushroom(playerID int32, pos world.BlockPos) 
 }
 
 func (e *Engine) AddPlayer(username string, uuid [16]byte, spawnPos Vec3) *PlayerEntity {
+	if !validPlayerKinematics(spawnPos, 0, 0) {
+		spawnPos = Vec3{X: 8.0, Y: 66.0, Z: 8.0}
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -2141,6 +2166,9 @@ func (e *Engine) RespawnPlayer(id int32, spawnPos Vec3) {
 }
 
 func (e *Engine) MovePlayer(id int32, pos Vec3, yaw, pitch float32, onGround bool) {
+	if !validPlayerKinematics(pos, yaw, pitch) {
+		return
+	}
 	e.mu.Lock()
 	p, ok := e.Players[id]
 	if ok && p.IsAlive {
@@ -2189,6 +2217,17 @@ func (e *Engine) MovePlayerRelative(id int32, delta Vec3, yaw, pitch float32) (V
 // MovePlayerRelativeWithSneaking resolves player movement and applies landing
 // mechanics that depend on the sneak key.
 func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch float32, sneaking bool) (Vec3, bool, bool) {
+	if !finiteMovementDelta(delta) || !validPlayerKinematics(Vec3{}, yaw, pitch) {
+		e.mu.RLock()
+		p := e.Players[id]
+		if p == nil {
+			e.mu.RUnlock()
+			return Vec3{X: 8.0, Y: 66.0, Z: 8.0}, false, false
+		}
+		position, onGround := p.Position, p.OnGround
+		e.mu.RUnlock()
+		return position, onGround, false
+	}
 	e.mu.Lock()
 	p, ok := e.Players[id]
 	if !ok || !p.IsAlive {
