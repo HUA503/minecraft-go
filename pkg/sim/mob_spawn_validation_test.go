@@ -142,6 +142,19 @@ func TestSpawnItemDropRejectsInvalidInputsWithoutConsumingID(t *testing.T) {
 	}
 }
 
+func TestTickRemovesCorruptedItemDropStatesBeforePhysics(t *testing.T) {
+	engine := NewEngine()
+	engine.ItemDrops[1] = nil
+	engine.ItemDrops[2] = &ItemDrop{ID: 2, ItemID: inventory.ItemStone, Count: 1, Position: Vec3{X: math.NaN(), Y: 64}}
+	engine.ItemDrops[3] = &ItemDrop{ID: 3, ItemID: inventory.ItemStone, Count: 1, Position: Vec3{Y: 64}, Velocity: Vec3{X: math.Inf(1)}}
+	engine.ItemDrops[4] = &ItemDrop{ID: 4, ItemID: inventory.ItemStone, Count: 1, Position: Vec3{Y: 64}, Age: math.NaN()}
+
+	engine.Tick()
+	if len(engine.ItemDrops) != 0 {
+		t.Fatalf("tick retained %d corrupted item drops: %+v", len(engine.ItemDrops), engine.ItemDrops)
+	}
+}
+
 func TestMaceKnockbackRejectsInvalidNumericInputs(t *testing.T) {
 	engine := NewEngine()
 	primary := engine.SpawnMob(MobZombie, Vec3{X: 0, Y: 64, Z: 0})

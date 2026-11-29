@@ -265,6 +265,13 @@ func validItemDropInput(itemID int32, count int, pos, vel Vec3, delay float64) b
 		!math.IsNaN(delay) && !math.IsInf(delay, 0) && delay >= 0
 }
 
+func validItemDropState(drop *ItemDrop) bool {
+	return drop != nil && drop.ItemID > 0 && drop.Count > 0 && drop.Count <= inventory.GetMaxStackSize(drop.ItemID) &&
+		drop.Damage >= 0 && validPlayerKinematics(drop.Position, 0, 0) && finiteMovementDelta(drop.Velocity) &&
+		drop.Velocity.Length() <= 128 && !math.IsNaN(drop.Age) && !math.IsInf(drop.Age, 0) && drop.Age >= 0 &&
+		!math.IsNaN(drop.PickupDelay) && !math.IsInf(drop.PickupDelay, 0)
+}
+
 func (e *Engine) spawnItemDropLocked(itemID int32, count int, pos Vec3, vel Vec3, delay float64) *ItemDrop {
 	if !validItemDropInput(itemID, count, pos, vel, delay) {
 		return nil
@@ -2497,6 +2504,10 @@ func (e *Engine) Tick() {
 
 	// Update physical floating item drops
 	for id, drop := range e.ItemDrops {
+		if !validItemDropState(drop) {
+			delete(e.ItemDrops, id)
+			continue
+		}
 		drop.Age += 0.05
 		if drop.PickupDelay > 0 {
 			drop.PickupDelay -= 0.05
@@ -2752,6 +2763,9 @@ func (e *Engine) updatePressurePlatesLocked() {
 	entityCounts := make(map[world.BlockPos]int)
 	plateItems := make(map[world.BlockPos]int32)
 	countEntity := func(position Vec3, radius float64, itemEntity bool) {
+		if !validPlayerKinematics(position, 0, 0) || math.IsNaN(radius) || math.IsInf(radius, 0) || radius < 0 || radius > 128 {
+			return
+		}
 		baseY := int32(math.Floor(position.Y))
 		minY, maxY := baseY, baseY
 		if itemEntity {
