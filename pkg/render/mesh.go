@@ -53,6 +53,9 @@ var NeighborOffsets = [6][3]int32{
 
 // IsOpaqueCube returns whether a block is a solid, fully opaque 1x1x1 cube that hides neighbor faces.
 func IsOpaqueCube(blockID int32) bool {
+	if inventory.IsWheatCrop(blockID) || inventory.IsFarmland(blockID) {
+		return false
+	}
 	if inventory.IsExtendedLeaves(blockID) || inventory.IsExtendedFoliage(blockID) || inventory.IsStainedGlassBlock(blockID) || inventory.IsTintedGlassBlock(blockID) {
 		return false
 	}
@@ -108,6 +111,9 @@ func IsTranslucentBlock(blockID int32) bool {
 
 // IsFoliage returns true if the block is rendered as crossed diagonal quads.
 func IsFoliage(blockID int32) bool {
+	if inventory.IsWheatCrop(blockID) {
+		return true
+	}
 	if inventory.IsExtendedFoliage(blockID) {
 		return true
 	}
@@ -606,6 +612,9 @@ func addCrossedQuads(mesh *Mesh, x, y, z int32, blockID int32) {
 		x0, z0 = fx, fz
 		x1, z1 = fx+1, fz+1
 		yTop = fy + 1
+		if age, ok := inventory.WheatCropAge(blockID); ok {
+			yTop = fy + float32(age+1)/8
+		}
 	}
 
 	// Diagonal 1: (x0, fy, z0) [bottom, V=1] -> (x0, yTop, z0) [top, V=0] -> (x1, yTop, z1) [top, V=0] -> (x1, fy, z1) [bottom, V=1]

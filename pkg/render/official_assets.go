@@ -347,6 +347,8 @@ func GetOfficialItemTextureName(itemID int32) string {
 		return texture
 	}
 	switch itemID {
+	case 60:
+		return "farmland"
 	case inventory.ItemFlintAndSteel:
 		return "flint_and_steel"
 	case 302:

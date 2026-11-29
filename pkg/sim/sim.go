@@ -1146,6 +1146,25 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 // BreakBlockWithTool processes player mining using held tool, enforcing authentic harvest requirements and tool wear.
 func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID int32) (int32, bool) {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if age, ok := inventory.WheatCropAge(origBlock); ok {
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+			return 0, false
+		}
+		seeds, wheat := 1, 0
+		if age == 7 {
+			e.mu.Lock()
+			seeds = 1 + int(e.nextRandomTickValueLocked()%3)
+			wheat = 1 + int(e.nextRandomTickValueLocked()%3)
+			e.mu.Unlock()
+		}
+		center := Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}
+		e.SpawnItemDropWithDelay(inventory.ItemWheatSeeds, seeds, center, Vec3{Y: .18}, .2)
+		if wheat > 0 {
+			e.SpawnItemDropWithDelay(inventory.ItemWheat, wheat, center, Vec3{Y: .18}, .2)
+			return inventory.ItemWheat, true
+		}
+		return inventory.ItemWheatSeeds, true
+	}
 	if origBlock == 0 || origBlock == 7 { // Air or Bedrock cannot be mined
 		return 0, false
 	}
@@ -1295,6 +1314,30 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 // BreakBlock processes player mining, updates block to Air, and adds dropped item to inventory.
 func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if age, ok := inventory.WheatCropAge(origBlock); ok {
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+			return 0
+		}
+		seeds, wheat := 1, 0
+		if age == 7 {
+			e.mu.Lock()
+			seeds = 1 + int(e.nextRandomTickValueLocked()%3)
+			wheat = 1 + int(e.nextRandomTickValueLocked()%3)
+			e.mu.Unlock()
+		}
+		e.mu.Lock()
+		if player := e.Players[playerID]; player != nil && player.Inventory != nil {
+			player.Inventory.AddItem(inventory.ItemWheatSeeds, seeds)
+			if wheat > 0 {
+				player.Inventory.AddItem(inventory.ItemWheat, wheat)
+			}
+		}
+		e.mu.Unlock()
+		if wheat > 0 {
+			return inventory.ItemWheat
+		}
+		return inventory.ItemWheatSeeds
+	}
 	if origBlock == 0 || origBlock == 7 {
 		return 0
 	}

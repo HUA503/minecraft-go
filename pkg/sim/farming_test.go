@@ -1,0 +1,89 @@
+package sim
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func TestHoePlantsAndHarvestsWheat(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWoodenHoe, Count: 1}
+	engine.SetBlock(8, 63, 8, inventory.ItemDirt)
+	soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+	if !engine.TillFarmland(player.ID, soil) {
+		t.Fatal("hoe did not till dirt")
+	}
+	if got := engine.GetBlock(8, 63, 8); !inventory.IsFarmland(got) {
+		t.Fatalf("tilled block = %d, want farmland state", got)
+	}
+	if got := player.Inventory.Slots[0].Damage; got != 1 {
+		t.Fatalf("hoe damage = %d, want one durability point", got)
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 2}
+	if !engine.PlantWheat(player.ID, soil) {
+		t.Fatal("wheat seed did not plant on farmland")
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("seeds remaining = %d, want 1", got)
+	}
+	crop := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if got := engine.GetBlock(crop.X, crop.Y, crop.Z); got != inventory.WheatCropBlockState(0) {
+		t.Fatalf("planted crop state = %d, want age zero", got)
+	}
+	engine.SetBlock(9, 63, 8, 9) // adjacent water hydrates the soil
+	engine.mu.Lock()
+	engine.randomTickFarmlandLocked(soil, engine.getBlockLocked(soil.X, soil.Y, soil.Z))
+	for i := 0; i < 500; i++ {
+		engine.randomTickWheatLocked(crop, engine.getBlockLocked(crop.X, crop.Y, crop.Z))
+	}
+	if age, ok := inventory.WheatCropAge(engine.getBlockLocked(crop.X, crop.Y, crop.Z)); !ok || age == 0 {
+		engine.mu.Unlock()
+		t.Fatalf("random ticks did not advance wheat growth: age=%d valid=%v", age, ok)
+	}
+	engine.setBlockLocked(crop.X, crop.Y, crop.Z, inventory.WheatCropBlockState(7))
+	engine.mu.Unlock()
+	serialized := engine.World[chunkPos].ToNBT()
+	restored, err := world.ChunkFromNBT(serialized)
+	if err != nil {
+		t.Fatalf("serialize and restore farm chunk: %v", err)
+	}
+	if got := restored.GetBlock(soil.X, soil.Y, soil.Z); got != inventory.FarmlandBlockState(7) {
+		t.Fatalf("restored farmland state = %d, want hydrated farmland", got)
+	}
+	if got := restored.GetBlock(crop.X, crop.Y, crop.Z); got != inventory.WheatCropBlockState(7) {
+		t.Fatalf("restored mature crop state = %d, want age 7", got)
+	}
+	if moisture, ok := inventory.FarmlandMoisture(engine.GetBlock(soil.X, soil.Y, soil.Z)); !ok || moisture != 7 {
+		t.Fatalf("water-adjacent farmland moisture = %d, valid=%v; want 7", moisture, ok)
+	}
+	if got, harvested := engine.BreakBlockWithTool(player.ID, crop, inventory.ItemAir); !harvested || got != inventory.ItemWheat {
+		t.Fatalf("mature crop primary drop = %d, want wheat", got)
+	}
+	if engine.GetBlock(crop.X, crop.Y, crop.Z) != 0 {
+		t.Fatal("harvest left the crop block behind")
+	}
+	if len(engine.ItemDrops) != 2 {
+		t.Fatalf("mature crop produced %d item-drop stacks, want wheat and seeds", len(engine.ItemDrops))
+	}
+}
+
+func TestPlantWheatRejectsInvalidSoilAndDoesNotConsumeSeed(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 1}
+	soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+	engine.SetBlock(8, 63, 8, inventory.ItemDirt)
+	if engine.PlantWheat(player.ID, soil) {
+		t.Fatal("planted wheat directly on dirt")
+	}
+	if stack := player.Inventory.Slots[0]; stack.ItemID != inventory.ItemWheatSeeds || stack.Count != 1 {
+		t.Fatalf("failed planting consumed seed: %+v", stack)
+	}
+}

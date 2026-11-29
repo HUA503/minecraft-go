@@ -179,7 +179,7 @@ func IsPlaceableBlock(itemID int32) bool {
 		return true
 	}
 	switch itemID {
-	case ItemStone, ItemGrass, ItemDirt, ItemCobblestone, ItemOakPlanks,
+	case ItemStone, ItemGrass, ItemDirt, ItemCobblestone, ItemOakPlanks, 60,
 		ItemStonePressurePlate, ItemOakPressurePlate, ItemStoneButton, ItemOakButton,
 		6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, ItemOakLog, 18, 19, 20, 21, 22, 23, 24, 35, 43,
 		31, 32, 33, 37, 38, ItemGoldBlock, ItemIronBlock, ItemStoneSlab, 45, 46, 47, 48, 49, ItemTorch, 52, ItemChest, 56, ItemDiamondBlock, ItemCraftingTable, ItemFurnace,
@@ -192,6 +192,9 @@ func IsPlaceableBlock(itemID int32) bool {
 
 // IsReplaceableBlock reports whether a block can be replaced by placing another block into its space.
 func IsReplaceableBlock(blockID int32) bool {
+	if IsWheatCrop(blockID) {
+		return true
+	}
 	if IsDecorativePlantBlock(blockID) {
 		return true
 	}

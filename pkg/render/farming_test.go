@@ -1,0 +1,49 @@
+package render
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+)
+
+func TestWheatCropStagesUseOfficialCutoutTextures(t *testing.T) {
+	for age := 0; age <= 7; age++ {
+		state := inventory.WheatCropBlockState(age)
+		texture := Textures[state]
+		if texture == nil {
+			t.Fatalf("wheat age %d has no registered block texture", age)
+		}
+		if !IsFoliage(state) || IsOpaqueCube(state) {
+			t.Fatalf("wheat age %d is not classified as a cutout plant", age)
+		}
+		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			if x == 0 && y == 0 && z == 0 {
+				return state
+			}
+			return 0
+		}, 0, 0, 0)
+		if len(mesh.Vertices) != 8 {
+			t.Fatalf("wheat age %d mesh has %d vertices, want two crossed planes", age, len(mesh.Vertices))
+		}
+		for _, vertex := range mesh.Vertices {
+			if vertex.BlockID != state {
+				t.Fatalf("wheat age %d vertex texture id=%d, want %d", age, vertex.BlockID, state)
+			}
+		}
+		wantHeight := float32(age+1) / 8
+		for _, vertex := range mesh.Vertices {
+			if vertex.Y > wantHeight+0.0001 {
+				t.Fatalf("wheat age %d reaches height %.3f, want no more than %.3f", age, vertex.Y, wantHeight)
+			}
+		}
+	}
+}
+
+func TestFarmlandUsesOfficialMoistureTexturesAndCreativeIcon(t *testing.T) {
+	if Textures[60] == nil || Textures[inventory.FarmlandBlockState(0)] == nil || Textures[inventory.FarmlandBlockState(7)] == nil {
+		t.Fatal("dry or moist farmland texture was not loaded")
+	}
+	if _, ok := GetOfficialItemSprite(60); !ok {
+		t.Fatal("farmland creative icon could not be rendered from the official block texture")
+	}
+}

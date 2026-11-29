@@ -1,6 +1,10 @@
 package render
 
-import "github.com/HUA503/minecraft-go/pkg/inventory"
+import (
+	"fmt"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+)
 
 // BlockTexture is a 16x16 RGBA pixel buffer.
 type BlockTexture [16][16]uint32
@@ -988,6 +992,19 @@ func initOfficialBlockTextures() {
 	loadSingle(4, "cobblestone")
 	loadSingle(5, "oak_planks")
 	loadSingle(6, "oak_sapling")
+	loadBlock(60, "farmland", "dirt", "dirt")
+	for moisture := 0; moisture <= 7; moisture++ {
+		state := inventory.FarmlandBlockState(moisture)
+		texture := "farmland"
+		if moisture > 0 {
+			texture = "farmland_moist"
+		}
+		loadBlock(state, texture, "dirt", "dirt")
+	}
+	for age := 0; age <= 7; age++ {
+		state := inventory.WheatCropBlockState(age)
+		loadSingle(state, fmt.Sprintf("wheat_stage%d", age))
+	}
 	loadSingle(7, "bedrock")
 	loadBlock(24, "sandstone_top", "sandstone_bottom", "sandstone")
 	loadSingle(25, "note_block")

@@ -1109,6 +1109,12 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, ok := FarmlandMoisture(blockID); ok && blockID != 60 {
+		return blockID
+	}
+	if _, ok := WheatCropAge(blockID); ok {
+		return blockID
+	}
 	if _, _, _, ok := BedStateProperties(blockID); ok {
 		return blockID
 	}

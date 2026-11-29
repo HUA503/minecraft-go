@@ -3619,6 +3619,30 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 
 	sel := c.player.Inventory.GetSelectedItem()
+	if sel.ItemID == inventory.ItemWheatSeeds {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget &&
+			c.engine.PlantWheat(c.player.ID, c.targetedPos) {
+			cropPos := world.BlockPos{X: c.targetedPos.X, Y: c.targetedPos.Y + 1, Z: c.targetedPos.Z}
+			c.RebuildAffectedMeshes(cropPos)
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: cropPos.X, Y: cropPos.Y, Z: cropPos.Z, BlockID: c.engine.GetBlock(cropPos.X, cropPos.Y, cropPos.Z)})
+			}
+			sound.PlayHardwareFeedback("minecraft:item.crop.plant")
+			c.placeCooldown = 0.3
+		}
+		return
+	}
+	if props, isHoe := inventory.GetToolProperties(sel.ItemID); isHoe && props.Type == inventory.ToolHoe {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget && c.engine.TillFarmland(c.player.ID, c.targetedPos) {
+			c.RebuildAffectedMeshes(c.targetedPos)
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)})
+			}
+			sound.PlayHardwareFeedback("minecraft:item.hoe.till")
+			c.placeCooldown = 0.3
+		}
+		return
+	}
 	if egg, ok := inventory.SpawnEggByID(sel.ItemID); ok {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
 			ground := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)

@@ -7,7 +7,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1081
+const expectedCreativeCatalogSize = 1082
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -22,6 +22,16 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 			}
 			seen[name] = item.ID
 		}
+	}
+	foundFarmland := false
+	for _, item := range CreativeCatalog(CreativeNatural) {
+		if item.ID == 60 && creativeItemRegistryName(item.ID) == "minecraft:farmland" {
+			foundFarmland = true
+			break
+		}
+	}
+	if !foundFarmland {
+		t.Fatal("farmland is missing from the Natural creative tab")
 	}
 }
 
