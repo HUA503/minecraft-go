@@ -1165,6 +1165,132 @@ func TestSaveLevelRotatesLastGoodBackup(t *testing.T) {
 	}
 }
 
+func TestLoadLevelRestoresLastGoodBackupWithoutDiscardingCorruptFile(t *testing.T) {
+	tests := []struct {
+		name        string
+		removeLevel bool
+		corruptOld  bool
+		wantRecover bool
+	}{
+		{name: "corrupt current level", wantRecover: true},
+		{name: "missing current level", removeLevel: true, wantRecover: true},
+		{name: "both current and backup corrupt", corruptOld: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			manager, err := NewSaveManager(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer manager.Close()
+			level := &LevelData{Seed: 11, LevelName: "recover from backup", GameMode: 0}
+			if err := manager.SaveLevel(level); err != nil {
+				t.Fatal(err)
+			}
+			level.Seed = 22
+			if err := manager.SaveLevel(level); err != nil {
+				t.Fatal(err)
+			}
+
+			levelPath := filepath.Join(dir, "level.dat")
+			backupPath := levelPath + "_old"
+			backupBefore, err := os.ReadFile(backupPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.removeLevel {
+				if err := os.Remove(levelPath); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(levelPath, []byte("corrupt-current-level"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if test.corruptOld {
+				if err := os.WriteFile(backupPath, []byte("corrupt-backup-level"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			currentBefore, currentErr := os.ReadFile(levelPath)
+			if currentErr != nil && !os.IsNotExist(currentErr) {
+				t.Fatal(currentErr)
+			}
+			if test.corruptOld {
+				backupBefore, err = os.ReadFile(backupPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			loaded, loadErr := manager.LoadLevel()
+			if test.wantRecover {
+				if loadErr != nil {
+					t.Fatalf("LoadLevel failed to recover: %v", loadErr)
+				}
+				if loaded.Seed != 11 {
+					t.Fatalf("recovered level seed = %d, want 11", loaded.Seed)
+				}
+				restored, err := os.ReadFile(levelPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.Equal(restored, backupBefore) {
+					t.Fatal("restored level.dat does not match the last-good backup")
+				}
+				if !test.removeLevel {
+					archives, err := filepath.Glob(filepath.Join(dir, "level.dat_corrupt-*"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(archives) != 1 {
+						t.Fatalf("corrupt level archive count = %d, want 1", len(archives))
+					}
+					archived, err := os.ReadFile(archives[0])
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !bytes.Equal(archived, currentBefore) {
+						t.Fatal("corrupt current level.dat was not preserved byte-for-byte")
+					}
+				}
+			} else {
+				if loadErr == nil {
+					t.Fatal("LoadLevel succeeded with both current and backup files corrupt")
+				}
+				afterCurrent, err := os.ReadFile(levelPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				afterBackup, err := os.ReadFile(backupPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.Equal(afterCurrent, currentBefore) || !bytes.Equal(afterBackup, backupBefore) {
+					t.Fatal("failed recovery modified one of the corrupt source files")
+				}
+				archives, err := filepath.Glob(filepath.Join(dir, "level.dat_corrupt-*"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(archives) != 0 {
+					t.Fatal("failed backup validation archived or replaced the current file")
+				}
+			}
+		})
+	}
+}
+
+func TestLoadLevelReportsNewWorldAsNotExistWithoutBackup(t *testing.T) {
+	manager, err := NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if _, err := manager.LoadLevel(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing level.dat without backup error = %v, want os.ErrNotExist", err)
+	}
+}
+
 func TestLoadLevelRejectsMalformedArmorEffectsAndAdvancements(t *testing.T) {
 	tests := []struct {
 		name       string

@@ -1,9 +1,11 @@
 package world
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -697,15 +699,67 @@ func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 	}
 
 	datPath := filepath.Join(sm.worldDir, "level.dat")
-	f, err := os.Open(datPath)
+	encoded, err := os.ReadFile(datPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return nil, err
+		}
+		return sm.recoverLevelFromBackup(datPath, err)
+	}
+	data, err := decodeLevelData(encoded)
+	if err != nil {
+		return sm.recoverLevelFromBackup(datPath, err)
+	}
+	return data, nil
+}
+
+func (sm *SaveManager) recoverLevelFromBackup(datPath string, currentErr error) (*LevelData, error) {
+	backupPath := datPath + "_old"
+	backupBytes, err := os.ReadFile(backupPath)
+	if err != nil {
+		if os.IsNotExist(currentErr) && os.IsNotExist(err) {
+			return nil, currentErr
+		}
+		return nil, fmt.Errorf("level.dat could not be loaded (%v), and level.dat_old is unavailable: %w", currentErr, err)
+	}
+	data, err := decodeLevelData(backupBytes)
+	if err != nil {
+		return nil, fmt.Errorf("level.dat could not be loaded (%v), and level.dat_old is invalid: %w", currentErr, err)
+	}
+
+	if _, err := os.Stat(datPath); err == nil {
+		archive, createErr := os.CreateTemp(sm.worldDir, "level.dat_corrupt-*")
+		if createErr != nil {
+			return nil, fmt.Errorf("create corrupt level.dat archive: %w", createErr)
+		}
+		archivePath := archive.Name()
+		if closeErr := archive.Close(); closeErr != nil {
+			_ = os.Remove(archivePath)
+			return nil, fmt.Errorf("close corrupt level.dat archive: %w", closeErr)
+		}
+		if err := backupFileAtomically(datPath, archivePath); err != nil {
+			_ = os.Remove(archivePath)
+			return nil, fmt.Errorf("archive corrupt level.dat: %w", err)
+		}
+		log.Printf("[World] Preserved unreadable level.dat at %s", archivePath)
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("inspect unreadable level.dat before recovery: %w", err)
+	}
+
+	if err := backupFileAtomically(backupPath, datPath); err != nil {
+		return nil, fmt.Errorf("restore level.dat from level.dat_old: %w", err)
+	}
+	log.Printf("[World] Restored level.dat from its last-good backup after load failure: %v", currentErr)
+	return data, nil
+}
+
+func decodeLevelData(encoded []byte) (*LevelData, error) {
+	_, root, err := nbt.ReadGzipped(bytes.NewReader(encoded))
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-
-	_, root, err := nbt.ReadGzipped(f)
-	if err != nil {
-		return nil, err
+	if root == nil {
+		return nil, fmt.Errorf("invalid level.dat: missing root compound")
 	}
 	dataTag, ok := root.Get("Data").(*nbt.CompoundTag)
 	if !ok || dataTag == nil {
