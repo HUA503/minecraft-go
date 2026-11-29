@@ -39,6 +39,9 @@ func TestColoredBedStatesAndInventoryIconsUseBundledTextures(t *testing.T) {
 				if textures == nil {
 					t.Fatalf("bed state %d (%s, facing %d, head %t) has no textures", state, definition.Name, facing, head)
 				}
+				if got := inventory.BlockTextureForState(state); got != state {
+					t.Errorf("bed state %d must retain its state texture lookup, got %d", state, got)
+				}
 				half := "foot"
 				if head {
 					half = "head"
@@ -62,6 +65,14 @@ func TestColoredBedStatesAndInventoryIconsUseBundledTextures(t *testing.T) {
 						t.Errorf("bed %s %s texture is transparent", definition.Name, face)
 					}
 				}
+				for _, face := range []int{0, 1} {
+					if textures.SideFaces[face] == nil {
+						t.Errorf("bed %s state %d has no directional texture for face %d", definition.Name, state, face)
+					}
+				}
+				if !head && textures.SideFaces[4] == nil {
+					t.Errorf("bed %s foot state %d has no south-end texture", definition.Name, state)
+				}
 			}
 		}
 		sprite := GetItemSprite16x16(itemID)
@@ -80,6 +91,21 @@ func TestColoredBedStatesAndInventoryIconsUseBundledTextures(t *testing.T) {
 			firstSprite = sprite
 		} else if itemID == inventory.FirstColoredBedItem+14 && sprite == firstSprite {
 			t.Error("white and red bed inventory icons are identical")
+		}
+	}
+}
+
+func TestBedPairHidesInteriorMattressSeam(t *testing.T) {
+	const x, y, z int32 = 3, 4, 5
+	const itemID = inventory.FirstColoredBedItem
+	foot := inventory.BedBlockState(itemID, 0, false) // south-facing; head is one block south
+	head := inventory.BedBlockState(itemID, 0, true)
+	world := map[[3]int32]int32{{x, y, z}: foot, {x, y, z + 1}: head}
+	getBlock := func(bx, by, bz int32) int32 { return world[[3]int32{bx, by, bz}] }
+	mesh := BuildSectionMesh(getBlock, 0, 0, 0)
+	for _, vertex := range mesh.Vertices {
+		if vertex.BlockID == foot && vertex.FaceIndex == 4 || vertex.BlockID == head && vertex.FaceIndex == 5 {
+			t.Fatal("mattress seam face is visible between matching bed halves")
 		}
 	}
 }

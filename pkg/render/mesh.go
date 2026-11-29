@@ -152,7 +152,7 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					continue
 				}
 				if mattress, legs, isBed := inventory.BedModelBoxes(blockID); isBed {
-					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, []inventory.BlockBox{mattress}, getBlock)
+					addBedHalfMesh(mesh, originX+x, originY+y, originZ+z, blockID, mattress, getBlock)
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.ItemOakPlanks, legs, getBlock)
 					continue
 				}
@@ -356,9 +356,32 @@ func addStairBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(x, y, z
 }
 
 func addPartialBlockMesh(mesh *Mesh, x, y, z int32, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32) {
+	addPartialBlockMeshFiltered(mesh, x, y, z, blockID, boxes, getBlock, nil)
+}
+
+func addBedHalfMesh(mesh *Mesh, x, y, z, blockID int32, mattress inventory.BlockBox, getBlock func(x, y, z int32) int32) {
+	dx, dz, otherState, ok := inventory.BedOtherHalf(blockID)
+	var seamFace = -1
+	if ok {
+		for face, offset := range NeighborOffsets {
+			if offset[0] == dx && offset[2] == dz {
+				seamFace = face
+				break
+			}
+		}
+	}
+	addPartialBlockMeshFiltered(mesh, x, y, z, blockID, []inventory.BlockBox{mattress}, getBlock, func(face int, neighborID int32) bool {
+		return ok && face == seamFace && neighborID == otherState
+	})
+}
+
+func addPartialBlockMeshFiltered(mesh *Mesh, x, y, z int32, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32, hideFace func(face int, neighborID int32) bool) {
 	for _, box := range boxes {
 		for face, offset := range NeighborOffsets {
 			neighborID := getBlock(x+offset[0], y+offset[1], z+offset[2])
+			if hideFace != nil && hideFace(face, neighborID) {
+				continue
+			}
 			touchesBoundary := false
 			switch face {
 			case 0:

@@ -10,6 +10,9 @@ type BlockFaceTextures struct {
 	Top    BlockTexture
 	Bottom BlockTexture
 	Side   BlockTexture
+	// SideFaces overrides the generic side texture for directional models.
+	// Nil entries fall back to Side.
+	SideFaces [6]*BlockTexture
 }
 
 // Global texture registry for voxel rendering.
@@ -1001,6 +1004,18 @@ func initOfficialBlockTextures() {
 				}
 				texturePrefix := definition.TextureTop[:len(definition.TextureTop)-len("_bed_head_up")]
 				loadBlock(state, texturePrefix+"_bed_"+half+"_up", "bed_down", texturePrefix+"_bed_"+half+"_east")
+				bedTextures := Textures[state]
+				if bedTextures != nil {
+					for face, suffix := range [...]string{"east", "west", "", "", "south", ""} {
+						if suffix == "" {
+							continue
+						}
+						if side, found := GetOfficialTexture("block", texturePrefix+"_bed_"+half+"_"+suffix); found {
+							directionalTexture := BlockTexture(side)
+							bedTextures.SideFaces[face] = &directionalTexture
+						}
+					}
+				}
 			}
 		}
 	}
@@ -1123,6 +1138,9 @@ func SampleBlockColor(blockID int32, faceIndex int, u, v float32, lightMult floa
 		face = &tex.Bottom
 	default: // Sides
 		face = &tex.Side
+		if faceIndex >= 0 && faceIndex < len(tex.SideFaces) && tex.SideFaces[faceIndex] != nil {
+			face = tex.SideFaces[faceIndex]
+		}
 	}
 
 	// Sample UV coordinates mapped to 16x16 texels with boundary clamping
