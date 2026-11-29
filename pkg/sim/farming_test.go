@@ -209,3 +209,43 @@ func TestBoneMealAdvancesCropAndOnlyConsumesOnSuccess(t *testing.T) {
 		t.Fatalf("failed mature-crop use consumed bone meal; remaining=%d", got)
 	}
 }
+
+func TestCropHarvestPreservesDropsWhenInventoryIsFull(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	for i := range player.Inventory.Slots {
+		player.Inventory.Slots[i] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 64}
+	}
+	soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+	crop := world.BlockPos{X: 8, Y: 64, Z: 8}
+	engine.SetBlock(soil.X, soil.Y, soil.Z, inventory.FarmlandBlockState(7))
+	engine.SetBlock(crop.X, crop.Y, crop.Z, inventory.WheatCropBlockState(7))
+	if got := engine.BreakBlock(player.ID, crop); got != inventory.ItemWheat {
+		t.Fatalf("crop harvest returned item %d, want wheat", got)
+	}
+	counts := make(map[int32]int)
+	for _, drop := range engine.ItemDrops {
+		counts[drop.ItemID] += drop.Count
+	}
+	if counts[inventory.ItemWheat] == 0 || counts[inventory.ItemWheatSeeds] == 0 {
+		t.Fatalf("full inventory lost crop overflow drops: %v", counts)
+	}
+}
+
+func TestBoneMealRejectsCropWithoutFarmlandSupport(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBoneMeal, Count: 1}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.CropBlockState(inventory.CropWheat, 0))
+	if _, ok := engine.UseBoneMealOnCrop(player.ID, pos); ok {
+		t.Fatal("bone meal advanced an unsupported crop")
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("failed bone-meal use consumed item; count=%d", got)
+	}
+}

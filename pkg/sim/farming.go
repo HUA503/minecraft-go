@@ -92,6 +92,9 @@ func (e *Engine) UseBoneMealOnCrop(playerID int32, pos world.BlockPos) (int32, b
 	if !ok || age >= inventory.CropMaxAge(kind) {
 		return 0, false
 	}
+	if !inventory.IsFarmland(e.getBlockLocked(pos.X, pos.Y-1, pos.Z)) {
+		return 0, false
+	}
 	slotIndex := player.Inventory.SelectedHotbar
 	if slotIndex < 0 || slotIndex >= len(player.Inventory.Slots) {
 		return 0, false
@@ -176,7 +179,9 @@ func (e *Engine) breakCropBlock(playerID int32, pos world.BlockPos, state int32,
 		e.mu.Lock()
 		if player := e.Players[playerID]; player != nil && player.Inventory != nil {
 			for _, drop := range drops {
-				player.Inventory.AddItemStack(drop)
+				if remaining := player.Inventory.AddItemStack(drop); remaining > 0 {
+					e.spawnItemDropLocked(drop.ItemID, remaining, Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}, Vec3{Y: .18}, .2)
+				}
 			}
 		}
 		e.mu.Unlock()
