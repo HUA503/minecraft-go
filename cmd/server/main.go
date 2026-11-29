@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -27,6 +28,7 @@ type Server struct {
 	worldDir        string
 	simEngine       *sim.Engine
 	saveManager     *world.SaveManager
+	levelData       *world.LevelData
 	listener        net.Listener
 	mu              sync.Mutex
 	sessionWG       sync.WaitGroup
@@ -115,6 +117,14 @@ func NewServer(addr, worldDir string) *Server {
 				_ = sm.Close()
 			} else {
 				s.saveManager = sm
+				if level, loadErr := sm.LoadLevel(); loadErr == nil {
+					s.levelData = level
+					s.simEngine.SetWorldClock(level.Time, level.DayTime)
+				} else if os.IsNotExist(loadErr) {
+					s.levelData = &world.LevelData{Seed: 1, DayTime: 6000, SpawnY: 64, LevelName: "Minecraft-Go Server"}
+				} else {
+					log.Printf("[Server] Warning: preserving unreadable level metadata without overwriting it: %v", loadErr)
+				}
 			}
 		} else {
 			log.Printf("[Server] Warning: failed to init SaveManager: %v", err)
@@ -228,9 +238,9 @@ func (s *Server) Stop() {
 	s.autosaveMu.Lock()
 	s.autosaveMu.Unlock()
 	s.autosaveWG.Wait()
-	log.Printf("[Server] Flushing world chunks to storage...")
-	if err := s.simEngine.SaveAll(); err != nil {
-		log.Printf("[Server] Error in SaveAll: %v", err)
+	log.Printf("[Server] Flushing world state to storage...")
+	if err := s.saveWorldState(); err != nil {
+		log.Printf("[Server] Error saving world state: %v", err)
 	}
 	if err := s.simEngine.CloseStorage(); err != nil {
 		log.Printf("[Server] Error closing world storage: %v", err)
@@ -271,12 +281,32 @@ func (s *Server) startAutosaveLoop(interval time.Duration) {
 			case <-s.autosaveStop:
 				return
 			case <-ticker.C:
-				if err := s.simEngine.SaveAll(); err != nil {
+				if err := s.saveWorldState(); err != nil {
 					log.Printf("[Server] Periodic world autosave failed: %v", err)
 				}
 			}
 		}
 	}()
+}
+
+func (s *Server) saveWorldState() error {
+	var saveErrors []error
+	if s == nil || s.simEngine == nil {
+		return nil
+	}
+	if err := s.simEngine.SaveAll(); err != nil {
+		saveErrors = append(saveErrors, fmt.Errorf("save chunks: %w", err))
+	}
+	if s.saveManager != nil && s.levelData != nil {
+		ticks, dayTime := s.simEngine.GetWorldClock()
+		level := *s.levelData
+		level.Time = ticks
+		level.DayTime = dayTime
+		if err := s.saveManager.SaveLevel(&level); err != nil {
+			saveErrors = append(saveErrors, fmt.Errorf("save level metadata: %w", err))
+		}
+	}
+	return errors.Join(saveErrors...)
 }
 
 func (sess *ClientSession) canModifyBlock(bu protocol.BlockUpdatePacket) bool {

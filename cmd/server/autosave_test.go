@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -52,5 +54,41 @@ func TestServerStopRacingAutosaveStartDoesNotHang(t *testing.T) {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
 		t.Fatal("server shutdown hung while racing autosave start")
+	}
+}
+
+func TestServerRestartRestoresPersistedWorldClock(t *testing.T) {
+	worldDir := t.TempDir()
+	server := NewServer("127.0.0.1:0", worldDir)
+	server.simEngine.SetWorldClock(98765, 18000)
+	if err := server.saveWorldState(); err != nil {
+		t.Fatalf("save world state: %v", err)
+	}
+	server.Stop()
+
+	restarted := NewServer("127.0.0.1:0", worldDir)
+	defer restarted.Stop()
+	ticks, dayTime := restarted.simEngine.GetWorldClock()
+	if ticks != 98765 || dayTime != 18000 {
+		t.Fatalf("restored world clock = (%d, %d), want (98765, 18000)", ticks, dayTime)
+	}
+}
+
+func TestServerDoesNotOverwriteUnreadableLevelMetadata(t *testing.T) {
+	worldDir := t.TempDir()
+	path := filepath.Join(worldDir, "level.dat")
+	original := []byte("preserve this invalid metadata")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer("127.0.0.1:0", worldDir)
+	server.Stop()
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read level metadata after stop: %v", err)
+	}
+	if string(after) != string(original) {
+		t.Fatalf("server overwrote unreadable level metadata: %q", after)
 	}
 }
