@@ -92,3 +92,35 @@ func TestServerDoesNotOverwriteUnreadableLevelMetadata(t *testing.T) {
 		t.Fatalf("server overwrote unreadable level metadata: %q", after)
 	}
 }
+
+func TestServerRefusesToReplaceCorruptSpawnChunk(t *testing.T) {
+	worldDir := t.TempDir()
+	regionDir := filepath.Join(worldDir, "region")
+	if err := os.MkdirAll(regionDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	regionPath := filepath.Join(regionDir, "r.0.0.mca")
+	corruptRegion := make([]byte, 8192)
+	// Chunk (0,0) points to sector 2, but the file has no payload sectors.
+	copy(corruptRegion[:4], []byte{0, 0, 2, 1})
+	if err := os.WriteFile(regionPath, corruptRegion, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	server := NewServer("127.0.0.1:0", worldDir)
+	if server.startupErr == nil {
+		t.Fatal("server accepted a corrupt persisted spawn chunk")
+	}
+	if err := server.Start(); err == nil {
+		t.Fatal("server started despite a corrupt persisted spawn chunk")
+	}
+	server.Stop()
+
+	after, err := os.ReadFile(regionPath)
+	if err != nil {
+		t.Fatalf("read region after rejected startup: %v", err)
+	}
+	if string(after) != string(corruptRegion) {
+		t.Fatal("server modified the corrupt region during rejected startup")
+	}
+}

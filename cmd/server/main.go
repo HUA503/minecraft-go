@@ -29,6 +29,7 @@ type Server struct {
 	simEngine       *sim.Engine
 	saveManager     *world.SaveManager
 	levelData       *world.LevelData
+	startupErr      error
 	listener        net.Listener
 	mu              sync.Mutex
 	sessionWG       sync.WaitGroup
@@ -139,18 +140,30 @@ func NewServer(addr, worldDir string) *Server {
 			spawnChunk = loaded
 			s.modifiedBlocks = collectSpawnChunkChanges(spawnChunk)
 			log.Printf("[Server] Loaded spawn chunk from persistent storage (%d blocks differ from the initial spawn terrain)", len(s.modifiedBlocks))
+		} else if errors.Is(err, world.ErrChunkNotFound) {
+			spawnChunk = createInitialSpawnChunk()
+		} else if err != nil {
+			s.startupErr = fmt.Errorf("load persistent spawn chunk: %w", err)
+			log.Printf("[Server] Refusing to replace unreadable spawn chunk: %v", s.startupErr)
+		} else {
+			s.startupErr = errors.New("load persistent spawn chunk: storage returned no chunk and no error")
 		}
 	}
 
-	if spawnChunk == nil {
+	if spawnChunk == nil && s.startupErr == nil {
 		spawnChunk = createInitialSpawnChunk()
 	}
-	s.simEngine.LoadChunk(spawnPos, spawnChunk)
+	if spawnChunk != nil {
+		s.simEngine.LoadChunk(spawnPos, spawnChunk)
+	}
 
 	return s
 }
 
 func (s *Server) Start() error {
+	if s.startupErr != nil {
+		return s.startupErr
+	}
 	var err error
 	s.listener, err = net.Listen("tcp", s.addr)
 	if err != nil {
@@ -293,6 +306,9 @@ func (s *Server) saveWorldState() error {
 	var saveErrors []error
 	if s == nil || s.simEngine == nil {
 		return nil
+	}
+	if s.startupErr != nil {
+		return s.startupErr
 	}
 	if err := s.simEngine.SaveAll(); err != nil {
 		saveErrors = append(saveErrors, fmt.Errorf("save chunks: %w", err))
