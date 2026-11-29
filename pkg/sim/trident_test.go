@@ -85,6 +85,32 @@ func TestTridentProjectileRejectsInvalidLaunch(t *testing.T) {
 	}
 }
 
+func TestTickRemovesCorruptedTridentProjectilesBeforeRaycasting(t *testing.T) {
+	engine := NewEngine()
+	engine.TridentProjectiles = make(map[int32]*TridentProjectile)
+	engine.TridentProjectiles[1] = nil
+	engine.TridentProjectiles[2] = &TridentProjectile{
+		ID: 2, Stack: inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1},
+		Position: Vec3{X: math.NaN()}, Velocity: Vec3{Z: 1}, Recoverable: true,
+	}
+	engine.TridentProjectiles[3] = &TridentProjectile{
+		ID: 3, Stack: inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1},
+		Position: Vec3{Y: 64}, Velocity: Vec3{Y: math.Inf(1)}, Recoverable: true,
+	}
+	engine.TridentProjectiles[4] = &TridentProjectile{
+		ID: 4, Stack: inventory.ItemStack{ItemID: inventory.ItemStone, Count: 1},
+		Position: Vec3{Y: 64}, Velocity: Vec3{Z: 1}, Recoverable: true,
+	}
+
+	engine.Tick()
+	if len(engine.TridentProjectiles) != 0 {
+		t.Fatalf("tick retained %d corrupted trident projectiles", len(engine.TridentProjectiles))
+	}
+	if len(engine.ItemDrops) != 0 {
+		t.Fatalf("corrupted projectiles produced item drops: %+v", engine.ItemDrops)
+	}
+}
+
 func TestSegmentIntersectsAABBCoversHitAndMiss(t *testing.T) {
 	min, max := Vec3{X: 2, Y: 0, Z: -1}, Vec3{X: 3, Y: 2, Z: 1}
 	if tHit, hit := segmentIntersectsAABB(Vec3{}, Vec3{X: 4}, min, max); !hit || tHit < 0.49 || tHit > 0.51 {

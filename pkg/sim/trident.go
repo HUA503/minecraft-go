@@ -45,6 +45,13 @@ func (e *Engine) SpawnTridentProjectile(ownerID int32, stack inventory.ItemStack
 	return projectile
 }
 
+func validTridentProjectileState(projectile *TridentProjectile) bool {
+	return projectile != nil && projectile.Stack.ItemID == inventory.ItemTrident && projectile.Stack.Count == 1 &&
+		projectile.Stack.Damage >= 0 && projectile.AgeTicks >= 0 &&
+		validPlayerKinematics(projectile.Position, 0, 0) && finiteMovementDelta(projectile.Velocity) &&
+		projectile.Velocity.Length() <= 128
+}
+
 // GetTridentProjectiles returns stable value snapshots for rendering.
 func (e *Engine) GetTridentProjectiles() []TridentProjectile {
 	e.mu.RLock()
@@ -69,7 +76,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 	}
 	isSolid := func(x, y, z int32) bool { return IsSolidBlock(getBlock(x, y, z)) }
 	for id, projectile := range e.TridentProjectiles {
-		if projectile == nil {
+		if !validTridentProjectileState(projectile) {
 			delete(e.TridentProjectiles, id)
 			continue
 		}
