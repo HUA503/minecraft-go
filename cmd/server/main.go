@@ -23,19 +23,23 @@ import (
 )
 
 type Server struct {
-	addr           string
-	worldDir       string
-	simEngine      *sim.Engine
-	saveManager    *world.SaveManager
-	listener       net.Listener
-	mu             sync.Mutex
-	sessionWG      sync.WaitGroup
-	writeWG        sync.WaitGroup
-	sessions       map[int32]*ClientSession
-	nextSessID     int32
-	modifiedBlocks map[world.BlockPos]int32
-	stopDone       chan struct{}
-	running        bool
+	addr            string
+	worldDir        string
+	simEngine       *sim.Engine
+	saveManager     *world.SaveManager
+	listener        net.Listener
+	mu              sync.Mutex
+	sessionWG       sync.WaitGroup
+	writeWG         sync.WaitGroup
+	autosaveMu      sync.Mutex
+	autosaveWG      sync.WaitGroup
+	autosaveStop    chan struct{}
+	autosaveStarted bool
+	sessions        map[int32]*ClientSession
+	nextSessID      int32
+	modifiedBlocks  map[world.BlockPos]int32
+	stopDone        chan struct{}
+	running         bool
 }
 
 func createInitialSpawnChunk() *world.Chunk {
@@ -99,6 +103,7 @@ func NewServer(addr, worldDir string) *Server {
 		sessions:       make(map[int32]*ClientSession),
 		modifiedBlocks: make(map[world.BlockPos]int32),
 		stopDone:       make(chan struct{}),
+		autosaveStop:   make(chan struct{}),
 		running:        true,
 	}
 
@@ -143,6 +148,9 @@ func (s *Server) Start() error {
 	}
 	log.Printf("[Server] Minecraft-Go listening on %s (20 TPS Authoritative Loop)", s.addr)
 
+	if s.saveManager != nil {
+		s.startAutosaveLoop(time.Minute)
+	}
 	s.simEngine.StartTickLoop()
 	go s.broadcastLoop()
 	go func() {
@@ -192,10 +200,13 @@ func (s *Server) Start() error {
 func (s *Server) Stop() {
 	s.mu.Lock()
 	if !s.running {
+		done := s.stopDone
 		s.mu.Unlock()
+		<-done
 		return
 	}
 	s.running = false
+	close(s.autosaveStop)
 	if s.listener != nil {
 		s.listener.Close()
 	}
@@ -212,6 +223,11 @@ func (s *Server) Stop() {
 	s.writeWG.Wait()
 
 	s.simEngine.Stop()
+	// Synchronize with a concurrent Start call so no WaitGroup.Add can race
+	// with the final Wait below after the stop channel has been closed.
+	s.autosaveMu.Lock()
+	s.autosaveMu.Unlock()
+	s.autosaveWG.Wait()
 	log.Printf("[Server] Flushing world chunks to storage...")
 	if err := s.simEngine.SaveAll(); err != nil {
 		log.Printf("[Server] Error in SaveAll: %v", err)
@@ -228,6 +244,39 @@ func (s *Server) Stop() {
 		close(s.stopDone)
 	}
 	s.mu.Unlock()
+}
+
+func (s *Server) startAutosaveLoop(interval time.Duration) {
+	if s == nil || s.simEngine == nil || s.saveManager == nil || interval <= 0 {
+		return
+	}
+	s.autosaveMu.Lock()
+	defer s.autosaveMu.Unlock()
+	if s.autosaveStarted {
+		return
+	}
+	select {
+	case <-s.autosaveStop:
+		return
+	default:
+	}
+	s.autosaveStarted = true
+	s.autosaveWG.Add(1)
+	go func() {
+		defer s.autosaveWG.Done()
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-s.autosaveStop:
+				return
+			case <-ticker.C:
+				if err := s.simEngine.SaveAll(); err != nil {
+					log.Printf("[Server] Periodic world autosave failed: %v", err)
+				}
+			}
+		}
+	}()
 }
 
 func (sess *ClientSession) canModifyBlock(bu protocol.BlockUpdatePacket) bool {
