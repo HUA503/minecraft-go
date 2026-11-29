@@ -23,7 +23,9 @@ type TridentProjectile struct {
 // SpawnTridentProjectile creates a recoverable trident projectile with its
 // current durability preserved through the eventual item drop.
 func (e *Engine) SpawnTridentProjectile(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool) *TridentProjectile {
-	if stack.ItemID != inventory.ItemTrident || stack.Count <= 0 || velocity.Length() == 0 {
+	if stack.ItemID != inventory.ItemTrident || stack.Count != 1 || stack.Damage < 0 ||
+		!validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) ||
+		velocity.Length() == 0 || velocity.Length() > 128 {
 		return nil
 	}
 	e.mu.Lock()

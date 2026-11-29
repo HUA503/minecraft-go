@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -54,11 +55,33 @@ func TestThrownTridentStopsAtBlockAndCanBePickedUpWithDamage(t *testing.T) {
 
 func TestTridentProjectileRejectsInvalidLaunch(t *testing.T) {
 	engine := NewEngine()
+	firstID := engine.nextTridentID
 	if got := engine.SpawnTridentProjectile(1, inventory.ItemStack{ItemID: inventory.ItemStone, Count: 1}, Vec3{}, Vec3{Z: 1}, true); got != nil {
 		t.Fatalf("non-trident launch created projectile: %+v", got)
 	}
 	if got := engine.SpawnTridentProjectile(1, inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, Vec3{}, Vec3{}, true); got != nil {
 		t.Fatalf("zero-velocity launch created projectile: %+v", got)
+	}
+	invalid := []struct {
+		name     string
+		stack    inventory.ItemStack
+		position Vec3
+		velocity Vec3
+	}{
+		{name: "nan position", stack: inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, position: Vec3{X: math.NaN()}, velocity: Vec3{Z: 1}},
+		{name: "infinite velocity", stack: inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, velocity: Vec3{Z: math.Inf(1)}},
+		{name: "excessive velocity", stack: inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, velocity: Vec3{Z: 129}},
+		{name: "invalid stack count", stack: inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 2}, velocity: Vec3{Z: 1}},
+	}
+	for _, test := range invalid {
+		t.Run(test.name, func(t *testing.T) {
+			if got := engine.SpawnTridentProjectile(1, test.stack, test.position, test.velocity, true); got != nil {
+				t.Fatalf("invalid trident launch created projectile: %+v", got)
+			}
+		})
+	}
+	if engine.nextTridentID != firstID || len(engine.TridentProjectiles) != 0 {
+		t.Fatalf("invalid launches mutated projectile state: nextID=%d projectiles=%d", engine.nextTridentID, len(engine.TridentProjectiles))
 	}
 }
 

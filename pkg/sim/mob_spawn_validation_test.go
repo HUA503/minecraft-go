@@ -11,9 +11,9 @@ func TestSpawnMobRejectsInvalidTypeAndCoordinates(t *testing.T) {
 	engine := NewEngine()
 	firstMobID := engine.nextMobID
 	invalid := []struct {
-		name string
+		name   string
 		typeID MobType
-		pos Vec3
+		pos    Vec3
 	}{
 		{name: "unknown mob type", typeID: MobType(99), pos: Vec3{X: 1, Y: 64, Z: 1}},
 		{name: "nan x", typeID: MobZombie, pos: Vec3{X: math.NaN(), Y: 64, Z: 1}},
@@ -105,5 +105,39 @@ func TestMobAttackAPIsRejectNonFiniteGeometry(t *testing.T) {
 	}
 	if mob.Health != mob.MaxHealth || mob.HurtTime != 0 || !mob.IsAlive {
 		t.Fatalf("invalid geometry changed mob state: health=%v hurt=%d alive=%v", mob.Health, mob.HurtTime, mob.IsAlive)
+	}
+}
+
+func TestSpawnItemDropRejectsInvalidInputsWithoutConsumingID(t *testing.T) {
+	engine := NewEngine()
+	firstDropID := engine.nextItemDropID
+	invalid := []struct {
+		name   string
+		itemID int32
+		count  int
+		pos    Vec3
+		vel    Vec3
+		delay  float64
+	}{
+		{name: "air item", itemID: inventory.ItemAir, count: 1, pos: Vec3{Y: 64}, delay: 0.2},
+		{name: "zero count", itemID: inventory.ItemStone, count: 0, pos: Vec3{Y: 64}, delay: 0.2},
+		{name: "oversized stack", itemID: inventory.ItemStone, count: 65, pos: Vec3{Y: 64}, delay: 0.2},
+		{name: "nan position", itemID: inventory.ItemStone, count: 1, pos: Vec3{X: math.NaN(), Y: 64}, delay: 0.2},
+		{name: "infinite velocity", itemID: inventory.ItemStone, count: 1, pos: Vec3{Y: 64}, vel: Vec3{Z: math.Inf(1)}, delay: 0.2},
+		{name: "negative delay", itemID: inventory.ItemStone, count: 1, pos: Vec3{Y: 64}, delay: -1},
+		{name: "nan delay", itemID: inventory.ItemStone, count: 1, pos: Vec3{Y: 64}, delay: math.NaN()},
+	}
+	for _, test := range invalid {
+		t.Run(test.name, func(t *testing.T) {
+			if drop := engine.SpawnItemDropWithDelay(test.itemID, test.count, test.pos, test.vel, test.delay); drop != nil {
+				t.Fatalf("invalid item drop input created entity %+v", drop)
+			}
+		})
+	}
+	if len(engine.ItemDrops) != 0 || engine.nextItemDropID != firstDropID {
+		t.Fatalf("invalid drops mutated state: drops=%d nextID=%d want nextID=%d", len(engine.ItemDrops), engine.nextItemDropID, firstDropID)
+	}
+	if drop := engine.SpawnItemDrop(inventory.ItemStone, 1, Vec3{Y: 64}, Vec3{}); drop == nil || drop.ID != firstDropID {
+		t.Fatalf("valid item drop = %+v, want first ID %d", drop, firstDropID)
 	}
 }

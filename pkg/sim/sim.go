@@ -259,7 +259,16 @@ func (e *Engine) SetWorldClock(ticks, dayTime int64) {
 	}
 }
 
+func validItemDropInput(itemID int32, count int, pos, vel Vec3, delay float64) bool {
+	return itemID > 0 && count > 0 && count <= inventory.GetMaxStackSize(itemID) &&
+		validPlayerKinematics(pos, 0, 0) && finiteMovementDelta(vel) && vel.Length() <= 128 &&
+		!math.IsNaN(delay) && !math.IsInf(delay, 0) && delay >= 0
+}
+
 func (e *Engine) spawnItemDropLocked(itemID int32, count int, pos Vec3, vel Vec3, delay float64) *ItemDrop {
+	if !validItemDropInput(itemID, count, pos, vel, delay) {
+		return nil
+	}
 	id := e.nextItemDropID
 	e.nextItemDropID++
 	drop := &ItemDrop{
@@ -287,7 +296,9 @@ func (e *Engine) SpawnItemDropWithDelay(itemID int32, count int, pos Vec3, vel V
 
 func (e *Engine) spawnItemDropStackLocked(stack inventory.ItemStack, pos, vel Vec3, delay float64) *ItemDrop {
 	drop := e.spawnItemDropLocked(stack.ItemID, stack.Count, pos, vel, delay)
-	drop.Damage = stack.Damage
+	if drop != nil {
+		drop.Damage = stack.Damage
+	}
 	return drop
 }
 
