@@ -1073,20 +1073,24 @@ func (c *Client) beginSaveAndQuitToTitle(wnd *render.Window) {
 	done := make(chan struct{})
 	c.quitSaveDone = done
 	go func() {
-		defer close(done)
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				msg := fmt.Sprintf("CLIENT SAVE-AND-QUIT PANIC: %v\n\nStack:\n%s", recovered, debug.Stack())
-				log.Print(msg)
-				writeCrashLog(msg)
-				c.quitSaveFailed.Store(true)
-			}
-		}()
-		if err := c.SaveAndQuitToTitle(); err != nil {
-			log.Printf("[Client] World save finished with errors: %v", err)
-		}
-		c.quitSaving.Store(false)
+		c.runSaveAndQuitTask(done, c.SaveAndQuitToTitle)
 	}()
+}
+
+func (c *Client) runSaveAndQuitTask(done chan struct{}, save func() error) {
+	defer close(done)
+	defer c.quitSaving.Store(false)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			msg := fmt.Sprintf("CLIENT SAVE-AND-QUIT PANIC: %v\n\nStack:\n%s", recovered, debug.Stack())
+			log.Print(msg)
+			writeCrashLog(msg)
+			c.quitSaveFailed.Store(true)
+		}
+	}()
+	if err := save(); err != nil {
+		log.Printf("[Client] World save finished with errors: %v", err)
+	}
 }
 
 // snapshotLevelData copies main-thread-owned player state before a background
