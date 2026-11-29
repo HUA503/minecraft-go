@@ -22,6 +22,39 @@ func TestUnmarshalRejectsExcessiveNestedLists(t *testing.T) {
 	}
 }
 
+func FuzzUnmarshalMalformedInput(f *testing.F) {
+	valid, err := Marshal("root", NewCompound())
+	if err != nil {
+		f.Fatalf("encode valid NBT seed: %v", err)
+	}
+	f.Add(valid)
+	f.Add([]byte{})
+	f.Add([]byte{byte(TagCompound), 0, 0, byte(TagEnd)})
+	f.Add([]byte{byte(TagCompound), 0, 0, byte(TagList), 0, 1, 'x', byte(TagEnd), 0xff, 0xff, 0xff, 0xff})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > maxNBTBytes+1 {
+			t.Skip()
+		}
+		_, _, _ = Unmarshal(data)
+	})
+}
+
+func FuzzReadZlibMalformedInput(f *testing.F) {
+	var valid bytes.Buffer
+	if err := WriteZlib(&valid, "root", NewCompound()); err != nil {
+		f.Fatalf("encode valid zlib NBT seed: %v", err)
+	}
+	f.Add(valid.Bytes())
+	f.Add([]byte{})
+	f.Add([]byte{0x78, 0x9c, 0x00, 0xff, 0xff})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > maxNBTBytes+1024 {
+			t.Skip()
+		}
+		_, _, _ = ReadZlib(bytes.NewReader(data))
+	})
+}
+
 func TestNBTRoundTripAllTypes(t *testing.T) {
 	root := NewCompound()
 	root.Put("byteVal", &ByteTag{Value: -42})
