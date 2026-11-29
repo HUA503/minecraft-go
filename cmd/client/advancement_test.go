@@ -42,6 +42,29 @@ func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 	}
 }
 
+func TestObtainArmorAdvancementCoversRegisteredArmor(t *testing.T) {
+	for _, itemID := range []int32{
+		inventory.ItemLeatherHelmet,
+		302, // chainmail armor
+		inventory.ItemIronBoots,
+		inventory.ItemCopperChestplate,
+		inventory.ItemNetheriteHelmet,
+		inventory.ItemTurtleHelmet,
+	} {
+		client := &Client{advancements: make(map[string]bool)}
+		client.recordObtainedItem(itemID)
+		if !client.advancements["minecraft:story/obtain_armor"] {
+			t.Errorf("armor item %d did not unlock obtain_armor", itemID)
+		}
+	}
+
+	client := &Client{advancements: make(map[string]bool)}
+	client.recordObtainedItem(inventory.ItemDiamond)
+	if client.advancements["minecraft:story/obtain_armor"] {
+		t.Fatal("diamond did not count as armor")
+	}
+}
+
 func TestPickupAdvancementUsesLocalPlayerItemEvent(t *testing.T) {
 	engine := sim.NewEngine()
 	client := &Client{

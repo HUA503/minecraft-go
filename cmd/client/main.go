@@ -4453,7 +4453,7 @@ func (c *Client) recordObtainedItem(itemID int32) {
 	case inventory.ItemIronIngot:
 		c.UnlockAdvancement("minecraft:story/smelt_iron", "来硬的")
 	default:
-		if itemID >= inventory.ItemLeatherHelmet && itemID <= inventory.ItemGoldenBoots {
+		if _, isArmor := inventory.ArmorSlotForItem(itemID); isArmor {
 			c.UnlockAdvancement("minecraft:story/obtain_armor", "穿上盔甲")
 		} else if isLogItem(itemID) {
 			c.UnlockAdvancement("minecraft:story/mine_wood", "获取木头")
