@@ -124,6 +124,13 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeDecoration, Hardness: 0.3, DropsNothing: true,
 	})
 	extendedBlockDisplayNames["minecraft:tinted_glass"] = "遮光玻璃"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemBlueIce, Name: "minecraft:blue_ice",
+		TextureTop: "blue_ice", TextureBottom: "blue_ice", TextureSide: "blue_ice", TextureItem: "blue_ice",
+		Category: CreativeNatural, Hardness: 2.8, HarvestTool: ToolPickaxe,
+		RequiresHarvestTool: true, DropRuntimeID: ItemBlueIce,
+	})
+	extendedBlockDisplayNames["minecraft:blue_ice"] = "蓝冰"
 	definitions = append(definitions, woodSlabBlockDefinitions()...)
 	definitions = append(definitions, colorSlabBlockDefinitions()...)
 	definitions = append(definitions, colorStairBlockDefinitions()...)

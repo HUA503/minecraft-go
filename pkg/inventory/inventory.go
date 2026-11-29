@@ -76,6 +76,8 @@ const (
 	ItemFlintAndSteel  int32 = 259
 	ItemGoldNugget     int32 = 371
 	ItemNetherQuartz   int32 = 406
+	ItemPackedIce      int32 = 174
+	ItemBlueIce        int32 = 14225
 
 	// Gold Tools
 	ItemGoldenSword   int32 = 283

@@ -30,6 +30,16 @@ func (cm *CraftingManager) registerDefaults() {
 		Pattern: []int32{ItemBone},
 		Output:  ItemStack{ItemID: ItemBoneMeal, Count: 3},
 	})
+	// Nine packed ice blocks make one blue ice block.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemPackedIce, ItemPackedIce, ItemPackedIce,
+			ItemPackedIce, ItemPackedIce, ItemPackedIce,
+			ItemPackedIce, ItemPackedIce, ItemPackedIce,
+		},
+		Output: ItemStack{ItemID: ItemBlueIce, Count: 1},
+	})
 	// Java 26.3 adds shelf mushrooms as a rabbit stew ingredient.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 3, Height: 3, Shapeless: true,

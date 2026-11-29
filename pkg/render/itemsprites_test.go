@@ -169,6 +169,27 @@ func TestJava263CatalogItemsHaveRealIcons(t *testing.T) {
 	}
 }
 
+func TestBlueIceCreativeIconUsesOfficialAsset(t *testing.T) {
+	if got := GetOfficialItemTextureName(inventory.ItemBlueIce); got != "blue_ice" {
+		t.Fatalf("blue ice icon texture = %q, want blue_ice", got)
+	}
+	if _, ok := GetOfficialImage("block/blue_ice.png"); !ok {
+		t.Fatal("official Java 26.3 blue ice texture is not embedded")
+	}
+	icon := RenderIsometricBlock16x16(inventory.ItemBlueIce)
+	visible := 0
+	for y := range icon {
+		for x := range icon[y] {
+			if icon[y][x]>>24 != 0 {
+				visible++
+			}
+		}
+	}
+	if visible == 0 {
+		t.Fatal("blue ice creative block icon is empty")
+	}
+}
+
 func TestRedstoneControlIconsUseOfficialBlockTextures(t *testing.T) {
 	items := []int32{
 		inventory.ItemStonePressurePlate, inventory.ItemOakPressurePlate,
