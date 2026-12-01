@@ -3704,6 +3704,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 						}
 					}
 					c.placeCooldown = 0.3
+				} else {
+					c.AddChatMessage("该刷怪蛋已加入物品目录，但对应生物尚未实现")
+					c.placeCooldown = 0.3
 				}
 			}
 		}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -91,5 +92,30 @@ func TestSpawnEggUseRejectsBlockedSpawnSpace(t *testing.T) {
 	}
 	if got := player.Inventory.Slots[0].Count; got != 2 {
 		t.Fatalf("blocked spawn consumed an egg: count=%d", got)
+	}
+}
+
+func TestUnsupportedSpawnEggIsVisibleButNotConsumed(t *testing.T) {
+	var wardenEgg inventory.SpawnEggDefinition
+	for _, egg := range inventory.SpawnEggDefinitions() {
+		if egg.EntityName == "warden" {
+			wardenEgg = egg
+			break
+		}
+	}
+	if wardenEgg.RuntimeID == 0 {
+		t.Fatal("Java warden spawn egg is missing from the creative catalog")
+	}
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: wardenEgg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, .05)
+	if player.Inventory.Slots[0].Count != 2 || len(engine.GetMobs()) != 0 {
+		t.Fatalf("unsupported egg changed inventory or spawned an entity: stack=%+v mobs=%+v", player.Inventory.Slots[0], engine.GetMobs())
+	}
+	if len(client.chatMessages) == 0 || !strings.Contains(client.chatMessages[len(client.chatMessages)-1].Text, "尚未实现") {
+		t.Fatalf("unsupported egg did not report its limitation: %v", client.chatMessages)
 	}
 }

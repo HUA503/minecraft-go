@@ -221,8 +221,8 @@ func TestCreativeInventoryCatalogAndHitTesting(t *testing.T) {
 			t.Errorf("creative category %d is empty", category)
 		}
 	}
-	if got := inventory.CreativeCatalog(inventory.CreativeSpawnEggs); len(got) != len(inventory.SpawnEggDefinitions())+1 || len(got) == 0 {
-		t.Fatalf("spawn-egg tab has %d items, want %d supported mob eggs plus the vanilla spawner entry", len(got), len(inventory.SpawnEggDefinitions())+1)
+	if got := inventory.CreativeCatalog(inventory.CreativeSpawnEggs); len(got) != len(inventory.SpawnEggDefinitions())+3 || len(got) == 0 {
+		t.Fatalf("spawn-egg tab has %d items, want %d Java spawn eggs plus spawner, trial spawner and creaking heart", len(got), len(inventory.SpawnEggDefinitions())+3)
 	}
 
 	w, h := 400, 300

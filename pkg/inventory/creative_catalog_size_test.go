@@ -2,12 +2,13 @@ package inventory
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1104
+const expectedCreativeCatalogSize = 1183
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -40,7 +41,7 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	wantUnmatched := map[CreativeCategory]int{
 		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 75, CreativeFunctional: 105,
 		CreativeRedstone: 39, CreativeTools: 72, CreativeCombat: 0, CreativeFood: 3,
-		CreativeMaterials: 0, CreativeSpawnEggs: 79,
+		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	for _, category := range []CreativeCategory{
 		CreativeBlocks, CreativeDecoration, CreativeNatural, CreativeFunctional,
@@ -66,8 +67,26 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1530 || missing != 384 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 384 unmapped", total, missing)
+	if total != 1530 || missing != 305 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 305 unmapped", total, missing)
+	}
+}
+
+func TestJava263SpawnEggCatalogIncludesEveryConcreteVariant(t *testing.T) {
+	eggs := SpawnEggDefinitions()
+	if len(eggs) != 86 {
+		t.Fatalf("spawn egg definitions = %d, want all 86 Java 26.3 variants", len(eggs))
+	}
+	seenNames := make(map[string]bool, len(eggs))
+	seenIDs := make(map[int32]bool, len(eggs))
+	for _, egg := range eggs {
+		if egg.RuntimeID == 0 || egg.EntityName == "" || egg.Texture != egg.EntityName+"_spawn_egg" || seenNames[egg.EntityName] || seenIDs[egg.RuntimeID] {
+			t.Errorf("invalid or duplicate spawn egg definition: %+v", egg)
+		}
+		if !strings.HasSuffix(egg.DisplayName, "刷怪蛋") {
+			t.Errorf("spawn egg %s is missing its localized label: %q", egg.EntityName, egg.DisplayName)
+		}
+		seenNames[egg.EntityName], seenIDs[egg.RuntimeID] = true, true
 	}
 }
 

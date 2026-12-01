@@ -1124,6 +1124,17 @@ func TestCreativeSpawnEggsHaveOfficialTextures(t *testing.T) {
 	if _, ok := GetOfficialItemSprite(inventory.ItemBoneMeal); !ok {
 		t.Fatal("bone meal has no official item icon")
 	}
+	for _, item := range []struct {
+		id      int32
+		texture string
+	}{{inventory.ItemTrialSpawner, "trial_spawner_side_inactive"}, {inventory.ItemCreakingHeart, "creaking_heart"}} {
+		if got := GetOfficialItemTextureName(item.id); got != item.texture {
+			t.Errorf("modern spawn-tab block %d texture = %q, want %q", item.id, got, item.texture)
+		}
+		if _, ok := GetOfficialItemSprite(item.id); !ok {
+			t.Errorf("modern spawn-tab block %d has no available icon", item.id)
+		}
+	}
 }
 
 func TestCopperArmorHasOfficialCreativeTextures(t *testing.T) {

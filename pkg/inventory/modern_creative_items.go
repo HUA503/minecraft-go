@@ -71,6 +71,8 @@ const (
 	ItemCrossbow               int32 = 16260
 	ItemSpectralArrow          int32 = 16261
 	ItemTippedArrow            int32 = 16262
+	ItemTrialSpawner           int32 = 16263
+	ItemCreakingHeart          int32 = 16264
 	ItemWhiteDye               int32 = 17000
 	ItemOrangeDye              int32 = 17001
 	ItemMagentaDye             int32 = 17002
@@ -219,6 +221,8 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemCrossbow, "minecraft:crossbow", "\u5f29", "crossbow_standby", CreativeCombat, 1},
 	{ItemSpectralArrow, "minecraft:spectral_arrow", "\u5149\u7075\u7bad", "spectral_arrow", CreativeCombat, 64},
 	{ItemTippedArrow, "minecraft:tipped_arrow", "\u836f\u7bad", "tipped_arrow_base", CreativeCombat, 64},
+	{ItemTrialSpawner, "minecraft:trial_spawner", "\u8bd5\u70bc\u751f\u6210\u5668", "trial_spawner_side_inactive", CreativeSpawnEggs, 64},
+	{ItemCreakingHeart, "minecraft:creaking_heart", "\u751f\u6210\u6a21\u62df\u4f53\u7684\u6a61\u6811\u4e4b\u5fc3", "creaking_heart", CreativeSpawnEggs, 64},
 	{ItemStrawBed, "minecraft:straw_bed", "\u7a3b\u8349\u5e8a", "straw_bed_particle", CreativeFunctional, 1},
 	{ItemWhiteDye, "minecraft:white_dye", "\u767d\u8272\u67d3\u6599", "white_dye", CreativeMaterials, 64},
 	{ItemOrangeDye, "minecraft:orange_dye", "\u6a59\u8272\u67d3\u6599", "orange_dye", CreativeMaterials, 64},

@@ -485,8 +485,18 @@ func TestCreativeCatalogSearch(t *testing.T) {
 			t.Fatalf("registry-name search omitted the exact polished deepslate block: %+v", got)
 		}
 	}
-	if got := SearchCreativeCatalog(CreativeSpawnEggs, "zombie"); len(got) != 1 || got[0].Name != "僵尸刷怪蛋" {
-		t.Fatalf("spawn-egg entity-name search returned %+v, want zombie egg", got)
+	if got := SearchCreativeCatalog(CreativeSpawnEggs, "zombie"); len(got) < 4 {
+		t.Fatalf("spawn-egg entity-name search returned %+v, want zombie and its variants", got)
+	} else {
+		foundZombie := false
+		for _, item := range got {
+			if item.Name == "僵尸刷怪蛋" && creativeItemRegistryName(item.ID) == "minecraft:zombie_spawn_egg" {
+				foundZombie = true
+			}
+		}
+		if !foundZombie {
+			t.Fatalf("spawn-egg search omitted the base zombie egg: %+v", got)
+		}
 	}
 	if got := SearchCreativeCatalog(CreativeAll, "不存在的物品"); len(got) != 0 {
 		t.Fatalf("unknown query returned %d entries", len(got))
