@@ -3134,6 +3134,38 @@ func (c *Client) recordCropPlanted() {
 	c.UnlockAdvancement("minecraft:husbandry/plant_seed", "一粒种子")
 }
 
+func balancedDietCriterionID(itemID int32) string {
+	return "minecraft-go:husbandry/balanced_diet/" + strconv.FormatInt(int64(itemID), 10)
+}
+
+func balancedDietFoodIDs() []int32 {
+	ids := make([]int32, 0, len(inventory.FoodRegistry))
+	for itemID, food := range inventory.FoodRegistry {
+		if food.HungerRestored > 0 {
+			ids = append(ids, itemID)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
+
+func (c *Client) recordFoodEaten(itemID int32) {
+	food, ok := inventory.FoodRegistry[itemID]
+	if !ok || food.HungerRestored <= 0 {
+		return
+	}
+	if c.advancements == nil {
+		c.advancements = make(map[string]bool)
+	}
+	c.advancements[balancedDietCriterionID(itemID)] = true
+	for _, requiredID := range balancedDietFoodIDs() {
+		if !c.advancements[balancedDietCriterionID(requiredID)] {
+			return
+		}
+	}
+	c.UnlockAdvancement("minecraft:husbandry/balanced_diet", "均衡饮食")
+}
+
 func (c *Client) advancementIDs() []string {
 	ids := make([]string, 0, len(c.advancements))
 	for id := range c.advancements {
@@ -3184,6 +3216,7 @@ func (c *Client) advancementLines() []string {
 		{"minecraft:end/kill_dragon", "解放末地"},
 		{"minecraft:adventure/kill_a_mob", "怪物猎人"},
 		{"minecraft:husbandry/plant_seed", "一粒种子"},
+		{"minecraft:husbandry/balanced_diet", "均衡饮食"},
 	}
 	lines := make([]string, 0, len(definitions))
 	for _, advancement := range definitions {
@@ -3895,8 +3928,10 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 
 			// Eat complete (1.6s canonical Minecraft duration)
 			if c.eatTimer >= 1.6 {
-				c.engine.ConsumeFood(c.player.ID, c.player.Inventory.SelectedHotbar)
-				sound.PlayHardwareFeedback("minecraft:player.burp")
+				if consumed, _ := c.engine.ConsumeFood(c.player.ID, c.player.Inventory.SelectedHotbar); consumed {
+					c.recordFoodEaten(sel.ItemID)
+					sound.PlayHardwareFeedback("minecraft:player.burp")
+				}
 				c.isEating = false
 				c.eatTimer = 0.0
 			}
