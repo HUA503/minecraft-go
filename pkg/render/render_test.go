@@ -1168,6 +1168,42 @@ func TestMountArmorItemsHaveOfficialCreativeTextures(t *testing.T) {
 	}
 }
 
+func TestCombatItemsHaveOfficialCreativeTextures(t *testing.T) {
+	for _, item := range []struct {
+		id      int32
+		texture string
+	}{
+		{inventory.ItemEndCrystal, "end_crystal"},
+		{inventory.ItemWindCharge, "wind_charge"},
+		{inventory.ItemCrossbow, "crossbow_standby"},
+		{inventory.ItemSpectralArrow, "spectral_arrow"},
+		{inventory.ItemTippedArrow, "tipped_arrow_base"},
+	} {
+		if got := GetOfficialItemTextureName(item.id); got != item.texture {
+			t.Errorf("item %d texture = %q, want %q", item.id, got, item.texture)
+		}
+		if _, ok := GetOfficialItemSprite(item.id); !ok {
+			t.Errorf("item %d has no official creative sprite", item.id)
+		}
+	}
+}
+
+func TestShieldCreativeIconUsesVisibleModeledFallback(t *testing.T) {
+	sprite, ok := GetOfficialItemSprite(inventory.ItemShield)
+	if !ok {
+		t.Fatal("shield has no creative icon")
+	}
+	visible := false
+	for _, row := range sprite {
+		for _, pixel := range row {
+			visible = visible || pixel != 0
+		}
+	}
+	if !visible {
+		t.Fatal("shield creative icon is fully transparent")
+	}
+}
+
 func TestNetheriteItemsHaveOfficialCreativeTextures(t *testing.T) {
 	for _, tc := range []struct {
 		id   int32

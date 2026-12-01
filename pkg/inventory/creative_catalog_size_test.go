@@ -7,7 +7,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1098
+const expectedCreativeCatalogSize = 1104
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -38,8 +38,8 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing := 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 75, CreativeFunctional: 106,
-		CreativeRedstone: 39, CreativeTools: 73, CreativeCombat: 6, CreativeFood: 3,
+		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 75, CreativeFunctional: 105,
+		CreativeRedstone: 39, CreativeTools: 72, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 79,
 	}
 	for _, category := range []CreativeCategory{
@@ -66,8 +66,8 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1530 || missing != 392 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 392 unmapped", total, missing)
+	if total != 1530 || missing != 384 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 384 unmapped", total, missing)
 	}
 }
 
@@ -96,6 +96,29 @@ func TestMobArmorItemsAreInCreativeCombatCatalog(t *testing.T) {
 		}
 		if got := GetMaxStackSize(item.id); got != 1 {
 			t.Errorf("item %s stack size = %d, want 1", item.name, got)
+		}
+	}
+}
+
+func TestRemainingCombatCatalogItemsAndStackLimits(t *testing.T) {
+	for _, item := range []struct {
+		id       int32
+		name     string
+		maxStack int
+	}{
+		{ItemShield, "minecraft:shield", 1},
+		{ItemEndCrystal, "minecraft:end_crystal", 64},
+		{ItemWindCharge, "minecraft:wind_charge", 64},
+		{ItemCrossbow, "minecraft:crossbow", 1},
+		{ItemSpectralArrow, "minecraft:spectral_arrow", 64},
+		{ItemTippedArrow, "minecraft:tipped_arrow", 64},
+	} {
+		definition, ok := ModernCreativeItemByID(item.id)
+		if !ok || definition.Name != item.name || definition.Category != CreativeCombat || definition.MaxStack != item.maxStack {
+			t.Errorf("modern item %d = %+v, want combat item %s with stack limit %d", item.id, definition, item.name, item.maxStack)
+		}
+		if got := GetMaxStackSize(item.id); got != item.maxStack {
+			t.Errorf("item %s stack size = %d, want %d", item.name, got, item.maxStack)
 		}
 	}
 }

@@ -65,6 +65,12 @@ const (
 	ItemDiamondNautilusArmor   int32 = 16238
 	ItemNetheriteNautilusArmor int32 = 16239
 	ItemTotemOfUndying         int32 = 16256
+	ItemShield                 int32 = 16257
+	ItemEndCrystal             int32 = 16258
+	ItemWindCharge             int32 = 16259
+	ItemCrossbow               int32 = 16260
+	ItemSpectralArrow          int32 = 16261
+	ItemTippedArrow            int32 = 16262
 	ItemWhiteDye               int32 = 17000
 	ItemOrangeDye              int32 = 17001
 	ItemMagentaDye             int32 = 17002
@@ -207,6 +213,12 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemDiamondNautilusArmor, "minecraft:diamond_nautilus_armor", "\u94bb\u77f3\u9e66\u9e49\u87ba\u76d4\u7532", "diamond_nautilus_armor", CreativeCombat, 1},
 	{ItemNetheriteNautilusArmor, "minecraft:netherite_nautilus_armor", "\u4e0b\u754c\u5408\u91d1\u9e66\u9e49\u87ba\u76d4\u7532", "netherite_nautilus_armor", CreativeCombat, 1},
 	{ItemTotemOfUndying, "minecraft:totem_of_undying", "\u4e0d\u6b7b\u56fe\u817e", "totem_of_undying", CreativeCombat, 1},
+	{ItemShield, "minecraft:shield", "\u76fe\u724c", "shield", CreativeCombat, 1},
+	{ItemEndCrystal, "minecraft:end_crystal", "\u672b\u5f71\u6c34\u6676", "end_crystal", CreativeCombat, 64},
+	{ItemWindCharge, "minecraft:wind_charge", "\u98ce\u5f39", "wind_charge", CreativeCombat, 64},
+	{ItemCrossbow, "minecraft:crossbow", "\u5f29", "crossbow_standby", CreativeCombat, 1},
+	{ItemSpectralArrow, "minecraft:spectral_arrow", "\u5149\u7075\u7bad", "spectral_arrow", CreativeCombat, 64},
+	{ItemTippedArrow, "minecraft:tipped_arrow", "\u836f\u7bad", "tipped_arrow_base", CreativeCombat, 64},
 	{ItemStrawBed, "minecraft:straw_bed", "\u7a3b\u8349\u5e8a", "straw_bed_particle", CreativeFunctional, 1},
 	{ItemWhiteDye, "minecraft:white_dye", "\u767d\u8272\u67d3\u6599", "white_dye", CreativeMaterials, 64},
 	{ItemOrangeDye, "minecraft:orange_dye", "\u6a59\u8272\u67d3\u6599", "orange_dye", CreativeMaterials, 64},

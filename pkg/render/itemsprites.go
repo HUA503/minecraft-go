@@ -6,6 +6,42 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
+func renderShieldInventoryIcon() [16][16]uint32 {
+	var pixels [16][16]uint32
+	rows := [...]struct{ left, right int }{
+		{6, 9}, {4, 11}, {3, 12}, {2, 13}, {2, 13}, {2, 13}, {2, 13}, {3, 12},
+		{3, 12}, {4, 11}, {5, 10}, {5, 10}, {6, 9}, {7, 8}, {7, 8}, {8, 7},
+	}
+	const (
+		iron       = uint32(0xFF77736D)
+		brightIron = uint32(0xFFD0C9B9)
+		wood       = uint32(0xFF68472F)
+		plank      = uint32(0xFF9B7049)
+		light      = uint32(0xFFB58B5B)
+	)
+	for y, row := range rows {
+		if row.left > row.right {
+			continue
+		}
+		for x := row.left; x <= row.right; x++ {
+			pixels[y][x] = iron
+			if x == row.left || x == row.right || y == 0 || y == len(rows)-1 {
+				continue
+			}
+			pixels[y][x] = wood
+			if x > row.left+1 && x < row.right-1 && y > 1 && y < 11 {
+				pixels[y][x] = plank
+			}
+			if x == row.left+1 || x == row.right-1 {
+				pixels[y][x] = brightIron
+			}
+		}
+	}
+	// A small alternating highlight keeps the wood face readable at 16px.
+	pixels[3][6], pixels[4][7], pixels[5][8] = light, light, light
+	return pixels
+}
+
 // colorMultipliers scales RGB channels by factor clamped to [0, 255].
 func applyLighting(c uint32, factor float32) uint32 {
 	a := (c >> 24) & 0xFF
