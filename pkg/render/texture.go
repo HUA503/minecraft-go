@@ -1013,9 +1013,15 @@ func initOfficialBlockTextures() {
 		{inventory.CropCarrot, "carrots_stage"},
 		{inventory.CropPotato, "potatoes_stage"},
 		{inventory.CropBeetroot, "beetroots_stage"},
+		{inventory.CropPumpkinStem, "pumpkin_stem"},
+		{inventory.CropMelonStem, "melon_stem"},
 	} {
 		for age := 0; age <= inventory.CropMaxAge(crop.kind); age++ {
-			loadSingle(inventory.CropBlockState(crop.kind, age), fmt.Sprintf("%s%d", crop.texture, age))
+			texture := fmt.Sprintf("%s%d", crop.texture, age)
+			if crop.kind == inventory.CropPumpkinStem || crop.kind == inventory.CropMelonStem {
+				texture = crop.texture
+			}
+			loadSingle(inventory.CropBlockState(crop.kind, age), texture)
 		}
 	}
 	loadSingle(7, "bedrock")

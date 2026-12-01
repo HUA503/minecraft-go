@@ -56,15 +56,23 @@ func TestRootVegetableCropsUseOfficialStageAndSeedTextures(t *testing.T) {
 		{inventory.CropCarrot, "carrots_stage"},
 		{inventory.CropPotato, "potatoes_stage"},
 		{inventory.CropBeetroot, "beetroots_stage"},
+		{inventory.CropPumpkinStem, "pumpkin_stem"},
+		{inventory.CropMelonStem, "melon_stem"},
 	} {
 		for age := 0; age <= inventory.CropMaxAge(crop.kind); age++ {
 			state := inventory.CropBlockState(crop.kind, age)
 			if Textures[state] == nil || !IsFoliage(state) {
-				t.Fatalf("crop %d age %d lacks its cutout texture", crop.kind, age)
+				_, official := GetOfficialTexture("block", crop.texture)
+				t.Fatalf("crop %d age %d lacks its cutout texture (registry=%v official=%v)", crop.kind, age, Textures[state] != nil, official)
 			}
 		}
 	}
-	if _, ok := GetOfficialItemSprite(inventory.ItemBeetrootSeeds); !ok {
-		t.Fatal("beetroot seeds have no official inventory icon")
+	for _, seed := range []int32{
+		inventory.ItemBeetrootSeeds, inventory.ItemPumpkinSeeds, inventory.ItemMelonSeeds,
+		inventory.ItemTorchflowerSeeds, inventory.ItemPitcherPod,
+	} {
+		if _, ok := GetOfficialItemSprite(seed); !ok {
+			t.Errorf("seed item %d has no official inventory icon", seed)
+		}
 	}
 }

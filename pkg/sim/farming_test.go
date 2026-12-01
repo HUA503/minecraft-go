@@ -108,6 +108,57 @@ func TestCarrotPotatoAndBeetrootCropLoop(t *testing.T) {
 	}
 }
 
+func TestPumpkinAndMelonSeedsGrowStemsAndFruit(t *testing.T) {
+	for _, kind := range []inventory.CropKind{inventory.CropPumpkinStem, inventory.CropMelonStem} {
+		t.Run(map[inventory.CropKind]string{inventory.CropPumpkinStem: "pumpkin", inventory.CropMelonStem: "melon"}[kind], func(t *testing.T) {
+			engine := NewEngine()
+			chunkPos := world.ChunkPos{}
+			engine.World[chunkPos] = world.NewChunk(chunkPos)
+			player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+			seed := inventory.CropPlantingItem(kind)
+			player.Inventory.Slots[0] = inventory.ItemStack{ItemID: seed, Count: 1}
+			soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+			stem := world.BlockPos{X: 8, Y: 64, Z: 8}
+			engine.SetBlock(soil.X, soil.Y, soil.Z, inventory.FarmlandBlockState(7))
+			engine.SetBlock(9, 63, 8, inventory.ItemGrass)
+			if !engine.PlantCrop(player.ID, soil, kind) {
+				t.Fatal("seed did not plant on farmland")
+			}
+			if player.Inventory.Slots[0].Count != 0 {
+				t.Fatal("planting did not consume the selected seed")
+			}
+			engine.mu.Lock()
+			for i := 0; i < 5000; i++ {
+				engine.randomTickCropLocked(stem, engine.getBlockLocked(stem.X, stem.Y, stem.Z))
+				if _, age, ok := inventory.CropStateProperties(engine.getBlockLocked(stem.X, stem.Y, stem.Z)); ok && age == inventory.CropMaxAge(kind) {
+					break
+				}
+			}
+			_, age, ok := inventory.CropStateProperties(engine.getBlockLocked(stem.X, stem.Y, stem.Z))
+			engine.mu.Unlock()
+			if !ok || age != inventory.CropMaxAge(kind) {
+				t.Fatalf("stem age = %d (valid=%v), want mature stage %d", age, ok, inventory.CropMaxAge(kind))
+			}
+
+			engine.mu.Lock()
+			for i := 0; i < 100; i++ {
+				if engine.tryGrowStemFruitLocked(stem, kind) {
+					break
+				}
+			}
+			fruitID := inventory.CropProduceItem(kind)
+			grown := engine.getBlockLocked(9, 64, 8) == fruitID
+			engine.mu.Unlock()
+			if !grown {
+				t.Fatalf("mature stem did not grow adjacent fruit block %d", fruitID)
+			}
+			if got, harvested := engine.BreakBlockWithTool(player.ID, stem, inventory.ItemAir); !harvested || got != seed {
+				t.Fatalf("breaking the stem returned item %d (harvested=%v), want its seed %d", got, harvested, seed)
+			}
+		})
+	}
+}
+
 func TestPlantWheatRejectsInvalidSoilAndDoesNotConsumeSeed(t *testing.T) {
 	engine := NewEngine()
 	chunkPos := world.ChunkPos{}

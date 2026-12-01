@@ -8,6 +8,8 @@ const (
 	CarrotCropStateBase   int32 = 54220
 	PotatoCropStateBase   int32 = 54230
 	BeetrootCropStateBase int32 = 54240
+	PumpkinStemStateBase  int32 = 54250
+	MelonStemStateBase    int32 = 54260
 	ItemBeetrootSeeds     int32 = 435
 )
 
@@ -18,6 +20,8 @@ const (
 	CropCarrot
 	CropPotato
 	CropBeetroot
+	CropPumpkinStem
+	CropMelonStem
 )
 
 func FarmlandBlockState(moisture int) int32 {
@@ -70,7 +74,7 @@ func CropBlockState(kind CropKind, age int) int32 {
 }
 
 func CropStateProperties(state int32) (CropKind, int, bool) {
-	for kind := CropWheat; kind <= CropBeetroot; kind++ {
+	for kind := CropWheat; kind <= CropMelonStem; kind++ {
 		base := cropStateBase(kind)
 		if state >= base && state <= base+int32(CropMaxAge(kind)) {
 			return kind, int(state - base), true
@@ -85,7 +89,7 @@ func IsCrop(state int32) bool {
 }
 
 func CropMaxAge(kind CropKind) int {
-	if kind == CropWheat {
+	if kind == CropWheat || kind == CropPumpkinStem || kind == CropMelonStem {
 		return 7
 	}
 	return 3
@@ -101,13 +105,17 @@ func CropPlantingItem(kind CropKind) int32 {
 		return ItemPotato
 	case CropBeetroot:
 		return ItemBeetrootSeeds
+	case CropPumpkinStem:
+		return ItemPumpkinSeeds
+	case CropMelonStem:
+		return ItemMelonSeeds
 	default:
 		return ItemAir
 	}
 }
 
 func CropKindForPlantingItem(itemID int32) (CropKind, bool) {
-	for kind := CropWheat; kind <= CropBeetroot; kind++ {
+	for kind := CropWheat; kind <= CropMelonStem; kind++ {
 		if CropPlantingItem(kind) == itemID {
 			return kind, true
 		}
@@ -125,6 +133,10 @@ func CropProduceItem(kind CropKind) int32 {
 		return ItemPotato
 	case CropBeetroot:
 		return ItemBeetroot
+	case CropPumpkinStem:
+		return ItemPumpkin
+	case CropMelonStem:
+		return ItemMelon
 	default:
 		return ItemAir
 	}
@@ -140,6 +152,10 @@ func cropStateBase(kind CropKind) int32 {
 		return PotatoCropStateBase
 	case CropBeetroot:
 		return BeetrootCropStateBase
+	case CropPumpkinStem:
+		return PumpkinStemStateBase
+	case CropMelonStem:
+		return MelonStemStateBase
 	default:
 		return WheatCropStateBase
 	}

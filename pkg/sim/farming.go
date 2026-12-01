@@ -150,7 +150,7 @@ func (e *Engine) randomTickFarmlandLocked(pos world.BlockPos, state int32) {
 
 func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
 	kind, age, ok := inventory.CropStateProperties(state)
-	if !ok || age >= inventory.CropMaxAge(kind) {
+	if !ok {
 		return
 	}
 	soil := e.getBlockLocked(pos.X, pos.Y-1, pos.Z)
@@ -158,11 +158,61 @@ func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
 	if !farmland {
 		return
 	}
+	if age >= inventory.CropMaxAge(kind) {
+		if kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem {
+			e.tryGrowStemFruitLocked(pos, kind)
+		}
+		return
+	}
 	speed := e.cropGrowthSpeedLocked(pos, kind)
 	bound := uint64(25/speed) + 1
 	if e.nextRandomTickValueLocked()%bound == 0 {
-		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CropBlockState(kind, age+1))
+		age++
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CropBlockState(kind, age))
+		if (kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem) && age == inventory.CropMaxAge(kind) {
+			e.tryGrowStemFruitLocked(pos, kind)
+		}
 	}
+}
+
+func (e *Engine) tryGrowStemFruitLocked(stemPos world.BlockPos, kind inventory.CropKind) bool {
+	fruitID := inventory.CropProduceItem(kind)
+	offsets := [][2]int32{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	if e.nextRandomTickValueLocked()%3 != 0 {
+		return false
+	}
+	for _, offset := range offsets {
+		if e.getBlockLocked(stemPos.X+offset[0], stemPos.Y, stemPos.Z+offset[1]) == fruitID {
+			return false
+		}
+	}
+	start := int(e.nextRandomTickValueLocked() % uint64(len(offsets)))
+	for i := 0; i < len(offsets); i++ {
+		offset := offsets[(start+i)%len(offsets)]
+		fruitPos := world.BlockPos{X: stemPos.X + offset[0], Y: stemPos.Y, Z: stemPos.Z + offset[1]}
+		soilPos := world.BlockPos{X: fruitPos.X, Y: fruitPos.Y - 1, Z: fruitPos.Z}
+		if !world.ValidBlockCoordinates(fruitPos.X, fruitPos.Y, fruitPos.Z) ||
+			e.World[fruitPos.ToChunkPos()] == nil || e.World[soilPos.ToChunkPos()] == nil ||
+			!inventory.IsReplaceableBlock(e.getBlockLocked(fruitPos.X, fruitPos.Y, fruitPos.Z)) ||
+			!canStemFruitGrowOn(e.getBlockLocked(soilPos.X, soilPos.Y, soilPos.Z)) {
+			continue
+		}
+		e.setBlockLocked(fruitPos.X, fruitPos.Y, fruitPos.Z, fruitID)
+		return e.getBlockLocked(fruitPos.X, fruitPos.Y, fruitPos.Z) == fruitID
+	}
+	return false
+}
+
+func canStemFruitGrowOn(blockID int32) bool {
+	if blockID == inventory.ItemDirt || blockID == inventory.ItemGrass || inventory.IsFarmland(blockID) {
+		return true
+	}
+	for _, name := range []string{"coarse_dirt", "podzol", "rooted_dirt", "moss_block", "mud"} {
+		if definition, ok := inventory.ExtendedBlockByName("minecraft:" + name); ok && definition.RuntimeID == blockID {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) cropGrowthSpeedLocked(cropPos world.BlockPos, kind inventory.CropKind) float64 {
@@ -251,6 +301,9 @@ func (e *Engine) rollCropDrops(kind inventory.CropKind, age int) []inventory.Ite
 	defer e.mu.Unlock()
 	product := inventory.CropProduceItem(kind)
 	plantingItem := inventory.CropPlantingItem(kind)
+	if kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem {
+		return []inventory.ItemStack{{ItemID: plantingItem, Count: 1 + int(e.nextRandomTickValueLocked()%3)}}
+	}
 	if age < inventory.CropMaxAge(kind) {
 		if kind == inventory.CropCarrot || kind == inventory.CropPotato {
 			return []inventory.ItemStack{{ItemID: product, Count: 1}}
