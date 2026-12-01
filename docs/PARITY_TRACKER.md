@@ -33,7 +33,7 @@ Last checked: 2026-11-29 against the project's `vanillaCreativeTabOrder` and the
 - Azalea bushes currently share the generic sapling crossed-plane renderer; their 26.3 multipart bush model and distinct top/side/plant geometry still need implementation.
 - Added the Java 26.3 shelf mushroom in commit `b352209`: two size stages, side support/facing, bone-meal growth, stage-specific drops, rabbit-stew recipe and bed-style rebound on landing (sneaking suppresses the rebound). The dedicated bounce sound and wandering-trader offers remain missing.
 - Red-shrub bone-meal spreading was already implemented. Its spread placement and survival bone-meal consumption now commit under one simulation lock, so concurrent uses cannot place multiple shrubs from one item; regression coverage checks simultaneous use.
-- The creative catalog contains 1,085 unique registry items after collapsing five legacy/custom-ID aliases (dandelion, poppy, prismarine, deepslate, white terracotta). The latest direct-name audit finds 405 unmatched creative-tab references; many are family selectors, but unmatched spawn eggs and block/item definitions remain substantial parity gaps. Existing entries retain their canonical behavior-backed definitions; seven recently added mushrooms/Nether plants use official textures, crossed-plane rendering, soil support checks and self-drops; any two tagged mushrooms plus a bowl craft mushroom stew, including identical mushrooms, and crafting returns the bowl. Mushroom light/moisture limits and mushroom/fungus growth are not implemented.
+- The creative catalog contains 1,097 unique registry items after collapsing five legacy/custom-ID aliases (dandelion, poppy, prismarine, deepslate, white terracotta). The latest direct-name audit finds 393 unmatched creative-tab references; many are family selectors, and unsupported mob eggs remain a major gap. Twelve previously missing combat entries now cover the horse, wolf and nautilus armor item families with official item textures and stack limits; equipping them on mount entities is still unsupported. Existing entries retain their canonical behavior-backed definitions; seven recently added mushrooms/Nether plants use official textures, crossed-plane rendering, soil support checks and self-drops; any two tagged mushrooms plus a bowl craft mushroom stew, including identical mushrooms, and crafting returns the bowl. Mushroom light/moisture limits and mushroom/fungus growth are not implemented.
 - Added dandelion and poppy to the Natural tab with the official block textures, item sprites, plant placement rules, instant break and self-drops. Each now crafts into its vanilla dye. Bone-meal world-generation behavior remains unimplemented.
 - Added the wither rose with its official item/block texture, plant placement and self-drop. Contact applies Wither and periodic damage to players and modeled non-undead mobs; zombies and skeletons are immune. Other mob families and effects beyond the currently mapped UI subset remain incomplete.
 - Added the Java 26.3 inventory status-effect panel to creative inventory and crafting screens. It uses the original nine-slice panel and icons for the eight currently simulated player effects, displays amplifier and remaining time, and collapses to icon-only at narrow widths. Effects outside this currently mapped set are intentionally not shown; ambient-effect visuals, hover details, all vanilla effect icons, and full screenshot comparison remain incomplete.
@@ -44,7 +44,7 @@ Last checked: 2026-11-29 against the project's `vanillaCreativeTabOrder` and the
 
 ## Direct creative-tab mapping gaps
 
-The table counts references in the official category lists that have no matching local registry entry. Items present in more than one tab count more than once. Some unmatched names are family selectors rather than concrete items (for example wool, carpet, beds and banners), so 405 is not a count of 405 missing item variants; those selectors need expansion before reporting a true concrete-item coverage percentage. It measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
+The table counts references in the official category lists that have no matching local registry entry. Items present in more than one tab count more than once. Some unmatched names are family selectors rather than concrete items (for example wool, carpet, beds and banners), so 393 is not a count of 393 missing item variants; those selectors need expansion before reporting a true concrete-item coverage percentage. It measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
 
 | Category | Java 26.3 entries | Unmapped references |
 |---|---:|---:|
@@ -54,11 +54,11 @@ The table counts references in the official category lists that have no matching
 | Functional | 164 | 106 |
 | Redstone | 67 | 39 |
 | Tools & Utilities | 118 | 73 |
-| Combat | 78 | 19 |
+| Combat | 78 | 7 |
 | Food & Drinks | 45 | 3 |
 | Ingredients | 151 | 0 |
 | Spawn Eggs | 89 | 79 |
-| **Total references** | **1,530** | **405** |
+| **Total references** | **1,530** | **393** |
 
 ## UI and runtime gaps
 

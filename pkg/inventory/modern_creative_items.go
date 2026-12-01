@@ -12,62 +12,74 @@ type ModernCreativeItemDefinition struct {
 }
 
 const (
-	ItemAmethystShard      int32 = 16000
-	ItemBlazePowder        int32 = 16001
-	ItemBlazeRod           int32 = 16002
-	ItemCopperNugget       int32 = 16003
-	ItemModernBowl         int32 = 281 // Shared with the bowl returned by soups.
-	ItemCharcoal           int32 = 16005
-	ItemGhastTear          int32 = 16006
-	ItemEchoShard          int32 = 16007
-	ItemNautilusShell      int32 = 16008
-	ItemDiscFragment5      int32 = 16009
-	ItemDragonBreath       int32 = 16010
-	ItemFermentedSpiderEye int32 = 16011
-	ItemGlassBottle        int32 = 16012
-	ItemHoneycomb          int32 = 16013
-	ItemRabbitHide         int32 = 16014
-	ItemIronNugget         int32 = 16100
-	ItemNetherBrick        int32 = 16117
-	ItemResinClump         int32 = 16103
-	ItemSlimeBall          int32 = 16108
-	ItemResinBrick         int32 = 16118
-	ItemPaper              int32 = 16119
-	ItemNetherWart         int32 = 16121
-	ItemGlowstoneDust      int32 = 16122
-	ItemSugar              int32 = 16123
-	ItemGlisteringMelon    int32 = 16125
-	ItemMagmaCream         int32 = 16126
-	ItemTurtleHelmet       int32 = 16127
-	ItemBreezeRod          int32 = 16113
-	ItemMace               int32 = 16216
-	ItemHeavyCore          int32 = 16217
-	ItemStrawBed           int32 = 16218
-	ItemWoodenSpear        int32 = 16219
-	ItemStoneSpear         int32 = 16220
-	ItemCopperSpear        int32 = 16221
-	ItemIronSpear          int32 = 16222
-	ItemGoldenSpear        int32 = 16223
-	ItemDiamondSpear       int32 = 16224
-	ItemNetheriteSpear     int32 = 16225
-	ItemSpyglass           int32 = 16226
-	ItemTrident            int32 = 16227
-	ItemWhiteDye           int32 = 17000
-	ItemOrangeDye          int32 = 17001
-	ItemMagentaDye         int32 = 17002
-	ItemLightBlueDye       int32 = 17003
-	ItemYellowDye          int32 = 17004
-	ItemLimeDye            int32 = 17005
-	ItemPinkDye            int32 = 17006
-	ItemGrayDye            int32 = 17007
-	ItemLightGrayDye       int32 = 17008
-	ItemCyanDye            int32 = 17009
-	ItemPurpleDye          int32 = 17010
-	ItemBlueDye            int32 = 17011
-	ItemBrownDye           int32 = 17012
-	ItemGreenDye           int32 = 17013
-	ItemRedDye             int32 = 17014
-	ItemBlackDye           int32 = 17015
+	ItemAmethystShard          int32 = 16000
+	ItemBlazePowder            int32 = 16001
+	ItemBlazeRod               int32 = 16002
+	ItemCopperNugget           int32 = 16003
+	ItemModernBowl             int32 = 281 // Shared with the bowl returned by soups.
+	ItemCharcoal               int32 = 16005
+	ItemGhastTear              int32 = 16006
+	ItemEchoShard              int32 = 16007
+	ItemNautilusShell          int32 = 16008
+	ItemDiscFragment5          int32 = 16009
+	ItemDragonBreath           int32 = 16010
+	ItemFermentedSpiderEye     int32 = 16011
+	ItemGlassBottle            int32 = 16012
+	ItemHoneycomb              int32 = 16013
+	ItemRabbitHide             int32 = 16014
+	ItemIronNugget             int32 = 16100
+	ItemNetherBrick            int32 = 16117
+	ItemResinClump             int32 = 16103
+	ItemSlimeBall              int32 = 16108
+	ItemResinBrick             int32 = 16118
+	ItemPaper                  int32 = 16119
+	ItemNetherWart             int32 = 16121
+	ItemGlowstoneDust          int32 = 16122
+	ItemSugar                  int32 = 16123
+	ItemGlisteringMelon        int32 = 16125
+	ItemMagmaCream             int32 = 16126
+	ItemTurtleHelmet           int32 = 16127
+	ItemBreezeRod              int32 = 16113
+	ItemMace                   int32 = 16216
+	ItemHeavyCore              int32 = 16217
+	ItemStrawBed               int32 = 16218
+	ItemWoodenSpear            int32 = 16219
+	ItemStoneSpear             int32 = 16220
+	ItemCopperSpear            int32 = 16221
+	ItemIronSpear              int32 = 16222
+	ItemGoldenSpear            int32 = 16223
+	ItemDiamondSpear           int32 = 16224
+	ItemNetheriteSpear         int32 = 16225
+	ItemSpyglass               int32 = 16226
+	ItemTrident                int32 = 16227
+	ItemLeatherHorseArmor      int32 = 16228
+	ItemCopperHorseArmor       int32 = 16229
+	ItemIronHorseArmor         int32 = 16230
+	ItemGoldenHorseArmor       int32 = 16231
+	ItemDiamondHorseArmor      int32 = 16232
+	ItemNetheriteHorseArmor    int32 = 16233
+	ItemWolfArmor              int32 = 16234
+	ItemCopperNautilusArmor    int32 = 16235
+	ItemIronNautilusArmor      int32 = 16236
+	ItemGoldenNautilusArmor    int32 = 16237
+	ItemDiamondNautilusArmor   int32 = 16238
+	ItemNetheriteNautilusArmor int32 = 16239
+	ItemWhiteDye               int32 = 17000
+	ItemOrangeDye              int32 = 17001
+	ItemMagentaDye             int32 = 17002
+	ItemLightBlueDye           int32 = 17003
+	ItemYellowDye              int32 = 17004
+	ItemLimeDye                int32 = 17005
+	ItemPinkDye                int32 = 17006
+	ItemGrayDye                int32 = 17007
+	ItemLightGrayDye           int32 = 17008
+	ItemCyanDye                int32 = 17009
+	ItemPurpleDye              int32 = 17010
+	ItemBlueDye                int32 = 17011
+	ItemBrownDye               int32 = 17012
+	ItemGreenDye               int32 = 17013
+	ItemRedDye                 int32 = 17014
+	ItemBlackDye               int32 = 17015
 )
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
@@ -181,6 +193,18 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemNetheriteSpear, "minecraft:netherite_spear", "\u4e0b\u754c\u5408\u91d1\u77db", "netherite_spear", CreativeCombat, 1},
 	{ItemSpyglass, "minecraft:spyglass", "\u671b\u8fdc\u955c", "spyglass", CreativeTools, 1},
 	{ItemTrident, "minecraft:trident", "\u4e09\u53c9\u621f", "trident", CreativeCombat, 1},
+	{ItemLeatherHorseArmor, "minecraft:leather_horse_armor", "\u76ae\u9769\u9a6c\u94e0", "leather_horse_armor", CreativeCombat, 1},
+	{ItemCopperHorseArmor, "minecraft:copper_horse_armor", "\u94dc\u9a6c\u94e0", "copper_horse_armor", CreativeCombat, 1},
+	{ItemIronHorseArmor, "minecraft:iron_horse_armor", "\u94c1\u9a6c\u94e0", "iron_horse_armor", CreativeCombat, 1},
+	{ItemGoldenHorseArmor, "minecraft:golden_horse_armor", "\u91d1\u9a6c\u94e0", "golden_horse_armor", CreativeCombat, 1},
+	{ItemDiamondHorseArmor, "minecraft:diamond_horse_armor", "\u94bb\u77f3\u9a6c\u94e0", "diamond_horse_armor", CreativeCombat, 1},
+	{ItemNetheriteHorseArmor, "minecraft:netherite_horse_armor", "\u4e0b\u754c\u5408\u91d1\u9a6c\u94e0", "netherite_horse_armor", CreativeCombat, 1},
+	{ItemWolfArmor, "minecraft:wolf_armor", "\u72fc\u94e0\u7532", "wolf_armor", CreativeCombat, 1},
+	{ItemCopperNautilusArmor, "minecraft:copper_nautilus_armor", "\u94dc\u9e66\u9e49\u87ba\u76d4\u7532", "copper_nautilus_armor", CreativeCombat, 1},
+	{ItemIronNautilusArmor, "minecraft:iron_nautilus_armor", "\u94c1\u9e66\u9e49\u87ba\u76d4\u7532", "iron_nautilus_armor", CreativeCombat, 1},
+	{ItemGoldenNautilusArmor, "minecraft:golden_nautilus_armor", "\u91d1\u9e66\u9e49\u87ba\u76d4\u7532", "golden_nautilus_armor", CreativeCombat, 1},
+	{ItemDiamondNautilusArmor, "minecraft:diamond_nautilus_armor", "\u94bb\u77f3\u9e66\u9e49\u87ba\u76d4\u7532", "diamond_nautilus_armor", CreativeCombat, 1},
+	{ItemNetheriteNautilusArmor, "minecraft:netherite_nautilus_armor", "\u4e0b\u754c\u5408\u91d1\u9e66\u9e49\u87ba\u76d4\u7532", "netherite_nautilus_armor", CreativeCombat, 1},
 	{ItemStrawBed, "minecraft:straw_bed", "\u7a3b\u8349\u5e8a", "straw_bed_particle", CreativeFunctional, 1},
 	{ItemWhiteDye, "minecraft:white_dye", "\u767d\u8272\u67d3\u6599", "white_dye", CreativeMaterials, 64},
 	{ItemOrangeDye, "minecraft:orange_dye", "\u6a59\u8272\u67d3\u6599", "orange_dye", CreativeMaterials, 64},

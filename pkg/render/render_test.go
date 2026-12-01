@@ -1140,6 +1140,33 @@ func TestCopperArmorHasOfficialCreativeTextures(t *testing.T) {
 	}
 }
 
+func TestMountArmorItemsHaveOfficialCreativeTextures(t *testing.T) {
+	for _, item := range []struct {
+		id      int32
+		texture string
+	}{
+		{inventory.ItemLeatherHorseArmor, "leather_horse_armor"},
+		{inventory.ItemCopperHorseArmor, "copper_horse_armor"},
+		{inventory.ItemIronHorseArmor, "iron_horse_armor"},
+		{inventory.ItemGoldenHorseArmor, "golden_horse_armor"},
+		{inventory.ItemDiamondHorseArmor, "diamond_horse_armor"},
+		{inventory.ItemNetheriteHorseArmor, "netherite_horse_armor"},
+		{inventory.ItemWolfArmor, "wolf_armor"},
+		{inventory.ItemCopperNautilusArmor, "copper_nautilus_armor"},
+		{inventory.ItemIronNautilusArmor, "iron_nautilus_armor"},
+		{inventory.ItemGoldenNautilusArmor, "golden_nautilus_armor"},
+		{inventory.ItemDiamondNautilusArmor, "diamond_nautilus_armor"},
+		{inventory.ItemNetheriteNautilusArmor, "netherite_nautilus_armor"},
+	} {
+		if got := GetOfficialItemTextureName(item.id); got != item.texture {
+			t.Errorf("item %d texture = %q, want %q", item.id, got, item.texture)
+		}
+		if _, ok := GetOfficialItemSprite(item.id); !ok {
+			t.Errorf("item %d has no official creative sprite", item.id)
+		}
+	}
+}
+
 func TestNetheriteItemsHaveOfficialCreativeTextures(t *testing.T) {
 	for _, tc := range []struct {
 		id   int32
