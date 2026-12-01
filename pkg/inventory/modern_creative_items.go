@@ -92,6 +92,31 @@ const (
 	ItemBlackDye               int32 = 17015
 )
 
+const (
+	ItemMusicDisc13              int32 = 16265
+	ItemMusicDiscCat             int32 = 16266
+	ItemMusicDiscBlocks          int32 = 16267
+	ItemMusicDiscChirp           int32 = 16268
+	ItemMusicDiscFar             int32 = 16269
+	ItemMusicDiscMall            int32 = 16270
+	ItemMusicDiscMellohi         int32 = 16271
+	ItemMusicDiscStal            int32 = 16272
+	ItemMusicDiscStrad           int32 = 16273
+	ItemMusicDiscWard            int32 = 16274
+	ItemMusicDisc11              int32 = 16275
+	ItemMusicDiscCreatorMusicBox int32 = 16276
+	ItemMusicDiscWait            int32 = 16277
+	ItemMusicDiscCreator         int32 = 16278
+	ItemMusicDiscPrecipice       int32 = 16279
+	ItemMusicDiscOtherside       int32 = 16280
+	ItemMusicDiscRelic           int32 = 16281
+	ItemMusicDisc5               int32 = 16282
+	ItemMusicDiscPigstep         int32 = 16283
+	ItemMusicDiscTears           int32 = 16284
+	ItemMusicDiscLavaChicken     int32 = 16285
+	ItemMusicDiscBounce          int32 = 16286
+)
+
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemAmethystShard, "minecraft:amethyst_shard", "紫水晶碎片", "amethyst_shard", CreativeMaterials, 64},
 	{ItemBlazePowder, "minecraft:blaze_powder", "烈焰粉", "blaze_powder", CreativeMaterials, 64},
@@ -224,6 +249,28 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemTippedArrow, "minecraft:tipped_arrow", "\u836f\u7bad", "tipped_arrow_base", CreativeCombat, 64},
 	{ItemTrialSpawner, "minecraft:trial_spawner", "\u8bd5\u70bc\u751f\u6210\u5668", "trial_spawner_side_inactive", CreativeSpawnEggs, 64},
 	{ItemCreakingHeart, "minecraft:creaking_heart", "\u751f\u6210\u6a21\u62df\u4f53\u7684\u6a61\u6811\u4e4b\u5fc3", "creaking_heart", CreativeSpawnEggs, 64},
+	{ItemMusicDisc13, "minecraft:music_disc_13", "音乐唱片 - 13", "music_disc_13", CreativeTools, 1},
+	{ItemMusicDiscCat, "minecraft:music_disc_cat", "音乐唱片 - 猫", "music_disc_cat", CreativeTools, 1},
+	{ItemMusicDiscBlocks, "minecraft:music_disc_blocks", "音乐唱片 - 块", "music_disc_blocks", CreativeTools, 1},
+	{ItemMusicDiscChirp, "minecraft:music_disc_chirp", "音乐唱片 - 鸣", "music_disc_chirp", CreativeTools, 1},
+	{ItemMusicDiscFar, "minecraft:music_disc_far", "音乐唱片 - 远方", "music_disc_far", CreativeTools, 1},
+	{ItemMusicDiscMall, "minecraft:music_disc_mall", "音乐唱片 - 商场", "music_disc_mall", CreativeTools, 1},
+	{ItemMusicDiscMellohi, "minecraft:music_disc_mellohi", "音乐唱片 - 梅洛希", "music_disc_mellohi", CreativeTools, 1},
+	{ItemMusicDiscStal, "minecraft:music_disc_stal", "音乐唱片 - 斯塔尔", "music_disc_stal", CreativeTools, 1},
+	{ItemMusicDiscStrad, "minecraft:music_disc_strad", "音乐唱片 - 斯特拉德", "music_disc_strad", CreativeTools, 1},
+	{ItemMusicDiscWard, "minecraft:music_disc_ward", "音乐唱片 - 等候", "music_disc_ward", CreativeTools, 1},
+	{ItemMusicDisc11, "minecraft:music_disc_11", "音乐唱片 - 11", "music_disc_11", CreativeTools, 1},
+	{ItemMusicDiscCreatorMusicBox, "minecraft:music_disc_creator_music_box", "音乐唱片 - 创作者音乐盒", "music_disc_creator_music_box", CreativeTools, 1},
+	{ItemMusicDiscWait, "minecraft:music_disc_wait", "音乐唱片 - 等待", "music_disc_wait", CreativeTools, 1},
+	{ItemMusicDiscCreator, "minecraft:music_disc_creator", "音乐唱片 - 创作者", "music_disc_creator", CreativeTools, 1},
+	{ItemMusicDiscPrecipice, "minecraft:music_disc_precipice", "音乐唱片 - 悬崖", "music_disc_precipice", CreativeTools, 1},
+	{ItemMusicDiscOtherside, "minecraft:music_disc_otherside", "音乐唱片 - 彼岸", "music_disc_otherside", CreativeTools, 1},
+	{ItemMusicDiscRelic, "minecraft:music_disc_relic", "音乐唱片 - 遗物", "music_disc_relic", CreativeTools, 1},
+	{ItemMusicDisc5, "minecraft:music_disc_5", "音乐唱片 - 5", "music_disc_5", CreativeTools, 1},
+	{ItemMusicDiscPigstep, "minecraft:music_disc_pigstep", "音乐唱片 - 猪灵舞", "music_disc_pigstep", CreativeTools, 1},
+	{ItemMusicDiscTears, "minecraft:music_disc_tears", "音乐唱片 - 泪", "music_disc_tears", CreativeTools, 1},
+	{ItemMusicDiscLavaChicken, "minecraft:music_disc_lava_chicken", "音乐唱片 - 熔岩鸡", "music_disc_lava_chicken", CreativeTools, 1},
+	{ItemMusicDiscBounce, "minecraft:music_disc_bounce", "音乐唱片 - 弹跳", "music_disc_bounce", CreativeTools, 1},
 	{ItemStrawBed, "minecraft:straw_bed", "\u7a3b\u8349\u5e8a", "straw_bed_particle", CreativeFunctional, 1},
 	{ItemWhiteDye, "minecraft:white_dye", "\u767d\u8272\u67d3\u6599", "white_dye", CreativeMaterials, 64},
 	{ItemOrangeDye, "minecraft:orange_dye", "\u6a59\u8272\u67d3\u6599", "orange_dye", CreativeMaterials, 64},

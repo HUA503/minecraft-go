@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1183
+const expectedCreativeCatalogSize = 1205
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -40,7 +40,7 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing := 0, 0
 	wantUnmatched := map[CreativeCategory]int{
 		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 75, CreativeFunctional: 105,
-		CreativeRedstone: 39, CreativeTools: 72, CreativeCombat: 0, CreativeFood: 3,
+		CreativeRedstone: 39, CreativeTools: 50, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	for _, category := range []CreativeCategory{
@@ -67,8 +67,34 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1530 || missing != 305 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 305 unmapped", total, missing)
+	if total != 1530 || missing != 283 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 283 unmapped", total, missing)
+	}
+}
+
+func TestAllJava263MusicDiscsAreCataloguedAndNonStackable(t *testing.T) {
+	discCount := 0
+	for _, definition := range ModernCreativeItemDefinitions() {
+		if !strings.HasPrefix(definition.Name, "minecraft:music_disc_") {
+			continue
+		}
+		discCount++
+		if definition.Category != CreativeTools || definition.MaxStack != 1 || GetMaxStackSize(definition.RuntimeID) != 1 {
+			t.Errorf("music disc %s has category/max stack %d/%d", definition.Name, definition.Category, GetMaxStackSize(definition.RuntimeID))
+		}
+		found := false
+		for _, item := range CreativeCatalog(CreativeTools) {
+			if creativeItemRegistryName(item.ID) == definition.Name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("music disc %s is absent from the Tools & Utilities tab", definition.Name)
+		}
+	}
+	if discCount != 22 {
+		t.Fatalf("catalogued Java music discs = %d, want 22", discCount)
 	}
 }
 
