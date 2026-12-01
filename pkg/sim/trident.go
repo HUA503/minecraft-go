@@ -122,7 +122,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 				if hitMob.Health <= 0 {
 					hitMob.Health = 0
 					hitMob.IsAlive = false
-					for _, stack := range hitMob.DeathDrops() {
+					for _, stack := range e.mobDeathDropsLocked(hitMob) {
 						e.spawnItemDropStackLocked(stack, hitMob.Position.Add(Vec3{Y: 0.5}), Vec3{Y: 0.15}, 0.2)
 					}
 					delete(e.Mobs, hitMob.ID)

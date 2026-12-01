@@ -440,6 +440,24 @@ func validMobState(mob *MobEntity) bool {
 		mob.MaxHealth > 0 && mob.Health > 0 && mob.Health <= mob.MaxHealth
 }
 
+// mobDeathDropsLocked uses the world RNG for entities whose loot is random.
+// The caller must hold Engine.mu.
+func (e *Engine) mobDeathDropsLocked(mob *MobEntity) []inventory.ItemStack {
+	if mob != nil && mob.Type == MobRabbit {
+		return mob.DeathDropsWithSeed(e.nextRandomTickValueLocked())
+	}
+	if mob == nil {
+		return nil
+	}
+	return mob.DeathDrops()
+}
+
+func (e *Engine) mobDeathDrops(mob *MobEntity) []inventory.ItemStack {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.mobDeathDropsLocked(mob)
+}
+
 func validDamageAmount(damage float32) bool {
 	return damage > 0 && !math.IsNaN(float64(damage)) && !math.IsInf(float64(damage), 0)
 }
@@ -471,7 +489,7 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 	if mob.Health <= 0 {
 		mob.Health = 0
 		mob.IsAlive = false
-		drops = mob.DeathDrops()
+		drops = e.mobDeathDropsLocked(mob)
 		for _, stack := range drops {
 			e.nextItemDropID++
 			e.ItemDrops[e.nextItemDropID] = &ItemDrop{
@@ -590,7 +608,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 		closestMob.Health = 0
 		closestMob.IsAlive = false
 		killed = true
-		drops := closestMob.DeathDrops()
+		drops := e.mobDeathDropsLocked(closestMob)
 		for _, stack := range drops {
 			e.nextItemDropID++
 			e.ItemDrops[e.nextItemDropID] = &ItemDrop{
@@ -727,7 +745,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 		if killed {
 			mob.Health = 0
 			mob.IsAlive = false
-			for _, stack := range mob.DeathDrops() {
+			for _, stack := range e.mobDeathDropsLocked(mob) {
 				e.nextItemDropID++
 				e.ItemDrops[e.nextItemDropID] = &ItemDrop{
 					ID: e.nextItemDropID, ItemID: stack.ItemID, Count: stack.Count,
@@ -2863,7 +2881,7 @@ func (e *Engine) damageMobDuringTick(mob *MobEntity, damage float32) bool {
 	}
 	mob.Health = 0
 	mob.IsAlive = false
-	for _, stack := range mob.DeathDrops() {
+	for _, stack := range e.mobDeathDropsLocked(mob) {
 		e.nextItemDropID++
 		e.ItemDrops[e.nextItemDropID] = &ItemDrop{
 			ID: e.nextItemDropID, ItemID: stack.ItemID, Count: stack.Count,

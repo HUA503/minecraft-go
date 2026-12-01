@@ -27,6 +27,7 @@ const (
 	ItemGlassBottle            int32 = 16012
 	ItemHoneycomb              int32 = 16013
 	ItemRabbitHide             int32 = 16014
+	ItemRabbitFoot             int32 = 16124
 	ItemIronNugget             int32 = 16100
 	ItemNetherBrick            int32 = 16117
 	ItemResinClump             int32 = 16103
@@ -131,7 +132,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemNetherWart, "minecraft:nether_wart", "\u4e0b\u754c\u75a3", "nether_wart", CreativeMaterials, 64},
 	{ItemGlowstoneDust, "minecraft:glowstone_dust", "\u8367\u77f3\u7c89", "glowstone_dust", CreativeMaterials, 64},
 	{ItemSugar, "minecraft:sugar", "\u7cd6", "sugar", CreativeMaterials, 64},
-	{16124, "minecraft:rabbit_foot", "\u5154\u5b50\u811a", "rabbit_foot", CreativeMaterials, 64},
+	{ItemRabbitFoot, "minecraft:rabbit_foot", "\u5154\u5b50\u811a", "rabbit_foot", CreativeMaterials, 64},
 	{ItemGlisteringMelon, "minecraft:glistering_melon_slice", "\u95ea\u70c1\u7684\u897f\u74dc\u7247", "glistering_melon_slice", CreativeMaterials, 64},
 	{ItemMagmaCream, "minecraft:magma_cream", "\u5ca9\u6d46\u818f", "magma_cream", CreativeMaterials, 64},
 	{ItemTurtleHelmet, "minecraft:turtle_helmet", "\u6d77\u9f9f\u58f3", "turtle_helmet", CreativeMaterials, 1},

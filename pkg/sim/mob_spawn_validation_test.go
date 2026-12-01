@@ -275,15 +275,27 @@ func TestRabbitMobHealthAndDrops(t *testing.T) {
 	if mob.Health != 3 || mob.MaxHealth != 3 {
 		t.Fatalf("rabbit health = %v/%v, want 3/3", mob.Health, mob.MaxHealth)
 	}
-	want := []inventory.ItemStack{{ItemID: inventory.ItemRabbit, Count: 1}, {ItemID: inventory.ItemRabbitHide, Count: 1}}
-	got := mob.DeathDrops()
-	if len(got) != len(want) {
-		t.Fatalf("rabbit drops = %+v, want %+v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("rabbit drop %d = %+v, want %+v", i, got[i], want[i])
+	meat, hide, feet := 0, 0, 0
+	const trials = 10000
+	for seed := uint64(0); seed < trials; seed++ {
+		for _, drop := range mob.DeathDropsWithSeed(seed) {
+			if drop.Count != 1 {
+				t.Fatalf("rabbit loot count = %+v, want a single item", drop)
+			}
+			switch drop.ItemID {
+			case inventory.ItemRabbit:
+				meat++
+			case inventory.ItemRabbitHide:
+				hide++
+			case inventory.ItemRabbitFoot:
+				feet++
+			default:
+				t.Fatalf("unexpected rabbit drop: %+v", drop)
+			}
 		}
+	}
+	if meat != trials/2 || hide != trials/2 || feet != trials/10 {
+		t.Fatalf("rabbit drop distribution meat=%d hide=%d feet=%d over %d seeds", meat, hide, feet, trials)
 	}
 }
 

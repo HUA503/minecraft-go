@@ -215,7 +215,7 @@ func (m *MobEntity) TickMob(engine *Engine) {
 				if m.Health <= 0 {
 					m.Health = 0
 					m.IsAlive = false
-					drops := m.DeathDrops()
+					drops := engine.mobDeathDrops(m)
 					for _, stack := range drops {
 						engine.SpawnItemDropWithDelay(stack.ItemID, stack.Count, m.Position.Add(Vec3{X: 0, Y: 0.5, Z: 0}), Vec3{X: 0, Y: 0.15, Z: 0}, 0.2)
 					}
@@ -763,8 +763,15 @@ func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist floa
 	}
 }
 
-// DeathDrops generates authentic Minecraft loot when mob is slain.
+// DeathDrops generates loot for direct callers using a stable per-entity seed.
 func (m *MobEntity) DeathDrops() []inventory.ItemStack {
+	seed := uint64(uint32(m.ID))*0x9e3779b97f4a7c15 + 0xbf58476d1ce4e5b9
+	return m.DeathDropsWithSeed(seed)
+}
+
+// DeathDropsWithSeed generates mob loot. Rabbit meat and hide each roll 0–1;
+// rabbit foot uses the Java base 10% drop chance before any Looting bonus.
+func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 	switch m.Type {
 	case MobZombie:
 		return []inventory.ItemStack{
@@ -808,10 +815,17 @@ func (m *MobEntity) DeathDrops() []inventory.ItemStack {
 			{ItemID: 365, Count: 1}, // Raw Chicken
 		}
 	case MobRabbit:
-		return []inventory.ItemStack{
-			{ItemID: inventory.ItemRabbit, Count: 1},
-			{ItemID: inventory.ItemRabbitHide, Count: 1},
+		drops := make([]inventory.ItemStack, 0, 3)
+		if count := int(seed & 1); count > 0 {
+			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemRabbit, Count: count})
 		}
+		if count := int((seed >> 1) & 1); count > 0 {
+			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemRabbitHide, Count: count})
+		}
+		if (seed>>2)%10 == 0 {
+			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemRabbitFoot, Count: 1})
+		}
+		return drops
 	default:
 		return nil
 	}
