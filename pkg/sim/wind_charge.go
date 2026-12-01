@@ -118,9 +118,13 @@ func (e *Engine) applyWindBurstLocked(center Vec3) {
 			mob.Velocity = knockback(mob.Position.Add(Vec3{Y: .5}), mob.Velocity)
 		}
 	}
-	for _, player := range e.Players {
+	for id, player := range e.Players {
 		if player != nil && player.IsAlive && validPlayerKinematics(player.Position, player.Yaw, player.Pitch) {
 			player.Velocity = knockback(player.Position.Add(Vec3{Y: .9}), player.Velocity)
+			if snapshot, ok := e.clientPlayers[id]; ok {
+				snapshot.Velocity = player.Velocity
+				e.clientPlayers[id] = snapshot
+			}
 		}
 	}
 }

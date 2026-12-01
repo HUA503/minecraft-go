@@ -43,6 +43,21 @@ func TestWindChargeBlockImpactPushesNearbyPlayerIncludingOwner(t *testing.T) {
 	}
 }
 
+func TestWindChargeKnockbackUpdatesClientDrivenPlayerSnapshot(t *testing.T) {
+	e := NewEngine()
+	e.SetWorldTime(18000)
+	e.SetBlock(0, 65, 1, inventory.ItemStone)
+	player := &PlayerEntity{ID: 1, Position: Vec3{Y: 64, Z: 0}, IsAlive: true, Inventory: inventory.NewPlayerInventory()}
+	e.Players[player.ID] = player
+	e.SetPlayerClientDriven(player.ID, true)
+	e.SpawnWindChargeProjectile(player.ID, Vec3{Y: 65, Z: 0}, Vec3{Z: 2})
+	e.Tick()
+	players := e.GetPlayerList()
+	if len(players) != 1 || players[0].Velocity != player.Velocity || players[0].Velocity.Y <= 0 {
+		t.Fatalf("client-driven snapshot velocity=%+v, live velocity=%+v", players[0].Velocity, player.Velocity)
+	}
+}
+
 func TestWindChargeRejectsInvalidAndPrunesCorruptedState(t *testing.T) {
 	e := NewEngine()
 	if got := e.SpawnWindChargeProjectile(1, Vec3{Y: math.NaN()}, Vec3{Z: 1}); got != nil {
