@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1254
+const expectedCreativeCatalogSize = 1270
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -40,7 +40,7 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing := 0, 0
 	wantUnmatched := map[CreativeCategory]int{
 		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 75, CreativeFunctional: 105,
-		CreativeRedstone: 31, CreativeTools: 1, CreativeCombat: 0, CreativeFood: 3,
+		CreativeRedstone: 31, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	for _, category := range []CreativeCategory{
@@ -67,8 +67,31 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1530 || missing != 226 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 226 unmapped", total, missing)
+	if total != 1545 || missing != 225 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 225 unmapped", total, missing)
+	}
+}
+
+func TestAllDyedBundleVariantsAreCatalogued(t *testing.T) {
+	variants := 0
+	catalogNames := make(map[string]bool)
+	for _, item := range CreativeCatalog(CreativeTools) {
+		catalogNames[creativeItemRegistryName(item.ID)] = true
+	}
+	for _, definition := range ModernCreativeItemDefinitions() {
+		if !strings.HasSuffix(definition.Name, "_bundle") {
+			continue
+		}
+		variants++
+		if definition.Category != CreativeTools || GetMaxStackSize(definition.RuntimeID) != 1 {
+			t.Errorf("dyed bundle %s has category/max stack %d/%d", definition.Name, definition.Category, GetMaxStackSize(definition.RuntimeID))
+		}
+		if !catalogNames[definition.Name] {
+			t.Errorf("dyed bundle %s is absent from the Tools & Utilities tab", definition.Name)
+		}
+	}
+	if variants != 16 {
+		t.Fatalf("catalogued dyed bundle colors = %d, want 16", variants)
 	}
 }
 

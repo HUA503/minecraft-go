@@ -169,6 +169,25 @@ const (
 	ItemGoatHorn             int32 = 16448
 )
 
+const (
+	ItemWhiteBundle     int32 = 16449
+	ItemOrangeBundle    int32 = 16450
+	ItemMagentaBundle   int32 = 16451
+	ItemLightBlueBundle int32 = 16452
+	ItemYellowBundle    int32 = 16453
+	ItemLimeBundle      int32 = 16454
+	ItemPinkBundle      int32 = 16455
+	ItemGrayBundle      int32 = 16456
+	ItemLightGrayBundle int32 = 16457
+	ItemCyanBundle      int32 = 16458
+	ItemPurpleBundle    int32 = 16459
+	ItemBlueBundle      int32 = 16460
+	ItemBrownBundle     int32 = 16461
+	ItemGreenBundle     int32 = 16462
+	ItemRedBundle       int32 = 16463
+	ItemBlackBundle     int32 = 16464
+)
+
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemAmethystShard, "minecraft:amethyst_shard", "紫水晶碎片", "amethyst_shard", CreativeMaterials, 64},
 	{ItemBlazePowder, "minecraft:blaze_powder", "烈焰粉", "blaze_powder", CreativeMaterials, 64},
@@ -372,6 +391,22 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemHopperMinecart, "minecraft:hopper_minecart", "漏斗矿车", "hopper_minecart", CreativeTools, 1},
 	{ItemTNTMinecart, "minecraft:tnt_minecart", "TNT矿车", "tnt_minecart", CreativeTools, 1},
 	{ItemGoatHorn, "minecraft:goat_horn", "山羊角", "goat_horn", CreativeTools, 1},
+	{ItemWhiteBundle, "minecraft:white_bundle", "白色收纳袋", "white_bundle", CreativeTools, 1},
+	{ItemOrangeBundle, "minecraft:orange_bundle", "橙色收纳袋", "orange_bundle", CreativeTools, 1},
+	{ItemMagentaBundle, "minecraft:magenta_bundle", "品红色收纳袋", "magenta_bundle", CreativeTools, 1},
+	{ItemLightBlueBundle, "minecraft:light_blue_bundle", "淡蓝色收纳袋", "light_blue_bundle", CreativeTools, 1},
+	{ItemYellowBundle, "minecraft:yellow_bundle", "黄色收纳袋", "yellow_bundle", CreativeTools, 1},
+	{ItemLimeBundle, "minecraft:lime_bundle", "黄绿色收纳袋", "lime_bundle", CreativeTools, 1},
+	{ItemPinkBundle, "minecraft:pink_bundle", "粉色收纳袋", "pink_bundle", CreativeTools, 1},
+	{ItemGrayBundle, "minecraft:gray_bundle", "灰色收纳袋", "gray_bundle", CreativeTools, 1},
+	{ItemLightGrayBundle, "minecraft:light_gray_bundle", "淡灰色收纳袋", "light_gray_bundle", CreativeTools, 1},
+	{ItemCyanBundle, "minecraft:cyan_bundle", "青色收纳袋", "cyan_bundle", CreativeTools, 1},
+	{ItemPurpleBundle, "minecraft:purple_bundle", "紫色收纳袋", "purple_bundle", CreativeTools, 1},
+	{ItemBlueBundle, "minecraft:blue_bundle", "蓝色收纳袋", "blue_bundle", CreativeTools, 1},
+	{ItemBrownBundle, "minecraft:brown_bundle", "棕色收纳袋", "brown_bundle", CreativeTools, 1},
+	{ItemGreenBundle, "minecraft:green_bundle", "绿色收纳袋", "green_bundle", CreativeTools, 1},
+	{ItemRedBundle, "minecraft:red_bundle", "红色收纳袋", "red_bundle", CreativeTools, 1},
+	{ItemBlackBundle, "minecraft:black_bundle", "黑色收纳袋", "black_bundle", CreativeTools, 1},
 	{ItemStrawBed, "minecraft:straw_bed", "\u7a3b\u8349\u5e8a", "straw_bed_particle", CreativeFunctional, 1},
 	{ItemWhiteDye, "minecraft:white_dye", "\u767d\u8272\u67d3\u6599", "white_dye", CreativeMaterials, 64},
 	{ItemOrangeDye, "minecraft:orange_dye", "\u6a59\u8272\u67d3\u6599", "orange_dye", CreativeMaterials, 64},
