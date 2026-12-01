@@ -186,6 +186,7 @@ func drawPlayerEquipmentSlots(fb *Framebuffer, inv *inventory.PlayerInventory, x
 			item := inv.Armor[3-row]
 			if !item.IsEmpty() {
 				fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+				drawBundleOccupancyBar(fb, item, sx, sy, scale)
 				if item.Count > 1 {
 					fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
 				}
@@ -200,6 +201,7 @@ func drawPlayerEquipmentSlots(fb *Framebuffer, inv *inventory.PlayerInventory, x
 	fb.DrawRawImageScaled(sx, sy, scale, slot)
 	if inv != nil && !inv.Offhand.IsEmpty() {
 		fb.DrawItemIconScaled(sx+scale, sy+scale, inv.Offhand.ItemID, scale)
+		drawBundleOccupancyBar(fb, inv.Offhand, sx, sy, scale)
 		if inv.Offhand.Count > 1 {
 			fb.DrawNumberScaled(sx+17*scale, sy+10*scale, inv.Offhand.Count, 0xFFFFFFFF, scale)
 		}
@@ -430,6 +432,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 			item := inv.Slots[slotIdx]
 			if !item.IsEmpty() {
 				fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+				drawBundleOccupancyBar(fb, item, sx, sy, scale)
 				if item.Count > 1 {
 					fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
 				}
@@ -465,6 +468,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 		item := inv.Slots[col]
 		if !item.IsEmpty() {
 			fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+			drawBundleOccupancyBar(fb, item, sx, sy, scale)
 			if item.Count > 1 {
 				fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
 			}
@@ -495,6 +499,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 		cx := mouseX - 8*scale
 		cy := mouseY - 8*scale
 		fb.DrawItemIconScaled(cx, cy, cursorItem.ItemID, scale)
+		drawBundleOccupancyBar(fb, cursorItem, cx-scale, cy-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(cx+16*scale, cy+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
 		}
@@ -612,6 +617,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 			item := inv.Slots[slotIdx]
 			if !item.IsEmpty() {
 				fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+				drawBundleOccupancyBar(fb, item, sx, sy, scale)
 				if item.Count > 1 {
 					fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
 				}
@@ -647,6 +653,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 		item := inv.Slots[col]
 		if !item.IsEmpty() {
 			fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+			drawBundleOccupancyBar(fb, item, sx, sy, scale)
 			if item.Count > 1 {
 				fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
 			}
@@ -677,6 +684,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 		cx := mouseX - 8*scale
 		cy := mouseY - 8*scale
 		fb.DrawItemIconScaled(cx, cy, cursorItem.ItemID, scale)
+		drawBundleOccupancyBar(fb, cursorItem, cx-scale, cy-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(cx+16*scale, cy+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
 		}

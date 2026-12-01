@@ -638,6 +638,25 @@ func TestCreativeInventoryShowsPlayerItemTooltipAndDurability(t *testing.T) {
 	}
 }
 
+func TestBundleOccupancyBarTracksStoredItems(t *testing.T) {
+	fb := NewFramebuffer(20, 20)
+	item := inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContentCount: 1}
+	item.BundleContents[0] = inventory.BundleContentStack{ItemID: inventory.ItemStone, Count: 16}
+	drawBundleOccupancyBar(fb, item, 0, 0, 1)
+	if got := fb.Color[15*fb.Width+2]; got != 0xFFAA66DD {
+		t.Fatalf("partially filled bundle bar = %#08x, want purple fill", got)
+	}
+	if got := fb.Color[15*fb.Width+5]; got != 0xFF1B1520 {
+		t.Fatalf("unfilled bundle bar = %#08x, want dark track", got)
+	}
+
+	empty := NewFramebuffer(20, 20)
+	drawBundleOccupancyBar(empty, inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1}, 0, 0, 1)
+	if got := empty.Color[15*empty.Width+2]; got != 0xFF1B1520 {
+		t.Fatalf("empty bundle bar = %#08x, want empty track", got)
+	}
+}
+
 func TestOffhandShieldDurabilityBarRendersInPlayerEquipmentSlot(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1, Damage: 168}

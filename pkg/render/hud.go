@@ -411,6 +411,7 @@ func (fb *Framebuffer) DrawFullHUD(
 		item := slots[i]
 		if !item.IsEmpty() {
 			fb.DrawItemIconScaled(slotX, slotY, item.ItemID, scale)
+			drawBundleOccupancyBar(fb, item, slotX-scale, slotY-scale, scale)
 			// Render count text in lower right corner
 			if item.Count > 1 {
 				fb.DrawNumberScaled(slotX+15*scale, slotY+11*scale, item.Count, 0xFFFFFFFF, scale)

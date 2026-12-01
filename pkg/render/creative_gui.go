@@ -267,6 +267,7 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 	}
 	if !cursor.IsEmpty() {
 		fb.DrawItemIconScaled(mouseX-8*scale, mouseY-8*scale, cursor.ItemID, scale)
+		drawBundleOccupancyBar(fb, cursor, mouseX-9*scale, mouseY-9*scale, scale)
 		if cursor.Count > 1 {
 			fb.DrawNumberScaled(mouseX+8*scale, mouseY+3*scale, cursor.Count, 0xFFFFFFFF, scale)
 		}
@@ -362,6 +363,7 @@ func drawCreativeOffhandSlot(fb *Framebuffer, inv *inventory.PlayerInventory, x,
 			fb.DrawNumberScaled(x+11*scale, y+11*scale, item.Count, 0xFFFFFFFF, scale)
 		}
 		drawCreativeDurabilityBar(fb, item, x, y, scale)
+		drawBundleOccupancyBar(fb, item, x, y, scale)
 	}
 	if mouseX >= x && mouseX < x+18*scale && mouseY >= y && mouseY < y+18*scale && !item.IsEmpty() {
 		fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0x50FFFFFF)
@@ -794,6 +796,7 @@ func drawCreativePlayerSlot(fb *Framebuffer, inv *inventory.PlayerInventory, ind
 			fb.DrawNumberScaled(x+11*scale, y+11*scale, item.Count, 0xFFFFFFFF, scale)
 		}
 		drawCreativeDurabilityBar(fb, item, x, y, scale)
+		drawBundleOccupancyBar(fb, item, x, y, scale)
 	}
 	if index == inv.SelectedHotbar {
 		fb.DrawRect(x, y, 18*scale, scale, 0xFFFFFFFF)
@@ -821,6 +824,7 @@ func drawCreativeArmorSlot(fb *Framebuffer, inv *inventory.PlayerInventory, inde
 			fb.DrawNumberScaled(x+11*scale, y+11*scale, item.Count, 0xFFFFFFFF, scale)
 		}
 		drawCreativeDurabilityBar(fb, item, x, y, scale)
+		drawBundleOccupancyBar(fb, item, x, y, scale)
 	}
 	if mouseX >= x && mouseX < x+18*scale && mouseY >= y && mouseY < y+18*scale {
 		fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0x50FFFFFF)
@@ -849,6 +853,18 @@ func drawCreativeDurabilityBar(fb *Framebuffer, item inventory.ItemStack, x, y, 
 	green := uint32(ratio * 255)
 	color := 0xFF000000 | (red << 16) | (green << 8)
 	fb.DrawRect(x+2*scale, y+15*scale, fillWidth, scale, color)
+}
+
+func drawBundleOccupancyBar(fb *Framebuffer, item inventory.ItemStack, x, y, scale int) {
+	if fb == nil || !inventory.IsBundleItem(item.ItemID) || scale <= 0 || item.Count != 1 || item.BundleCountInvalid() {
+		return
+	}
+	const width = 13
+	fb.DrawRect(x+2*scale, y+15*scale, width*scale, 2*scale, 0xFF1B1520)
+	fillWidth := inventory.BundleOccupancy(item) * width / inventory.BundleCapacity
+	if fillWidth > 0 {
+		fb.DrawRect(x+2*scale, y+15*scale, fillWidth*scale, scale, 0xFFAA66DD)
+	}
 }
 
 func drawCreativeTextureRegion(fb *Framebuffer, x, y, scale int, image *RawImage, width, height int) {
