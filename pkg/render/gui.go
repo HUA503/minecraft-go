@@ -189,6 +189,7 @@ func drawPlayerEquipmentSlots(fb *Framebuffer, inv *inventory.PlayerInventory, x
 				if item.Count > 1 {
 					fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
 				}
+				drawCreativeDurabilityBar(fb, item, sx, sy, scale)
 			}
 		}
 		if mouseX >= sx && mouseX < sx+18*scale && mouseY >= sy && mouseY < sy+18*scale {
@@ -202,6 +203,7 @@ func drawPlayerEquipmentSlots(fb *Framebuffer, inv *inventory.PlayerInventory, x
 		if inv.Offhand.Count > 1 {
 			fb.DrawNumberScaled(sx+17*scale, sy+10*scale, inv.Offhand.Count, 0xFFFFFFFF, scale)
 		}
+		drawCreativeDurabilityBar(fb, inv.Offhand, sx, sy, scale)
 	}
 	if mouseX >= sx && mouseX < sx+18*scale && mouseY >= sy && mouseY < sy+18*scale {
 		fb.DrawRect(sx+scale, sy+scale, 16*scale, 16*scale, 0x40FFFFFF)

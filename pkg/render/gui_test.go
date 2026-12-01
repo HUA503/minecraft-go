@@ -629,12 +629,22 @@ func TestCreativeInventoryShowsPlayerItemTooltipAndDurability(t *testing.T) {
 	}
 
 	bar := NewFramebuffer(20, 20)
-	drawCreativeDurabilityBar(bar, inventory.ItemStack{ItemID: inventory.ItemWoodenPickaxe, Damage: 30}, 0, 0, 1)
+	drawCreativeDurabilityBar(bar, inventory.ItemStack{ItemID: inventory.ItemShield, Damage: 168}, 0, 0, 1)
 	if got := bar.Color[15*bar.Width+2]; got == 0 || got == 0xFF000000 {
-		t.Fatalf("damaged tool durability fill was not rendered: %#08x", got)
+		t.Fatalf("damaged shield durability fill was not rendered: %#08x", got)
 	}
 	if got := bar.Color[15*bar.Width+12]; got != 0xFF000000 {
 		t.Fatalf("durability track background = %#08x, want black", got)
+	}
+}
+
+func TestOffhandShieldDurabilityBarRendersInPlayerEquipmentSlot(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1, Damage: 168}
+	fb := NewFramebuffer(120, 100)
+	drawPlayerEquipmentSlots(fb, inv, 0, 0, 1, -1, -1)
+	if got := fb.Color[77*fb.Width+79]; got == 0 || got == 0xFF000000 {
+		t.Fatalf("offhand shield durability fill = %#08x", got)
 	}
 }
 
