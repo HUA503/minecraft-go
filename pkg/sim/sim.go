@@ -428,7 +428,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobSpider
+	return mobType >= MobZombie && mobType <= MobRabbit
 }
 
 func validMobState(mob *MobEntity) bool {
@@ -3102,7 +3102,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		switch m.Type {
 		case MobZombie, MobSkeleton, MobCreeper, MobSpider, MobEnderman:
 			hostileCount++
-		case MobCow, MobPig, MobSheep, MobChicken:
+		case MobCow, MobPig, MobSheep, MobChicken, MobRabbit:
 			passiveCount++
 		}
 	}
@@ -3166,7 +3166,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		} else if !isNight && passiveCount < 20 {
 			ground := e.getBlockLocked(wx, int32(surfY-1), wz)
 			if ground == 2 { // Grass block
-				animals := []MobType{MobCow, MobPig, MobSheep, MobChicken}
+				animals := []MobType{MobCow, MobPig, MobSheep, MobChicken, MobRabbit}
 				choice := animals[(int(e.TickCount) % len(animals))]
 				e.spawnMobLocked(choice, spawnPos)
 			}

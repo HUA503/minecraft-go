@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
@@ -23,6 +24,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"chicken", sim.MobChicken},
 		{"enderman", sim.MobEnderman},
 		{"spider", sim.MobSpider},
+		{"rabbit", sim.MobRabbit},
 	}
 	for _, tc := range cases {
 		got, ok := spawnEggMobType(tc.name)
@@ -32,6 +34,36 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 	}
 	if _, ok := spawnEggMobType("warden"); ok {
 		t.Fatal("unsupported warden egg resolved to a simulated mob")
+	}
+}
+
+func TestRabbitSpawnEggSpawnsRabbitAndConsumesInSurvival(t *testing.T) {
+	var rabbitEgg inventory.SpawnEggDefinition
+	for _, egg := range inventory.SpawnEggDefinitions() {
+		if egg.EntityName == "rabbit" {
+			rabbitEgg = egg
+			break
+		}
+	}
+	if rabbitEgg.RuntimeID == 0 {
+		t.Fatal("Java rabbit spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("rabbit test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: rabbitEgg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, 0.05)
+
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobRabbit {
+		t.Fatalf("spawned mobs = %+v, want one rabbit", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("rabbit egg count = %d, want 1", got)
+	}
+	if texture, ok := render.GetOfficialImage("entity/rabbit/rabbit_brown.png"); !ok || texture == nil {
+		t.Fatal("official Java 26.3 rabbit texture is missing or unreadable")
 	}
 }
 

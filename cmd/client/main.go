@@ -3944,6 +3944,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobEnderman, true
 	case "spider":
 		return sim.MobSpider, true
+	case "rabbit":
+		return sim.MobRabbit, true
 	default:
 		return 0, false
 	}
@@ -4550,6 +4552,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/enderman/enderman.png")
 	case sim.MobSpider:
 		mobTex, _ = render.GetOfficialImage("entity/spider/spider.png")
+	case sim.MobRabbit:
+		mobTex, _ = render.GetOfficialImage("entity/rabbit/rabbit_brown.png")
 	}
 
 	tint := uint32(0)
@@ -4848,6 +4852,33 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			rz := -0.28*sinY + off*cosY
 			c.renderTextured3DBox(pos.X+rx, pos.Y+0.28, pos.Z+rz, 0.20, 0.04, 0.04, yaw-sideYaw, -legSwing, mobTex, legUV, fbSpider, tint)
 		}
+
+	case sim.MobRabbit:
+		fur := [6]uint32{0xFF9A6540, 0xFF805132, 0xFF9A6540, 0xFF9A6540, 0xFF9A6540, 0xFF9A6540}
+		headUV := makeUniformFaceUV(64, 32, 0, 0, 16, 12)
+		bodyUV := makeUniformFaceUV(64, 32, 24, 0, 16, 12)
+		legUV := makeUniformFaceUV(64, 32, 0, 20, 8, 10)
+		earUV := makeUniformFaceUV(64, 32, 16, 0, 4, 12)
+		frontX, frontZ := 0.27*sinY, 0.27*cosY
+		c.renderTextured3DBox(pos.X, pos.Y+0.31, pos.Z, 0.14, 0.13, 0.23, yaw, 0, mobTex, bodyUV, fur, tint)
+		c.renderTextured3DBox(pos.X+frontX, pos.Y+0.48, pos.Z+frontZ, 0.15, 0.14, 0.14, yaw, pitch, mobTex, headUV, fur, tint)
+		for side := -1.0; side <= 1.0; side += 2.0 {
+			earX := pos.X + frontX + side*0.065*cosY
+			earZ := pos.Z + frontZ - side*0.065*sinY
+			c.renderTextured3DBox(earX, pos.Y+0.72, earZ, 0.035, 0.12, 0.035, yaw, pitch, mobTex, earUV, fur, tint)
+		}
+		legSwing := walkSwing * 0.45
+		for i, leg := range [][2]float64{{-0.10, 0.16}, {0.10, 0.16}, {-0.10, -0.16}, {0.10, -0.16}} {
+			lx := leg[0]*cosY + leg[1]*sinY
+			lz := -leg[0]*sinY + leg[1]*cosY
+			angle := legSwing
+			if i%2 == 1 {
+				angle = -angle
+			}
+			c.renderTextured3DBox(pos.X+lx, pos.Y+0.10, pos.Z+lz, 0.045, 0.10, 0.045, yaw, angle, mobTex, legUV, fur, tint)
+		}
+		tailX, tailZ := -0.25*sinY, -0.25*cosY
+		c.render3DBox(pos.X+tailX, pos.Y+0.34, pos.Z+tailZ, 0.055, 0.055, 0.055, yaw, 0, 0xFFE8D9C9, 0xFFE8D9C9, 0xFFE8D9C9)
 	}
 
 	// Health bar above mob if damaged
@@ -4859,6 +4890,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			headH = 1.0
 		} else if m.Type == sim.MobChicken {
 			headH = 0.9
+		} else if m.Type == sim.MobRabbit {
+			headH = 0.85
 		}
 		sp, ok := c.camera.ProjectToScreen(pos.X, pos.Y+headH, pos.Z, c.framebuf.Width, c.framebuf.Height)
 		if ok && sp.Depth > 0.2 {

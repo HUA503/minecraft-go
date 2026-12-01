@@ -42,10 +42,26 @@ func TestClientMobAndHUDRender(t *testing.T) {
 		t.Errorf("expected textured pig to render at least 100 pixels, got %d", mobPixels)
 	}
 
+	rabbit := client.engine.SpawnMob(sim.MobRabbit, sim.Vec3{X: 11.0, Y: 65.0, Z: 12.0})
+	if rabbit == nil {
+		t.Fatal("failed to create rabbit render fixture")
+	}
+	fb.Clear(0xFF87CEEB)
+	client.drawMob(rabbit)
+	var rabbitPixels int
+	for _, color := range fb.Color {
+		if color != 0xFF87CEEB {
+			rabbitPixels++
+		}
+	}
+	if rabbitPixels < 30 {
+		t.Errorf("expected the textured rabbit model to render at least 30 pixels, got %d", rabbitPixels)
+	}
+
 	// Verify HUD rendering
 	var slots [9]inventory.ItemStack
 	slots[0] = inventory.ItemStack{ItemID: 270, Count: 1} // Wooden pickaxe
-	slots[1] = inventory.ItemStack{ItemID: 1, Count: 64}   // Stone
+	slots[1] = inventory.ItemStack{ItemID: 1, Count: 64}  // Stone
 	client.framebuf.DrawFullHUD(0, 14.0, 16, 0.5, 5, 0, slots)
 
 	var hudPixels int

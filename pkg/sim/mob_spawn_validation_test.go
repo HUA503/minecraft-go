@@ -269,3 +269,20 @@ func TestHostileMobAIHandlesExactPlayerOverlap(t *testing.T) {
 		})
 	}
 }
+
+func TestRabbitMobHealthAndDrops(t *testing.T) {
+	mob := NewMobEntity(1, MobRabbit, Vec3{X: 1, Y: 64, Z: 1})
+	if mob.Health != 3 || mob.MaxHealth != 3 {
+		t.Fatalf("rabbit health = %v/%v, want 3/3", mob.Health, mob.MaxHealth)
+	}
+	want := []inventory.ItemStack{{ItemID: inventory.ItemRabbit, Count: 1}, {ItemID: inventory.ItemRabbitHide, Count: 1}}
+	got := mob.DeathDrops()
+	if len(got) != len(want) {
+		t.Fatalf("rabbit drops = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("rabbit drop %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}

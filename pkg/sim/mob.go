@@ -20,6 +20,7 @@ const (
 	MobChicken
 	MobEnderman
 	MobSpider
+	MobRabbit
 )
 
 func (m MobType) String() string {
@@ -42,6 +43,8 @@ func (m MobType) String() string {
 		return "Enderman"
 	case MobSpider:
 		return "Spider"
+	case MobRabbit:
+		return "Rabbit"
 	default:
 		return "Unknown"
 	}
@@ -102,6 +105,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 40.0
 	} else if mobType == MobSpider {
 		maxHP = 16.0
+	} else if mobType == MobRabbit {
+		maxHP = 3.0
 	}
 	return &MobEntity{
 		ID:          id,
@@ -234,7 +239,7 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq))
 	case MobSpider:
 		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq))
-	case MobCow, MobPig, MobSheep, MobChicken:
+	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit:
 		m.tickPassiveAI(engine)
 	}
 
@@ -257,6 +262,8 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity) bool {
 		radius, height = 0.45, 1.4
 	} else if mob.Type == MobChicken {
 		radius, height = 0.2, 0.7
+	} else if mob.Type == MobRabbit {
+		radius, height = 0.25, 0.5
 	} else if mob.Type == MobSpider {
 		radius, height = 0.7, 0.9
 	} else if mob.Type == MobEnderman {
@@ -755,6 +762,11 @@ func (m *MobEntity) DeathDrops() []inventory.ItemStack {
 		return []inventory.ItemStack{
 			{ItemID: 288, Count: 2}, // Feathers
 			{ItemID: 365, Count: 1}, // Raw Chicken
+		}
+	case MobRabbit:
+		return []inventory.ItemStack{
+			{ItemID: inventory.ItemRabbit, Count: 1},
+			{ItemID: inventory.ItemRabbitHide, Count: 1},
 		}
 	default:
 		return nil
