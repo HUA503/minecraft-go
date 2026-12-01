@@ -16,6 +16,56 @@ func activeEffectIndex(player *PlayerEntity, id string) int {
 	return -1
 }
 
+// consumeTotemOfUndyingLocked prevents an ordinary lethal hit when the player
+// carries a totem in either hand. The engine lock must be held by the caller.
+func (e *Engine) consumeTotemOfUndyingLocked(player *PlayerEntity) bool {
+	if player == nil || player.Inventory == nil {
+		return false
+	}
+	consume := func(stack *inventory.ItemStack) bool {
+		if stack == nil || stack.ItemID != inventory.ItemTotemOfUndying || stack.Count <= 0 {
+			return false
+		}
+		stack.Count--
+		if stack.Count == 0 {
+			*stack = inventory.ItemStack{}
+		}
+		return true
+	}
+
+	used := consume(&player.Inventory.Offhand)
+	if !used && player.Inventory.SelectedHotbar >= 0 && player.Inventory.SelectedHotbar < 9 {
+		used = consume(&player.Inventory.Slots[player.Inventory.SelectedHotbar])
+	}
+	if !used {
+		return false
+	}
+
+	player.Health = 1
+	player.IsAlive = true
+	player.HurtTimer = 10
+	player.EffectCount = 0
+	player.ActiveEffects = [16]world.PlayerStatusEffect{}
+	player.Absorption = 0
+	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectRegeneration, DurationTicks: 900, Amplifier: 1})
+	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 800})
+	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectAbsorption, DurationTicks: 100, Amplifier: 1})
+	if snapshot, ok := e.clientPlayers[player.ID]; ok {
+		snapshot.Health = player.Health
+		snapshot.IsAlive = player.IsAlive
+		snapshot.HurtTimer = player.HurtTimer
+		snapshot.Absorption = player.Absorption
+		snapshot.ActiveEffects = player.ActiveEffects
+		snapshot.EffectCount = player.EffectCount
+		if player.Inventory != nil {
+			inventoryCopy := *player.Inventory
+			snapshot.Inventory = &inventoryCopy
+		}
+		e.clientPlayers[player.ID] = snapshot
+	}
+	return true
+}
+
 func (e *Engine) addPlayerEffectLocked(player *PlayerEntity, effect inventory.FoodStatusEffect) {
 	if effect.ID == "" || effect.DurationTicks <= 0 || effect.Amplifier < 0 {
 		return

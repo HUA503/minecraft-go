@@ -1157,6 +1157,7 @@ func TestMountArmorItemsHaveOfficialCreativeTextures(t *testing.T) {
 		{inventory.ItemGoldenNautilusArmor, "golden_nautilus_armor"},
 		{inventory.ItemDiamondNautilusArmor, "diamond_nautilus_armor"},
 		{inventory.ItemNetheriteNautilusArmor, "netherite_nautilus_armor"},
+		{inventory.ItemTotemOfUndying, "totem_of_undying"},
 	} {
 		if got := GetOfficialItemTextureName(item.id); got != item.texture {
 			t.Errorf("item %d texture = %q, want %q", item.id, got, item.texture)

@@ -2189,6 +2189,9 @@ func (e *Engine) applyPlayerDamageLocked(player *PlayerEntity, amount float32, r
 	if player.Health > 0 {
 		return true
 	}
+	if reason != "void" && reason != "command" && reason != "fatal" && e.consumeTotemOfUndyingLocked(player) {
+		return true
+	}
 	player.Health = 0
 	player.IsAlive = false
 	if snapshot, ok := e.clientPlayers[player.ID]; ok {
@@ -2500,11 +2503,7 @@ func (e *Engine) Tick() {
 			p.Velocity.Y = 0
 			if p.FallDistance > 3.0 {
 				fallDmg := p.FallDistance - 3.0
-				p.Health -= fallDmg
-				if p.Health <= 0 {
-					p.Health = 0
-					p.IsAlive = false
-				}
+				e.applyPlayerDamageLocked(p, fallDmg, "fall")
 			}
 			p.FallDistance = 0
 		} else if hitCeiling && p.Velocity.Y > 0 {
@@ -2664,11 +2663,7 @@ func (e *Engine) Tick() {
 					canStarve = true
 				}
 				if canStarve {
-					p.Health -= 1.0
-					if p.Health <= 0 {
-						p.Health = 0
-						p.IsAlive = false
-					}
+					e.applyPlayerDamageLocked(p, 1, "starvation")
 				}
 				p.StarveTimer = 0
 			}

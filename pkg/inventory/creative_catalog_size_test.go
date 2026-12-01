@@ -7,7 +7,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1097
+const expectedCreativeCatalogSize = 1098
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -39,7 +39,7 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing := 0, 0
 	wantUnmatched := map[CreativeCategory]int{
 		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 75, CreativeFunctional: 106,
-		CreativeRedstone: 39, CreativeTools: 73, CreativeCombat: 7, CreativeFood: 3,
+		CreativeRedstone: 39, CreativeTools: 73, CreativeCombat: 6, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 79,
 	}
 	for _, category := range []CreativeCategory{
@@ -66,8 +66,8 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1530 || missing != 393 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 393 unmapped", total, missing)
+	if total != 1530 || missing != 392 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1530 references and 392 unmapped", total, missing)
 	}
 }
 
@@ -88,6 +88,7 @@ func TestMobArmorItemsAreInCreativeCombatCatalog(t *testing.T) {
 		{ItemGoldenNautilusArmor, "minecraft:golden_nautilus_armor"},
 		{ItemDiamondNautilusArmor, "minecraft:diamond_nautilus_armor"},
 		{ItemNetheriteNautilusArmor, "minecraft:netherite_nautilus_armor"},
+		{ItemTotemOfUndying, "minecraft:totem_of_undying"},
 	} {
 		definition, ok := ModernCreativeItemByID(item.id)
 		if !ok || definition.Name != item.name || definition.Category != CreativeCombat || definition.MaxStack != 1 {

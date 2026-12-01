@@ -64,6 +64,7 @@ const (
 	ItemGoldenNautilusArmor    int32 = 16237
 	ItemDiamondNautilusArmor   int32 = 16238
 	ItemNetheriteNautilusArmor int32 = 16239
+	ItemTotemOfUndying         int32 = 16256
 	ItemWhiteDye               int32 = 17000
 	ItemOrangeDye              int32 = 17001
 	ItemMagentaDye             int32 = 17002
@@ -205,6 +206,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemGoldenNautilusArmor, "minecraft:golden_nautilus_armor", "\u91d1\u9e66\u9e49\u87ba\u76d4\u7532", "golden_nautilus_armor", CreativeCombat, 1},
 	{ItemDiamondNautilusArmor, "minecraft:diamond_nautilus_armor", "\u94bb\u77f3\u9e66\u9e49\u87ba\u76d4\u7532", "diamond_nautilus_armor", CreativeCombat, 1},
 	{ItemNetheriteNautilusArmor, "minecraft:netherite_nautilus_armor", "\u4e0b\u754c\u5408\u91d1\u9e66\u9e49\u87ba\u76d4\u7532", "netherite_nautilus_armor", CreativeCombat, 1},
+	{ItemTotemOfUndying, "minecraft:totem_of_undying", "\u4e0d\u6b7b\u56fe\u817e", "totem_of_undying", CreativeCombat, 1},
 	{ItemStrawBed, "minecraft:straw_bed", "\u7a3b\u8349\u5e8a", "straw_bed_particle", CreativeFunctional, 1},
 	{ItemWhiteDye, "minecraft:white_dye", "\u767d\u8272\u67d3\u6599", "white_dye", CreativeMaterials, 64},
 	{ItemOrangeDye, "minecraft:orange_dye", "\u6a59\u8272\u67d3\u6599", "orange_dye", CreativeMaterials, 64},
