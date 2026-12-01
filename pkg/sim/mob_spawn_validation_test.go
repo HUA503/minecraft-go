@@ -348,3 +348,55 @@ func TestBatHangsByDayAndFliesAtNight(t *testing.T) {
 		t.Fatalf("bat defaults are incorrect: health=%v/%v drops=%+v", mob.Health, mob.MaxHealth, mob.DeathDrops())
 	}
 }
+
+func TestNaturalBatSpawnUsesRoofedCavesBelowSeaLevel(t *testing.T) {
+	engine := NewEngine()
+	engine.AddPlayer("bat-cave-test", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.TickCount = 60
+	angle := float64(engine.TickCount%360) * math.Pi / 180
+	distance := 28.0 + float64((engine.TickCount*17)%20)
+	x := int32(math.Floor(0.5 + distance*math.Cos(angle)))
+	z := int32(math.Floor(0.5 + distance*math.Sin(angle)))
+	for _, y := range []int32{50, 53} {
+		engine.SetBlock(x, y, z, inventory.ItemStone)
+	}
+
+	engine.tickNaturalMobSpawningLocked()
+	var bat *MobEntity
+	for _, mob := range engine.Mobs {
+		if mob.Type == MobBat {
+			bat = mob
+			break
+		}
+	}
+	if bat == nil {
+		t.Fatal("roofed cave below sea level did not spawn a bat")
+	}
+	if bat.Position.X != 0.5+distance*math.Cos(angle) || bat.Position.Y != 51 || bat.Position.Z != 0.5+distance*math.Sin(angle) {
+		t.Fatalf("bat spawned at unexpected cave position: %+v", bat.Position)
+	}
+	bat.TickMob(engine)
+	if !bat.IsHanging {
+		t.Fatal("naturally spawned daytime cave bat did not hang beneath its roof")
+	}
+}
+
+func TestNaturalBatSpawnRejectsOpenOrTooHighColumns(t *testing.T) {
+	engine := NewEngine()
+	engine.AddPlayer("bat-cave-test", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.TickCount = 60
+	angle := float64(engine.TickCount%360) * math.Pi / 180
+	distance := 28.0 + float64((engine.TickCount*17)%20)
+	x := int32(math.Floor(0.5 + distance*math.Cos(angle)))
+	z := int32(math.Floor(0.5 + distance*math.Sin(angle)))
+	engine.SetBlock(x, 65, z, inventory.ItemStone) // too high for bat caves
+	engine.SetBlock(x, 66, z, inventory.ItemStone)
+	engine.SetBlock(x, 40, z, inventory.ItemStone) // open cavity below
+
+	engine.tickNaturalMobSpawningLocked()
+	for _, mob := range engine.Mobs {
+		if mob.Type == MobBat {
+			t.Fatalf("bat spawned without a valid cave cavity: %+v", mob.Position)
+		}
+	}
+}

@@ -3114,6 +3114,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 	// 2. Count current mobs in dimension
 	hostileCount := 0
 	passiveCount := 0
+	ambientCount := 0
 	for _, m := range e.Mobs {
 		if !m.IsAlive {
 			continue
@@ -3123,6 +3124,8 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			hostileCount++
 		case MobCow, MobPig, MobSheep, MobChicken, MobRabbit:
 			passiveCount++
+		case MobBat:
+			ambientCount++
 		}
 	}
 
@@ -3145,6 +3148,13 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 	sz := pPos.Z + randDist*math.Sin(randAngle)
 	wx := int32(math.Floor(sx))
 	wz := int32(math.Floor(sz))
+
+	if e.CurrentDimension == 0 && ambientCount < 8 {
+		if caveY, ok := e.findBatCaveSpawnYLocked(wx, wz); ok {
+			e.spawnMobLocked(MobBat, Vec3{X: sx, Y: caveY, Z: sz})
+			return
+		}
+	}
 
 	// Find top surface block
 	var surfY float64 = -999
@@ -3191,6 +3201,25 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			}
 		}
 	}
+}
+
+// findBatCaveSpawnYLocked finds a simple cave spawn position in the sampled
+// column. Vanilla also checks local difficulty and block light; this project
+// currently uses a roofed, two-block-high cavity below sea level as a proxy.
+func (e *Engine) findBatCaveSpawnYLocked(x, z int32) (float64, bool) {
+	for y := int32(62); y >= -50; y-- {
+		if IsSolidBlock(e.getBlockLocked(x, y, z)) &&
+			isBatSpawnSpace(e.getBlockLocked(x, y+1, z)) &&
+			isBatSpawnSpace(e.getBlockLocked(x, y+2, z)) &&
+			IsSolidBlock(e.getBlockLocked(x, y+3, z)) {
+			return float64(y + 1), true
+		}
+	}
+	return 0, false
+}
+
+func isBatSpawnSpace(block int32) bool {
+	return block == 0 || block == 31 || block == 37 || block == 38
 }
 
 func (e *Engine) spawnMobLocked(mobType MobType, pos Vec3) *MobEntity {

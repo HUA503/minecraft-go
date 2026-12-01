@@ -639,7 +639,8 @@ func (m *MobEntity) tickBatAI(engine *Engine) {
 		timeOfDay += 24000
 	}
 	isNight := timeOfDay >= 13000 && timeOfDay <= 23000
-	underCeiling := IsSolidBlock(engine.GetBlock(footX, footY+1, footZ))
+	underCeiling := IsSolidBlock(engine.GetBlock(footX, footY+1, footZ)) ||
+		IsSolidBlock(engine.GetBlock(footX, footY+2, footZ))
 
 	if m.IsHanging && isNight {
 		m.IsHanging = false
