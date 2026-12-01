@@ -396,15 +396,23 @@ func (e *Engine) SetPlayerShieldBlocking(id int32, blocking bool) {
 }
 
 func playerHasShield(player *PlayerEntity) bool {
+	return playerShieldStack(player) != nil
+}
+
+func playerShieldStack(player *PlayerEntity) *inventory.ItemStack {
 	if player == nil || player.Inventory == nil {
-		return false
+		return nil
 	}
-	if player.Inventory.Offhand.ItemID == inventory.ItemShield && player.Inventory.Offhand.Count > 0 {
-		return true
+	if stack := &player.Inventory.Offhand; stack.ItemID == inventory.ItemShield && stack.Count > 0 {
+		return stack
 	}
 	selected := player.Inventory.SelectedHotbar
-	return selected >= 0 && selected < 9 &&
-		player.Inventory.Slots[selected].ItemID == inventory.ItemShield && player.Inventory.Slots[selected].Count > 0
+	if selected >= 0 && selected < 9 {
+		if stack := &player.Inventory.Slots[selected]; stack.ItemID == inventory.ItemShield && stack.Count > 0 {
+			return stack
+		}
+	}
+	return nil
 }
 
 func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
@@ -2246,7 +2254,31 @@ func (e *Engine) DamagePlayerFrom(id int32, amount float32, reason string, sourc
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	player := e.Players[id]
-	if player != nil && player.ShieldBlocking && playerHasShield(player) && shieldBlocksDamageReason(reason) && shieldFacesSource(player, source) {
+	if player != nil && player.ShieldBlocking && !playerHasShield(player) {
+		player.ShieldBlocking = false
+		if snapshot, ok := e.clientPlayers[id]; ok {
+			snapshot.ShieldBlocking = false
+			e.clientPlayers[id] = snapshot
+		}
+	}
+	if player != nil && amount > 0 && !math.IsNaN(float64(amount)) && !math.IsInf(float64(amount), 0) &&
+		player.ShieldBlocking && playerHasShield(player) && shieldBlocksDamageReason(reason) && shieldFacesSource(player, source) {
+		if player.GameMode != 1 {
+			if shield := playerShieldStack(player); shield != nil {
+				inventory.ApplyToolWearAmount(shield, 1)
+			}
+		}
+		if shield := playerShieldStack(player); shield == nil {
+			player.ShieldBlocking = false
+		}
+		if snapshot, ok := e.clientPlayers[id]; ok {
+			snapshot.ShieldBlocking = player.ShieldBlocking
+			if player.Inventory != nil {
+				inventoryCopy := *player.Inventory
+				snapshot.Inventory = &inventoryCopy
+			}
+			e.clientPlayers[id] = snapshot
+		}
 		return
 	}
 	e.applyPlayerDamageLocked(player, amount, reason)

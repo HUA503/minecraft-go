@@ -46,6 +46,20 @@ func TestMaceAndHeavyCoreCreativeItems(t *testing.T) {
 	}
 }
 
+func TestShieldToolPropertiesMatchVanillaDurability(t *testing.T) {
+	properties, ok := GetToolProperties(ItemShield)
+	if !ok || properties.Type != ToolNone || properties.MaxDurability != 336 {
+		t.Fatalf("shield properties = %+v, %t, want 336 durability", properties, ok)
+	}
+	stack := ItemStack{ItemID: ItemShield, Count: 1}
+	if ApplyToolWearAmount(&stack, 335) || stack.ItemID != ItemShield || stack.Damage != 335 {
+		t.Fatalf("shield broke early: %+v", stack)
+	}
+	if !ApplyToolWear(&stack) || !stack.IsEmpty() {
+		t.Fatalf("shield did not break at max durability: %+v", stack)
+	}
+}
+
 func TestMaceRecipeUsesHeavyCoreAndBreezeRod(t *testing.T) {
 	grid := []int32{ItemAir, ItemHeavyCore, ItemBreezeRod, ItemAir}
 	crafted, ok := NewCraftingManager().MatchCrafting(grid, 2)

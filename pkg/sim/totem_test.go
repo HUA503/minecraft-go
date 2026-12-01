@@ -95,12 +95,44 @@ func TestShieldBlocksFrontalDamageButNotAttacksFromBehind(t *testing.T) {
 			if player.Health != testCase.wantHealth {
 				t.Fatalf("health after %s attack = %v, want %v", testCase.name, player.Health, testCase.wantHealth)
 			}
+			if testCase.name == "front" && player.Inventory.Offhand.Damage != 1 {
+				t.Fatalf("front block shield damage = %d, want 1", player.Inventory.Offhand.Damage)
+			}
 			players := engine.GetPlayerList()
 			if len(players) != 1 || !players[0].ShieldBlocking {
 				t.Fatalf("client snapshot lost shield blocking state: %+v", players)
 			}
 		})
 	}
+}
+
+func TestShieldBreaksAtVanillaDurabilityAndCreativeDoesNotWear(t *testing.T) {
+	t.Run("break", func(t *testing.T) {
+		engine := NewEngine()
+		player := engine.AddPlayer("shield-break", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+		player.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1, Damage: 335}
+		engine.SetPlayerShieldBlocking(player.ID, true)
+		engine.DamagePlayerFrom(player.ID, 3, "zombie", Vec3{X: 0.5, Y: 65, Z: 2.5})
+		if !player.Inventory.Offhand.IsEmpty() || player.ShieldBlocking || player.Health != 20 {
+			t.Fatalf("last blocked hit did not break shield safely: offhand=%+v blocking=%v health=%v", player.Inventory.Offhand, player.ShieldBlocking, player.Health)
+		}
+		engine.DamagePlayerFrom(player.ID, 3, "zombie", Vec3{X: 0.5, Y: 65, Z: 2.5})
+		if player.Health != 17 {
+			t.Fatalf("damage remained blocked after shield broke: health=%v, want 17", player.Health)
+		}
+	})
+
+	t.Run("creative", func(t *testing.T) {
+		engine := NewEngine()
+		player := engine.AddPlayer("creative-shield", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+		player.GameMode = 1
+		player.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1, Damage: 12}
+		engine.SetPlayerShieldBlocking(player.ID, true)
+		engine.DamagePlayerFrom(player.ID, 3, "zombie", Vec3{X: 0.5, Y: 65, Z: 2.5})
+		if got := player.Inventory.Offhand.Damage; got != 12 {
+			t.Fatalf("creative shield damage = %d, want unchanged 12", got)
+		}
+	})
 }
 
 func TestShieldBlockingRequiresShieldStillInHand(t *testing.T) {
@@ -112,5 +144,8 @@ func TestShieldBlockingRequiresShieldStillInHand(t *testing.T) {
 	engine.DamagePlayerFrom(player.ID, 3, "zombie", Vec3{X: 0.5, Y: 65, Z: 2.5})
 	if player.Health != 17 {
 		t.Fatalf("damage was blocked after shield left the hand: health=%v, want 17", player.Health)
+	}
+	if player.ShieldBlocking {
+		t.Fatal("stale shield blocking state remained set after the held shield was removed")
 	}
 }
