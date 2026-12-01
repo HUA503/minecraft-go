@@ -432,6 +432,11 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 	x := xTag.Value
 	z := zTag.Value
 	c := NewChunk(ChunkPos{X: x, Z: z})
+	sectionsValue := tag.Get("sections")
+	modifiedBlocksValue := tag.Get("ModifiedBlocks")
+	if sectionsValue == nil && modifiedBlocksValue == nil {
+		return nil, errors.New("invalid chunk: missing sections and ModifiedBlocks payload")
+	}
 	rootKnown := map[string]struct{}{
 		"DataVersion": {}, "xPos": {}, "yPos": {}, "zPos": {}, "Status": {},
 		"sections": {}, "ModifiedBlocks": {},
@@ -448,7 +453,7 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 		return nil, err
 	}
 
-	if secValue := tag.Get("sections"); secValue != nil {
+	if secValue := sectionsValue; secValue != nil {
 		secList, ok := secValue.(*nbt.ListTag)
 		if !ok || (len(secList.Elements) > 0 && secList.ElementType != nbt.TagCompound) {
 			return nil, errors.New("invalid chunk sections list")
@@ -518,7 +523,7 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 	}
 
 	// Also support backwards-compatible "ModifiedBlocks" list tag
-	if modValue := tag.Get("ModifiedBlocks"); modValue != nil {
+	if modValue := modifiedBlocksValue; modValue != nil {
 		modBlocks, ok := modValue.(*nbt.ListTag)
 		if !ok || (len(modBlocks.Elements) > 0 && modBlocks.ElementType != nbt.TagCompound) {
 			return nil, errors.New("invalid ModifiedBlocks list")

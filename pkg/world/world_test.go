@@ -210,6 +210,23 @@ func TestChunkFromNBTRejectsMissingOrMalformedCoordinates(t *testing.T) {
 	}
 }
 
+func TestChunkFromNBTRejectsMissingBlockDataPayload(t *testing.T) {
+	tag := nbt.NewCompound()
+	tag.Put("xPos", &nbt.IntTag{Value: 0})
+	tag.Put("zPos", &nbt.IntTag{Value: 0})
+	if _, err := ChunkFromNBT(tag); err == nil {
+		t.Fatal("chunk containing only coordinates was accepted as an empty chunk")
+	}
+
+	legacy := nbt.NewCompound()
+	legacy.Put("xPos", &nbt.IntTag{Value: 0})
+	legacy.Put("zPos", &nbt.IntTag{Value: 0})
+	legacy.Put("ModifiedBlocks", &nbt.ListTag{ElementType: nbt.TagCompound})
+	if _, err := ChunkFromNBT(legacy); err != nil {
+		t.Fatalf("valid legacy chunk with an empty ModifiedBlocks payload was rejected: %v", err)
+	}
+}
+
 func FuzzChunkFromNBTMalformedInput(f *testing.F) {
 	valid, err := nbt.Marshal("", NewChunk(ChunkPos{}).ToNBT())
 	if err != nil {
