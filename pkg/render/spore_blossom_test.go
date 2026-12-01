@@ -34,7 +34,7 @@ func TestSporeBlossomUsesOfficialTexturesAndHangingMesh(t *testing.T) {
 		if vertex.BlockID != wantTexture {
 			t.Errorf("vertex %d texture ID = %d, want %d", index, vertex.BlockID, wantTexture)
 		}
-		if index < 8 && (vertex.NormalY != 1 || vertex.FaceIndex != 2) {
+		if index < 8 && (vertex.NormalY != -1 || vertex.FaceIndex != 3) {
 			t.Errorf("petal vertex %d is not on a horizontal, downward-visible face: %+v", index, vertex)
 		}
 		if index < 8 && vertex.Y > 0.28 {

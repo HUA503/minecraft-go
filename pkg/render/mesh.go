@@ -240,10 +240,10 @@ func addSporeBlossomMesh(mesh *Mesh, x, y, z int32) {
 func addHorizontalSporePetal(mesh *Mesh, x0, y, z0, x1, z1 float32) {
 	base := uint32(len(mesh.Vertices))
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: x0, Y: y, Z: z0, U: 0, V: 0, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: x0, Y: y, Z: z1, U: 0, V: 1, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: x1, Y: y, Z: z1, U: 1, V: 1, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: x1, Y: y, Z: z0, U: 1, V: 0, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: x0, Y: y, Z: z0, U: 0, V: 0, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x0, Y: y, Z: z1, U: 0, V: 1, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x1, Y: y, Z: z1, U: 1, V: 1, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x1, Y: y, Z: z0, U: 1, V: 0, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
 	)
 	mesh.Indices = append(mesh.Indices,
 		base, base+1, base+2, base, base+2, base+3,
