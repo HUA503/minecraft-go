@@ -384,26 +384,22 @@ func (c *Client) updateCraftResult() {
 		return
 	}
 	if c.isCraftingTableOpen {
-		grid := make([]int32, 9)
+		grid := make([]inventory.ItemStack, 9)
 		for i := 0; i < 9; i++ {
-			if !c.craftGrid[i].IsEmpty() {
-				grid[i] = c.craftGrid[i].ItemID
-			}
+			grid[i] = c.craftGrid[i]
 		}
-		out, ok := c.craftingMgr.MatchCrafting(grid, 3)
+		out, _, ok := c.craftingMgr.MatchCraftingStacksWithRemainders(grid, 3)
 		if ok {
 			c.craftResult = out
 		} else {
 			c.craftResult = inventory.ItemStack{}
 		}
 	} else {
-		grid := make([]int32, 4)
+		grid := make([]inventory.ItemStack, 4)
 		for i := 0; i < 4; i++ {
-			if !c.craftGrid[i].IsEmpty() {
-				grid[i] = c.craftGrid[i].ItemID
-			}
+			grid[i] = c.craftGrid[i]
 		}
-		out, ok := c.craftingMgr.MatchCrafting(grid, 2)
+		out, _, ok := c.craftingMgr.MatchCraftingStacksWithRemainders(grid, 2)
 		if ok {
 			c.craftResult = out
 		} else {
@@ -6994,13 +6990,11 @@ func runGraphicalWindow(c *Client, w, h int) {
 								gridSize = 9
 								gridWidth = 3
 							}
-							grid := make([]int32, gridSize)
+							grid := make([]inventory.ItemStack, gridSize)
 							for i := range grid {
-								if !c.craftGrid[i].IsEmpty() {
-									grid[i] = c.craftGrid[i].ItemID
-								}
+								grid[i] = c.craftGrid[i]
 							}
-							_, remainders, matched := c.craftingMgr.MatchCraftingWithRemainders(grid, gridWidth)
+							_, remainders, matched := c.craftingMgr.MatchCraftingStacksWithRemainders(grid, gridWidth)
 							craftedItemID := c.craftResult.ItemID
 							if c.cursorItem.IsEmpty() {
 								c.cursorItem = c.craftResult

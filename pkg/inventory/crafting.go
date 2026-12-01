@@ -1033,6 +1033,91 @@ func (cm *CraftingManager) MatchCrafting(grid []int32, gridSize int) (ItemStack,
 	return output, ok
 }
 
+// MatchCraftingStacksWithRemainders matches stack-aware recipes whose outputs
+// must retain item data, then falls back to the registry-ID recipe table.
+func (cm *CraftingManager) MatchCraftingStacksWithRemainders(grid []ItemStack, gridSize int) (ItemStack, []int32, bool) {
+	if cm == nil || (gridSize != 2 && gridSize != 3) || len(grid) != gridSize*gridSize {
+		return ItemStack{}, nil, false
+	}
+	var bundleIndex, dyeIndex = -1, -1
+	occupied := 0
+	for index, stack := range grid {
+		if stack.IsEmpty() {
+			continue
+		}
+		occupied++
+		if IsBundleItem(stack.ItemID) {
+			if bundleIndex >= 0 || !ValidateBundleContents(stack.ItemID, stack.Count, stack.BundleContents, stack.BundleContentCount) {
+				return ItemStack{}, nil, false
+			}
+			bundleIndex = index
+			continue
+		}
+		if dyeBundleItemID(stack.ItemID) != 0 {
+			if dyeIndex >= 0 {
+				return ItemStack{}, nil, false
+			}
+			dyeIndex = index
+		}
+	}
+	if occupied == 2 && bundleIndex >= 0 && dyeIndex >= 0 {
+		bundle := grid[bundleIndex]
+		output := bundle
+		output.ItemID = dyeBundleItemID(grid[dyeIndex].ItemID)
+		if output.ItemID == bundle.ItemID {
+			return ItemStack{}, nil, false
+		}
+		return output, make([]int32, len(grid)), true
+	}
+
+	ids := make([]int32, len(grid))
+	for index, stack := range grid {
+		if !stack.IsEmpty() {
+			ids[index] = stack.ItemID
+		}
+	}
+	return cm.MatchCraftingWithRemainders(ids, gridSize)
+}
+
+func dyeBundleItemID(dyeID int32) int32 {
+	switch dyeID {
+	case ItemWhiteDye:
+		return ItemWhiteBundle
+	case ItemOrangeDye:
+		return ItemOrangeBundle
+	case ItemMagentaDye:
+		return ItemMagentaBundle
+	case ItemLightBlueDye:
+		return ItemLightBlueBundle
+	case ItemYellowDye:
+		return ItemYellowBundle
+	case ItemLimeDye:
+		return ItemLimeBundle
+	case ItemPinkDye:
+		return ItemPinkBundle
+	case ItemGrayDye:
+		return ItemGrayBundle
+	case ItemLightGrayDye:
+		return ItemLightGrayBundle
+	case ItemCyanDye:
+		return ItemCyanBundle
+	case ItemPurpleDye:
+		return ItemPurpleBundle
+	case ItemBlueDye:
+		return ItemBlueBundle
+	case ItemBrownDye:
+		return ItemBrownBundle
+	case ItemGreenDye:
+		return ItemGreenBundle
+	case ItemRedDye:
+		return ItemRedBundle
+	case ItemBlackDye:
+		return ItemBlackBundle
+	default:
+		return 0
+	}
+}
+
 // MatchCraftingWithRemainders returns the matching output and one container
 // remainder item per occupied input slot, in grid order.
 func (cm *CraftingManager) MatchCraftingWithRemainders(grid []int32, gridSize int) (ItemStack, []int32, bool) {
