@@ -62,6 +62,14 @@ func TestMonsterHunterAdvancementRequiresHostileMobKill(t *testing.T) {
 	}
 }
 
+func TestPlantSeedAdvancementIsRecorded(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	client.recordCropPlanted()
+	if !client.advancements["minecraft:husbandry/plant_seed"] {
+		t.Fatal("successful crop planting did not unlock plant_seed")
+	}
+}
+
 func TestObtainArmorAdvancementCoversRegisteredArmor(t *testing.T) {
 	for _, itemID := range []int32{
 		inventory.ItemLeatherHelmet,

@@ -3130,6 +3130,10 @@ func (c *Client) recordKilledMob(mobType sim.MobType) {
 	}
 }
 
+func (c *Client) recordCropPlanted() {
+	c.UnlockAdvancement("minecraft:husbandry/plant_seed", "一粒种子")
+}
+
 func (c *Client) advancementIDs() []string {
 	ids := make([]string, 0, len(c.advancements))
 	for id := range c.advancements {
@@ -3179,6 +3183,7 @@ func (c *Client) advancementLines() []string {
 		{"minecraft:story/enter_the_end", "进入末地"},
 		{"minecraft:end/kill_dragon", "解放末地"},
 		{"minecraft:adventure/kill_a_mob", "怪物猎人"},
+		{"minecraft:husbandry/plant_seed", "一粒种子"},
 	}
 	lines := make([]string, 0, len(definitions))
 	for _, advancement := range definitions {
@@ -3683,6 +3688,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if cropKind, isCropItem := inventory.CropKindForPlantingItem(sel.ItemID); isCropItem {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget &&
 			c.engine.PlantCrop(c.player.ID, c.targetedPos, cropKind) {
+			c.recordCropPlanted()
 			cropPos := world.BlockPos{X: c.targetedPos.X, Y: c.targetedPos.Y + 1, Z: c.targetedPos.Z}
 			c.RebuildAffectedMeshes(cropPos)
 			if c.conn != nil {
