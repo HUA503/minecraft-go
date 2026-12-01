@@ -63,6 +63,82 @@ type Section struct {
 	BlockStates *PalettedContainer
 	Biomes      *PalettedContainer
 	NonAirCount int
+	extraNBT    map[string]nbt.Tag
+}
+
+const maxChunkExtraNBTNodes = 600_000
+
+func cloneChunkNBTTag(tag nbt.Tag, depth int, budget *int) (nbt.Tag, error) {
+	if tag == nil {
+		return nil, errors.New("nil NBT tag")
+	}
+	if depth > 256 {
+		return nil, errors.New("NBT tag nesting exceeds clone limit")
+	}
+	*budget--
+	if *budget < 0 {
+		return nil, errors.New("NBT tag count exceeds clone limit")
+	}
+	switch value := tag.(type) {
+	case *nbt.ByteTag:
+		return &nbt.ByteTag{Value: value.Value}, nil
+	case *nbt.ShortTag:
+		return &nbt.ShortTag{Value: value.Value}, nil
+	case *nbt.IntTag:
+		return &nbt.IntTag{Value: value.Value}, nil
+	case *nbt.LongTag:
+		return &nbt.LongTag{Value: value.Value}, nil
+	case *nbt.FloatTag:
+		return &nbt.FloatTag{Value: value.Value}, nil
+	case *nbt.DoubleTag:
+		return &nbt.DoubleTag{Value: value.Value}, nil
+	case *nbt.ByteArrayTag:
+		return &nbt.ByteArrayTag{Value: append([]byte(nil), value.Value...)}, nil
+	case *nbt.StringTag:
+		return &nbt.StringTag{Value: value.Value}, nil
+	case *nbt.IntArrayTag:
+		return &nbt.IntArrayTag{Value: append([]int32(nil), value.Value...)}, nil
+	case *nbt.LongArrayTag:
+		return &nbt.LongArrayTag{Value: append([]int64(nil), value.Value...)}, nil
+	case *nbt.ListTag:
+		clone := &nbt.ListTag{ElementType: value.ElementType, Elements: make([]nbt.Tag, len(value.Elements))}
+		for i, element := range value.Elements {
+			copied, err := cloneChunkNBTTag(element, depth+1, budget)
+			if err != nil {
+				return nil, fmt.Errorf("clone list element %d: %w", i, err)
+			}
+			clone.Elements[i] = copied
+		}
+		return clone, nil
+	case *nbt.CompoundTag:
+		clone := nbt.NewCompound()
+		for name, child := range value.Value {
+			copied, err := cloneChunkNBTTag(child, depth+1, budget)
+			if err != nil {
+				return nil, fmt.Errorf("clone compound field %q: %w", name, err)
+			}
+			clone.Put(name, copied)
+		}
+		return clone, nil
+	default:
+		return nil, fmt.Errorf("unsupported NBT tag type %T", tag)
+	}
+}
+
+func cloneChunkExtraNBT(source map[string]nbt.Tag) (map[string]nbt.Tag, error) {
+	if len(source) == 0 {
+		return nil, nil
+	}
+	clone := make(map[string]nbt.Tag, len(source))
+	budget := maxChunkExtraNBTNodes
+	for name, tag := range source {
+		copied, err := cloneChunkNBTTag(tag, 0, &budget)
+		if err != nil {
+			return nil, fmt.Errorf("clone preserved NBT field %q: %w", name, err)
+		}
+		clone[name] = copied
+	}
+	return clone, nil
 }
 
 func NewSection(yIndex int) *Section {
@@ -132,6 +208,7 @@ type Chunk struct {
 	IsDirty        bool
 	Revision       uint64
 	ModifiedBlocks map[BlockPos]int32
+	extraNBT       map[string]nbt.Tag
 }
 
 func NewChunk(pos ChunkPos) *Chunk {
@@ -155,6 +232,7 @@ func (c *Chunk) Clone() *Chunk {
 		Pos:      c.Pos,
 		IsDirty:  c.IsDirty,
 		Revision: c.Revision,
+		extraNBT: c.extraNBT, // Preserved tags are immutable; ToNBT clones before returning them.
 	}
 	if len(c.ModifiedBlocks) > 0 {
 		clone.ModifiedBlocks = make(map[BlockPos]int32, len(c.ModifiedBlocks))
@@ -181,6 +259,7 @@ func (c *Chunk) Clone() *Chunk {
 			BlockStates: clonePalette(section.BlockStates),
 			Biomes:      clonePalette(section.Biomes),
 			NonAirCount: section.NonAirCount,
+			extraNBT:    section.extraNBT,
 		}
 	}
 	return clone
@@ -270,6 +349,16 @@ func (c *Chunk) GetBiome(x, y, z int32) int32 {
 // ToNBT serializes a Chunk to standard Minecraft Anvil NBT format (DataVersion 5023).
 func (c *Chunk) ToNBT() *nbt.CompoundTag {
 	root := nbt.NewCompound()
+	rootExtras, err := cloneChunkExtraNBT(c.extraNBT)
+	if err != nil {
+		// Extra tags are validated and detached by ChunkFromNBT. This fallback
+		// keeps serialization lossless if an internal caller supplied an invalid
+		// tag after construction; the normal path returns detached copies.
+		rootExtras = c.extraNBT
+	}
+	for name, tag := range rootExtras {
+		root.Put(name, tag)
+	}
 	root.Put("DataVersion", &nbt.IntTag{Value: 5023}) // Minecraft Java Edition 26.3 standard
 	root.Put("xPos", &nbt.IntTag{Value: c.Pos.X})
 	root.Put("yPos", &nbt.IntTag{Value: MinSectionY})
@@ -288,6 +377,13 @@ func (c *Chunk) ToNBT() *nbt.CompoundTag {
 			c.Sections[i] = sec
 		}
 		secTag := nbt.NewCompound()
+		sectionExtras, err := cloneChunkExtraNBT(sec.extraNBT)
+		if err != nil {
+			sectionExtras = sec.extraNBT
+		}
+		for name, tag := range sectionExtras {
+			secTag.Put(name, tag)
+		}
 		secY := int32(i + MinSectionY) // -4 to 19
 		secTag.Put("Y", &nbt.ByteTag{Value: int8(secY)})
 
@@ -336,6 +432,21 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 	x := xTag.Value
 	z := zTag.Value
 	c := NewChunk(ChunkPos{X: x, Z: z})
+	rootKnown := map[string]struct{}{
+		"DataVersion": {}, "xPos": {}, "yPos": {}, "zPos": {}, "Status": {},
+		"sections": {}, "ModifiedBlocks": {},
+	}
+	rootExtraTags := make(map[string]nbt.Tag)
+	for name, value := range tag.Value {
+		if _, known := rootKnown[name]; !known {
+			rootExtraTags[name] = value
+		}
+	}
+	var err error
+	c.extraNBT, err = cloneChunkExtraNBT(rootExtraTags)
+	if err != nil {
+		return nil, err
+	}
 
 	if secValue := tag.Get("sections"); secValue != nil {
 		secList, ok := secValue.(*nbt.ListTag)
@@ -365,6 +476,16 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 			}
 			seenSections[secIdx] = struct{}{}
 			sec := c.Sections[secIdx]
+			sectionExtraTags := make(map[string]nbt.Tag)
+			for name, value := range secTag.Value {
+				if name != "Y" && name != "BlockStates" && name != "Biomes" {
+					sectionExtraTags[name] = value
+				}
+			}
+			sec.extraNBT, err = cloneChunkExtraNBT(sectionExtraTags)
+			if err != nil {
+				return nil, fmt.Errorf("chunk section Y %d: %w", secY, err)
+			}
 
 			if statesValue := secTag.Get("BlockStates"); statesValue != nil {
 				bArr, ok := statesValue.(*nbt.IntArrayTag)

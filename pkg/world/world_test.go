@@ -89,6 +89,55 @@ func Test26xRedShrubRuntimeIDSurvivesChunkNBT(t *testing.T) {
 	}
 }
 
+func TestChunkNBTPreservesUnknownRootAndSectionTags(t *testing.T) {
+	chunk := NewChunk(ChunkPos{X: 2, Z: -3})
+	root := chunk.ToNBT()
+	rootExtra := &nbt.ByteArrayTag{Value: []byte{1, 2, 3}}
+	root.Put("custom_root_data", rootExtra)
+	heightmaps := nbt.NewCompound()
+	heightmaps.Put("custom_heightmap", &nbt.LongArrayTag{Value: []int64{7, 11}})
+	root.Put("Heightmaps", heightmaps)
+
+	sections := root.Get("sections").(*nbt.ListTag)
+	sectionIndex := BlockPos{Y: 64}.ToSectionY()
+	section := sections.Elements[sectionIndex].(*nbt.CompoundTag)
+	sectionExtra := &nbt.ByteArrayTag{Value: []byte{4, 5, 6}}
+	section.Put("BlockLight", sectionExtra)
+
+	reloaded, err := ChunkFromNBT(root)
+	if err != nil {
+		t.Fatalf("load chunk with unknown NBT fields: %v", err)
+	}
+	// The parsed chunk must not retain aliases to a caller-owned input tree.
+	rootExtra.Value[0] = 99
+	sectionExtra.Value[0] = 99
+	reloaded.SetBlock(33, 64, -47, 1)
+
+	saved := reloaded.ToNBT()
+	savedRootExtra, ok := saved.Get("custom_root_data").(*nbt.ByteArrayTag)
+	if !ok || !bytes.Equal(savedRootExtra.Value, []byte{1, 2, 3}) {
+		t.Fatalf("custom root tag after edited chunk save = %#v, want [1 2 3]", saved.Get("custom_root_data"))
+	}
+	savedHeightmaps, ok := saved.Get("Heightmaps").(*nbt.CompoundTag)
+	if !ok || savedHeightmaps.Get("custom_heightmap").(*nbt.LongArrayTag).Value[1] != 11 {
+		t.Fatalf("Heightmaps tag was not preserved: %#v", saved.Get("Heightmaps"))
+	}
+	savedSections := saved.Get("sections").(*nbt.ListTag)
+	savedSection := savedSections.Elements[sectionIndex].(*nbt.CompoundTag)
+	savedBlockLight, ok := savedSection.Get("BlockLight").(*nbt.ByteArrayTag)
+	if !ok || !bytes.Equal(savedBlockLight.Value, []byte{4, 5, 6}) {
+		t.Fatalf("unknown section tag after edited chunk save = %#v, want [4 5 6]", savedSection.Get("BlockLight"))
+	}
+
+	// Returned save trees are also detached, so callers cannot mutate the
+	// chunk's preserved metadata by editing a serialization result.
+	savedRootExtra.Value[0] = 88
+	savedAgain := reloaded.ToNBT()
+	if got := savedAgain.Get("custom_root_data").(*nbt.ByteArrayTag).Value[0]; got != 1 {
+		t.Fatalf("mutating serialized NBT changed preserved chunk data to %d", got)
+	}
+}
+
 func TestChunkNBTReadsLargeLegacyModifiedBlockListsWithoutRewritingThem(t *testing.T) {
 	const editCount = 20_001 // Five NBT nodes per entry exceeds the former 100,000-node limit.
 	chunk := NewChunk(ChunkPos{})
