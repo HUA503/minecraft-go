@@ -3946,6 +3946,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobSpider, true
 	case "rabbit":
 		return sim.MobRabbit, true
+	case "bat":
+		return sim.MobBat, true
 	default:
 		return 0, false
 	}
@@ -4570,6 +4572,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/spider/spider.png")
 	case sim.MobRabbit:
 		mobTex, _ = render.GetOfficialImage(rabbitTexturePath(m.RabbitVariant))
+	case sim.MobBat:
+		mobTex, _ = render.GetOfficialImage("entity/bat/bat.png")
 	}
 
 	tint := uint32(0)
@@ -4895,6 +4899,27 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		}
 		tailX, tailZ := -0.25*sinY, -0.25*cosY
 		c.render3DBox(pos.X+tailX, pos.Y+0.34, pos.Z+tailZ, 0.055, 0.055, 0.055, yaw, 0, 0xFFE8D9C9, 0xFFE8D9C9, 0xFFE8D9C9)
+
+	case sim.MobBat:
+		batPitch := pitch
+		if m.IsHanging {
+			batPitch += 180
+		}
+		batTint := tint
+		batBodyUV := makeUniformFaceUV(64, 64, 0, 0, 8, 8)
+		batHeadUV := makeUniformFaceUV(64, 64, 16, 0, 8, 8)
+		batWingUV := makeUniformFaceUV(64, 64, 0, 16, 16, 16)
+		batFur := [6]uint32{0xFF493A32, 0xFF342922, 0xFF493A32, 0xFF493A32, 0xFF493A32, 0xFF493A32}
+		wingFlap := 0.0
+		if m.IsMoving {
+			wingFlap = math.Sin(float64(m.WalkDistance)*3.2) * 24
+		}
+		c.renderTextured3DBox(pos.X, pos.Y+0.30, pos.Z, 0.08, 0.12, 0.07, yaw, batPitch, mobTex, batBodyUV, batFur, batTint)
+		c.renderTextured3DBox(pos.X, pos.Y+0.43, pos.Z+0.07*cosY, 0.10, 0.09, 0.09, yaw, batPitch, mobTex, batHeadUV, batFur, batTint)
+		c.renderTextured3DBox(pos.X-0.30*cosY, pos.Y+0.31, pos.Z+0.30*sinY, 0.23, 0.025, 0.11, yaw, wingFlap, mobTex, batWingUV, batFur, batTint)
+		c.renderTextured3DBox(pos.X+0.30*cosY, pos.Y+0.31, pos.Z-0.30*sinY, 0.23, 0.025, 0.11, yaw, -wingFlap, mobTex, batWingUV, batFur, batTint)
+		c.render3DBox(pos.X-0.035*cosY+0.14*sinY, pos.Y+0.44, pos.Z+0.035*sinY+0.14*cosY, 0.012, 0.01, 0.01, yaw, batPitch, 0xFFFF2525, 0xFFFF2525, 0xFFFF2525)
+		c.render3DBox(pos.X+0.035*cosY+0.14*sinY, pos.Y+0.44, pos.Z-0.035*sinY+0.14*cosY, 0.012, 0.01, 0.01, yaw, batPitch, 0xFFFF2525, 0xFFFF2525, 0xFFFF2525)
 	}
 
 	// Health bar above mob if damaged
@@ -4908,6 +4933,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			headH = 0.9
 		} else if m.Type == sim.MobRabbit {
 			headH = 0.85
+		} else if m.Type == sim.MobBat {
+			headH = 0.75
 		}
 		sp, ok := c.camera.ProjectToScreen(pos.X, pos.Y+headH, pos.Z, c.framebuf.Width, c.framebuf.Height)
 		if ok && sp.Depth > 0.2 {

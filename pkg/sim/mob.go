@@ -36,6 +36,7 @@ const (
 	MobEnderman
 	MobSpider
 	MobRabbit
+	MobBat
 )
 
 func (m MobType) String() string {
@@ -60,6 +61,8 @@ func (m MobType) String() string {
 		return "Spider"
 	case MobRabbit:
 		return "Rabbit"
+	case MobBat:
+		return "Bat"
 	default:
 		return "Unknown"
 	}
@@ -79,6 +82,8 @@ type MobEntity struct {
 	TargetPlayerID int32
 	AttackCooldown int
 	HopCooldown    int
+	IsHanging      bool
+	BatTargetY     float64
 	FuseTicks      int // Creeper ignition timer
 	IsAlive        bool
 
@@ -124,6 +129,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 16.0
 	} else if mobType == MobRabbit {
 		maxHP = 3.0
+	} else if mobType == MobBat {
+		maxHP = 6.0
 	}
 	variant := RabbitBrown
 	if mobType == MobRabbit {
@@ -139,6 +146,7 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		IsAlive:       true,
 		IsIdle:        true,
 		WanderTicks:   20 + int(id*11)%40,
+		BatTargetY:    pos.Y + 1.5,
 	}
 }
 
@@ -225,18 +233,21 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		}
 	}
 
-	// 1. Gravity simulation
-	footX := int32(math.Floor(m.Position.X))
-	footY := int32(math.Floor(m.Position.Y - 0.1))
-	footZ := int32(math.Floor(m.Position.Z))
-	onGround := engine.GetBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
-	if !onGround {
-		m.Velocity.Y -= 0.08 // Minecraft gravity
-		if m.Velocity.Y < -3.92 {
-			m.Velocity.Y = -3.92
+	// Bats control vertical velocity directly; applying ground gravity makes
+	// them fall before their flight AI can keep them airborne.
+	if m.Type != MobBat {
+		footX := int32(math.Floor(m.Position.X))
+		footY := int32(math.Floor(m.Position.Y - 0.1))
+		footZ := int32(math.Floor(m.Position.Z))
+		onGround := engine.GetBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
+		if !onGround {
+			m.Velocity.Y -= 0.08 // Minecraft gravity
+			if m.Velocity.Y < -3.92 {
+				m.Velocity.Y = -3.92
+			}
+		} else if m.Velocity.Y < 0 {
+			m.Velocity.Y = 0
 		}
-	} else if m.Velocity.Y < 0 {
-		m.Velocity.Y = 0
 	}
 
 	// 2. AI Target Acquisition (Find closest player within 16 blocks)
@@ -274,6 +285,8 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq))
 	case MobSpider:
 		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq))
+	case MobBat:
+		m.tickBatAI(engine)
 	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit:
 		m.tickPassiveAI(engine)
 	}
@@ -281,6 +294,10 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
 	resPos, ground, _ := ResolveMovementCollisionForBlocks(m.Position, m.Velocity, engine.GetBlock)
 	m.Position = resPos
+	if m.Type == MobBat && m.IsHanging {
+		m.Velocity = Vec3{}
+		return
+	}
 	if ground {
 		m.Velocity.Y = 0
 	}
@@ -299,6 +316,8 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity) bool {
 		radius, height = 0.2, 0.7
 	} else if mob.Type == MobRabbit {
 		radius, height = 0.25, 0.5
+	} else if mob.Type == MobBat {
+		radius, height = 0.25, 0.9
 	} else if mob.Type == MobSpider {
 		radius, height = 0.7, 0.9
 	} else if mob.Type == MobEnderman {
@@ -609,6 +628,63 @@ func (m *MobEntity) rabbitHop() {
 		m.Velocity.Y = 0.42
 		m.HopCooldown = 12
 	}
+}
+
+func (m *MobEntity) tickBatAI(engine *Engine) {
+	footX := int32(math.Floor(m.Position.X))
+	footY := int32(math.Floor(m.Position.Y))
+	footZ := int32(math.Floor(m.Position.Z))
+	timeOfDay := engine.WorldTime % 24000
+	if timeOfDay < 0 {
+		timeOfDay += 24000
+	}
+	isNight := timeOfDay >= 13000 && timeOfDay <= 23000
+	underCeiling := IsSolidBlock(engine.GetBlock(footX, footY+1, footZ))
+
+	if m.IsHanging && isNight {
+		m.IsHanging = false
+		m.BatTargetY = m.Position.Y + 1.5
+		m.WanderTicks = 0
+	}
+	if !isNight && underCeiling && m.HurtTime == 0 {
+		m.IsHanging = true
+		m.IsMoving = false
+		m.Velocity = Vec3{}
+		m.Pitch = 180
+		return
+	}
+	m.IsHanging = false
+	m.Pitch = 0
+
+	if m.WanderTicks <= 0 {
+		m.TargetYaw = float32((int(m.ID*53) + int(engine.TickCount*7)) % 360)
+		verticalStep := float64((int(m.ID+int32(engine.TickCount/20))%3)-1) * 1.25
+		m.BatTargetY = math.Max(-60, math.Min(240, m.Position.Y+verticalStep))
+		m.WanderTicks = 20 + int((uint32(m.ID)*29+uint32(engine.TickCount))%40)
+	} else {
+		m.WanderTicks--
+	}
+
+	diffYaw := m.TargetYaw - m.Yaw
+	for diffYaw < -180 {
+		diffYaw += 360
+	}
+	for diffYaw > 180 {
+		diffYaw -= 360
+	}
+	if diffYaw > 12 {
+		m.Yaw += 12
+	} else if diffYaw < -12 {
+		m.Yaw -= 12
+	} else {
+		m.Yaw = m.TargetYaw
+	}
+	rad := float64(m.Yaw) * math.Pi / 180
+	m.Velocity.X = math.Sin(rad) * 0.08
+	m.Velocity.Z = math.Cos(rad) * 0.08
+	m.Velocity.Y = math.Max(-0.08, math.Min(0.08, (m.BatTargetY-m.Position.Y)*0.08))
+	m.WalkDistance += 0.08
+	m.IsMoving = true
 }
 
 func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist float64) {

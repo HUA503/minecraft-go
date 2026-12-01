@@ -327,3 +327,24 @@ func TestRabbitVariantsAndHopping(t *testing.T) {
 		t.Fatalf("rabbit hop corrupted entity state: %+v", mob)
 	}
 }
+
+func TestBatHangsByDayAndFliesAtNight(t *testing.T) {
+	engine := NewEngine()
+	engine.SetBlock(0, 65, 0, inventory.ItemStone)
+	mob := NewMobEntity(2, MobBat, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	mob.TickMob(engine)
+	if !mob.IsHanging || mob.IsMoving || mob.Velocity != (Vec3{}) {
+		t.Fatalf("bat under a ceiling did not hang in daytime: %+v", mob)
+	}
+
+	engine.SetBlock(0, 65, 0, inventory.ItemAir)
+	engine.SetWorldTime(14000)
+	mob.WanderTicks = 0
+	mob.TickMob(engine)
+	if mob.IsHanging || !mob.IsMoving || !finiteVec3(mob.Velocity) || mob.Position.Y <= 64 {
+		t.Fatalf("bat failed to enter finite flight at night: %+v", mob)
+	}
+	if mob.Health != 6 || mob.MaxHealth != 6 || len(mob.DeathDrops()) != 0 {
+		t.Fatalf("bat defaults are incorrect: health=%v/%v drops=%+v", mob.Health, mob.MaxHealth, mob.DeathDrops())
+	}
+}

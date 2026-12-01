@@ -428,7 +428,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobRabbit
+	return mobType >= MobZombie && mobType <= MobBat
 }
 
 func validMobState(mob *MobEntity) bool {

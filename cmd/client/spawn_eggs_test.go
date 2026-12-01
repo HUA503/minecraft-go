@@ -25,6 +25,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"enderman", sim.MobEnderman},
 		{"spider", sim.MobSpider},
 		{"rabbit", sim.MobRabbit},
+		{"bat", sim.MobBat},
 	}
 	for _, tc := range cases {
 		got, ok := spawnEggMobType(tc.name)
@@ -34,6 +35,36 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 	}
 	if _, ok := spawnEggMobType("warden"); ok {
 		t.Fatal("unsupported warden egg resolved to a simulated mob")
+	}
+}
+
+func TestBatSpawnEggSpawnsBatAndConsumesInSurvival(t *testing.T) {
+	var batEgg inventory.SpawnEggDefinition
+	for _, egg := range inventory.SpawnEggDefinitions() {
+		if egg.EntityName == "bat" {
+			batEgg = egg
+			break
+		}
+	}
+	if batEgg.RuntimeID == 0 {
+		t.Fatal("Java bat spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("bat test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: batEgg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, 0.05)
+
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobBat {
+		t.Fatalf("spawned mobs = %+v, want one bat", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("bat egg count = %d, want 1", got)
+	}
+	if texture, ok := render.GetOfficialImage("entity/bat/bat.png"); !ok || texture == nil {
+		t.Fatal("official Java 26.3 bat texture is missing or unreadable")
 	}
 }
 

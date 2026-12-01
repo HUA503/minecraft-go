@@ -58,6 +58,22 @@ func TestClientMobAndHUDRender(t *testing.T) {
 		t.Errorf("expected the textured rabbit model to render at least 30 pixels, got %d", rabbitPixels)
 	}
 
+	bat := client.engine.SpawnMob(sim.MobBat, sim.Vec3{X: 11.0, Y: 65.0, Z: 12.0})
+	if bat == nil {
+		t.Fatal("failed to create bat render fixture")
+	}
+	fb.Clear(0xFF87CEEB)
+	client.drawMob(bat)
+	var batPixels int
+	for _, color := range fb.Color {
+		if color != 0xFF87CEEB {
+			batPixels++
+		}
+	}
+	if batPixels < 30 {
+		t.Errorf("expected the textured bat model to render at least 30 pixels, got %d", batPixels)
+	}
+
 	// Verify HUD rendering
 	var slots [9]inventory.ItemStack
 	slots[0] = inventory.ItemStack{ItemID: 270, Count: 1} // Wooden pickaxe
