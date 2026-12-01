@@ -400,3 +400,26 @@ func TestNaturalBatSpawnRejectsOpenOrTooHighColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestNaturalBatSpawnRespectsNearbyPopulationCap(t *testing.T) {
+	engine := NewEngine()
+	engine.AddPlayer("bat-cave-test", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.TickCount = 60
+	angle := float64(engine.TickCount%360) * math.Pi / 180
+	distance := 28.0 + float64((engine.TickCount*17)%20)
+	x := int32(math.Floor(0.5 + distance*math.Cos(angle)))
+	z := int32(math.Floor(0.5 + distance*math.Sin(angle)))
+	for _, y := range []int32{50, 53} {
+		engine.SetBlock(x, y, z, inventory.ItemStone)
+	}
+	for i := int32(0); i < 8; i++ {
+		if engine.SpawnMob(MobBat, Vec3{X: float64(i) + 0.5, Y: 64, Z: 0.5}) == nil {
+			t.Fatalf("failed to install bat %d for population-cap setup", i)
+		}
+	}
+
+	engine.tickNaturalMobSpawningLocked()
+	if len(engine.Mobs) != 8 {
+		t.Fatalf("natural bat spawn exceeded the nearby cap: got %d mobs, want 8", len(engine.Mobs))
+	}
+}
