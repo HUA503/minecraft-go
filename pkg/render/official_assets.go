@@ -360,6 +360,14 @@ func GetOfficialItemTextureName(itemID int32) string {
 		return "farmland"
 	case inventory.ItemBeetrootSeeds:
 		return "beetroot_seeds"
+	case inventory.ItemPumpkinSeeds:
+		return "pumpkin_seeds"
+	case inventory.ItemMelonSeeds:
+		return "melon_seeds"
+	case inventory.ItemTorchflowerSeeds:
+		return "torchflower_seeds"
+	case inventory.ItemPitcherPod:
+		return "pitcher_pod"
 	case inventory.ItemFlintAndSteel:
 		return "flint_and_steel"
 	case 302:

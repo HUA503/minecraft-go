@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1301
+const expectedCreativeCatalogSize = 1305
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -39,7 +39,7 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing := 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 44, CreativeFunctional: 105,
+		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 40, CreativeFunctional: 105,
 		CreativeRedstone: 31, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
@@ -67,8 +67,23 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1545 || missing != 194 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 194 unmapped", total, missing)
+	if total != 1545 || missing != 190 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 190 unmapped", total, missing)
+	}
+}
+
+func TestNaturalSeedItemsAreCataloguedWithVanillaNames(t *testing.T) {
+	want := map[string]int32{
+		"minecraft:pumpkin_seeds":     ItemPumpkinSeeds,
+		"minecraft:melon_seeds":       ItemMelonSeeds,
+		"minecraft:torchflower_seeds": ItemTorchflowerSeeds,
+		"minecraft:pitcher_pod":       ItemPitcherPod,
+	}
+	for name, id := range want {
+		matches := SearchCreativeCatalog(CreativeNatural, name)
+		if len(matches) != 1 || matches[0].ID != id || GetMaxStackSize(id) != 64 {
+			t.Errorf("Natural item %s mapping = %#v, max stack=%d; want runtime ID %d and stack size 64", name, matches, GetMaxStackSize(id), id)
+		}
 	}
 }
 
