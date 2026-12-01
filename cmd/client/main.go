@@ -3951,6 +3951,22 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 	}
 }
 
+func rabbitTexturePath(variant sim.RabbitVariant) string {
+	textures := [...]string{
+		"entity/rabbit/rabbit_brown.png",
+		"entity/rabbit/rabbit_white.png",
+		"entity/rabbit/rabbit_black.png",
+		"entity/rabbit/rabbit_gold.png",
+		"entity/rabbit/rabbit_salt.png",
+		"entity/rabbit/rabbit_white_splotched.png",
+		"entity/rabbit/rabbit_toast.png",
+	}
+	if int(variant) >= len(textures) {
+		return textures[sim.RabbitBrown]
+	}
+	return textures[variant]
+}
+
 // renderFrameSafely keeps a transient renderer panic from immediately terminating the native client.
 func (c *Client) renderFrameSafely() bool {
 	defer func() {
@@ -4553,7 +4569,7 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 	case sim.MobSpider:
 		mobTex, _ = render.GetOfficialImage("entity/spider/spider.png")
 	case sim.MobRabbit:
-		mobTex, _ = render.GetOfficialImage("entity/rabbit/rabbit_brown.png")
+		mobTex, _ = render.GetOfficialImage(rabbitTexturePath(m.RabbitVariant))
 	}
 
 	tint := uint32(0)

@@ -10,6 +10,21 @@ import (
 // MobType categorizes Minecraft entities.
 type MobType int
 
+type RabbitVariant uint8
+
+const (
+	RabbitBrown RabbitVariant = iota
+	RabbitWhite
+	RabbitBlack
+	RabbitGold
+	RabbitSalt
+	RabbitWhiteSplotched
+	RabbitToast
+	rabbitVariantCount
+)
+
+const rabbitNaturalVariantCount = int(RabbitToast)
+
 const (
 	MobZombie MobType = iota
 	MobSkeleton
@@ -54,6 +69,7 @@ func (m MobType) String() string {
 type MobEntity struct {
 	ID             int32
 	Type           MobType
+	RabbitVariant  RabbitVariant
 	Position       Vec3
 	Velocity       Vec3
 	Yaw            float32
@@ -62,6 +78,7 @@ type MobEntity struct {
 	MaxHealth      float32
 	TargetPlayerID int32
 	AttackCooldown int
+	HopCooldown    int
 	FuseTicks      int // Creeper ignition timer
 	IsAlive        bool
 
@@ -108,16 +125,31 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 	} else if mobType == MobRabbit {
 		maxHP = 3.0
 	}
-	return &MobEntity{
-		ID:          id,
-		Type:        mobType,
-		Position:    pos,
-		Health:      maxHP,
-		MaxHealth:   maxHP,
-		IsAlive:     true,
-		IsIdle:      true,
-		WanderTicks: 20 + int(id*11)%40,
+	variant := RabbitBrown
+	if mobType == MobRabbit {
+		variant = rabbitVariantForID(id)
 	}
+	return &MobEntity{
+		ID:            id,
+		Type:          mobType,
+		RabbitVariant: variant,
+		Position:      pos,
+		Health:        maxHP,
+		MaxHealth:     maxHP,
+		IsAlive:       true,
+		IsIdle:        true,
+		WanderTicks:   20 + int(id*11)%40,
+	}
+}
+
+func rabbitVariantForID(id int32) RabbitVariant {
+	value := uint32(id) + 0x9e3779b9
+	value ^= value >> 16
+	value *= 0x7feb352d
+	value ^= value >> 15
+	value *= 0x846ca68b
+	value ^= value >> 16
+	return RabbitVariant(value % uint32(rabbitNaturalVariantCount))
 }
 
 // horizontalDirection returns a unit X/Z vector, or zero when two entities
@@ -147,6 +179,9 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	}
 	if m.TeleportTimer > 0 {
 		m.TeleportTimer--
+	}
+	if m.HopCooldown > 0 {
+		m.HopCooldown--
 	}
 	if m.Type != MobZombie && m.Type != MobSkeleton {
 		if m.WitherEffectTicks == 0 && mobTouchesWitherRose(engine, m) {
@@ -477,6 +512,7 @@ func (m *MobEntity) tickPassiveAI(engine *Engine) {
 		m.Velocity.Z = fwdZ * panicSpeed
 		m.WalkDistance += panicSpeed
 		m.IsMoving = true
+		m.rabbitHop()
 		// 1-block step jump
 		aheadX := int32(math.Floor(m.Position.X + fwdX*0.6))
 		footY := int32(math.Floor(m.Position.Y + 0.1))
@@ -542,6 +578,7 @@ func (m *MobEntity) tickPassiveAI(engine *Engine) {
 	m.Velocity.X = fwdX * speed
 	m.Velocity.Z = fwdZ * speed
 	m.WalkDistance += speed
+	m.rabbitHop()
 
 	// Hill climbing / 1-block step jump AI
 	aheadX := int32(math.Floor(m.Position.X + fwdX*0.8))
@@ -564,6 +601,13 @@ func (m *MobEntity) tickPassiveAI(engine *Engine) {
 		// Blocked by a high wall: turn around!
 		m.TargetYaw = float32(int(m.Yaw+120+float32(m.ID%60)) % 360)
 		m.WanderTicks = 40
+	}
+}
+
+func (m *MobEntity) rabbitHop() {
+	if m.Type == MobRabbit && m.HopCooldown == 0 && m.Velocity.Y <= 0.01 {
+		m.Velocity.Y = 0.42
+		m.HopCooldown = 12
 	}
 }
 

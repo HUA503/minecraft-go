@@ -62,8 +62,11 @@ func TestRabbitSpawnEggSpawnsRabbitAndConsumesInSurvival(t *testing.T) {
 	if got := player.Inventory.Slots[0].Count; got != 1 {
 		t.Fatalf("rabbit egg count = %d, want 1", got)
 	}
-	if texture, ok := render.GetOfficialImage("entity/rabbit/rabbit_brown.png"); !ok || texture == nil {
-		t.Fatal("official Java 26.3 rabbit texture is missing or unreadable")
+	for variant := sim.RabbitBrown; variant < 7; variant++ {
+		path := rabbitTexturePath(variant)
+		if texture, ok := render.GetOfficialImage(path); !ok || texture == nil {
+			t.Errorf("official Java 26.3 rabbit texture %q is missing or unreadable", path)
+		}
 	}
 }
 

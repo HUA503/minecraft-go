@@ -286,3 +286,32 @@ func TestRabbitMobHealthAndDrops(t *testing.T) {
 		}
 	}
 }
+
+func TestRabbitVariantsAndHopping(t *testing.T) {
+	seen := make(map[RabbitVariant]bool)
+	for id := int32(1); id <= 100; id++ {
+		mob := NewMobEntity(id, MobRabbit, Vec3{X: 1, Y: 64, Z: 1})
+		if mob.RabbitVariant >= rabbitVariantCount {
+			t.Fatalf("rabbit %d has invalid variant %d", id, mob.RabbitVariant)
+		}
+		seen[mob.RabbitVariant] = true
+		if mob.RabbitVariant != NewMobEntity(id, MobRabbit, Vec3{}).RabbitVariant {
+			t.Fatalf("rabbit %d variant is not stable", id)
+		}
+	}
+	if len(seen) != rabbitNaturalVariantCount {
+		t.Fatalf("rabbit spawn distribution covered %d of %d natural coat variants: %v", len(seen), rabbitNaturalVariantCount, seen)
+	}
+
+	engine := NewEngine()
+	mob := NewMobEntity(1, MobRabbit, Vec3{X: 1, Y: 64, Z: 1})
+	mob.IsIdle = false
+	mob.WanderTicks = 1
+	mob.TickMob(engine)
+	if mob.Velocity.Y <= 0 || mob.HopCooldown == 0 {
+		t.Fatalf("walking rabbit failed to hop: velocity=%+v cooldown=%d", mob.Velocity, mob.HopCooldown)
+	}
+	if !validMobState(mob) {
+		t.Fatalf("rabbit hop corrupted entity state: %+v", mob)
+	}
+}
