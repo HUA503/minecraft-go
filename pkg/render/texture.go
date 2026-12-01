@@ -1035,6 +1035,8 @@ func initOfficialBlockTextures() {
 		}
 	}
 	loadSingle(inventory.SporeBlossomStemTextureID, "spore_blossom_base")
+	loadSingle(inventory.PinkPetalsStemTextureID, "pink_petals_stem")
+	loadSingle(inventory.WildflowersStemTextureID, "wildflowers_stem")
 	for _, block := range inventory.ExtendedBlockDefinitions() {
 		if !inventory.IsTallFlowerItem(block.RuntimeID) {
 			continue

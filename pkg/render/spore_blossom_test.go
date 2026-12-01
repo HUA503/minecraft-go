@@ -51,3 +51,34 @@ func TestSporeBlossomUsesOfficialTexturesAndHangingMesh(t *testing.T) {
 		t.Fatalf("hanging blossom mesh vertical bounds = %.2f..%.2f, want petals below ceiling and stem reaching ceiling", minY, maxY)
 	}
 }
+
+func TestGroundPetalPlantsUseOfficialTexturesAndThinTopMeshes(t *testing.T) {
+	for _, itemID := range []int32{inventory.ItemPinkPetals, inventory.ItemWildflowers} {
+		if _, ok := GetOfficialItemSprite(itemID); !ok {
+			t.Errorf("official item sprite for ground petal plant %d is missing", itemID)
+		}
+		if Textures[itemID] == nil || Textures[inventory.GroundPetalStemTextureID(itemID)] == nil {
+			t.Errorf("petal or stem texture for ground plant %d was not loaded", itemID)
+		}
+		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			if x == 0 && y == 0 && z == 0 {
+				return itemID
+			}
+			return 0
+		}, 0, 0, 0)
+		if len(mesh.Vertices) != 12 || len(mesh.Indices) != 30 {
+			t.Errorf("ground petal mesh %d has %d vertices/%d indices, want 12/30", itemID, len(mesh.Vertices), len(mesh.Indices))
+			continue
+		}
+		for i := 0; i < 4; i++ {
+			if mesh.Vertices[i].BlockID != itemID || mesh.Vertices[i].FaceIndex != 2 || mesh.Vertices[i].NormalY != 1 || mesh.Vertices[i].Y != 0.075 {
+				t.Errorf("ground petal top vertex %d for %d has wrong texture/orientation/height: %+v", i, itemID, mesh.Vertices[i])
+			}
+		}
+		for i := 4; i < len(mesh.Vertices); i++ {
+			if mesh.Vertices[i].BlockID != inventory.GroundPetalStemTextureID(itemID) || mesh.Vertices[i].Y < 0 || mesh.Vertices[i].Y > 0.14 {
+				t.Errorf("ground petal stem vertex %d for %d is invalid: %+v", i, itemID, mesh.Vertices[i])
+			}
+		}
+	}
+}

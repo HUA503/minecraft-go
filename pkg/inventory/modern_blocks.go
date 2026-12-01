@@ -54,6 +54,10 @@ const (
 	ItemOpenEyeblossom        int32 = 16326
 	ItemSporeBlossom          int32 = 16342
 	SporeBlossomStemTextureID int32 = 54120
+	ItemPinkPetals            int32 = 16343
+	PinkPetalsStemTextureID   int32 = 54130
+	ItemWildflowers           int32 = 16344
+	WildflowersStemTextureID  int32 = 54140
 	FirstTallFlower           int32 = LastSmallFlower + 1
 	LastTallFlower            int32 = FirstTallFlower + 3
 	TallFlowerStateBase       int32 = 52000
@@ -229,7 +233,7 @@ func smallFlowerBlockDefinitions() []ExtendedBlockDefinition {
 		{"pink_tulip", "粉红色郁金香"}, {"oxeye_daisy", "滨菊"}, {"cornflower", "矢车菊"},
 		{"lily_of_the_valley", "铃兰"},
 	}
-	definitions := make([]ExtendedBlockDefinition, 0, len(flowers)+2)
+	definitions := make([]ExtendedBlockDefinition, 0, len(flowers)+8)
 	for index, flower := range flowers {
 		id := FirstSmallFlower + int32(index)
 		name := "minecraft:" + flower.name
@@ -252,6 +256,21 @@ func smallFlowerBlockDefinitions() []ExtendedBlockDefinition {
 			DropRuntimeID: flower.id,
 		})
 		extendedBlockDisplayNames[name] = flower.display
+	}
+	for _, plant := range [...]struct {
+		id, stemTexture int32
+		name, display   string
+	}{
+		{ItemPinkPetals, PinkPetalsStemTextureID, "pink_petals", "粉红色花簇"},
+		{ItemWildflowers, WildflowersStemTextureID, "wildflowers", "野花"},
+	} {
+		name := "minecraft:" + plant.name
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: plant.id, Name: name, TextureTop: plant.name, TextureBottom: plant.name,
+			TextureSide: plant.name, TextureItem: plant.name, Category: CreativeNatural,
+			DropRuntimeID: plant.id,
+		})
+		extendedBlockDisplayNames[name] = plant.display
 	}
 	return definitions
 }
@@ -1328,7 +1347,23 @@ func IsSmallFlower(runtimeID int32) bool {
 	return runtimeID >= FirstSmallFlower && runtimeID <= LastSmallFlower ||
 		runtimeID == ItemDandelion || runtimeID == ItemPoppy || runtimeID == ItemWitherRose ||
 		runtimeID == ItemTorchflower || runtimeID == ItemClosedEyeblossom || runtimeID == ItemOpenEyeblossom ||
+		runtimeID == ItemPinkPetals || runtimeID == ItemWildflowers ||
 		runtimeID >= ItemBrownMushroom && runtimeID <= ItemNetherSprouts
+}
+
+func IsGroundPetalPlant(runtimeID int32) bool {
+	return runtimeID == ItemPinkPetals || runtimeID == ItemWildflowers
+}
+
+func GroundPetalStemTextureID(runtimeID int32) int32 {
+	switch runtimeID {
+	case ItemPinkPetals:
+		return PinkPetalsStemTextureID
+	case ItemWildflowers:
+		return WildflowersStemTextureID
+	default:
+		return 0
+	}
 }
 
 func IsTallFlowerItem(itemID int32) bool {
