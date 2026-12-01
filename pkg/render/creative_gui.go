@@ -216,6 +216,7 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 
 	invX, invY := px+9*scale, py+creativeHotbarY*scale
 	hoveredInventoryName := ""
+	hoveredInventoryStack := inventory.ItemStack{}
 	if category == inventory.CreativeInventory {
 		previewX := px + 88*scale
 		previewTop := py + 8*scale
@@ -227,24 +228,28 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 			name := drawCreativeArmorSlot(fb, inv, slot, x, y, scale, mouseX, mouseY)
 			if name != "" {
 				hoveredInventoryName = name
+				hoveredInventoryStack = inv.Armor[slot]
 			}
 		}
 		offhandX := px + creativeOffhandSlotPosition[0]*scale
 		offhandY := py + creativeOffhandSlotPosition[1]*scale
 		if name := drawCreativeOffhandSlot(fb, inv, offhandX, offhandY, scale, mouseX, mouseY); name != "" {
 			hoveredInventoryName = name
+			hoveredInventoryStack = inv.Offhand
 		}
 		for slot := 9; slot < 36; slot++ {
 			col, row := (slot-9)%9, (slot-9)/9
 			name := drawCreativePlayerSlot(fb, inv, slot, px+(9+col*18)*scale, py+(54+row*18)*scale, scale, mouseX, mouseY)
 			if name != "" {
 				hoveredInventoryName = name
+				hoveredInventoryStack = inv.Slots[slot]
 			}
 		}
 		for col := 0; col < 9; col++ {
 			name := drawCreativePlayerSlot(fb, inv, col, invX+col*18*scale, invY, scale, mouseX, mouseY)
 			if name != "" {
 				hoveredInventoryName = name
+				hoveredInventoryStack = inv.Slots[col]
 			}
 		}
 	} else {
@@ -252,11 +257,12 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 			name := drawCreativePlayerSlot(fb, inv, col, invX+col*18*scale, invY, scale, mouseX, mouseY)
 			if name != "" {
 				hoveredInventoryName = name
+				hoveredInventoryStack = inv.Slots[col]
 			}
 		}
 	}
 	if hoveredInventoryName != "" {
-		drawCreativeTooltip(fb, hoveredInventoryName, mouseX, mouseY, scale)
+		drawCreativeTooltipForStack(fb, hoveredInventoryName, hoveredInventoryStack, mouseX, mouseY, scale)
 	}
 	for _, tab := range creativeTabs {
 		x, y := px+creativeTabX(tab)*scale, py+creativeTabY(tab)*scale
@@ -889,21 +895,42 @@ func drawCreativeTextureRegion(fb *Framebuffer, x, y, scale int, image *RawImage
 }
 
 func drawCreativeTooltip(fb *Framebuffer, label string, mouseX, mouseY, scale int) {
+	drawCreativeTooltipForStack(fb, label, inventory.ItemStack{}, mouseX, mouseY, scale)
+}
+
+func drawCreativeTooltipForStack(fb *Framebuffer, label string, item inventory.ItemStack, mouseX, mouseY, scale int) {
 	if label == "" {
+		return
+	}
+	if fb == nil {
 		return
 	}
 	if scale < 1 {
 		scale = 1
 	}
+	contents := []inventory.BundleContentStack(nil)
+	if inventory.IsBundleItem(item.ItemID) && inventory.ValidateBundleContents(item.ItemID, item.Count, item.BundleContents, item.BundleContentCount) {
+		contents = item.BundleContents[:int(item.BundleContentCount)]
+	}
 	width := creativeTooltipWidth(label, scale)
+	rows := 0
+	if inventory.IsBundleItem(item.ItemID) {
+		width = max(width, 100*scale)
+		rows = (len(contents) + 3) / 4
+	}
+	height := 13 * scale
+	if inventory.IsBundleItem(item.ItemID) {
+		height = (21 + rows*18) * scale
+	}
 	x, y := mouseX+10*scale, mouseY+10*scale
 	if x+width > fb.Width {
 		x = mouseX - width - 8*scale
 	}
-	if y+13*scale > fb.Height {
-		y = mouseY - 18*scale
+	if y+height > fb.Height {
+		y = mouseY - height - 8*scale
 	}
-	height := 13 * scale
+	x = max(0, min(x, max(0, fb.Width-width)))
+	y = max(0, min(y, max(0, fb.Height-height)))
 	background, hasBackground := GetOfficialImage("gui/sprites/tooltip/background.png")
 	frame, hasFrame := GetOfficialImage("gui/sprites/tooltip/frame.png")
 	if hasBackground {
@@ -915,6 +942,31 @@ func drawCreativeTooltip(fb *Framebuffer, label string, mouseX, mouseY, scale in
 		drawNineSliceRawImage(fb, frame, x, y, scale, width, height, 10, true)
 	}
 	fb.DrawText5x7(x+4*scale, y+3*scale, label, 0xFFFFFFFF, scale)
+	if !inventory.IsBundleItem(item.ItemID) || !inventory.ValidateBundleContents(item.ItemID, item.Count, item.BundleContents, item.BundleContentCount) {
+		return
+	}
+
+	slotTexture, hasSlot := GetOfficialImage("gui/sprites/container/slot.png")
+	for index, content := range contents {
+		col, row := index%4, index/4
+		slotX, slotY := x+(4+col*18)*scale, y+(11+row*18)*scale
+		if hasSlot {
+			fb.DrawRawImageScaled(slotX, slotY, scale, slotTexture)
+		} else {
+			fb.DrawRect(slotX, slotY, 18*scale, 18*scale, 0xFF555555)
+		}
+		fb.DrawItemIconScaled(slotX+scale, slotY+scale, content.ItemID, scale)
+		if content.Count > 1 {
+			fb.DrawNumberScaled(slotX+11*scale, slotY+11*scale, int(content.Count), 0xFFFFFFFF, scale)
+		}
+	}
+	barY := y + height - 7*scale
+	occupied := inventory.BundleOccupancy(item)
+	fb.DrawRect(x+4*scale, barY, 52*scale, 3*scale, 0xFF1B1520)
+	if fill := occupied * 50 / inventory.BundleCapacity; fill > 0 {
+		fb.DrawRect(x+5*scale, barY+scale, fill*scale, scale, 0xFFAA66DD)
+	}
+	fb.DrawText5x7(x+60*scale, barY-2*scale, fmt.Sprintf("%d/64", occupied), 0xFFFFFFFF, scale)
 }
 
 func drawNineSliceRawImage(fb *Framebuffer, image *RawImage, x, y, scale, width, height, border int, stretchInner bool) {

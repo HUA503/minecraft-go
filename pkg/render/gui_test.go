@@ -657,6 +657,35 @@ func TestBundleOccupancyBarTracksStoredItems(t *testing.T) {
 	}
 }
 
+func TestCreativeBundleTooltipShowsContentsAndOccupancy(t *testing.T) {
+	fb := NewFramebuffer(200, 120)
+	item := inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContentCount: 1}
+	item.BundleContents[0] = inventory.BundleContentStack{ItemID: inventory.ItemTorch, Count: 16}
+	drawCreativeTooltipForStack(fb, "收纳袋", item, 20, 20, 1)
+
+	sprite := GetItemSprite16x16(inventory.ItemTorch)
+	foundIconPixel := false
+	for sy := 0; sy < 16 && !foundIconPixel; sy++ {
+		for sx := 0; sx < 16; sx++ {
+			color := sprite[sy][sx]
+			if color>>24 == 0 {
+				continue
+			}
+			if got := fb.Color[(42+sy)*fb.Width+35+sx]; got != color {
+				t.Fatalf("bundle contents icon pixel (%d,%d) = %#08x, want torch sprite %#08x", sx, sy, got, color)
+			}
+			foundIconPixel = true
+			break
+		}
+	}
+	if !foundIconPixel {
+		t.Fatal("torch fixture has no opaque sprite pixels")
+	}
+	if got := fb.Color[63*fb.Width+35]; got != 0xFFAA66DD {
+		t.Fatalf("bundle tooltip occupancy fill = %#08x, want purple fill", got)
+	}
+}
+
 func TestOffhandShieldDurabilityBarRendersInPlayerEquipmentSlot(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1, Damage: 168}
