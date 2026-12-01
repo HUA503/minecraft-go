@@ -68,3 +68,38 @@ func TestSavedInventoryStacksIncludesOffhandSlot(t *testing.T) {
 		t.Fatalf("restored offhand = %+v, want %+v", restored.Offhand, inv.Offhand)
 	}
 }
+
+func TestSavedBundleInventoryPreservesContents(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	want := inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContentCount: 1}
+	want.BundleContents[0] = inventory.BundleContentStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Damage: 23}
+	inv.Slots[4] = want
+	inv.Offhand = inventory.ItemStack{ItemID: inventory.ItemRedBundle, Count: 1, BundleContentCount: 1}
+	inv.Offhand.BundleContents[0] = inventory.BundleContentStack{ItemID: inventory.ItemTorch, Count: 1}
+
+	saved := savedInventoryStacks(inv)
+	if len(saved) != 2 || saved[0].BundleContents != want.BundleContents || saved[0].BundleContentCount != want.BundleContentCount {
+		t.Fatalf("saved bundle contents = %+v", saved)
+	}
+	restored := inventory.NewPlayerInventory()
+	restoreSavedInventory(restored, saved)
+	if restored.Slots[4] != want {
+		t.Fatalf("restored hotbar bundle = %+v, want %+v", restored.Slots[4], want)
+	}
+	if restored.Offhand != inv.Offhand {
+		t.Fatalf("restored offhand bundle = %+v, want %+v", restored.Offhand, inv.Offhand)
+	}
+}
+
+func TestRestoreSavedInventoryRejectsMalformedBundlePayload(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	var contents [inventory.BundleCapacity]inventory.BundleContentStack
+	contents[1] = inventory.BundleContentStack{ItemID: inventory.ItemStone, Count: 1}
+	restoreSavedInventory(inv, []world.SavedItemStack{
+		{Slot: 0, ItemID: inventory.ItemBundle, Count: 1, BundleContents: contents, BundleContentCount: 1},
+		{Slot: 1, ItemID: inventory.ItemStone, Count: 1, BundleContents: contents, BundleContentCount: 0},
+	})
+	if !inv.Slots[0].IsEmpty() || !inv.Slots[1].IsEmpty() {
+		t.Fatalf("malformed saved inventory was restored: %+v", inv.Slots[:2])
+	}
+}

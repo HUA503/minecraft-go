@@ -39,6 +39,90 @@ func TestCreativeCatalogHasUniqueUsableItems(t *testing.T) {
 	}
 }
 
+func TestBundleInsertTakeOutAndCapacity(t *testing.T) {
+	bundle := ItemStack{ItemID: ItemBundle, Count: 1}
+	stones := ItemStack{ItemID: ItemStone, Count: 64}
+	for i := 0; i < 64; i++ {
+		if !TryInsertBundleItem(&bundle, &stones) {
+			t.Fatalf("insert %d failed", i)
+		}
+	}
+	if !stones.IsEmpty() || BundleOccupancy(bundle) != BundleCapacity || bundle.BundleContentCount != 1 || bundle.BundleContents[0].Count != 64 {
+		t.Fatalf("full bundle = %+v, remaining stones = %+v, occupancy = %d", bundle, stones, BundleOccupancy(bundle))
+	}
+	if TryInsertBundleItem(&bundle, &stones) {
+		t.Fatal("full bundle accepted another item")
+	}
+
+	got := PopBundleItem(&bundle)
+	if got != (ItemStack{ItemID: ItemStone, Count: 64}) {
+		t.Fatalf("pop full stack = %+v", got)
+	}
+	if BundleOccupancy(bundle) != 0 || bundle.BundleContentCount != 0 {
+		t.Fatalf("bundle did not empty after pop: %+v", bundle)
+	}
+}
+
+func TestBundleNonStackableAndNestingRules(t *testing.T) {
+	bundle := ItemStack{ItemID: ItemRedBundle, Count: 1}
+	pickaxe := ItemStack{ItemID: ItemDiamondPickaxe, Count: 1, Damage: 9}
+	if !TryInsertBundleItem(&bundle, &pickaxe) {
+		t.Fatal("bundle rejected a non-stackable item")
+	}
+	if BundleOccupancy(bundle) != BundleCapacity || pickaxe.Count != 0 {
+		t.Fatalf("non-stackable insertion mismatch: bundle=%+v, pickaxe=%+v", bundle, pickaxe)
+	}
+	second := ItemStack{ItemID: ItemStone, Count: 1}
+	if TryInsertBundleItem(&bundle, &second) || second.Count != 1 {
+		t.Fatal("full non-stackable bundle accepted another item or consumed it")
+	}
+
+	for _, invalid := range []ItemStack{{ItemID: ItemBundle, Count: 1}, {ItemID: ItemRedBundle, Count: 1}} {
+		fresh := ItemStack{ItemID: ItemBundle, Count: 1}
+		if TryInsertBundleItem(&fresh, &invalid) || invalid.Count != 1 || fresh.BundleContentCount != 0 {
+			t.Fatalf("nested bundle was accepted: nested=%+v outer=%+v", invalid, fresh)
+		}
+	}
+}
+
+func TestBundleRightClickAndInventoryAddPreserveContents(t *testing.T) {
+	inv := NewPlayerInventory()
+	cursor := ItemStack{ItemID: ItemBundle, Count: 1}
+	slot := ItemStack{ItemID: ItemStone, Count: 3}
+	HandleSlotRightClick(&cursor, &slot)
+	if cursor.BundleContents[0].Count != 1 || slot.Count != 2 {
+		t.Fatalf("right-click insert: cursor=%+v slot=%+v", cursor, slot)
+	}
+
+	contents := cursor.BundleContents
+	inv.Slots[0] = ItemStack{}
+	if overflow := inv.AddItemStack(cursor); overflow != 0 {
+		t.Fatalf("adding a bundle overflowed by %d", overflow)
+	}
+	if inv.Slots[0] != cursor || inv.Slots[0].BundleContents != contents {
+		t.Fatalf("inventory did not preserve bundle payload: got %+v want %+v", inv.Slots[0], cursor)
+	}
+
+	var emptyCursor ItemStack
+	HandleSlotRightClick(&emptyCursor, &inv.Slots[0])
+	if emptyCursor != (ItemStack{ItemID: ItemStone, Count: 1}) || inv.Slots[0].BundleContentCount != 0 {
+		t.Fatalf("right-click take: cursor=%+v bundle=%+v", emptyCursor, inv.Slots[0])
+	}
+}
+
+func TestBundlePayloadValidationRejectsCorruptState(t *testing.T) {
+	var contents [BundleCapacity]BundleContentStack
+	contents[0] = BundleContentStack{ItemID: ItemStone, Count: 65}
+	if ValidateBundleContents(ItemBundle, 1, contents, 1) {
+		t.Fatal("accepted an overstacked nested item")
+	}
+	contents = [BundleCapacity]BundleContentStack{}
+	contents[1] = BundleContentStack{ItemID: ItemStone, Count: 1}
+	if ValidateBundleContents(ItemBundle, 1, contents, 1) {
+		t.Fatal("accepted nonzero trailing payload data")
+	}
+}
+
 func TestSlabBlockStatesShareCanonicalItemsAndShapes(t *testing.T) {
 	if min, max := BlockDropCountRange(BlockStoneSlabDouble); min != 2 || max != 2 {
 		t.Fatalf("double stone slab drop range=(%d,%d), want (2,2)", min, max)

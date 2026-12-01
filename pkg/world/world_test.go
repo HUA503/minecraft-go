@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
@@ -897,6 +898,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 				{Slot: 1, ItemID: 4, Count: 64, Damage: 0},
 				{Slot: 9, ItemID: 265, Count: 12, Damage: 0},
 				{Slot: PlayerOffhandInventorySlot, ItemID: 50, Count: 8, Damage: 0},
+				{Slot: 2, ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
+					{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Damage: 17},
+				}, BundleContentCount: 1},
 			},
 			Armor: []SavedItemStack{
 				{Slot: 0, ItemID: 313, Count: 1, Damage: 7},
@@ -938,11 +942,53 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	if loaded.Player.Inventory[2].ItemID != 265 || loaded.Player.Inventory[2].Count != 12 {
 		t.Errorf("Player inventory item mismatch: %+v", loaded.Player.Inventory[2])
 	}
+	bundle := loaded.Player.Inventory[4]
+	if bundle.Slot != 2 || bundle.ItemID != inventory.ItemBundle || bundle.BundleContentCount != 1 ||
+		bundle.BundleContents[0] != (inventory.BundleContentStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Damage: 17}) {
+		t.Errorf("bundle payload round trip mismatch: %+v", bundle)
+	}
 	if got := loaded.Player.Inventory[3]; got.Slot != PlayerOffhandInventorySlot || got.ItemID != 50 || got.Count != 8 {
 		t.Errorf("Player offhand round trip mismatch: %+v", got)
 	}
 	if len(loaded.Player.Armor) != 2 || loaded.Player.Armor[0].Slot != 0 || loaded.Player.Armor[0].ItemID != 313 || loaded.Player.Armor[0].Damage != 7 || loaded.Player.Armor[1].Slot != 3 || loaded.Player.Armor[1].ItemID != 310 {
 		t.Errorf("Player armor round trip mismatch: %+v", loaded.Player.Armor)
+	}
+}
+
+func TestSaveLevelRejectsInvalidBundleWithoutReplacingSave(t *testing.T) {
+	tmpDir := t.TempDir()
+	sm, err := NewSaveManager(tmpDir)
+	if err != nil {
+		t.Fatalf("NewSaveManager failed: %v", err)
+	}
+	defer sm.Close()
+	baseline := &LevelData{
+		Seed: 9, LevelName: "preserve me", GameMode: 0,
+		Player: &PlayerSaveData{X: 1, Y: 64, Z: 2, Health: 20, Hunger: 20, Saturation: 5},
+	}
+	if err := sm.SaveLevel(baseline); err != nil {
+		t.Fatalf("save baseline: %v", err)
+	}
+	path := filepath.Join(tmpDir, "level.dat")
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read baseline: %v", err)
+	}
+	badPayload := [inventory.BundleCapacity]inventory.BundleContentStack{}
+	badPayload[0] = inventory.BundleContentStack{ItemID: inventory.ItemStone, Count: 65}
+	invalid := *baseline
+	player := *baseline.Player
+	player.Inventory = []SavedItemStack{{Slot: 0, ItemID: inventory.ItemBundle, Count: 1, BundleContents: badPayload, BundleContentCount: 1}}
+	invalid.Player = &player
+	if err := sm.SaveLevel(&invalid); err == nil {
+		t.Fatal("SaveLevel accepted an overfull bundle")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read preserved save: %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatal("rejected bundle save modified the previous level.dat")
 	}
 }
 

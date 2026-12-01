@@ -11,15 +11,18 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
 // SavedItemStack holds an item stack for persistent storage.
 type SavedItemStack struct {
-	Slot   int
-	ItemID int32
-	Count  int
-	Damage int
+	Slot               int
+	ItemID             int32
+	Count              int
+	Damage             int
+	BundleContents     [inventory.BundleCapacity]inventory.BundleContentStack
+	BundleContentCount uint8
 }
 
 // PlayerStatusEffect is a persistent active effect on the local player.
@@ -338,6 +341,18 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 				itemTag.Put("id", &nbt.IntTag{Value: it.ItemID})
 				itemTag.Put("Count", &nbt.ByteTag{Value: int8(it.Count)})
 				itemTag.Put("Damage", &nbt.ShortTag{Value: int16(it.Damage)})
+				if it.BundleContentCount > 0 {
+					bundleList := &nbt.ListTag{ElementType: nbt.TagCompound}
+					for i := 0; i < int(it.BundleContentCount); i++ {
+						content := it.BundleContents[i]
+						contentTag := nbt.NewCompound()
+						contentTag.Put("id", &nbt.IntTag{Value: content.ItemID})
+						contentTag.Put("Count", &nbt.ByteTag{Value: int8(content.Count)})
+						contentTag.Put("Damage", &nbt.ShortTag{Value: int16(content.Damage)})
+						bundleList.Elements = append(bundleList.Elements, contentTag)
+					}
+					itemTag.Put("BundleItems", bundleList)
+				}
 				invList.Elements = append(invList.Elements, itemTag)
 			}
 		}
@@ -463,6 +478,25 @@ func validateLevelDataForSave(data *LevelData) error {
 			if stack.Slot < -128 || stack.Slot > 127 || (armor && (stack.Slot < 0 || stack.Slot >= 4)) {
 				return fmt.Errorf("invalid %s item slot %d", label, stack.Slot)
 			}
+			hasBundleData := stack.BundleContentCount > 0
+			if !hasBundleData {
+				for _, content := range stack.BundleContents {
+					if content != (inventory.BundleContentStack{}) {
+						hasBundleData = true
+						break
+					}
+				}
+			}
+			if armor && (inventory.IsBundleItem(stack.ItemID) || hasBundleData) {
+				return fmt.Errorf("invalid %s bundle item in armor slot %d", label, stack.Slot)
+			}
+			if inventory.IsBundleItem(stack.ItemID) {
+				if !inventory.ValidateBundleContents(stack.ItemID, stack.Count, stack.BundleContents, stack.BundleContentCount) {
+					return fmt.Errorf("invalid %s bundle contents in slot %d", label, stack.Slot)
+				}
+			} else if hasBundleData {
+				return fmt.Errorf("invalid %s bundle contents on non-bundle item in slot %d", label, stack.Slot)
+			}
 			if _, duplicate := seen[stack.Slot]; duplicate {
 				return fmt.Errorf("duplicate %s item slot %d", label, stack.Slot)
 			}
@@ -548,7 +582,7 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 		// Empty item compounds occur in some vanilla player lists. Ignore them,
 		// but fail closed on partially present stacks so a later save cannot
 		// silently replace unreadable items with an empty or zero-valued stack.
-		if !hasSlot && !hasCount && !hasID && item.Get("Damage") == nil {
+		if !hasSlot && !hasCount && !hasID && item.Get("Damage") == nil && item.Get("BundleItems") == nil {
 			continue
 		}
 		if !hasSlot || !hasCount || !hasID {
@@ -562,9 +596,60 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 			return nil, fmt.Errorf("invalid level.dat player inventory: duplicate slot %d", slot)
 		}
 		seenSlots[slot] = struct{}{}
-		stacks = append(stacks, SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage)})
+		savedStack := SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage)}
+		if err := loadBundleContents(item, index, &savedStack); err != nil {
+			return nil, err
+		}
+		if inventory.IsBundleItem(itemID) && !inventory.ValidateBundleContents(itemID, savedStack.Count, savedStack.BundleContents, savedStack.BundleContentCount) {
+			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: invalid bundle contents", index)
+		}
+		stacks = append(stacks, savedStack)
 	}
 	return stacks, nil
+}
+
+func loadBundleContents(item *nbt.CompoundTag, entryIndex int, stack *SavedItemStack) error {
+	raw := item.Get("BundleItems")
+	if raw == nil {
+		return nil
+	}
+	if stack == nil || !inventory.IsBundleItem(stack.ItemID) {
+		return fmt.Errorf("invalid level.dat player inventory entry %d: BundleItems on a non-bundle item", entryIndex)
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok || list.ElementType != nbt.TagCompound || len(list.Elements) > inventory.BundleCapacity {
+		return fmt.Errorf("invalid level.dat player inventory entry %d: malformed BundleItems list", entryIndex)
+	}
+	for i, element := range list.Elements {
+		content, ok := element.(*nbt.CompoundTag)
+		if !ok || content == nil {
+			return fmt.Errorf("invalid level.dat player inventory entry %d: BundleItems element %d is not a compound", entryIndex, i)
+		}
+		var itemID int32
+		switch idTag := content.Get("id").(type) {
+		case *nbt.IntTag:
+			itemID = idTag.Value
+		case *nbt.ShortTag:
+			itemID = int32(idTag.Value)
+		default:
+			return fmt.Errorf("invalid level.dat player inventory entry %d: BundleItems element %d has invalid id", entryIndex, i)
+		}
+		countTag, ok := content.Get("Count").(*nbt.ByteTag)
+		if !ok || countTag.Value <= 0 {
+			return fmt.Errorf("invalid level.dat player inventory entry %d: BundleItems element %d has invalid Count", entryIndex, i)
+		}
+		damage := uint16(0)
+		if damageRaw := content.Get("Damage"); damageRaw != nil {
+			damageTag, valid := damageRaw.(*nbt.ShortTag)
+			if !valid || damageTag.Value < 0 {
+				return fmt.Errorf("invalid level.dat player inventory entry %d: BundleItems element %d has invalid Damage", entryIndex, i)
+			}
+			damage = uint16(damageTag.Value)
+		}
+		stack.BundleContents[i] = inventory.BundleContentStack{ItemID: itemID, Count: uint8(countTag.Value), Damage: damage}
+	}
+	stack.BundleContentCount = uint8(len(list.Elements))
+	return nil
 }
 
 func loadSavedArmor(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
@@ -589,6 +674,9 @@ func loadSavedArmor(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 		item, ok := element.(*nbt.CompoundTag)
 		if !ok || item == nil {
 			return nil, fmt.Errorf("invalid level.dat player armor entry %d: expected TAG_Compound", index)
+		}
+		if item.Get("BundleItems") != nil {
+			return nil, fmt.Errorf("invalid level.dat player armor entry %d: bundles are not armor", index)
 		}
 		slotTag, hasSlot := item.Get("Slot").(*nbt.ByteTag)
 		countTag, hasCount := item.Get("Count").(*nbt.ByteTag)

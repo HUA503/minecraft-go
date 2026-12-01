@@ -3,6 +3,7 @@ package inventory
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Item definition.
@@ -307,9 +308,139 @@ func IsFood(itemID int32) bool {
 
 // ItemStack represents a stack of items in an inventory slot.
 type ItemStack struct {
+	ItemID             int32
+	Count              int
+	Damage             int
+	BundleContents     [BundleCapacity]BundleContentStack
+	BundleContentCount uint8
+}
+
+const BundleCapacity = 64
+
+// BundleContentStack stores one nested stack inside a bundle. Fixed-size
+// storage keeps ItemStack comparable and value-copyable throughout the UI.
+type BundleContentStack struct {
 	ItemID int32
-	Count  int
-	Damage int
+	Count  uint8
+	Damage uint16
+}
+
+func IsBundleItem(itemID int32) bool {
+	return itemID == ItemBundle || itemID >= ItemWhiteBundle && itemID <= ItemBlackBundle
+}
+
+func isShulkerBoxItem(itemID int32) bool {
+	return strings.Contains(creativeItemRegistryName(itemID), "shulker_box")
+}
+
+// BundleOccupancy returns the vanilla-style 0..64 fullness units used by a
+// bundle. Non-stackable items consume the entire capacity.
+func BundleOccupancy(bundle ItemStack) int {
+	if !IsBundleItem(bundle.ItemID) || bundle.BundleContentCount > BundleCapacity {
+		return 0
+	}
+	occupied := 0
+	for i := 0; i < int(bundle.BundleContentCount); i++ {
+		entry := bundle.BundleContents[i]
+		maxStack := GetMaxStackSize(entry.ItemID)
+		if entry.ItemID <= ItemAir || entry.Count == 0 || maxStack <= 0 {
+			return 0
+		}
+		unitsPerItem := (BundleCapacity + maxStack - 1) / maxStack
+		occupied += int(entry.Count) * unitsPerItem
+	}
+	if occupied > BundleCapacity {
+		return BundleCapacity
+	}
+	return occupied
+}
+
+// TryInsertBundleItem transfers one item from offered into bundle when it
+// fits. Bundles and shulker boxes cannot be nested. The caller's input stack
+// is changed only after the entire transfer has succeeded.
+func TryInsertBundleItem(bundle, offered *ItemStack) bool {
+	if bundle == nil || offered == nil || !IsBundleItem(bundle.ItemID) || bundle.Count != 1 ||
+		offered.IsEmpty() || offered.Damage < 0 || offered.Count <= 0 || IsBundleItem(offered.ItemID) ||
+		isShulkerBoxItem(offered.ItemID) || bundle.BundleCountInvalid() {
+		return false
+	}
+	maxStack := GetMaxStackSize(offered.ItemID)
+	if maxStack <= 0 || offered.Count > maxStack || offered.Damage > 32767 {
+		return false
+	}
+	unitsPerItem := (BundleCapacity + maxStack - 1) / maxStack
+	if BundleOccupancy(*bundle)+unitsPerItem > BundleCapacity {
+		return false
+	}
+	for i := 0; i < int(bundle.BundleContentCount); i++ {
+		entry := &bundle.BundleContents[i]
+		if entry.ItemID == offered.ItemID && int(entry.Damage) == offered.Damage && int(entry.Count) < maxStack {
+			entry.Count++
+			offered.Count--
+			if offered.Count == 0 {
+				*offered = ItemStack{}
+			}
+			return true
+		}
+	}
+	if bundle.BundleContentCount >= BundleCapacity {
+		return false
+	}
+	bundle.BundleContents[bundle.BundleContentCount] = BundleContentStack{
+		ItemID: offered.ItemID, Count: 1, Damage: uint16(offered.Damage),
+	}
+	bundle.BundleContentCount++
+	offered.Count--
+	if offered.Count == 0 {
+		*offered = ItemStack{}
+	}
+	return true
+}
+
+// PopBundleItem removes the most recently inserted stack from the bundle.
+func PopBundleItem(bundle *ItemStack) ItemStack {
+	if bundle == nil || bundle.BundleCountInvalid() || bundle.BundleContentCount == 0 {
+		return ItemStack{}
+	}
+	index := int(bundle.BundleContentCount) - 1
+	entry := bundle.BundleContents[index]
+	bundle.BundleContents[index] = BundleContentStack{}
+	bundle.BundleContentCount--
+	return ItemStack{ItemID: entry.ItemID, Count: int(entry.Count), Damage: int(entry.Damage)}
+}
+
+func (s ItemStack) BundleCountInvalid() bool {
+	return !ValidateBundleContents(s.ItemID, s.Count, s.BundleContents, s.BundleContentCount)
+}
+
+// ValidateBundleContents checks nested stack fields, item stack limits, bundle
+// capacity, and canonical zeroed trailing entries.
+func ValidateBundleContents(bundleID int32, bundleCount int, contents [BundleCapacity]BundleContentStack, contentCount uint8) bool {
+	if !IsBundleItem(bundleID) || bundleCount != 1 || contentCount > BundleCapacity {
+		return false
+	}
+	occupied := 0
+	for i, entry := range contents {
+		if i >= int(contentCount) {
+			if entry != (BundleContentStack{}) {
+				return false
+			}
+			continue
+		}
+		if entry.ItemID <= ItemAir || entry.Count == 0 || entry.Damage > 32767 || IsBundleItem(entry.ItemID) || isShulkerBoxItem(entry.ItemID) {
+			return false
+		}
+		maxStack := GetMaxStackSize(entry.ItemID)
+		if maxStack <= 0 || int(entry.Count) > maxStack {
+			return false
+		}
+		unitsPerItem := (BundleCapacity + maxStack - 1) / maxStack
+		occupied += int(entry.Count) * unitsPerItem
+		if occupied > BundleCapacity {
+			return false
+		}
+	}
+	return true
 }
 
 func (s ItemStack) IsEmpty() bool {
@@ -541,12 +672,17 @@ func (inv *PlayerInventory) AddItemStack(stack ItemStack) int {
 	for i := 0; i < len(inv.Slots); i++ {
 		slot := &inv.Slots[i]
 		if slot.IsEmpty() {
-			if remaining <= maxStack {
-				*slot = ItemStack{ItemID: itemID, Count: remaining, Damage: stack.Damage}
+			inserted := stack
+			insertedCount := min(remaining, maxStack)
+			if IsBundleItem(itemID) && (remaining != 1 || stack.BundleCountInvalid()) {
+				return remaining
+			}
+			inserted.Count = insertedCount
+			*slot = inserted
+			remaining -= insertedCount
+			if remaining == 0 {
 				return 0
 			}
-			*slot = ItemStack{ItemID: itemID, Count: maxStack, Damage: stack.Damage}
-			remaining -= maxStack
 		}
 	}
 
@@ -613,6 +749,29 @@ func HandleSlotLeftClick(cursor *ItemStack, slot *ItemStack) {
 
 // HandleSlotRightClick handles authentic Minecraft right-click item interaction on a slot.
 func HandleSlotRightClick(cursor *ItemStack, slot *ItemStack) {
+	if cursor == nil || slot == nil {
+		return
+	}
+	if IsBundleItem(cursor.ItemID) && !slot.IsEmpty() {
+		TryInsertBundleItem(cursor, slot)
+		return
+	}
+	if IsBundleItem(slot.ItemID) {
+		if slot.BundleCountInvalid() {
+			return
+		}
+		if cursor.IsEmpty() {
+			if slot.BundleContentCount > 0 {
+				*cursor = PopBundleItem(slot)
+			} else {
+				*cursor = *slot
+				*slot = ItemStack{}
+			}
+			return
+		}
+		TryInsertBundleItem(slot, cursor)
+		return
+	}
 	if cursor.IsEmpty() {
 		if !slot.IsEmpty() {
 			half := (slot.Count + 1) / 2
