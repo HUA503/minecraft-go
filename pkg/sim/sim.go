@@ -521,13 +521,13 @@ func (e *Engine) GetMobs() []MobEntity {
 	return res
 }
 
-func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float32) (int32, bool, bool, Vec3) {
+func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float32) (int32, bool, bool, Vec3, MobType) {
 	if !validDamageAmount(damage) || !validPlayerKinematics(origin, 0, 0) ||
 		math.IsNaN(reach) || math.IsInf(reach, 0) || reach <= 0 ||
 		math.IsNaN(look.X) || math.IsInf(look.X, 0) ||
 		math.IsNaN(look.Y) || math.IsInf(look.Y, 0) ||
 		math.IsNaN(look.Z) || math.IsInf(look.Z, 0) {
-		return 0, false, false, Vec3{}
+		return 0, false, false, Vec3{}, 0
 	}
 	e.mobMu.Lock()
 	defer e.mobMu.Unlock()
@@ -547,7 +547,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 				dot := dir.X*look.X + dir.Y*look.Y + dir.Z*look.Z
 				if dot > 0.70 {
 					e.attackEndCrystalLocked(crystal.ID)
-					return crystal.ID, true, true, crystal.Position
+					return crystal.ID, true, true, crystal.Position, 0
 				}
 			}
 		}
@@ -560,7 +560,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 				dot := dir.X*look.X + dir.Y*look.Y + dir.Z*look.Z
 				if dot > 0.55 {
 					killed := e.damageEnderDragonLocked(damage)
-					return -999, killed, true, e.EnderDragon.Position
+					return -999, killed, true, e.EnderDragon.Position, 0
 				}
 			}
 		}
@@ -589,11 +589,12 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 	}
 
 	if closestMob == nil {
-		return 0, false, false, Vec3{}
+		return 0, false, false, Vec3{}, 0
 	}
 	if closestMob.HurtTime > 5 {
-		return closestMob.ID, false, false, closestMob.Position
+		return closestMob.ID, false, false, closestMob.Position, closestMob.Type
 	}
+	mobType := closestMob.Type
 	targetPosition := closestMob.Position
 
 	closestMob.Health -= damage
@@ -623,12 +624,13 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 		delete(e.Mobs, closestMob.ID)
 	}
 
-	return closestMob.ID, killed, true, targetPosition
+	return closestMob.ID, killed, true, targetPosition, mobType
 }
 
 // MobAttackResult describes one entity hit by a piercing melee attack.
 type MobAttackResult struct {
 	ID       int32
+	Type     MobType
 	Position Vec3
 	Killed   bool
 }
@@ -755,7 +757,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 			}
 			delete(e.Mobs, mob.ID)
 		}
-		results = append(results, MobAttackResult{ID: mob.ID, Position: mob.Position, Killed: killed})
+		results = append(results, MobAttackResult{ID: mob.ID, Type: mob.Type, Position: mob.Position, Killed: killed})
 	}
 	return results
 }

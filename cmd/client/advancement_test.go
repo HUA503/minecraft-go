@@ -42,6 +42,26 @@ func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 	}
 }
 
+func TestMonsterHunterAdvancementRequiresHostileMobKill(t *testing.T) {
+	for _, mobType := range []sim.MobType{
+		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman, sim.MobSpider,
+	} {
+		client := &Client{advancements: make(map[string]bool)}
+		client.recordKilledMob(mobType)
+		if !client.advancements["minecraft:adventure/kill_a_mob"] {
+			t.Errorf("hostile mob type %v did not unlock kill_a_mob", mobType)
+		}
+	}
+
+	for _, mobType := range []sim.MobType{sim.MobCow, sim.MobPig, sim.MobSheep, sim.MobChicken, sim.MobRabbit, sim.MobBat} {
+		client := &Client{advancements: make(map[string]bool)}
+		client.recordKilledMob(mobType)
+		if client.advancements["minecraft:adventure/kill_a_mob"] {
+			t.Errorf("passive mob type %v incorrectly unlocked kill_a_mob", mobType)
+		}
+	}
+}
+
 func TestObtainArmorAdvancementCoversRegisteredArmor(t *testing.T) {
 	for _, itemID := range []int32{
 		inventory.ItemLeatherHelmet,

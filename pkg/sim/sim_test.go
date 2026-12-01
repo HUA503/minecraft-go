@@ -1874,9 +1874,12 @@ func TestMobHurtFlashDecay(t *testing.T) {
 	// Test AttackMobInFront
 	camPos := Vec3{X: zombie.Position.X - 1.5, Y: zombie.Position.Y + 0.9, Z: zombie.Position.Z}
 	look := Vec3{X: 1, Y: 0, Z: 0}
-	mobID, killed, hit, _ := eng.AttackMobInFront(camPos, look, 3.0, 4.0)
+	mobID, killed, hit, _, mobType := eng.AttackMobInFront(camPos, look, 3.0, 4.0)
 	if !hit || killed || mobID != zombie.ID {
 		t.Fatalf("expected hit on zombie, got hit=%v killed=%v mobID=%d", hit, killed, mobID)
+	}
+	if mobType != MobZombie {
+		t.Fatalf("attack returned mob type %v, want zombie", mobType)
 	}
 	if zombie.HurtTime != 10 {
 		t.Fatalf("mob should reset HurtTime to 10 on new attack, got %d", zombie.HurtTime)
@@ -1888,6 +1891,29 @@ func TestMobHurtFlashDecay(t *testing.T) {
 	}
 	if zombie.HurtTime != 0 {
 		t.Fatalf("mob HurtTime should decay back to 0, got %d", zombie.HurtTime)
+	}
+}
+
+func TestAttackMobInFrontRetainsTypeAfterLethalHit(t *testing.T) {
+	engine := NewEngine()
+	mob := engine.SpawnMob(MobSkeleton, Vec3{X: 2, Y: 64})
+	if mob == nil {
+		t.Fatal("failed to spawn target skeleton")
+	}
+	mob.Health = 1
+
+	_, killed, hit, _, mobType := engine.AttackMobInFront(
+		Vec3{X: mob.Position.X - 1.5, Y: mob.Position.Y + 0.9, Z: mob.Position.Z},
+		Vec3{X: 1}, 3, 2,
+	)
+	if !hit || !killed {
+		t.Fatalf("lethal attack returned hit=%v killed=%v, want both true", hit, killed)
+	}
+	if mobType != MobSkeleton {
+		t.Fatalf("lethal attack returned mob type %v, want skeleton", mobType)
+	}
+	if _, exists := engine.Mobs[mob.ID]; exists {
+		t.Fatal("killed mob remained in engine map")
 	}
 }
 

@@ -61,7 +61,7 @@ func TestMobDamageAPIsRejectNonFiniteAndNonPositiveDamage(t *testing.T) {
 			if drops, killed := engine.DamageMob(mob.ID, test.amount); killed || len(drops) != 0 {
 				t.Fatalf("DamageMob returned drops=%v killed=%v for %v damage", drops, killed, test.amount)
 			}
-			if id, killed, hit, _ := engine.AttackMobInFront(
+			if id, killed, hit, _, _ := engine.AttackMobInFront(
 				Vec3{X: 0.5, Y: 64, Z: 0.5}, Vec3{Z: 1}, 5, test.amount,
 			); id != 0 || killed || hit {
 				t.Fatalf("AttackMobInFront returned id=%d killed=%v hit=%v for %v damage", id, killed, hit, test.amount)
@@ -84,7 +84,7 @@ func TestMobAttackAPIsRejectNonFiniteGeometry(t *testing.T) {
 	if mob == nil {
 		t.Fatal("failed to set up attack target")
 	}
-	if id, killed, hit, _ := engine.AttackMobInFront(
+	if id, killed, hit, _, _ := engine.AttackMobInFront(
 		Vec3{X: math.NaN(), Y: 64}, Vec3{Z: 1}, 5, 2,
 	); id != 0 || killed || hit {
 		t.Fatalf("AttackMobInFront accepted a NaN origin: id=%d killed=%v hit=%v", id, killed, hit)

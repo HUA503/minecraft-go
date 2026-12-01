@@ -3123,6 +3123,13 @@ func (c *Client) UnlockAdvancement(id, title string) {
 	c.AddChatMessage("[进度已达成] " + title)
 }
 
+func (c *Client) recordKilledMob(mobType sim.MobType) {
+	switch mobType {
+	case sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman, sim.MobSpider:
+		c.UnlockAdvancement("minecraft:adventure/kill_a_mob", "怪物猎人")
+	}
+}
+
 func (c *Client) advancementIDs() []string {
 	ids := make([]string, 0, len(c.advancements))
 	for id := range c.advancements {
@@ -3171,6 +3178,7 @@ func (c *Client) advancementLines() []string {
 		{"minecraft:nether/root", "进入下界"},
 		{"minecraft:story/enter_the_end", "进入末地"},
 		{"minecraft:end/kill_dragon", "解放末地"},
+		{"minecraft:adventure/kill_a_mob", "怪物猎人"},
 	}
 	lines := make([]string, 0, len(definitions))
 	for _, advancement := range definitions {
@@ -5397,6 +5405,9 @@ func (c *Client) AttackMob() bool {
 		c.isSwinging = true
 		c.swingProgress = 0
 		for _, hit := range hits {
+			if hit.Killed {
+				c.recordKilledMob(hit.Type)
+			}
 			sound.PlayHardwareFeedback("minecraft:entity.generic.hurt")
 			for i := 0; i < 6; i++ {
 				c.particles = append(c.particles, render.Particle{
@@ -5430,7 +5441,7 @@ func (c *Client) AttackMob() bool {
 	lx, ly, lz := c.camera.GetLookVector()
 	look := sim.Vec3{X: lx, Y: ly, Z: lz}
 
-	mobID, killed, hit, mobPosition := c.engine.AttackMobInFront(camPos, look, 3.5, dmg)
+	mobID, killed, hit, mobPosition, mobType := c.engine.AttackMobInFront(camPos, look, 3.5, dmg)
 	if hit {
 		if smashBonus > 0 {
 			c.player.FallDistance = 0
@@ -5461,6 +5472,7 @@ func (c *Client) AttackMob() bool {
 		}
 
 		if killed {
+			c.recordKilledMob(mobType)
 			sound.PlayHardwareFeedback("minecraft:entity.generic.death")
 			// Mob death puff particles
 			for i := 0; i < 16; i++ {
