@@ -8,11 +8,8 @@ import (
 )
 
 const (
-	poplarLogID           int32 = 10010
-	poplarSaplingID       int32 = 10063
-	firstLiveCoralBlockID int32 = 14209
-	lastLiveCoralBlockID  int32 = 14213
-	deadCoralBlockOffset  int32 = 5
+	poplarLogID     int32 = 10010
+	poplarSaplingID int32 = 10063
 )
 
 // tickRandomBlocksLocked applies Minecraft-style random samples to loaded
@@ -54,7 +51,7 @@ func (e *Engine) tickRandomBlocksLocked() {
 					e.randomTickFarmlandLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
 				}
-				if blockID >= firstLiveCoralBlockID && blockID <= lastLiveCoralBlockID {
+				if inventory.IsLiveCoralBlock(blockID) {
 					e.tickCoralBlockLocked(x, y, z)
 					continue
 				}
@@ -73,7 +70,7 @@ func (e *Engine) tickRandomBlocksLocked() {
 // sides by solid blocks remains live.
 func (e *Engine) tickCoralBlockLocked(x, y, z int32) bool {
 	blockID := e.getBlockLocked(x, y, z)
-	if blockID < firstLiveCoralBlockID || blockID > lastLiveCoralBlockID {
+	if !inventory.IsLiveCoralBlock(blockID) {
 		return false
 	}
 	neighbors := [6][3]int32{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}
@@ -90,7 +87,7 @@ func (e *Engine) tickCoralBlockLocked(x, y, z int32) bool {
 	if hasWater || !touchesAir {
 		return false
 	}
-	e.setBlockLocked(x, y, z, blockID+deadCoralBlockOffset)
+	e.setBlockLocked(x, y, z, inventory.DeadCoralBlockForLive(blockID))
 	return true
 }
 

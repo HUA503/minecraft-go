@@ -60,6 +60,10 @@ const (
 	WildflowersStemTextureID  int32 = 54140
 	ItemLeafLitter            int32 = 16345
 	ItemPaleHangingMoss       int32 = 16346
+	FirstLiveCoralPlant       int32 = 16350
+	FirstDeadCoralPlant       int32 = FirstLiveCoralPlant + 5
+	FirstLiveCoralFan         int32 = FirstDeadCoralPlant + 5
+	FirstDeadCoralFan         int32 = FirstLiveCoralFan + 5
 	FirstTallFlower           int32 = LastSmallFlower + 1
 	LastTallFlower            int32 = FirstTallFlower + 3
 	TallFlowerStateBase       int32 = 52000
@@ -185,6 +189,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, smallFlowerBlockDefinitions()...)
 	definitions = append(definitions, sporeBlossomBlockDefinition())
 	definitions = append(definitions, groundCoverAndHangingPlantDefinitions()...)
+	definitions = append(definitions, coralPlantAndFanDefinitions()...)
 	definitions = append(definitions, mushroomPlantDefinitions()...)
 	definitions = append(definitions, tallFlowerBlockDefinitions()...)
 	definitions = append(definitions, mossCarpetBlockDefinitions()...)
@@ -305,6 +310,49 @@ func groundCoverAndHangingPlantDefinitions() []ExtendedBlockDefinition {
 			DropRuntimeID: block.id,
 		})
 		extendedBlockDisplayNames[name] = block.display
+	}
+	return definitions
+}
+
+func coralPlantAndFanDefinitions() []ExtendedBlockDefinition {
+	corals := [...]struct {
+		name, display string
+	}{
+		{"tube_coral", "管珊瑚"}, {"brain_coral", "脑纹珊瑚"}, {"bubble_coral", "气泡珊瑚"},
+		{"fire_coral", "火珊瑚"}, {"horn_coral", "鹿角珊瑚"},
+	}
+	definitions := make([]ExtendedBlockDefinition, 0, len(corals)*4)
+	for index, coral := range corals {
+		for kind := 0; kind < 4; kind++ {
+			name := coral.name
+			id := FirstLiveCoralPlant + int32(index)
+			dropID := FirstDeadCoralPlant + int32(index)
+			display := coral.display
+			switch kind {
+			case 1:
+				name = "dead_" + name
+				id = FirstDeadCoralPlant + int32(index)
+				dropID = id
+				display = "死" + display
+			case 2:
+				name += "_fan"
+				id = FirstLiveCoralFan + int32(index)
+				dropID = FirstDeadCoralFan + int32(index)
+				display += "扇"
+			case 3:
+				name = "dead_" + name + "_fan"
+				id = FirstDeadCoralFan + int32(index)
+				dropID = id
+				display = "死" + display + "扇"
+			}
+			registryName := "minecraft:" + name
+			definitions = append(definitions, ExtendedBlockDefinition{
+				RuntimeID: id, Name: registryName,
+				TextureTop: name, TextureBottom: name, TextureSide: name, TextureItem: name,
+				Category: CreativeNatural, Hardness: 0.1, DropRuntimeID: dropID,
+			})
+			extendedBlockDisplayNames[registryName] = display
+		}
 	}
 	return definitions
 }
@@ -475,7 +523,7 @@ func IsBush(blockID int32) bool { return blockID == ItemBush }
 func IsCactusFlower(blockID int32) bool { return blockID == ItemCactusFlower }
 
 func IsDecorativePlantBlock(blockID int32) bool {
-	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
+	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
 }
 
 func IsSporeBlossom(blockID int32) bool { return blockID == ItemSporeBlossom }
@@ -492,6 +540,37 @@ func CeilingPlantItem(blockID int32) int32 {
 func IsLeafLitter(blockID int32) bool { return blockID == ItemLeafLitter }
 
 func IsPaleHangingMoss(blockID int32) bool { return blockID == ItemPaleHangingMoss }
+
+func IsCoralPlantBlock(blockID int32) bool {
+	return blockID >= FirstLiveCoralPlant && blockID < FirstLiveCoralFan
+}
+
+func IsCoralFanBlock(blockID int32) bool {
+	return blockID >= FirstLiveCoralFan && blockID < FirstDeadCoralFan+5
+}
+
+func IsLiveCoralBlock(blockID int32) bool {
+	return blockID >= 14209 && blockID <= 14213 ||
+		blockID >= FirstLiveCoralPlant && blockID < FirstDeadCoralPlant ||
+		blockID >= FirstLiveCoralFan && blockID < FirstDeadCoralFan
+}
+
+func DeadCoralBlockForLive(blockID int32) int32 {
+	switch {
+	case blockID >= 14209 && blockID <= 14213:
+		return blockID + 5
+	case blockID >= FirstLiveCoralPlant && blockID < FirstDeadCoralPlant:
+		return blockID + 5
+	case blockID >= FirstLiveCoralFan && blockID < FirstDeadCoralFan:
+		return blockID + 5
+	default:
+		return 0
+	}
+}
+
+func IsCoralBlockOrPlant(blockID int32) bool {
+	return blockID >= 14209 && blockID <= 14218 || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID)
+}
 
 func dryGrassBlockDefinitions() []ExtendedBlockDefinition {
 	blocks := [...]struct {
@@ -1372,7 +1451,7 @@ func LeafSaplingDropID(blockID int32) int32 {
 }
 
 func IsExtendedFoliage(runtimeID int32) bool {
-	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsLeafLitter(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
+	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
 }
 
 func IsFlowerPlantBlock(blockID int32) bool {

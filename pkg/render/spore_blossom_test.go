@@ -106,3 +106,27 @@ func TestLeafLitterAndPaleHangingMossTexturesAndMeshes(t *testing.T) {
 		}
 	}
 }
+
+func TestCoralPlantAndFanTexturesAndMeshes(t *testing.T) {
+	for itemID := inventory.FirstLiveCoralPlant; itemID < inventory.FirstDeadCoralFan+5; itemID++ {
+		if _, ok := GetOfficialItemSprite(itemID); !ok {
+			t.Errorf("coral item sprite %d is missing", itemID)
+		}
+		if Textures[itemID] == nil {
+			t.Errorf("coral block texture %d is missing", itemID)
+		}
+		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			if x == 0 && y == 0 && z == 0 {
+				return itemID
+			}
+			return 0
+		}, 0, 0, 0)
+		if inventory.IsCoralPlantBlock(itemID) {
+			if len(mesh.Vertices) != 8 || len(mesh.Indices) != 24 || mesh.Vertices[1].Y != 0.78 {
+				t.Errorf("coral plant %d has wrong branch mesh: %+v", itemID, mesh)
+			}
+		} else if len(mesh.Vertices) != 4 || len(mesh.Indices) != 6 || mesh.Vertices[0].FaceIndex != 2 || mesh.Vertices[0].Y != 0.1 {
+			t.Errorf("coral fan %d has wrong floor fan mesh: %+v", itemID, mesh)
+		}
+	}
+}

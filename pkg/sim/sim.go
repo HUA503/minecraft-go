@@ -1782,6 +1782,12 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if inventory.IsLeafLitter(blockID) && (pos.Y <= world.MinWorldY || !IsSolidBlock(below)) {
 		return false
 	}
+	if (inventory.IsCoralPlantBlock(blockID) || inventory.IsCoralFanBlock(blockID)) && (pos.Y <= world.MinWorldY || !IsSolidBlock(below)) {
+		return false
+	}
+	if inventory.IsLiveCoralBlock(blockID) && (inventory.IsCoralPlantBlock(blockID) || inventory.IsCoralFanBlock(blockID)) && !e.hasWaterAtOrAdjacent(pos, existing) {
+		return false
+	}
 	if inventory.IsFlowerPlantBlock(blockID) && (pos.Y <= world.MinWorldY || !inventory.IsFlowerSoilBlock(below)) {
 		return false // Flowers require a vanilla flower-supporting soil block.
 	}
@@ -1908,6 +1914,19 @@ func (e *Engine) removeUnsupportedCeilingPlantBelow(pos world.BlockPos) int32 {
 		return inventory.CeilingPlantItem(plantID)
 	}
 	return 0
+}
+
+func (e *Engine) hasWaterAtOrAdjacent(pos world.BlockPos, targetBlock int32) bool {
+	if targetBlock == 8 || targetBlock == 9 {
+		return true
+	}
+	for _, offset := range [6][3]int32{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}} {
+		neighbor := e.GetBlock(pos.X+offset[0], pos.Y+offset[1], pos.Z+offset[2])
+		if neighbor == 8 || neighbor == 9 {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) tallGrassDrop(itemID, toolID int32) int32 {
