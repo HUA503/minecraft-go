@@ -1281,6 +1281,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
 		return 0, false
 	}
+	if blossom := e.removeUnsupportedSporeBlossomBelow(pos); blossom != 0 {
+		e.mu.Lock()
+		e.spawnItemDropLocked(blossom, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) - 0.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
 	e.removeTallFlowerOtherHalf(pos, origBlock)
 	e.removeBedOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {
@@ -1449,6 +1454,13 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
 		return 0
+	}
+	if blossom := e.removeUnsupportedSporeBlossomBelow(pos); blossom != 0 {
+		e.mu.Lock()
+		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+			player.Inventory.AddItem(blossom, 1)
+		}
+		e.mu.Unlock()
 	}
 	e.removeTallFlowerOtherHalf(pos, origBlock)
 	e.removeWoodDoorOtherHalf(pos, origBlock)
@@ -1647,6 +1659,18 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsSporeBlossom(blockID) {
+		above := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+		if pos.Y >= world.MaxWorldY || !world.ValidBlockCoordinates(above.X, above.Y, above.Z) ||
+			!IsSolidBlock(e.GetBlock(above.X, above.Y, above.Z)) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, blockID)
+		return true
+	}
 	if inventory.IsBedItem(blockID) {
 		blockID, _ = inventory.BedPlacementState(blockID, 0)
 	}
@@ -1857,6 +1881,20 @@ func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
 	}
 	if e.SetBlockChecked(above.X, above.Y, above.Z, 0) {
 		return flowerItem
+	}
+	return 0
+}
+
+func (e *Engine) removeUnsupportedSporeBlossomBelow(pos world.BlockPos) int32 {
+	if pos.Y <= world.MinWorldY {
+		return 0
+	}
+	blossomPos := world.BlockPos{X: pos.X, Y: pos.Y - 1, Z: pos.Z}
+	if !inventory.IsSporeBlossom(e.GetBlock(blossomPos.X, blossomPos.Y, blossomPos.Z)) || IsSolidBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+		return 0
+	}
+	if e.SetBlockChecked(blossomPos.X, blossomPos.Y, blossomPos.Z, 0) {
+		return inventory.ItemSporeBlossom
 	}
 	return 0
 }

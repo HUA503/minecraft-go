@@ -35,36 +35,38 @@ var modernOreDropRanges = map[string][2]int{
 var extendedBlockDefinitions = buildExtendedBlockDefinitions()
 
 const (
-	FirstCushionBlock      int32 = 16200
-	LastCushionBlock       int32 = FirstCushionBlock + 15
-	FirstSmallFlower       int32 = 16300
-	LastSmallFlower        int32 = FirstSmallFlower + 9
-	ItemBrownMushroom      int32 = 16330
-	ItemRedMushroom        int32 = 16331
-	ItemCrimsonFungus      int32 = 16332
-	ItemWarpedFungus       int32 = 16333
-	ItemCrimsonRoots       int32 = 16334
-	ItemWarpedRoots        int32 = 16335
-	ItemNetherSprouts      int32 = 16336
-	ItemDandelion          int32 = 16321
-	ItemPoppy              int32 = 16322
-	ItemWitherRose         int32 = 16323
-	ItemTorchflower        int32 = 16324
-	ItemClosedEyeblossom   int32 = 16325
-	ItemOpenEyeblossom     int32 = 16326
-	FirstTallFlower        int32 = LastSmallFlower + 1
-	LastTallFlower         int32 = FirstTallFlower + 3
-	TallFlowerStateBase    int32 = 52000
-	ItemTallGrass          int32 = 16340
-	ItemLargeFern          int32 = 16341
-	FirstCarpetBlock       int32 = 19600
-	LastCarpetBlock        int32 = FirstCarpetBlock + 15
-	FirstCandleItem        int32 = 17133
-	LastCandleItem         int32 = FirstCandleItem + 16
-	CandleStateBase        int32 = 40000
-	FirstAdditionalLeaves  int32 = 10400
-	FirstAdditionalSapling int32 = 10410
-	FirstConcretePowder    int32 = 10420
+	FirstCushionBlock         int32 = 16200
+	LastCushionBlock          int32 = FirstCushionBlock + 15
+	FirstSmallFlower          int32 = 16300
+	LastSmallFlower           int32 = FirstSmallFlower + 9
+	ItemBrownMushroom         int32 = 16330
+	ItemRedMushroom           int32 = 16331
+	ItemCrimsonFungus         int32 = 16332
+	ItemWarpedFungus          int32 = 16333
+	ItemCrimsonRoots          int32 = 16334
+	ItemWarpedRoots           int32 = 16335
+	ItemNetherSprouts         int32 = 16336
+	ItemDandelion             int32 = 16321
+	ItemPoppy                 int32 = 16322
+	ItemWitherRose            int32 = 16323
+	ItemTorchflower           int32 = 16324
+	ItemClosedEyeblossom      int32 = 16325
+	ItemOpenEyeblossom        int32 = 16326
+	ItemSporeBlossom          int32 = 16342
+	SporeBlossomStemTextureID int32 = 54120
+	FirstTallFlower           int32 = LastSmallFlower + 1
+	LastTallFlower            int32 = FirstTallFlower + 3
+	TallFlowerStateBase       int32 = 52000
+	ItemTallGrass             int32 = 16340
+	ItemLargeFern             int32 = 16341
+	FirstCarpetBlock          int32 = 19600
+	LastCarpetBlock           int32 = FirstCarpetBlock + 15
+	FirstCandleItem           int32 = 17133
+	LastCandleItem            int32 = FirstCandleItem + 16
+	CandleStateBase           int32 = 40000
+	FirstAdditionalLeaves     int32 = 10400
+	FirstAdditionalSapling    int32 = 10410
+	FirstConcretePowder       int32 = 10420
 )
 
 var cushionColors = [...]struct {
@@ -175,6 +177,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
 	definitions = append(definitions, smallFlowerBlockDefinitions()...)
+	definitions = append(definitions, sporeBlossomBlockDefinition())
 	definitions = append(definitions, mushroomPlantDefinitions()...)
 	definitions = append(definitions, tallFlowerBlockDefinitions()...)
 	definitions = append(definitions, mossCarpetBlockDefinitions()...)
@@ -251,6 +254,16 @@ func smallFlowerBlockDefinitions() []ExtendedBlockDefinition {
 		extendedBlockDisplayNames[name] = flower.display
 	}
 	return definitions
+}
+
+func sporeBlossomBlockDefinition() ExtendedBlockDefinition {
+	name := "minecraft:spore_blossom"
+	extendedBlockDisplayNames[name] = "孢子花"
+	return ExtendedBlockDefinition{
+		RuntimeID: ItemSporeBlossom, Name: name,
+		TextureTop: "spore_blossom_base", TextureBottom: "spore_blossom_base", TextureSide: "spore_blossom",
+		TextureItem: "spore_blossom", Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSporeBlossom,
+	}
 }
 
 func tallFlowerBlockDefinitions() []ExtendedBlockDefinition {
@@ -419,8 +432,10 @@ func IsBush(blockID int32) bool { return blockID == ItemBush }
 func IsCactusFlower(blockID int32) bool { return blockID == ItemCactusFlower }
 
 func IsDecorativePlantBlock(blockID int32) bool {
-	return IsFlowerPlantBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
+	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
 }
+
+func IsSporeBlossom(blockID int32) bool { return blockID == ItemSporeBlossom }
 
 func dryGrassBlockDefinitions() []ExtendedBlockDefinition {
 	blocks := [...]struct {
@@ -1301,7 +1316,7 @@ func LeafSaplingDropID(blockID int32) int32 {
 }
 
 func IsExtendedFoliage(runtimeID int32) bool {
-	return runtimeID == ItemCobweb || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
+	return runtimeID == ItemCobweb || runtimeID == ItemSporeBlossom || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
 }
 
 func IsFlowerPlantBlock(blockID int32) bool {

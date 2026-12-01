@@ -1034,6 +1034,7 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	loadSingle(inventory.SporeBlossomStemTextureID, "spore_blossom_base")
 	for _, block := range inventory.ExtendedBlockDefinitions() {
 		if !inventory.IsTallFlowerItem(block.RuntimeID) {
 			continue

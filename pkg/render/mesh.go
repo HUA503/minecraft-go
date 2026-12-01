@@ -186,6 +186,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock)
 					continue
 				}
+				if inventory.IsSporeBlossom(blockID) {
+					addSporeBlossomMesh(mesh, originX+x, originY+y, originZ+z)
+					continue
+				}
 
 				// Special crossed diagonal quads for foliage and the torch sprite.
 				if IsFoliage(blockID) {
@@ -215,6 +219,26 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 	}
 
 	return mesh
+}
+
+func addSporeBlossomMesh(mesh *Mesh, x, y, z int32) {
+	fx, fy, fz := float32(x), float32(y), float32(z)
+	petalBase := len(mesh.Vertices)
+	addCrossedQuads(mesh, x, y, z, inventory.ItemSporeBlossom)
+	for i := petalBase; i < len(mesh.Vertices); i++ {
+		vertex := &mesh.Vertices[i]
+		vertex.X = fx + 0.5 + (vertex.X-(fx+0.5))*0.55
+		vertex.Z = fz + 0.5 + (vertex.Z-(fz+0.5))*0.55
+		vertex.Y = fy + 0.2 + (vertex.Y-fy)*0.42
+	}
+	stemBase := len(mesh.Vertices)
+	addCrossedQuads(mesh, x, y, z, inventory.SporeBlossomStemTextureID)
+	for i := stemBase; i < len(mesh.Vertices); i++ {
+		vertex := &mesh.Vertices[i]
+		vertex.X = fx + 0.5 + (vertex.X-(fx+0.5))*0.18
+		vertex.Z = fz + 0.5 + (vertex.Z-(fz+0.5))*0.18
+		vertex.Y = fy + 0.55 + (vertex.Y-fy)*0.45
+	}
 }
 
 func addPaneMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox, getBlock func(int32, int32, int32) int32) {
