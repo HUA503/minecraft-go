@@ -130,69 +130,72 @@ type WorldEvent struct {
 
 // Engine manages the authoritative 20 TPS game simulation.
 type Engine struct {
-	mu                   sync.RWMutex
-	saveMu               sync.Mutex
-	mobMu                sync.Mutex
-	World                map[world.ChunkPos]*world.Chunk
-	DimensionWorlds      map[int]map[world.ChunkPos]*world.Chunk
-	CurrentDimension     int // 0: Overworld, 1: Nether, 2: End
-	Players              map[int32]*PlayerEntity
-	clientPlayers        map[int32]PlayerEntity
-	nextPlayerID         int32
-	Mobs                 map[int32]*MobEntity
-	nextMobID            int32
-	ItemDrops            map[int32]*ItemDrop
-	nextItemDropID       int32
-	TridentProjectiles   map[int32]*TridentProjectile
-	nextTridentID        int32
-	EnderDragon          *EnderDragon
-	EndCrystals          map[int32]*EndCrystal
-	nextCrystalID        int32
-	TickCount            int64
-	WorldTime            int64
-	randomTickState      uint64
-	Events               chan WorldEvent
-	stopChan             chan struct{}
-	loopMu               sync.Mutex
-	tickDone             chan struct{}
-	tickLoopStarted      bool
-	stopped              bool
-	stopOnce             sync.Once
-	Storage              *world.SaveManager
-	DimensionStorage     [3]*world.SaveManager
-	Furnaces             map[world.BlockPos]*inventory.FurnaceBlockEntity
-	buttonReleaseAt      map[world.BlockPos]int64
-	concretePowderTicks  [3]map[world.BlockPos]struct{}
-	pressurePlatePowered map[world.BlockPos]struct{}
-	IsPaused             bool
-	Difficulty           int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
+	mu                    sync.RWMutex
+	saveMu                sync.Mutex
+	mobMu                 sync.Mutex
+	World                 map[world.ChunkPos]*world.Chunk
+	DimensionWorlds       map[int]map[world.ChunkPos]*world.Chunk
+	CurrentDimension      int // 0: Overworld, 1: Nether, 2: End
+	Players               map[int32]*PlayerEntity
+	clientPlayers         map[int32]PlayerEntity
+	nextPlayerID          int32
+	Mobs                  map[int32]*MobEntity
+	nextMobID             int32
+	ItemDrops             map[int32]*ItemDrop
+	nextItemDropID        int32
+	TridentProjectiles    map[int32]*TridentProjectile
+	nextTridentID         int32
+	WindChargeProjectiles map[int32]*WindChargeProjectile
+	nextWindChargeID      int32
+	EnderDragon           *EnderDragon
+	EndCrystals           map[int32]*EndCrystal
+	nextCrystalID         int32
+	TickCount             int64
+	WorldTime             int64
+	randomTickState       uint64
+	Events                chan WorldEvent
+	stopChan              chan struct{}
+	loopMu                sync.Mutex
+	tickDone              chan struct{}
+	tickLoopStarted       bool
+	stopped               bool
+	stopOnce              sync.Once
+	Storage               *world.SaveManager
+	DimensionStorage      [3]*world.SaveManager
+	Furnaces              map[world.BlockPos]*inventory.FurnaceBlockEntity
+	buttonReleaseAt       map[world.BlockPos]int64
+	concretePowderTicks   [3]map[world.BlockPos]struct{}
+	pressurePlatePowered  map[world.BlockPos]struct{}
+	IsPaused              bool
+	Difficulty            int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
 }
 
 func NewEngine() *Engine {
 	eng := &Engine{
-		World:                make(map[world.ChunkPos]*world.Chunk),
-		DimensionWorlds:      make(map[int]map[world.ChunkPos]*world.Chunk),
-		CurrentDimension:     0,
-		Players:              make(map[int32]*PlayerEntity),
-		clientPlayers:        make(map[int32]PlayerEntity),
-		nextPlayerID:         1,
-		Mobs:                 make(map[int32]*MobEntity),
-		nextMobID:            100,
-		ItemDrops:            make(map[int32]*ItemDrop),
-		nextItemDropID:       1,
-		TridentProjectiles:   make(map[int32]*TridentProjectile),
-		nextTridentID:        1,
-		EndCrystals:          make(map[int32]*EndCrystal),
-		nextCrystalID:        1,
-		WorldTime:            6000, // Canonical Minecraft noon daylight
-		randomTickState:      uint64(time.Now().UnixNano()) | 1,
-		Difficulty:           2, // Default: Normal difficulty
-		Events:               make(chan WorldEvent, 1024),
-		stopChan:             make(chan struct{}),
-		tickDone:             make(chan struct{}),
-		Furnaces:             make(map[world.BlockPos]*inventory.FurnaceBlockEntity),
-		buttonReleaseAt:      make(map[world.BlockPos]int64),
-		pressurePlatePowered: make(map[world.BlockPos]struct{}),
+		World:                 make(map[world.ChunkPos]*world.Chunk),
+		DimensionWorlds:       make(map[int]map[world.ChunkPos]*world.Chunk),
+		CurrentDimension:      0,
+		Players:               make(map[int32]*PlayerEntity),
+		clientPlayers:         make(map[int32]PlayerEntity),
+		nextPlayerID:          1,
+		Mobs:                  make(map[int32]*MobEntity),
+		nextMobID:             100,
+		ItemDrops:             make(map[int32]*ItemDrop),
+		nextItemDropID:        1,
+		TridentProjectiles:    make(map[int32]*TridentProjectile),
+		WindChargeProjectiles: make(map[int32]*WindChargeProjectile),
+		nextTridentID:         1,
+		EndCrystals:           make(map[int32]*EndCrystal),
+		nextCrystalID:         1,
+		WorldTime:             6000, // Canonical Minecraft noon daylight
+		randomTickState:       uint64(time.Now().UnixNano()) | 1,
+		Difficulty:            2, // Default: Normal difficulty
+		Events:                make(chan WorldEvent, 1024),
+		stopChan:              make(chan struct{}),
+		tickDone:              make(chan struct{}),
+		Furnaces:              make(map[world.BlockPos]*inventory.FurnaceBlockEntity),
+		buttonReleaseAt:       make(map[world.BlockPos]int64),
+		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
 	}
 	eng.DimensionWorlds[0] = eng.World
 	eng.DimensionWorlds[1] = make(map[world.ChunkPos]*world.Chunk)
@@ -2684,6 +2687,7 @@ func (e *Engine) Tick() {
 		}
 	}
 	e.tickTridentProjectilesLocked(getBlock)
+	e.tickWindChargeProjectilesLocked(getBlock)
 
 	// Natural Health Regeneration & Starvation per canonical Minecraft Java rules
 	for _, p := range e.Players {

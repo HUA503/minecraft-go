@@ -213,6 +213,7 @@ type Client struct {
 	spearChargeItem        int32
 	tridentUseStarted      time.Time
 	tridentUseItem         int32
+	windChargeCooldown     float64
 	lastHitSoundTime       time.Time
 	placeCooldown          float64
 	particles              []render.Particle
@@ -2923,6 +2924,9 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 	if c.placeCooldown > 0 {
 		c.placeCooldown -= dt
 	}
+	if c.windChargeCooldown > 0 {
+		c.windChargeCooldown = max(0, c.windChargeCooldown-dt)
+	}
 
 	// Update active debris particles
 	var activeParticles []render.Particle
@@ -3599,6 +3603,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.updateTridentUse(isRightDown) {
 		return
 	}
+	if c.updateWindChargeUse(isRightDown) {
+		return
+	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
 		bedState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if _, _, _, isBed := inventory.BedStateProperties(bedState); isBed {
@@ -4110,6 +4117,9 @@ func (c *Client) RenderFrame() {
 		}
 		for _, projectile := range c.engine.GetTridentProjectiles() {
 			c.drawTridentProjectile(projectile)
+		}
+		for _, projectile := range c.engine.GetWindChargeProjectiles() {
+			c.drawWindChargeProjectile(projectile)
 		}
 	}
 
@@ -5498,6 +5508,13 @@ func (c *Client) drawTridentProjectile(projectile sim.TridentProjectile) {
 	c.render3DBox(position.X, position.Y, position.Z, 0.025, 0.025, 0.34, yaw, pitch, shaft[0], shaft[1], shaft[2])
 	forward := velocity.Scale(0.15 / speed)
 	c.render3DBox(position.X+forward.X, position.Y+forward.Y, position.Z+forward.Z, 0.045, 0.045, 0.06, yaw, pitch, tip[0], tip[1], tip[2])
+}
+
+func (c *Client) drawWindChargeProjectile(projectile sim.WindChargeProjectile) {
+	position := projectile.Position
+	// The renderer currently has no emissive sprite pipeline for projectiles.
+	c.render3DBox(position.X, position.Y, position.Z, 0.11, 0.11, 0.11, 0, 0,
+		0xFFB9F7FF, 0xFF397DA8, 0xFF69C8EB)
 }
 
 func darkenColor(c uint32, factor float32) uint32 {

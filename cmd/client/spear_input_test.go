@@ -125,3 +125,44 @@ func TestTridentReleaseBeforeChargeThresholdDoesNotThrow(t *testing.T) {
 		t.Fatalf("early release damaged trident: %+v", got)
 	}
 }
+
+func TestWindChargeUseConsumesItemAndAppliesCooldown(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemWindCharge, Count: 2}
+	engine := sim.NewEngine()
+	client := &Client{
+		player:  &sim.PlayerEntity{ID: 1, Inventory: inv},
+		engine:  engine,
+		camera:  render.NewCamera(0, 65, 0),
+		isLocal: true,
+	}
+	if !client.updateWindChargeUse(true) {
+		t.Fatal("wind charge right-click was not consumed")
+	}
+	if got := inv.Slots[inv.SelectedHotbar].Count; got != 1 {
+		t.Fatalf("survival inventory has %d charges, want 1 after firing", got)
+	}
+	if len(engine.GetWindChargeProjectiles()) != 1 {
+		t.Fatalf("launched projectiles = %d, want 1", len(engine.GetWindChargeProjectiles()))
+	}
+	client.updateWindChargeUse(true)
+	if len(engine.GetWindChargeProjectiles()) != 1 || inv.Slots[inv.SelectedHotbar].Count != 1 {
+		t.Fatal("cooldown allowed a second charge to fire")
+	}
+}
+
+func TestCreativeWindChargeDoesNotConsumeItem(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemWindCharge, Count: 1}
+	engine := sim.NewEngine()
+	client := &Client{
+		player:     &sim.PlayerEntity{ID: 1, Inventory: inv},
+		engine:     engine,
+		camera:     render.NewCamera(0, 65, 0),
+		isLocal:    true,
+		isCreative: true,
+	}
+	if !client.updateWindChargeUse(true) || inv.Slots[inv.SelectedHotbar].Count != 1 || len(engine.GetWindChargeProjectiles()) != 1 {
+		t.Fatalf("creative launch failed or consumed charge: stack=%+v projectiles=%d", inv.Slots[inv.SelectedHotbar], len(engine.GetWindChargeProjectiles()))
+	}
+}

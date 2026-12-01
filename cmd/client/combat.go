@@ -191,6 +191,32 @@ func (c *Client) updateTridentUse(isRightDown bool) bool {
 	return true
 }
 
+// updateWindChargeUse fires one wind charge when used and enforces a short
+// reuse delay. Wind charges do not deal direct damage.
+func (c *Client) updateWindChargeUse(isRightDown bool) bool {
+	selected := c.player.Inventory.GetSelectedItem()
+	if selected.ItemID != inventory.ItemWindCharge {
+		return false
+	}
+	if !c.isLocal || !isRightDown || c.windChargeCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.showPauseMenu || c.showAdvancementsGUI {
+		return true
+	}
+	lx, ly, lz := c.camera.GetLookVector()
+	velocity := sim.Vec3{X: lx * 1.35, Y: ly * 1.35, Z: lz * 1.35}
+	origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
+	if c.engine.SpawnWindChargeProjectile(c.player.ID, origin, velocity) == nil {
+		return true
+	}
+	if !c.isCreative {
+		_ = c.player.Inventory.RemoveItem(c.player.Inventory.SelectedHotbar, 1)
+	}
+	c.windChargeCooldown = .65
+	c.isSwinging = true
+	c.swingProgress = 0
+	sound.PlayHardwareFeedback("minecraft:item.wind_charge.throw")
+	return true
+}
+
 // maceSmashBonus applies Java's Mace smash falloff to whole fallen blocks:
 // the first 3 add 4 damage each, the next 5 add 2, and later blocks add 1.
 // A smash only happens once the player has fallen more than 1.5 blocks.
