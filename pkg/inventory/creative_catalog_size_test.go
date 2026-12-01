@@ -90,6 +90,28 @@ func TestJava263SpawnEggCatalogIncludesEveryConcreteVariant(t *testing.T) {
 	}
 }
 
+func TestSpawnTabBlockItemsArePlaceableAndRemainInert(t *testing.T) {
+	for _, test := range []struct {
+		id   int32
+		name string
+	}{
+		{ItemTrialSpawner, "minecraft:trial_spawner"},
+		{ItemCreakingHeart, "minecraft:creaking_heart"},
+	} {
+		definition, ok := ExtendedBlockByID(test.id)
+		if !ok || definition.Name != test.name || definition.Category != CreativeSpawnEggs {
+			t.Errorf("block item %s definition = %+v, found=%t", test.name, definition, ok)
+		}
+		if !IsPlaceableBlock(test.id) || GetMaxStackSize(test.id) != 64 {
+			t.Errorf("block item %s is not placeable or has wrong stack size", test.name)
+		}
+		minDrop, maxDrop := BlockDropCountRange(test.id)
+		if !definition.DropsNothing || minDrop != 0 || maxDrop != 0 {
+			t.Errorf("inert special block %s should not create unsupported drops", test.name)
+		}
+	}
+}
+
 func TestMobArmorItemsAreInCreativeCombatCatalog(t *testing.T) {
 	for _, item := range []struct {
 		id   int32

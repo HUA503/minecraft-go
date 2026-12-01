@@ -1137,6 +1137,29 @@ func TestCreativeSpawnEggsHaveOfficialTextures(t *testing.T) {
 	}
 }
 
+func TestSpawnTabSpecialBlocksUseOfficialFacesAndRenderAsCubes(t *testing.T) {
+	for _, id := range []int32{inventory.ItemTrialSpawner, inventory.ItemCreakingHeart} {
+		definition, ok := inventory.ExtendedBlockByID(id)
+		if !ok {
+			t.Fatalf("special block %d has no world block definition", id)
+		}
+		for _, texture := range []string{definition.TextureTop, definition.TextureBottom, definition.TextureSide} {
+			if _, ok := GetOfficialTexture("block", texture); !ok {
+				t.Errorf("special block %s missing official block texture %q", definition.Name, texture)
+			}
+		}
+		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			if x == 3 && y == 4 && z == 5 {
+				return id
+			}
+			return 0
+		}, 0, 0, 0)
+		if len(mesh.Vertices) != 24 || len(mesh.Indices) != 36 {
+			t.Errorf("special block %s mesh = %d vertices/%d indices, want full cube 24/36", definition.Name, len(mesh.Vertices), len(mesh.Indices))
+		}
+	}
+}
+
 func TestCopperArmorHasOfficialCreativeTextures(t *testing.T) {
 	for _, tc := range []struct {
 		id   int32

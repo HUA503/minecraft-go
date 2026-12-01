@@ -118,6 +118,22 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, additionalFullCubeDefinitions()...)
 	definitions = append(definitions, additionalCommonCubeDefinitions()...)
 	definitions = append(definitions, additionalSpecialCubeDefinitions()...)
+	definitions = append(definitions,
+		ExtendedBlockDefinition{
+			RuntimeID: ItemTrialSpawner, Name: "minecraft:trial_spawner",
+			TextureTop: "trial_spawner_top_inactive", TextureBottom: "trial_spawner_bottom",
+			TextureSide: "trial_spawner_side_inactive", TextureItem: "trial_spawner_side_inactive",
+			Category: CreativeSpawnEggs, Hardness: 3.5, HarvestTool: ToolPickaxe,
+			RequiresHarvestTool: true, DropsNothing: true,
+		},
+		ExtendedBlockDefinition{
+			RuntimeID: ItemCreakingHeart, Name: "minecraft:creaking_heart",
+			TextureTop: "creaking_heart_top_dormant", TextureBottom: "creaking_heart_top_dormant",
+			TextureSide: "creaking_heart_dormant", TextureItem: "creaking_heart",
+			Category: CreativeSpawnEggs, Hardness: 10, HarvestTool: ToolAxe,
+			RequiresHarvestTool: true, DropsNothing: true,
+		},
+	)
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: 14224, Name: "minecraft:tinted_glass",
 		TextureTop: "tinted_glass", TextureBottom: "tinted_glass", TextureSide: "tinted_glass",
@@ -1398,6 +1414,8 @@ func ExtendedBlockItemTextureName(runtimeID int32) string {
 }
 
 var extendedBlockDisplayNames = map[string]string{
+	"minecraft:trial_spawner":           "试炼刷怪笼",
+	"minecraft:creaking_heart":          "嘎枝之心",
 	"minecraft:spruce_slab":             "云杉木台阶",
 	"minecraft:birch_slab":              "白桦木台阶",
 	"minecraft:jungle_slab":             "丛林木台阶",
