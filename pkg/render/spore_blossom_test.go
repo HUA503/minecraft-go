@@ -82,3 +82,27 @@ func TestGroundPetalPlantsUseOfficialTexturesAndThinTopMeshes(t *testing.T) {
 		}
 	}
 }
+
+func TestLeafLitterAndPaleHangingMossTexturesAndMeshes(t *testing.T) {
+	for _, itemID := range []int32{inventory.ItemLeafLitter, inventory.ItemPaleHangingMoss} {
+		if _, ok := GetOfficialItemSprite(itemID); !ok {
+			t.Errorf("official item sprite for natural plant %d is missing", itemID)
+		}
+		if Textures[itemID] == nil {
+			t.Errorf("block texture for natural plant %d was not loaded", itemID)
+		}
+		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			if x == 0 && y == 0 && z == 0 {
+				return itemID
+			}
+			return 0
+		}, 0, 0, 0)
+		if itemID == inventory.ItemLeafLitter {
+			if len(mesh.Vertices) != 4 || len(mesh.Indices) != 6 || mesh.Vertices[0].FaceIndex != 2 || mesh.Vertices[0].Y != 0.0625 {
+				t.Errorf("leaf litter mesh has wrong thin top layer geometry: %+v", mesh)
+			}
+		} else if len(mesh.Vertices) != 8 || len(mesh.Indices) != 24 || mesh.Vertices[0].Y < 0.149 || mesh.Vertices[0].Y > 0.151 || mesh.Vertices[1].Y != 1 {
+			t.Errorf("pale hanging moss mesh has wrong hanging geometry: %+v", mesh)
+		}
+	}
+}

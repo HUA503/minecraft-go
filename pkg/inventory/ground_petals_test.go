@@ -33,3 +33,31 @@ func TestGroundPetalPlantsUseNaturalCatalogAndFlowerPlacementRules(t *testing.T)
 		}
 	}
 }
+
+func TestLeafLitterAndPaleHangingMossNaturalDefinitions(t *testing.T) {
+	for _, tc := range []struct {
+		id   int32
+		name string
+	}{
+		{ItemLeafLitter, "minecraft:leaf_litter"},
+		{ItemPaleHangingMoss, "minecraft:pale_hanging_moss"},
+	} {
+		definition, ok := ExtendedBlockByID(tc.id)
+		if !ok || definition.Name != tc.name || definition.Category != CreativeNatural || definition.DropRuntimeID != tc.id {
+			t.Errorf("natural plant %d = %+v, found=%v", tc.id, definition, ok)
+		}
+		if !IsPlaceableBlock(tc.id) || !IsDecorativePlantBlock(tc.id) || !IsExtendedFoliage(tc.id) || !IsReplaceableBlock(tc.id) {
+			t.Errorf("natural plant %d is missing placeable decorative foliage behavior", tc.id)
+		}
+		found := false
+		for _, item := range CreativeCatalog(CreativeNatural) {
+			if item.ID == tc.id && creativeItemRegistryName(item.ID) == tc.name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("natural plant %s is absent from Natural catalog", tc.name)
+		}
+	}
+}

@@ -58,6 +58,8 @@ const (
 	PinkPetalsStemTextureID   int32 = 54130
 	ItemWildflowers           int32 = 16344
 	WildflowersStemTextureID  int32 = 54140
+	ItemLeafLitter            int32 = 16345
+	ItemPaleHangingMoss       int32 = 16346
 	FirstTallFlower           int32 = LastSmallFlower + 1
 	LastTallFlower            int32 = FirstTallFlower + 3
 	TallFlowerStateBase       int32 = 52000
@@ -182,6 +184,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, cushionBlockDefinitions()...)
 	definitions = append(definitions, smallFlowerBlockDefinitions()...)
 	definitions = append(definitions, sporeBlossomBlockDefinition())
+	definitions = append(definitions, groundCoverAndHangingPlantDefinitions()...)
 	definitions = append(definitions, mushroomPlantDefinitions()...)
 	definitions = append(definitions, tallFlowerBlockDefinitions()...)
 	definitions = append(definitions, mossCarpetBlockDefinitions()...)
@@ -283,6 +286,27 @@ func sporeBlossomBlockDefinition() ExtendedBlockDefinition {
 		TextureTop: "spore_blossom_base", TextureBottom: "spore_blossom_base", TextureSide: "spore_blossom",
 		TextureItem: "spore_blossom", Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSporeBlossom,
 	}
+}
+
+func groundCoverAndHangingPlantDefinitions() []ExtendedBlockDefinition {
+	blocks := [...]struct {
+		id            int32
+		name, display string
+	}{
+		{ItemLeafLitter, "leaf_litter", "枯叶堆"},
+		{ItemPaleHangingMoss, "pale_hanging_moss", "苍白垂挂苔藓"},
+	}
+	definitions := make([]ExtendedBlockDefinition, 0, len(blocks))
+	for _, block := range blocks {
+		name := "minecraft:" + block.name
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: block.id, Name: name, TextureTop: block.name, TextureBottom: block.name,
+			TextureSide: block.name, TextureItem: block.name, Category: CreativeNatural,
+			DropRuntimeID: block.id,
+		})
+		extendedBlockDisplayNames[name] = block.display
+	}
+	return definitions
 }
 
 func tallFlowerBlockDefinitions() []ExtendedBlockDefinition {
@@ -451,10 +475,23 @@ func IsBush(blockID int32) bool { return blockID == ItemBush }
 func IsCactusFlower(blockID int32) bool { return blockID == ItemCactusFlower }
 
 func IsDecorativePlantBlock(blockID int32) bool {
-	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
+	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
 }
 
 func IsSporeBlossom(blockID int32) bool { return blockID == ItemSporeBlossom }
+
+func IsCeilingPlant(blockID int32) bool { return IsSporeBlossom(blockID) || IsPaleHangingMoss(blockID) }
+
+func CeilingPlantItem(blockID int32) int32 {
+	if IsCeilingPlant(blockID) {
+		return blockID
+	}
+	return 0
+}
+
+func IsLeafLitter(blockID int32) bool { return blockID == ItemLeafLitter }
+
+func IsPaleHangingMoss(blockID int32) bool { return blockID == ItemPaleHangingMoss }
 
 func dryGrassBlockDefinitions() []ExtendedBlockDefinition {
 	blocks := [...]struct {
@@ -1335,7 +1372,7 @@ func LeafSaplingDropID(blockID int32) int32 {
 }
 
 func IsExtendedFoliage(runtimeID int32) bool {
-	return runtimeID == ItemCobweb || runtimeID == ItemSporeBlossom || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
+	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsLeafLitter(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
 }
 
 func IsFlowerPlantBlock(blockID int32) bool {

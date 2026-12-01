@@ -1281,9 +1281,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
 		return 0, false
 	}
-	if blossom := e.removeUnsupportedSporeBlossomBelow(pos); blossom != 0 {
+	if plant := e.removeUnsupportedCeilingPlantBelow(pos); plant != 0 {
 		e.mu.Lock()
-		e.spawnItemDropLocked(blossom, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) - 0.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.spawnItemDropLocked(plant, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) - 0.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
 	e.removeTallFlowerOtherHalf(pos, origBlock)
@@ -1462,10 +1462,10 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
 		return 0
 	}
-	if blossom := e.removeUnsupportedSporeBlossomBelow(pos); blossom != 0 {
+	if plant := e.removeUnsupportedCeilingPlantBelow(pos); plant != 0 {
 		e.mu.Lock()
 		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(blossom, 1)
+			player.Inventory.AddItem(plant, 1)
 		}
 		e.mu.Unlock()
 	}
@@ -1666,7 +1666,7 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
-	if inventory.IsSporeBlossom(blockID) {
+	if inventory.IsCeilingPlant(blockID) {
 		above := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
 		if pos.Y >= world.MaxWorldY || !world.ValidBlockCoordinates(above.X, above.Y, above.Z) ||
 			!IsSolidBlock(e.GetBlock(above.X, above.Y, above.Z)) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
@@ -1779,6 +1779,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		return true
 	}
 	below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+	if inventory.IsLeafLitter(blockID) && (pos.Y <= world.MinWorldY || !IsSolidBlock(below)) {
+		return false
+	}
 	if inventory.IsFlowerPlantBlock(blockID) && (pos.Y <= world.MinWorldY || !inventory.IsFlowerSoilBlock(below)) {
 		return false // Flowers require a vanilla flower-supporting soil block.
 	}
@@ -1892,16 +1895,17 @@ func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
 	return 0
 }
 
-func (e *Engine) removeUnsupportedSporeBlossomBelow(pos world.BlockPos) int32 {
+func (e *Engine) removeUnsupportedCeilingPlantBelow(pos world.BlockPos) int32 {
 	if pos.Y <= world.MinWorldY {
 		return 0
 	}
 	blossomPos := world.BlockPos{X: pos.X, Y: pos.Y - 1, Z: pos.Z}
-	if !inventory.IsSporeBlossom(e.GetBlock(blossomPos.X, blossomPos.Y, blossomPos.Z)) || IsSolidBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+	plantID := e.GetBlock(blossomPos.X, blossomPos.Y, blossomPos.Z)
+	if !inventory.IsCeilingPlant(plantID) || IsSolidBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
 		return 0
 	}
 	if e.SetBlockChecked(blossomPos.X, blossomPos.Y, blossomPos.Z, 0) {
-		return inventory.ItemSporeBlossom
+		return inventory.CeilingPlantItem(plantID)
 	}
 	return 0
 }

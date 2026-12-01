@@ -194,6 +194,14 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addGroundPetalPlantMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
 				}
+				if inventory.IsLeafLitter(blockID) {
+					addLeafLitterMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					continue
+				}
+				if inventory.IsPaleHangingMoss(blockID) {
+					addPaleHangingMossMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					continue
+				}
 
 				// Special crossed diagonal quads for foliage and the torch sprite.
 				if IsFoliage(blockID) {
@@ -271,6 +279,31 @@ func addGroundPetalPlantMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	addCrossedQuads(mesh, x, y, z, stemID)
 	for i := stemBase; i < len(mesh.Vertices); i++ {
 		mesh.Vertices[i].Y = fy + (mesh.Vertices[i].Y-fy)*0.14
+	}
+}
+
+func addLeafLitterMesh(mesh *Mesh, x, y, z int32, blockID int32) {
+	fx, fy, fz := float32(x), float32(y), float32(z)
+	base := uint32(len(mesh.Vertices))
+	height := fy + 0.0625
+	mesh.Vertices = append(mesh.Vertices,
+		Vertex{X: fx, Y: height, Z: fz, U: 0, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx, Y: height, Z: fz + 1, U: 0, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 1, Y: height, Z: fz + 1, U: 1, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 1, Y: height, Z: fz, U: 1, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+	)
+	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
+}
+
+func addPaleHangingMossMesh(mesh *Mesh, x, y, z int32, blockID int32) {
+	base := len(mesh.Vertices)
+	addCrossedQuads(mesh, x, y, z, blockID)
+	fx, fy, fz := float32(x), float32(y), float32(z)
+	for i := base; i < len(mesh.Vertices); i++ {
+		vertex := &mesh.Vertices[i]
+		vertex.X = fx + 0.5 + (vertex.X-(fx+0.5))*0.62
+		vertex.Z = fz + 0.5 + (vertex.Z-(fz+0.5))*0.62
+		vertex.Y = fy + 0.15 + (vertex.Y-fy)*0.85
 	}
 }
 
