@@ -117,6 +117,58 @@ const (
 	ItemMusicDiscBounce          int32 = 16286
 )
 
+const (
+	ItemCodBucket            int32 = 16400
+	ItemSalmonBucket         int32 = 16401
+	ItemTropicalFishBucket   int32 = 16402
+	ItemPufferfishBucket     int32 = 16403
+	ItemAxolotlBucket        int32 = 16404
+	ItemTadpoleBucket        int32 = 16405
+	ItemSulfurCubeBucket     int32 = 16406
+	ItemPowderSnowBucket     int32 = 16407
+	ItemBrush                int32 = 16408
+	ItemNameTag              int32 = 16409
+	ItemLead                 int32 = 16410
+	ItemBundle               int32 = 16411
+	ItemRecoveryCompass      int32 = 16412
+	ItemClock                int32 = 16413
+	ItemMap                  int32 = 16414
+	ItemWritableBook         int32 = 16415
+	ItemElytra               int32 = 16416
+	ItemSaddle               int32 = 16417
+	ItemHarness              int32 = 16418
+	ItemCarrotOnAStick       int32 = 16419
+	ItemWarpedFungusOnAStick int32 = 16420
+	ItemOakChestBoat         int32 = 16421
+	ItemSpruceBoat           int32 = 16422
+	ItemSpruceChestBoat      int32 = 16423
+	ItemBirchBoat            int32 = 16424
+	ItemBirchChestBoat       int32 = 16425
+	ItemJungleBoat           int32 = 16426
+	ItemJungleChestBoat      int32 = 16427
+	ItemAcaciaBoat           int32 = 16428
+	ItemAcaciaChestBoat      int32 = 16429
+	ItemDarkOakBoat          int32 = 16430
+	ItemDarkOakChestBoat     int32 = 16431
+	ItemMangroveBoat         int32 = 16432
+	ItemMangroveChestBoat    int32 = 16433
+	ItemCherryBoat           int32 = 16434
+	ItemCherryChestBoat      int32 = 16435
+	ItemPaleOakBoat          int32 = 16436
+	ItemPaleOakChestBoat     int32 = 16437
+	ItemPoplarBoat           int32 = 16438
+	ItemPoplarChestBoat      int32 = 16439
+	ItemBambooRaft           int32 = 16440
+	ItemBambooChestRaft      int32 = 16441
+	ItemRail                 int32 = 16442
+	ItemPoweredRail          int32 = 16443
+	ItemDetectorRail         int32 = 16444
+	ItemActivatorRail        int32 = 16445
+	ItemHopperMinecart       int32 = 16446
+	ItemTNTMinecart          int32 = 16447
+	ItemGoatHorn             int32 = 16448
+)
+
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemAmethystShard, "minecraft:amethyst_shard", "紫水晶碎片", "amethyst_shard", CreativeMaterials, 64},
 	{ItemBlazePowder, "minecraft:blaze_powder", "烈焰粉", "blaze_powder", CreativeMaterials, 64},
@@ -271,6 +323,55 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemMusicDiscTears, "minecraft:music_disc_tears", "音乐唱片 - 泪", "music_disc_tears", CreativeTools, 1},
 	{ItemMusicDiscLavaChicken, "minecraft:music_disc_lava_chicken", "音乐唱片 - 熔岩鸡", "music_disc_lava_chicken", CreativeTools, 1},
 	{ItemMusicDiscBounce, "minecraft:music_disc_bounce", "音乐唱片 - 弹跳", "music_disc_bounce", CreativeTools, 1},
+	{ItemCodBucket, "minecraft:cod_bucket", "鳕鱼桶", "cod_bucket", CreativeTools, 1},
+	{ItemSalmonBucket, "minecraft:salmon_bucket", "鲑鱼桶", "salmon_bucket", CreativeTools, 1},
+	{ItemTropicalFishBucket, "minecraft:tropical_fish_bucket", "热带鱼桶", "tropical_fish_bucket", CreativeTools, 1},
+	{ItemPufferfishBucket, "minecraft:pufferfish_bucket", "河豚桶", "pufferfish_bucket", CreativeTools, 1},
+	{ItemAxolotlBucket, "minecraft:axolotl_bucket", "美西螈桶", "axolotl_bucket", CreativeTools, 1},
+	{ItemTadpoleBucket, "minecraft:tadpole_bucket", "蝌蚪桶", "tadpole_bucket", CreativeTools, 1},
+	{ItemSulfurCubeBucket, "minecraft:sulfur_cube_bucket", "硫磺方块桶", "sulfur_cube_bucket", CreativeTools, 1},
+	{ItemPowderSnowBucket, "minecraft:powder_snow_bucket", "细雪桶", "powder_snow_bucket", CreativeTools, 1},
+	{ItemBrush, "minecraft:brush", "刷子", "brush", CreativeTools, 1},
+	{ItemNameTag, "minecraft:name_tag", "命名牌", "name_tag", CreativeTools, 64},
+	{ItemLead, "minecraft:lead", "拴绳", "lead", CreativeTools, 64},
+	{ItemBundle, "minecraft:bundle", "收纳袋", "bundle", CreativeTools, 1},
+	{ItemRecoveryCompass, "minecraft:recovery_compass", "追溯指针", "recovery_compass_00", CreativeTools, 64},
+	{ItemClock, "minecraft:clock", "时钟", "clock_00", CreativeTools, 64},
+	{ItemMap, "minecraft:map", "地图", "map", CreativeTools, 64},
+	{ItemWritableBook, "minecraft:writable_book", "书与笔", "writable_book", CreativeTools, 1},
+	{ItemElytra, "minecraft:elytra", "鞘翅", "elytra", CreativeTools, 1},
+	{ItemSaddle, "minecraft:saddle", "鞍", "saddle", CreativeTools, 1},
+	{ItemHarness, "minecraft:harness", "挽具", "white_harness", CreativeTools, 1},
+	{ItemCarrotOnAStick, "minecraft:carrot_on_a_stick", "胡萝卜钓竿", "carrot_on_a_stick", CreativeTools, 1},
+	{ItemWarpedFungusOnAStick, "minecraft:warped_fungus_on_a_stick", "诡异菌钓竿", "warped_fungus_on_a_stick", CreativeTools, 1},
+	{ItemOakChestBoat, "minecraft:oak_chest_boat", "橡木运输船", "oak_chest_boat", CreativeTools, 1},
+	{ItemSpruceBoat, "minecraft:spruce_boat", "云杉木船", "spruce_boat", CreativeTools, 1},
+	{ItemSpruceChestBoat, "minecraft:spruce_chest_boat", "云杉木运输船", "spruce_chest_boat", CreativeTools, 1},
+	{ItemBirchBoat, "minecraft:birch_boat", "白桦木船", "birch_boat", CreativeTools, 1},
+	{ItemBirchChestBoat, "minecraft:birch_chest_boat", "白桦木运输船", "birch_chest_boat", CreativeTools, 1},
+	{ItemJungleBoat, "minecraft:jungle_boat", "丛林木船", "jungle_boat", CreativeTools, 1},
+	{ItemJungleChestBoat, "minecraft:jungle_chest_boat", "丛林木运输船", "jungle_chest_boat", CreativeTools, 1},
+	{ItemAcaciaBoat, "minecraft:acacia_boat", "金合欢木船", "acacia_boat", CreativeTools, 1},
+	{ItemAcaciaChestBoat, "minecraft:acacia_chest_boat", "金合欢木运输船", "acacia_chest_boat", CreativeTools, 1},
+	{ItemDarkOakBoat, "minecraft:dark_oak_boat", "深色橡木船", "dark_oak_boat", CreativeTools, 1},
+	{ItemDarkOakChestBoat, "minecraft:dark_oak_chest_boat", "深色橡木运输船", "dark_oak_chest_boat", CreativeTools, 1},
+	{ItemMangroveBoat, "minecraft:mangrove_boat", "红树木船", "mangrove_boat", CreativeTools, 1},
+	{ItemMangroveChestBoat, "minecraft:mangrove_chest_boat", "红树木运输船", "mangrove_chest_boat", CreativeTools, 1},
+	{ItemCherryBoat, "minecraft:cherry_boat", "樱花木船", "cherry_boat", CreativeTools, 1},
+	{ItemCherryChestBoat, "minecraft:cherry_chest_boat", "樱花木运输船", "cherry_chest_boat", CreativeTools, 1},
+	{ItemPaleOakBoat, "minecraft:pale_oak_boat", "苍白橡木船", "pale_oak_boat", CreativeTools, 1},
+	{ItemPaleOakChestBoat, "minecraft:pale_oak_chest_boat", "苍白橡木运输船", "pale_oak_chest_boat", CreativeTools, 1},
+	{ItemPoplarBoat, "minecraft:poplar_boat", "杨木船", "poplar_boat", CreativeTools, 1},
+	{ItemPoplarChestBoat, "minecraft:poplar_chest_boat", "杨木运输船", "poplar_chest_boat", CreativeTools, 1},
+	{ItemBambooRaft, "minecraft:bamboo_raft", "竹筏", "bamboo_raft", CreativeTools, 1},
+	{ItemBambooChestRaft, "minecraft:bamboo_chest_raft", "竹制运输筏", "bamboo_chest_raft", CreativeTools, 1},
+	{ItemRail, "minecraft:rail", "铁轨", "rail", CreativeTools, 64},
+	{ItemPoweredRail, "minecraft:powered_rail", "充能铁轨", "powered_rail", CreativeTools, 64},
+	{ItemDetectorRail, "minecraft:detector_rail", "探测铁轨", "detector_rail", CreativeTools, 64},
+	{ItemActivatorRail, "minecraft:activator_rail", "激活铁轨", "activator_rail", CreativeTools, 64},
+	{ItemHopperMinecart, "minecraft:hopper_minecart", "漏斗矿车", "hopper_minecart", CreativeTools, 1},
+	{ItemTNTMinecart, "minecraft:tnt_minecart", "TNT矿车", "tnt_minecart", CreativeTools, 1},
+	{ItemGoatHorn, "minecraft:goat_horn", "山羊角", "goat_horn", CreativeTools, 1},
 	{ItemStrawBed, "minecraft:straw_bed", "\u7a3b\u8349\u5e8a", "straw_bed_particle", CreativeFunctional, 1},
 	{ItemWhiteDye, "minecraft:white_dye", "\u767d\u8272\u67d3\u6599", "white_dye", CreativeMaterials, 64},
 	{ItemOrangeDye, "minecraft:orange_dye", "\u6a59\u8272\u67d3\u6599", "orange_dye", CreativeMaterials, 64},
