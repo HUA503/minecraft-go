@@ -115,6 +115,19 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 	}
 }
 
+// horizontalDirection returns a unit X/Z vector, or zero when two entities
+// have the same horizontal position. Mob AI can legitimately observe an exact
+// overlap (for example after a spawn egg is used against a player); dividing
+// by the 3D distance in that case used to inject NaNs into velocity and make
+// the entity get discarded by the simulation state validator.
+func horizontalDirection(dx, dz float64) (float64, float64) {
+	length := math.Hypot(dx, dz)
+	if length < 1e-9 || math.IsNaN(length) || math.IsInf(length, 0) {
+		return 0, 0
+	}
+	return dx / length, dz / length
+}
+
 // TickMob processes one simulation tick (20 TPS) for mob AI and movement.
 func (m *MobEntity) TickMob(engine *Engine) {
 	if !m.IsAlive {
@@ -297,19 +310,20 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 	// Face player
 	dx := player.Position.X - m.Position.X
 	dz := player.Position.Z - m.Position.Z
+	dirX, dirZ := horizontalDirection(dx, dz)
 	m.Yaw = float32(math.Atan2(-dx, dz) * 180.0 / math.Pi)
 
 	// Move toward player
 	speed := 0.12
-	m.Velocity.X = (dx / dist) * speed
-	m.Velocity.Z = (dz / dist) * speed
+	m.Velocity.X = dirX * speed
+	m.Velocity.Z = dirZ * speed
 	m.WalkDistance += speed
 	m.IsMoving = true
 
 	// Hill climbing / 1-block step jump AI
-	aheadX := int32(math.Floor(m.Position.X + (dx/dist)*0.6))
+	aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
 	footY := int32(math.Floor(m.Position.Y + 0.1))
-	aheadZ := int32(math.Floor(m.Position.Z + (dz/dist)*0.6))
+	aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
 	blockAhead := engine.GetBlock(aheadX, footY, aheadZ)
 	blockAbove1 := engine.GetBlock(aheadX, footY+1, aheadZ)
 	if IsSolidBlock(blockAhead) && !IsSolidBlock(blockAbove1) && m.Velocity.Y <= 0 {
@@ -335,19 +349,20 @@ func (m *MobEntity) tickSkeletonAI(engine *Engine, player *PlayerEntity, dist fl
 
 	dx := player.Position.X - m.Position.X
 	dz := player.Position.Z - m.Position.Z
+	dirX, dirZ := horizontalDirection(dx, dz)
 	m.Yaw = float32(math.Atan2(-dx, dz) * 180.0 / math.Pi)
 
 	// Skeletons strafe and maintain ~8 blocks range
 	if dist < 6.0 {
 		// Back up
-		m.Velocity.X = -(dx / dist) * 0.1
-		m.Velocity.Z = -(dz / dist) * 0.1
+		m.Velocity.X = -dirX * 0.1
+		m.Velocity.Z = -dirZ * 0.1
 		m.WalkDistance += 0.1
 		m.IsMoving = true
 	} else if dist > 10.0 {
 		// Approach
-		m.Velocity.X = (dx / dist) * 0.1
-		m.Velocity.Z = (dz / dist) * 0.1
+		m.Velocity.X = dirX * 0.1
+		m.Velocity.Z = dirZ * 0.1
 		m.WalkDistance += 0.1
 		m.IsMoving = true
 	} else {
@@ -384,6 +399,7 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 
 	dx := player.Position.X - m.Position.X
 	dz := player.Position.Z - m.Position.Z
+	dirX, dirZ := horizontalDirection(dx, dz)
 	m.Yaw = float32(math.Atan2(-dx, dz) * 180.0 / math.Pi)
 
 	mobChest := m.Position.Add(Vec3{Y: 1.4})
@@ -400,15 +416,15 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 		}
 
 		// Approach player
-		m.Velocity.X = (dx / dist) * 0.14
-		m.Velocity.Z = (dz / dist) * 0.14
+		m.Velocity.X = dirX * 0.14
+		m.Velocity.Z = dirZ * 0.14
 		m.WalkDistance += 0.14
 		m.IsMoving = true
 
 		// Hill climbing / 1-block step jump AI
-		aheadX := int32(math.Floor(m.Position.X + (dx/dist)*0.6))
+		aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
 		footY := int32(math.Floor(m.Position.Y + 0.1))
-		aheadZ := int32(math.Floor(m.Position.Z + (dz/dist)*0.6))
+		aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
 		blockAhead := engine.GetBlock(aheadX, footY, aheadZ)
 		blockAbove1 := engine.GetBlock(aheadX, footY+1, aheadZ)
 		if IsSolidBlock(blockAhead) && !IsSolidBlock(blockAbove1) && m.Velocity.Y <= 0 {
@@ -588,17 +604,18 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 	// Aggro pursuit
 	dx := player.Position.X - m.Position.X
 	dz := player.Position.Z - m.Position.Z
+	dirX, dirZ := horizontalDirection(dx, dz)
 	m.Yaw = float32(math.Atan2(-dx, dz) * 180.0 / math.Pi)
 
 	speed := 0.22
-	m.Velocity.X = (dx / dist) * speed
-	m.Velocity.Z = (dz / dist) * speed
+	m.Velocity.X = dirX * speed
+	m.Velocity.Z = dirZ * speed
 	m.WalkDistance += speed
 	m.IsMoving = true
 
 	// Step-climb
-	aheadX := int32(math.Floor(m.Position.X + (dx/dist)*0.6))
-	aheadZ := int32(math.Floor(m.Position.Z + (dz/dist)*0.6))
+	aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
+	aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
 	if IsSolidBlock(engine.GetBlock(aheadX, footY, aheadZ)) && !IsSolidBlock(engine.GetBlock(aheadX, footY+1, aheadZ)) && m.Velocity.Y <= 0 {
 		m.Velocity.Y = 0.38
 	}
@@ -659,19 +676,20 @@ func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist floa
 
 	dx := player.Position.X - m.Position.X
 	dz := player.Position.Z - m.Position.Z
+	dirX, dirZ := horizontalDirection(dx, dz)
 	m.Yaw = float32(math.Atan2(-dx, dz) * 180.0 / math.Pi)
 
 	speed := 0.16
-	m.Velocity.X = (dx / dist) * speed
-	m.Velocity.Z = (dz / dist) * speed
+	m.Velocity.X = dirX * speed
+	m.Velocity.Z = dirZ * speed
 	m.WalkDistance += speed
 	m.IsMoving = true
 
 	footY := int32(math.Floor(m.Position.Y))
 
 	// Wall climbing: vertical climb if blocked by a solid wall
-	aheadX := int32(math.Floor(m.Position.X + (dx/dist)*0.6))
-	aheadZ := int32(math.Floor(m.Position.Z + (dz/dist)*0.6))
+	aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
+	aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
 	if IsSolidBlock(engine.GetBlock(aheadX, footY, aheadZ)) || IsSolidBlock(engine.GetBlock(aheadX, footY+1, aheadZ)) {
 		m.Velocity.Y = 0.22 // Wall climb
 	}

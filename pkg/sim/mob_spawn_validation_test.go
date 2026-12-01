@@ -244,3 +244,28 @@ func TestGetMobsAndTickIgnoreCorruptedMobStates(t *testing.T) {
 		t.Fatalf("tick did not retain only the valid mob: %+v", engine.Mobs)
 	}
 }
+
+func TestHostileMobAIHandlesExactPlayerOverlap(t *testing.T) {
+	position := Vec3{X: 0.5, Y: 64, Z: 0.5}
+	for _, mobType := range []MobType{MobZombie, MobSkeleton, MobCreeper, MobEnderman, MobSpider} {
+		t.Run(mobType.String(), func(t *testing.T) {
+			engine := NewEngine()
+			engine.WorldTime = 13000 // spiders are hostile at night
+			player := &PlayerEntity{ID: 1, IsAlive: true, Position: position, Inventory: inventory.NewPlayerInventory()}
+			engine.Players[player.ID] = player
+
+			mob := NewMobEntity(1, mobType, position)
+			if mobType == MobEnderman {
+				mob.IsAggro = true
+			}
+			mob.TickMob(engine)
+
+			if !finiteVec3(mob.Velocity) {
+				t.Fatalf("overlap produced non-finite velocity: %+v", mob.Velocity)
+			}
+			if !validMobState(mob) {
+				t.Fatalf("overlap corrupted mob state: %+v", mob)
+			}
+		})
+	}
+}
