@@ -2,6 +2,8 @@ package nbt
 
 import (
 	"bytes"
+	"compress/gzip"
+	"compress/zlib"
 	"encoding/binary"
 	"strings"
 	"testing"
@@ -22,6 +24,42 @@ func TestUnmarshalRejectsDuplicateCompoundNames(t *testing.T) {
 	if _, _, err := Unmarshal(encoded.Bytes()); err == nil || !strings.Contains(err.Error(), `duplicate NBT compound tag "Data"`) {
 		t.Fatalf("duplicate-name decode error = %v, want duplicate Data error", err)
 	}
+}
+
+func TestCompressedReadersRejectTrailingNBTPayload(t *testing.T) {
+	raw, err := Marshal("", NewCompound())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, 0xff)
+
+	t.Run("gzip", func(t *testing.T) {
+		var encoded bytes.Buffer
+		writer := gzip.NewWriter(&encoded)
+		if _, err := writer.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := ReadGzipped(bytes.NewReader(encoded.Bytes())); err == nil || !strings.Contains(err.Error(), "trailing bytes after root tag") {
+			t.Fatalf("gzip trailing payload error = %v, want trailing-data error", err)
+		}
+	})
+
+	t.Run("zlib", func(t *testing.T) {
+		var encoded bytes.Buffer
+		writer := zlib.NewWriter(&encoded)
+		if _, err := writer.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := ReadZlib(bytes.NewReader(encoded.Bytes())); err == nil || !strings.Contains(err.Error(), "trailing bytes after root tag") {
+			t.Fatalf("zlib trailing payload error = %v, want trailing-data error", err)
+		}
+	})
 }
 
 func TestUnmarshalRejectsExcessiveNestedLists(t *testing.T) {

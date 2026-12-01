@@ -485,11 +485,15 @@ func ReadGzipped(r io.Reader) (string, *CompoundTag, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if _, err := io.Copy(io.Discard, limited); err != nil {
+	trailing, err := io.Copy(io.Discard, limited)
+	if err != nil {
 		return "", nil, err
 	}
 	if limited.N == 0 {
 		return "", nil, fmt.Errorf("NBT payload exceeds maximum %d bytes", maxNBTBytes)
+	}
+	if trailing != 0 {
+		return "", nil, fmt.Errorf("NBT payload has %d trailing bytes after root tag", trailing)
 	}
 	return name, root, nil
 }
@@ -517,11 +521,15 @@ func ReadZlib(r io.Reader) (string, *CompoundTag, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if _, err := io.Copy(io.Discard, limited); err != nil {
+	trailing, err := io.Copy(io.Discard, limited)
+	if err != nil {
 		return "", nil, err
 	}
 	if limited.N == 0 {
 		return "", nil, fmt.Errorf("NBT payload exceeds maximum %d bytes", maxNBTBytes)
+	}
+	if trailing != 0 {
+		return "", nil, fmt.Errorf("NBT payload has %d trailing bytes after root tag", trailing)
 	}
 	return name, root, nil
 }
