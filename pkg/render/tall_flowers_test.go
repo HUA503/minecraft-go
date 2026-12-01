@@ -7,7 +7,11 @@ import (
 )
 
 func TestTallFlowerIconsMeshesAndUpperTextures(t *testing.T) {
-	for id := inventory.FirstTallFlower; id <= inventory.LastTallFlower; id++ {
+	ids := []int32{
+		inventory.FirstTallFlower, inventory.FirstTallFlower + 1, inventory.FirstTallFlower + 2,
+		inventory.FirstTallFlower + 3, inventory.ItemTallGrass, inventory.ItemLargeFern,
+	}
+	for _, id := range ids {
 		if _, ok := GetOfficialItemSprite(id); !ok {
 			t.Errorf("official tall flower icon is missing for block %d", id)
 		}

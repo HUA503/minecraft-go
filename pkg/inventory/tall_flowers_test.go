@@ -3,10 +3,13 @@ package inventory
 import "testing"
 
 func TestTallFlowerRegistryAndPairedStates(t *testing.T) {
-	names := []string{"sunflower", "lilac", "rose_bush", "peony"}
+	names := []string{"sunflower", "lilac", "rose_bush", "peony", "tall_grass", "large_fern"}
 	for index, name := range names {
-		id := FirstTallFlower + int32(index)
 		definition, ok := ExtendedBlockByName("minecraft:" + name)
+		id := definition.RuntimeID
+		if index < 4 {
+			id = FirstTallFlower + int32(index)
+		}
 		if !ok || definition.RuntimeID != id || definition.Category != CreativeNatural || definition.DropRuntimeID != id {
 			t.Errorf("tall flower %s definition = %+v, found=%v", name, definition, ok)
 		}
@@ -38,6 +41,18 @@ func TestTallFlowerRegistryAndPairedStates(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("tall flower %s missing from Natural creative tab", name)
+		}
+	}
+}
+
+func TestTallGrassAndLargeFernUseShearsAndSeedDrops(t *testing.T) {
+	for _, id := range []int32{ItemTallGrass, ItemLargeFern} {
+		definition, ok := ExtendedBlockByID(id)
+		if !ok || !definition.DropsNothing || !IsTallGrassOrLargeFern(id) {
+			t.Errorf("double grass block %d definition = %+v, found=%v", id, definition, ok)
+		}
+		if CreativeItemDisplayName(id) == "" || GetMaxStackSize(id) != 64 || !IsPlaceableBlock(id) {
+			t.Errorf("double grass block %d missing creative name, stack size or placement", id)
 		}
 	}
 }

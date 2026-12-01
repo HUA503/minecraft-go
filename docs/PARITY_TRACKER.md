@@ -5,6 +5,7 @@ Last checked: 2026-12-01 against the project's `vanillaCreativeTabOrder` and the
 ## Current batch
 
 - Reconnected the legacy cobweb block ID to the Java 26.3 Natural tab and official item/block texture. Cobwebs are placeable crossed-plane, non-blocking terrain; player and mob movement slows on contact, swords drop string, shears drop the cobweb, and hand breaking yields no item. The movement and drop rules have focused regressions; web placement support and exact vanilla tool-speed/enchantment behavior still need broader parity checks.
+- Added the Java 26.3 tall grass and large fern items as separate Natural entries. Both place as paired lower/upper crossed-plane blocks using official half textures, break together, and return their item with shears; without shears they only have the vanilla 1-in-8 wheat-seed drop chance. Enchantment-dependent loot and exact randomized block-state/placement rules remain incomplete.
 - Added all 22 Java 26.3 music-disc items to the Tools & Utilities catalog with official bundled sprites and non-stackable limits, raising the unique catalog from 1,183 to 1,205 and lowering unmatched direct references from 305 to 283 (Tools & Utilities: 72 to 50). The items are selectable, searchable, and render in inventory; jukebox insertion/ejection, playback, and persistence are not implemented.
 - Added 49 more concrete Tools & Utilities entries: fish/creature buckets, brush, name tag, lead, bundle, compass/clock/map, books, elytra, saddle/harness, control rods, boats/rafts, rails, minecarts and goat horn. Their official item sprites and stack sizes now appear in Creative inventory, taking the catalog to 1,254 and reducing unmatched direct references to 226. The redstone tab also gained eight shared rail/cart references, reducing its missing count from 39 to 31. The remaining Tools reference, `dyed_bundle`, is a color-family selector without its 16 component variants. Most of these entries still lack their gameplay systems (for example, entity buckets, vehicle entities, elytra flight, bundle storage, name-tag naming, and goat-horn sounds).
 - Expanded the `dyed_bundle` family into 16 color variants in Java creative-tab order, with official sprites and single-item limits. This removes the last unmapped Tools & Utilities reference and raises the catalog to 1,270 unique entries; the audit now tracks 1,545 entries and 225 unmatched names. Bundles now accept one item per right-click, enforce 64-unit capacity and nesting restrictions, return stored stacks through right-click, preserve contents in local `level.dat` saves, and show a fullness bar in inventory slots and the HUD. Creative inventory hover now previews stored icons and occupancy. Crafting with dye changes the bundle color while retaining contents and rejects same-color dye; the recipe still uses a hardcoded 16-dye mapping rather than Java 26.1's dye-component recipe format. Network/component interoperability, equivalent contents tooltip outside Creative, and complete parity remain missing.
@@ -52,13 +53,13 @@ Last checked: 2026-12-01 against the project's `vanillaCreativeTabOrder` and the
 
 ## Direct creative-tab mapping gaps
 
-The table counts concrete entries after expanding dyed bundles into their 16 creative variants; items present in more than one tab count more than once. Other unmatched names still include family selectors (for example wool, carpet, beds and banners), so the 224 unmapped references are not necessarily 224 missing item variants. This measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
+The table counts concrete entries after expanding dyed bundles into their 16 creative variants; items present in more than one tab count more than once. Other unmatched names still include family selectors (for example wool, carpet, beds and banners), so the 222 unmapped references are not necessarily 222 missing item variants. This measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
 
 | Category | Java 26.3 entries | Unmapped references |
 |---|---:|---:|
 | Building Blocks | 387 | 0 |
 | Colored Blocks | 177 | 11 |
-| Natural | 254 | 74 |
+| Natural | 254 | 72 |
 | Functional | 164 | 105 |
 | Redstone | 67 | 31 |
 | Tools & Utilities | 133 | 0 |
@@ -66,7 +67,7 @@ The table counts concrete entries after expanding dyed bundles into their 16 cre
 | Food & Drinks | 45 | 3 |
 | Ingredients | 151 | 0 |
 | Spawn Eggs | 89 | 0 |
-| **Total references** | **1,545** | **224** |
+| **Total references** | **1,545** | **222** |
 
 ## UI and runtime gaps
 
@@ -83,6 +84,7 @@ The table counts concrete entries after expanding dyed bundles into their 16 cre
 - `minecraft:husbandry/plant_seed` now appears in the advancement view and unlocks after wheat, carrot, potato or beetroot is successfully planted through the existing crop interaction. Invalid planting attempts do not grant it. Other farming and husbandry advancement triggers remain incomplete.
 - `minecraft:husbandry/balanced_diet` now records each positive-hunger food currently present in the local food registry and unlocks when every one has been successfully consumed. Per-item criterion IDs use the existing advancement save list. This is scoped to implemented food entries and is not yet the full Java food tag or vanilla advancement protocol sync.
 - The legacy cobweb block now maps as a Creative Natural item with the official sprite, crossed-plane rendering, pass-through collision, 0.25 horizontal/0.05 vertical movement scaling for players and mobs, sword-to-string drops and shears-to-cobweb drops. Focused inventory/render/simulation tests passed; full verification pending. GUI was not launched.
+- Tall grass and large fern now use the paired-state plant path, including separate top/bottom official textures and shears/seed drops. Inventory, render and simulation regressions passed; full tests, vet, native/Windows builds and diff checks passed. GUI was not launched.
 - Achievements/advancements, multiplayer synchronization, complete entity ecology, world generation and protocol interoperability are not at vanilla parity. Rabbit is implemented with six selectable adult coat textures plus the toast texture, passive roaming, hops, 3 health, 0–1 raw meat/hide and a base 10% rabbit-foot drop. Coat choice is deterministic from entity ID rather than vanilla biome/variant weights; toast has no name-tag trigger, and biome spawning, breeding, babies, Looting/fire-cooked drops and exact model/animation remain incomplete. Bat is implemented with the official texture, 6 health, free flight, daytime ceiling-hanging and a simplified natural cave spawn proxy (roofed two-block cavities below sea level, capped at eight nearby bats). Spawn selection does not yet check block light, local difficulty, biome, or vanilla spawn rates, and its model/movement/wing animation remain simplified. Most other spawn eggs still do not create their named entities.
 
 ## Verification log
@@ -91,6 +93,7 @@ The table counts concrete entries after expanding dyed bundles into their 16 cre
 - 2026-12-01 seed-planting advancement: successful crop planting now unlocks the `plant_seed` advancement. Focused tests, full tests, vet, native and Windows/amd64 builds, and diff checks passed. GUI was not launched.
 - 2026-12-01 balanced-diet advancement: successful consumption records a persistent per-item criterion; the advancement unlocks after all currently implemented positive-hunger food entries are eaten, while milk and non-food consumables are excluded. Full tests, `go vet ./...`, native and Windows/amd64 builds, and diff checks passed; GUI was not launched.
 - 2026-12-01 cobweb item and behavior: restored the legacy cobweb block to the Natural catalog, official item/world texture and crossed-plane mesh; added entity pass-through, cobweb movement slowdown, sword string drops and shears self-drops. Focused and full tests, `go vet ./...`, native and Windows/amd64 builds, and diff checks passed. GUI was not launched.
+- 2026-12-01 tall grass and large fern: added both missing Java 26.3 Natural entries as double-height plants with paired state rendering, official item/half textures, support checks, paired break behavior, shears item drops and a 1-in-8 seed drop without shears. Focused and full tests, `go vet ./...`, native build, Windows/amd64 client build and `git diff --check` passed. GUI was not launched.
 - 2026-12-01 offhand and armor durability bars: render regression verifies the shield durability fill in the standard player equipment/offhand slot; generic shield durability was also confirmed in the creative durability-bar path. `go test -count=1 ./...`, `go vet ./...`, native and Windows amd64 builds, and `git diff --check` passed. GUI was not launched.
 - 2026-12-01 shield durability and stale-state guard: regressions verify 336-point wear, breakage after the final block, no wear in Creative, and immediate damage after shield removal even before the next client input frame. `go test -count=1 ./...`, `go vet ./...`, native and Windows amd64 builds, and `git diff --check` passed. GUI was not launched.
 - 2026-12-01 shield blocking: focused simulation/client tests verify right-click hold/release, frontal versus rear attacks, hand validation and client-driven state snapshots; `go test -count=1 ./...`, `go vet ./...`, native and Windows amd64 builds, and `git diff --check` passed. GUI was not launched.

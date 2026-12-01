@@ -52,6 +52,8 @@ const (
 	FirstTallFlower        int32 = LastSmallFlower + 1
 	LastTallFlower         int32 = FirstTallFlower + 3
 	TallFlowerStateBase    int32 = 52000
+	ItemTallGrass          int32 = 16340
+	ItemLargeFern          int32 = 16341
 	FirstCarpetBlock       int32 = 19600
 	LastCarpetBlock        int32 = FirstCarpetBlock + 15
 	FirstCandleItem        int32 = 17133
@@ -255,14 +257,18 @@ func tallFlowerBlockDefinitions() []ExtendedBlockDefinition {
 		{"lilac", "丁香", "lilac_bottom", "lilac_top", "lilac_bottom"},
 		{"rose_bush", "玫瑰丛", "rose_bush_bottom", "rose_bush_top", "rose_bush_bottom"},
 		{"peony", "牡丹", "peony_bottom", "peony_top", "peony_bottom"},
+		{"tall_grass", "高草", "tall_grass_bottom", "tall_grass_top", "tall_grass_bottom"},
+		{"large_fern", "大型蕨", "large_fern_bottom", "large_fern_top", "large_fern_bottom"},
 	}
 	definitions := make([]ExtendedBlockDefinition, 0, len(flowers))
+	ids := [...]int32{FirstTallFlower, FirstTallFlower + 1, FirstTallFlower + 2, FirstTallFlower + 3, ItemTallGrass, ItemLargeFern}
 	for index, flower := range flowers {
-		id := FirstTallFlower + int32(index)
+		id := ids[index]
 		name := "minecraft:" + flower.name
 		definitions = append(definitions, ExtendedBlockDefinition{
 			RuntimeID: id, Name: name, TextureTop: flower.upper, TextureBottom: flower.lower, TextureSide: flower.lower, TextureItem: flower.icon,
 			Category: CreativeNatural, DropRuntimeID: id,
+			DropsNothing: id == ItemTallGrass || id == ItemLargeFern,
 		})
 		extendedBlockDisplayNames[name] = flower.display
 	}
@@ -1306,14 +1312,18 @@ func IsSmallFlower(runtimeID int32) bool {
 }
 
 func IsTallFlowerItem(itemID int32) bool {
-	return itemID >= FirstTallFlower && itemID <= LastTallFlower
+	return itemID >= FirstTallFlower && itemID <= LastTallFlower || itemID == ItemTallGrass || itemID == ItemLargeFern
+}
+
+func IsTallGrassOrLargeFern(itemID int32) bool {
+	return itemID == ItemTallGrass || itemID == ItemLargeFern
 }
 
 func IsTallFlowerBlock(blockID int32) bool {
 	if IsTallFlowerItem(blockID) {
 		return true
 	}
-	return blockID >= TallFlowerStateBase && blockID < TallFlowerStateBase+int32(LastTallFlower-FirstTallFlower+1)
+	return blockID >= TallFlowerStateBase && blockID < TallFlowerStateBase+6
 }
 
 // TallFlowerBlockState returns the lower item block or its paired upper-half state.
@@ -1324,7 +1334,13 @@ func TallFlowerBlockState(itemID int32, upper bool) (int32, bool) {
 	if !upper {
 		return itemID, true
 	}
-	return TallFlowerStateBase + itemID - FirstTallFlower, true
+	index := itemID - FirstTallFlower
+	if itemID == ItemTallGrass {
+		index = 4
+	} else if itemID == ItemLargeFern {
+		index = 5
+	}
+	return TallFlowerStateBase + index, true
 }
 
 // TallFlowerStateProperties resolves a double-height flower block state.
@@ -1332,10 +1348,17 @@ func TallFlowerStateProperties(blockID int32) (itemID int32, upper bool, ok bool
 	if IsTallFlowerItem(blockID) {
 		return blockID, false, true
 	}
-	if blockID < TallFlowerStateBase || blockID >= TallFlowerStateBase+int32(LastTallFlower-FirstTallFlower+1) {
+	if blockID < TallFlowerStateBase || blockID >= TallFlowerStateBase+6 {
 		return 0, false, false
 	}
-	return FirstTallFlower + blockID - TallFlowerStateBase, true, true
+	index := blockID - TallFlowerStateBase
+	if index < 4 {
+		return FirstTallFlower + index, true, true
+	}
+	if index == 4 {
+		return ItemTallGrass, true, true
+	}
+	return ItemLargeFern, true, true
 }
 
 // TallFlowerOtherHalf returns the paired block position offset and state.

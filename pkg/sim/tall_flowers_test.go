@@ -58,3 +58,55 @@ func TestBreakingTallFlowerSupportRemovesBothHalves(t *testing.T) {
 		t.Fatalf("support break yielded %d tall flower items, want 1", count)
 	}
 }
+
+func TestTallGrassAndLargeFernPlacementAndShearsDrops(t *testing.T) {
+	for _, itemID := range []int32{inventory.ItemTallGrass, inventory.ItemLargeFern} {
+		engine := NewEngine()
+		player := engine.AddPlayer("double-grass", [16]byte{byte(itemID)}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+		base := world.BlockPos{X: 0, Y: 64, Z: 0}
+		engine.SetBlock(base.X, base.Y-1, base.Z, inventory.ItemGrass)
+		upper, ok := inventory.TallFlowerBlockState(itemID, true)
+		if !ok || !engine.PlaceBlock(player.ID, base, itemID) {
+			t.Fatalf("placing double grass item %d failed", itemID)
+		}
+		if engine.GetBlock(base.X, base.Y, base.Z) != itemID || engine.GetBlock(base.X, base.Y+1, base.Z) != upper {
+			t.Fatalf("double grass %d did not create its lower and upper states", itemID)
+		}
+		if _, harvested := engine.BreakBlockWithTool(player.ID, world.BlockPos{X: base.X, Y: base.Y + 1, Z: base.Z}, inventory.ItemShears); !harvested {
+			t.Fatalf("breaking upper half of double grass %d with shears failed", itemID)
+		}
+		if engine.GetBlock(base.X, base.Y, base.Z) != 0 || engine.GetBlock(base.X, base.Y+1, base.Z) != 0 {
+			t.Fatalf("breaking double grass %d left one half behind", itemID)
+		}
+		drops := engine.GetItemDrops()
+		found := false
+		for _, drop := range drops {
+			if drop.ItemID == itemID && drop.Count == 1 {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("shears did not return double grass item %d: %+v", itemID, drops)
+		}
+	}
+}
+
+func TestTallGrassBreakWithoutShearsOnlyDropsSeeds(t *testing.T) {
+	for _, itemID := range []int32{inventory.ItemTallGrass, inventory.ItemLargeFern} {
+		engine := NewEngine()
+		player := engine.AddPlayer("double-grass-hand", [16]byte{byte(itemID)}, Vec3{X: 8, Y: 64, Z: 8})
+		base := world.BlockPos{X: 0, Y: 64, Z: 0}
+		upper, _ := inventory.TallFlowerBlockState(itemID, true)
+		engine.SetBlock(base.X, base.Y-1, base.Z, inventory.ItemGrass)
+		engine.SetBlock(base.X, base.Y, base.Z, itemID)
+		engine.SetBlock(base.X, base.Y+1, base.Z, upper)
+		if _, harvested := engine.BreakBlockWithTool(player.ID, base, inventory.ItemAir); !harvested {
+			t.Fatalf("breaking double grass %d by hand failed", itemID)
+		}
+		for _, drop := range engine.GetItemDrops() {
+			if drop.ItemID != 295 || drop.Count != 1 {
+				t.Fatalf("hand-breaking double grass %d produced non-vanilla drop %+v", itemID, drop)
+			}
+		}
+	}
+}

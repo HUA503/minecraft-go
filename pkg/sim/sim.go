@@ -1396,6 +1396,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				dropItem = inventory.ItemAir
 			}
 		}
+		if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
+			dropItem = e.tallGrassDrop(inventory.BlockItemForState(origBlock), toolID)
+		}
 
 		if dropItem != inventory.ItemAir {
 			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
@@ -1563,6 +1566,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		if definition.DropsOnlyWithShears {
 			dropItem = inventory.ItemAir
 		}
+	}
+	if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
+		dropItem = e.tallGrassDrop(inventory.BlockItemForState(origBlock), inventory.ItemAir)
 	}
 	switch origBlock {
 	case 14, 15, 16, 56, 73, 74, 129:
@@ -1838,6 +1844,9 @@ func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
 		return 0
 	}
 	flowerItem := inventory.BlockItemForState(flowerState)
+	if inventory.IsTallGrassOrLargeFern(flowerItem) {
+		flowerItem = e.tallGrassDrop(flowerItem, inventory.ItemAir)
+	}
 	itemID, upper, isTallFlower := inventory.TallFlowerStateProperties(flowerState)
 	if isTallFlower && !upper {
 		upperPos := world.BlockPos{X: above.X, Y: above.Y + 1, Z: above.Z}
@@ -1850,6 +1859,22 @@ func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
 		return flowerItem
 	}
 	return 0
+}
+
+func (e *Engine) tallGrassDrop(itemID, toolID int32) int32 {
+	if !inventory.IsTallGrassOrLargeFern(itemID) {
+		return inventory.ItemAir
+	}
+	if toolID == inventory.ItemShears {
+		return itemID
+	}
+	e.mu.Lock()
+	dropsSeed := e.nextRandomTickValueLocked()%8 == 0
+	e.mu.Unlock()
+	if dropsSeed {
+		return 295 // Wheat seeds.
+	}
+	return inventory.ItemAir
 }
 
 func (e *Engine) removeTallFlowerOtherHalf(pos world.BlockPos, blockID int32) {
