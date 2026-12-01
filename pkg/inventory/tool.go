@@ -105,6 +105,15 @@ func GetToolProperties(itemID int32) (ToolProperties, bool) {
 	return props, ok
 }
 
+func IsSwordItem(itemID int32) bool {
+	switch itemID {
+	case ItemWoodenSword, ItemStoneSword, ItemCopperSword, ItemIronSword, ItemDiamondSword, ItemGoldenSword, ItemNetheriteSword:
+		return true
+	default:
+		return false
+	}
+}
+
 // BlockRequiredHarvestLevel specifies the minimum tool tier needed to harvest item drops.
 var BlockRequiredHarvestLevel = map[int32]int{
 	ItemStone:       0, // Any pickaxe

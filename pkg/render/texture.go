@@ -992,6 +992,7 @@ func initOfficialBlockTextures() {
 	loadSingle(4, "cobblestone")
 	loadSingle(5, "oak_planks")
 	loadSingle(6, "oak_sapling")
+	loadSingle(inventory.ItemCobweb, "cobweb")
 	loadBlock(60, "farmland", "dirt", "dirt")
 	for moisture := 0; moisture <= 7; moisture++ {
 		state := inventory.FarmlandBlockState(moisture)

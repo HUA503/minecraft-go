@@ -164,6 +164,7 @@ const (
 	ItemOakSlab       int32 = 126
 	ItemStoneSlab     int32 = 44
 	ItemLadder        int32 = 65
+	ItemCobweb        int32 = 30
 	ItemSnowball      int32 = 332
 	ItemBrick         int32 = 336
 	ItemClayBall      int32 = 337
@@ -186,7 +187,7 @@ func IsPlaceableBlock(itemID int32) bool {
 	case ItemStone, ItemGrass, ItemDirt, ItemCobblestone, ItemOakPlanks, 60,
 		ItemStonePressurePlate, ItemOakPressurePlate, ItemStoneButton, ItemOakButton,
 		6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, ItemOakLog, 18, 19, 20, 21, 22, 23, 24, 35, 43,
-		31, 32, 33, 37, 38, ItemGoldBlock, ItemIronBlock, ItemStoneSlab, 45, 46, 47, 48, 49, ItemTorch, 52, ItemChest, 56, ItemDiamondBlock, ItemCraftingTable, ItemFurnace,
+		ItemCobweb, 31, 32, 33, 37, 38, ItemGoldBlock, ItemIronBlock, ItemStoneSlab, 45, 46, 47, 48, 49, ItemTorch, 52, ItemChest, 56, ItemDiamondBlock, ItemCraftingTable, ItemFurnace,
 		25, 65, 73, 74, 79, 80, 81, 82, 83, 84, 86, 87, 88, 89, 90, 91, 98, 103, 111, 112, 119, 120, 121, 122, 123, 124, 126, 129, 133, 138, 150, 152, 153, 154, 155, 159, 165, 168, 169, 170, 172, 173, 174, 179, 324, 330:
 		return true
 	default:

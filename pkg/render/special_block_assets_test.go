@@ -79,6 +79,27 @@ func TestJava263IronChainHasOfficialSpriteAndAxisMeshes(t *testing.T) {
 	}
 }
 
+func TestCobwebUsesOfficialInventoryAndWorldTexture(t *testing.T) {
+	if got := GetOfficialItemTextureName(inventory.ItemCobweb); got != "cobweb" {
+		t.Fatalf("cobweb texture name = %q, want cobweb", got)
+	}
+	if _, ok := GetOfficialItemSprite(inventory.ItemCobweb); !ok {
+		t.Fatal("cobweb has no official inventory sprite")
+	}
+	if Textures[inventory.ItemCobweb] == nil || !IsFoliage(inventory.ItemCobweb) {
+		t.Fatal("cobweb is missing its world texture or crossed-plane model")
+	}
+	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		if x == 0 && y == 0 && z == 0 {
+			return inventory.ItemCobweb
+		}
+		return 0
+	}, 0, 0, 0)
+	if len(mesh.Vertices) != 8 || len(mesh.Indices) != 24 {
+		t.Fatalf("cobweb mesh has %d vertices/%d indices, want crossed planes 8/24", len(mesh.Vertices), len(mesh.Indices))
+	}
+}
+
 func TestJava263WeightedPressurePlatesHaveVanillaTextures(t *testing.T) {
 	for _, tc := range []struct {
 		id      int32

@@ -118,7 +118,7 @@ func IsFoliage(blockID int32) bool {
 		return true
 	}
 	switch blockID {
-	case 6, 31, 32, 37, 38, 50, 65, 83:
+	case inventory.ItemCobweb, 6, 31, 32, 37, 38, 50, 65, 83:
 		return true
 	default:
 		return false

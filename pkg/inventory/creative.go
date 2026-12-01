@@ -389,7 +389,7 @@ func creativeItemRegistryName(itemID int32) string {
 // IDs to modern vanilla names for creative search. These IDs remain internal
 // runtime IDs; this map does not claim protocol or save-format compatibility.
 var legacyCreativeRegistryNames = map[int32]string{
-	1: "stone", 2: "grass_block", 3: "dirt", 4: "cobblestone", 5: "oak_planks", 6: "oak_sapling", 7: "bedrock", 60: "farmland",
+	1: "stone", 2: "grass_block", 3: "dirt", 4: "cobblestone", 5: "oak_planks", 6: "oak_sapling", 7: "bedrock", 30: "cobweb", 60: "farmland",
 	70: "stone_pressure_plate", 72: "oak_pressure_plate", 77: "stone_button", 143: "oak_button",
 	12: "sand", 13: "gravel", 14: "gold_ore", 15: "iron_ore",
 	16: "coal_ore", 17: "oak_log", 18: "oak_leaves", 19: "sponge", 20: "glass", 21: "birch_leaves", 22: "spruce_log",
@@ -424,7 +424,7 @@ var legacyCreativeRegistryNames = map[int32]string{
 }
 
 var creativeCatalog = []CreativeItem{
-	{1, "石头", CreativeBlocks}, {2, "草方块", CreativeBlocks}, {3, "泥土", CreativeBlocks}, {4, "圆石", CreativeBlocks}, {60, "耕地", CreativeNatural},
+	{1, "石头", CreativeBlocks}, {2, "草方块", CreativeBlocks}, {3, "泥土", CreativeBlocks}, {4, "圆石", CreativeBlocks}, {ItemCobweb, "蜘蛛网", CreativeNatural}, {60, "耕地", CreativeNatural},
 	{ItemStonePressurePlate, "石质压力板", CreativeRedstone}, {ItemOakPressurePlate, "橡木压力板", CreativeRedstone},
 	{ItemStoneButton, "石质按钮", CreativeRedstone}, {ItemOakButton, "橡木按钮", CreativeRedstone},
 	{5, "橡木木板", CreativeBlocks}, {6, "橡木树苗", CreativeNatural}, {7, "基岩", CreativeBlocks},

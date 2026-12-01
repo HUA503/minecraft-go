@@ -1429,6 +1429,43 @@ func TestMovementCollisionNoClipping(t *testing.T) {
 	}
 }
 
+func TestCobwebPassesCollisionAndSlowsPlayerMovement(t *testing.T) {
+	if IsSolidBlock(inventory.ItemCobweb) {
+		t.Fatal("cobweb incorrectly blocks entity collision")
+	}
+	engine := NewEngine()
+	engine.SetBlock(8, 64, 8, inventory.ItemCobweb)
+	player := engine.AddPlayer("cobweb", [16]byte{}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	position, _, _ := engine.MovePlayerRelative(player.ID, Vec3{X: 1, Y: -1, Z: 0}, 0, 0)
+	if math.Abs(position.X-8.75) > 1e-6 || math.Abs(position.Y-63.95) > 1e-6 {
+		t.Fatalf("movement through cobweb ended at %+v, want x=8.75 y=63.95", position)
+	}
+}
+
+func TestCobwebDropsMatchShearsAndSwordTools(t *testing.T) {
+	tests := []struct {
+		name string
+		tool int32
+		want int32
+	}{
+		{name: "hand", tool: inventory.ItemAir, want: inventory.ItemAir},
+		{name: "sword", tool: inventory.ItemIronSword, want: inventory.ItemString},
+		{name: "shears", tool: inventory.ItemShears, want: inventory.ItemCobweb},
+	}
+	for index, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			player := engine.AddPlayer("cobweb-drop", [16]byte{byte(index + 1)}, Vec3{X: 8, Y: 64, Z: 8})
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.ItemCobweb)
+			drop, harvested := engine.BreakBlockWithTool(player.ID, pos, test.tool)
+			if !harvested || drop != test.want {
+				t.Fatalf("break cobweb with %s returned drop=%d harvested=%v, want drop=%d harvested=true", test.name, drop, harvested, test.want)
+			}
+		})
+	}
+}
+
 func TestAuthenticMiningAndToolProgression(t *testing.T) {
 	eng := NewEngine()
 	player := eng.AddPlayer("Miner", [16]byte{9}, Vec3{X: 0, Y: 64, Z: 0})

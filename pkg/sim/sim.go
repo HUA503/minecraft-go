@@ -1373,6 +1373,13 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			dropItem = inventory.ItemFurnace
 		case 31: // Tall Grass -> Wheat Seeds
 			dropItem = 295
+		case inventory.ItemCobweb:
+			dropItem = inventory.ItemAir
+			if toolID == inventory.ItemShears {
+				dropItem = inventory.ItemCobweb
+			} else if inventory.IsSwordItem(toolID) {
+				dropItem = inventory.ItemString
+			}
 		case 37, 38, 45, 49, 50, 87, 89, 121, 150:
 			dropItem = origBlock
 		}
@@ -1530,6 +1537,8 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		dropItem = inventory.ItemLapisLazuli
 	case 129: // Emerald Ore -> Emerald
 		dropItem = inventory.ItemEmerald
+	case inventory.ItemCobweb:
+		dropItem = inventory.ItemAir
 	}
 	if inventory.IsFarmland(origBlock) {
 		dropItem = inventory.ItemDirt
@@ -2467,6 +2476,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	impactVelocityY := p.Velocity.Y
 	e.mu.Unlock()
 
+	delta, inCobweb := movementThroughCobweb(oldPos, delta, 0.3, 1.8, e.GetBlock)
 	resolvedPos, ground, hitCeiling := ResolveMovementCollisionForBlocks(oldPos, delta, e.GetBlock)
 	shelfBounce := ground && !sneaking && impactVelocityY < -0.5 &&
 		shelfMushroomLandingAt(resolvedPos, e.GetBlock)
@@ -2483,7 +2493,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 
 	e.mu.Lock()
 	if p, ok := e.Players[id]; ok && p.IsAlive {
-		if inLiquid {
+		if inLiquid || inCobweb {
 			p.FallDistance = 0
 		} else if ground {
 			p.Velocity.Y = 0
