@@ -42,6 +42,7 @@ type PlayerEntity struct {
 	FallDistance   float32
 	HurtTimer      int // Damage immunity cooldown (10 ticks / 0.5s in Minecraft Java Edition)
 	IsAlive        bool
+	ShieldBlocking bool
 	ClientDriven   bool
 	GameMode       int // 0: Survival, 1: Creative, 2: Adventure, 3: Spectator
 	Inventory      *inventory.PlayerInventory
@@ -376,6 +377,34 @@ func (e *Engine) UpdateClientPlayerSnapshot(id int32, pos Vec3, gameMode int) {
 		snapshot.GameMode = gameMode
 		e.clientPlayers[id] = snapshot
 	}
+}
+
+// SetPlayerShieldBlocking updates whether a player is actively using a shield.
+// Blocking is cleared if the shield is no longer in either usable hand.
+func (e *Engine) SetPlayerShieldBlocking(id int32, blocking bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[id]
+	if player == nil {
+		return
+	}
+	player.ShieldBlocking = blocking && playerHasShield(player)
+	if snapshot, ok := e.clientPlayers[id]; ok {
+		snapshot.ShieldBlocking = player.ShieldBlocking
+		e.clientPlayers[id] = snapshot
+	}
+}
+
+func playerHasShield(player *PlayerEntity) bool {
+	if player == nil || player.Inventory == nil {
+		return false
+	}
+	if player.Inventory.Offhand.ItemID == inventory.ItemShield && player.Inventory.Offhand.Count > 0 {
+		return true
+	}
+	selected := player.Inventory.SelectedHotbar
+	return selected >= 0 && selected < 9 &&
+		player.Inventory.Slots[selected].ItemID == inventory.ItemShield && player.Inventory.Slots[selected].Count > 0
 }
 
 func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
@@ -2209,6 +2238,43 @@ func (e *Engine) DamagePlayer(id int32, amount float32, reason string) {
 	e.mu.Lock()
 	e.applyPlayerDamageLocked(e.Players[id], amount, reason)
 	e.mu.Unlock()
+}
+
+// DamagePlayerFrom applies damage with its source position so directional
+// defenses such as shields can distinguish frontal hits from attacks behind.
+func (e *Engine) DamagePlayerFrom(id int32, amount float32, reason string, source Vec3) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[id]
+	if player != nil && player.ShieldBlocking && playerHasShield(player) && shieldBlocksDamageReason(reason) && shieldFacesSource(player, source) {
+		return
+	}
+	e.applyPlayerDamageLocked(player, amount, reason)
+}
+
+func shieldBlocksDamageReason(reason string) bool {
+	switch reason {
+	case "void", "command", "fatal", "fall", "starvation", "magic", "poison", "wither", "drowning", "suffocation":
+		return false
+	default:
+		return true
+	}
+}
+
+func shieldFacesSource(player *PlayerEntity, source Vec3) bool {
+	if player == nil || !validPlayerKinematics(source, 0, 0) ||
+		math.IsNaN(float64(player.Yaw)) || math.IsInf(float64(player.Yaw), 0) {
+		return false
+	}
+	dx, dz := source.X-player.Position.X, source.Z-player.Position.Z
+	length := math.Hypot(dx, dz)
+	if length < 1e-9 {
+		return false
+	}
+	yaw := float64(player.Yaw) * math.Pi / 180
+	forwardX, forwardZ := math.Sin(yaw), math.Cos(yaw)
+	// Java shields cover a 100-degree horizontal arc in front of the player.
+	return (forwardX*dx+forwardZ*dz)/length >= math.Cos(100*math.Pi/180)
 }
 
 func (e *Engine) RespawnPlayer(id int32, spawnPos Vec3) {

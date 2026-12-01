@@ -321,7 +321,7 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 		mobChest := m.Position.Add(Vec3{Y: 1.2})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
 		if hasLineOfSight(engine, mobChest, playerChest) {
-			engine.DamagePlayer(player.ID, 3.0, "zombie")
+			engine.DamagePlayerFrom(player.ID, 3.0, "zombie", m.Position)
 			m.AttackCooldown = 20 // 1 attack per second
 		}
 	}
@@ -369,7 +369,7 @@ func (m *MobEntity) tickSkeletonAI(engine *Engine, player *PlayerEntity, dist fl
 		mobEye := m.Position.Add(Vec3{Y: 1.6})
 		playerEye := player.Position.Add(Vec3{Y: 1.62})
 		if hasLineOfSight(engine, mobEye, playerEye) {
-			engine.DamagePlayer(player.ID, 4.0, "skeleton_arrow")
+			engine.DamagePlayerFrom(player.ID, 4.0, "skeleton_arrow", m.Position)
 			m.AttackCooldown = 30
 		}
 	}
@@ -425,7 +425,7 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 			m.IsAlive = false
 			m.Health = 0
 			// Explode in 3.0 block radius, dealing damage and breaking blocks
-			engine.DamagePlayer(player.ID, 20.0, "explosion")
+			engine.DamagePlayerFrom(player.ID, 20.0, "explosion", m.Position)
 			cx := int32(math.Floor(m.Position.X))
 			cy := int32(math.Floor(m.Position.Y))
 			cz := int32(math.Floor(m.Position.Z))
@@ -608,7 +608,7 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 		mobEye := m.Position.Add(Vec3{Y: 2.4})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
 		if hasLineOfSight(engine, mobEye, playerChest) {
-			engine.DamagePlayer(player.ID, 6.0, "enderman")
+			engine.DamagePlayerFrom(player.ID, 6.0, "enderman", m.Position)
 			m.AttackCooldown = 20
 		}
 	}
@@ -688,7 +688,7 @@ func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist floa
 		mobChest := m.Position.Add(Vec3{Y: 0.5})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
 		if hasLineOfSight(engine, mobChest, playerChest) {
-			engine.DamagePlayer(player.ID, 3.0, "spider")
+			engine.DamagePlayerFrom(player.ID, 3.0, "spider", m.Position)
 			m.AttackCooldown = 20
 		}
 	}

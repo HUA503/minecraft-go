@@ -74,3 +74,43 @@ func TestTotemDoesNotPreventVoidDeathOrRemainConsumed(t *testing.T) {
 		t.Fatalf("void damage consumed totem: %+v", player.Inventory.Offhand)
 	}
 }
+
+func TestShieldBlocksFrontalDamageButNotAttacksFromBehind(t *testing.T) {
+	for _, testCase := range []struct {
+		name       string
+		source     Vec3
+		wantHealth float32
+	}{
+		{name: "front", source: Vec3{X: 0.5, Y: 65, Z: 2.5}, wantHealth: 20},
+		{name: "behind", source: Vec3{X: 0.5, Y: 65, Z: -1.5}, wantHealth: 17},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			engine := NewEngine()
+			player := engine.AddPlayer("shield", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+			player.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1}
+			engine.SetPlayerClientDriven(player.ID, true)
+			engine.SetPlayerShieldBlocking(player.ID, true)
+			engine.DamagePlayerFrom(player.ID, 3, "zombie", testCase.source)
+
+			if player.Health != testCase.wantHealth {
+				t.Fatalf("health after %s attack = %v, want %v", testCase.name, player.Health, testCase.wantHealth)
+			}
+			players := engine.GetPlayerList()
+			if len(players) != 1 || !players[0].ShieldBlocking {
+				t.Fatalf("client snapshot lost shield blocking state: %+v", players)
+			}
+		})
+	}
+}
+
+func TestShieldBlockingRequiresShieldStillInHand(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("shield-removed", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1}
+	engine.SetPlayerShieldBlocking(player.ID, true)
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{}
+	engine.DamagePlayerFrom(player.ID, 3, "zombie", Vec3{X: 0.5, Y: 65, Z: 2.5})
+	if player.Health != 17 {
+		t.Fatalf("damage was blocked after shield left the hand: health=%v, want 17", player.Health)
+	}
+}

@@ -10,6 +10,31 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/sound"
 )
 
+// updateShieldUse owns held secondary-button input while a shield is in either
+// hand, preventing the same press from also activating or placing a target.
+func (c *Client) updateShieldUse(isRightDown bool) bool {
+	if !playerInventoryHasShield(c.player.Inventory) {
+		c.engine.SetPlayerShieldBlocking(c.player.ID, false)
+		return false
+	}
+	usingGameplayUI := c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen ||
+		c.showPauseMenu || c.showAdvancementsGUI
+	c.engine.SetPlayerShieldBlocking(c.player.ID, isRightDown && c.isLocal && !usingGameplayUI)
+	return true
+}
+
+func playerInventoryHasShield(inv *inventory.PlayerInventory) bool {
+	if inv == nil {
+		return false
+	}
+	if inv.Offhand.ItemID == inventory.ItemShield && inv.Offhand.Count > 0 {
+		return true
+	}
+	selected := inv.SelectedHotbar
+	return selected >= 0 && selected < len(inv.Slots[:9]) &&
+		inv.Slots[selected].ItemID == inventory.ItemShield && inv.Slots[selected].Count > 0
+}
+
 // updateSpearCharge owns secondary-button spear input. Returning true prevents
 // the same button press from placing blocks or interacting with containers.
 func (c *Client) updateSpearCharge(isRightDown bool) bool {

@@ -4,7 +4,24 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/sim"
 )
+
+func TestRightClickRaisesAndLowersShield(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("shield-input", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1}
+	client := &Client{player: player, engine: engine, isLocal: true}
+
+	client.UpdateRightClick(true, 0.05)
+	if !player.ShieldBlocking {
+		t.Fatal("holding right click with an offhand shield did not raise it")
+	}
+	client.UpdateRightClick(false, 0.05)
+	if player.ShieldBlocking {
+		t.Fatal("releasing right click did not lower the shield")
+	}
+}
 
 func TestMaceSmashBonusThresholdAndFallResetInputs(t *testing.T) {
 	for _, tc := range []struct {

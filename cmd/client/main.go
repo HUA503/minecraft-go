@@ -3587,6 +3587,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return
 	}
+	if c.updateShieldUse(isRightDown) {
+		return
+	}
 	if c.updateSpearCharge(isRightDown) {
 		return
 	}
