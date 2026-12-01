@@ -1408,20 +1408,27 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		if dropItem != inventory.ItemAir {
 			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
 			dropCount := e.rollBlockDropCount(origBlock)
+			if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
+				// Their seed drop is selected separately; their block definition has
+				// no fixed drop count, so the random seed was otherwise spawned at 0.
+				dropCount = 1
+			}
 			if _, candleCount, _, isCandle := inventory.CandleStateProperties(origBlock); isCandle {
 				dropCount = candleCount
 			}
-			e.mu.Lock()
-			e.nextItemDropID++
-			e.ItemDrops[e.nextItemDropID] = &ItemDrop{
-				ID:          e.nextItemDropID,
-				ItemID:      dropItem,
-				Count:       dropCount,
-				Position:    dropPos,
-				Velocity:    Vec3{X: 0, Y: 0.18, Z: 0},
-				PickupDelay: 0.4,
+			if dropCount > 0 {
+				e.mu.Lock()
+				e.nextItemDropID++
+				e.ItemDrops[e.nextItemDropID] = &ItemDrop{
+					ID:          e.nextItemDropID,
+					ItemID:      dropItem,
+					Count:       dropCount,
+					Position:    dropPos,
+					Velocity:    Vec3{X: 0, Y: 0.18, Z: 0},
+					PickupDelay: 0.4,
+				}
+				e.mu.Unlock()
 			}
-			e.mu.Unlock()
 		}
 	}
 

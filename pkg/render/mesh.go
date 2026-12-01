@@ -223,14 +223,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 
 func addSporeBlossomMesh(mesh *Mesh, x, y, z int32) {
 	fx, fy, fz := float32(x), float32(y), float32(z)
-	petalBase := len(mesh.Vertices)
-	addCrossedQuads(mesh, x, y, z, inventory.ItemSporeBlossom)
-	for i := petalBase; i < len(mesh.Vertices); i++ {
-		vertex := &mesh.Vertices[i]
-		vertex.X = fx + 0.5 + (vertex.X-(fx+0.5))*0.55
-		vertex.Z = fz + 0.5 + (vertex.Z-(fz+0.5))*0.55
-		vertex.Y = fy + 0.2 + (vertex.Y-fy)*0.42
-	}
+	// The flower head faces down: use two thin horizontal petal planes rather
+	// than the vertical crossed planes used by ground plants.
+	addHorizontalSporePetal(mesh, fx+0.12, fy+0.24, fz+0.27, fx+0.88, fz+0.73)
+	addHorizontalSporePetal(mesh, fx+0.27, fy+0.27, fz+0.12, fx+0.73, fz+0.88)
 	stemBase := len(mesh.Vertices)
 	addCrossedQuads(mesh, x, y, z, inventory.SporeBlossomStemTextureID)
 	for i := stemBase; i < len(mesh.Vertices); i++ {
@@ -239,6 +235,20 @@ func addSporeBlossomMesh(mesh *Mesh, x, y, z int32) {
 		vertex.Z = fz + 0.5 + (vertex.Z-(fz+0.5))*0.18
 		vertex.Y = fy + 0.55 + (vertex.Y-fy)*0.45
 	}
+}
+
+func addHorizontalSporePetal(mesh *Mesh, x0, y, z0, x1, z1 float32) {
+	base := uint32(len(mesh.Vertices))
+	mesh.Vertices = append(mesh.Vertices,
+		Vertex{X: x0, Y: y, Z: z0, U: 0, V: 0, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: x0, Y: y, Z: z1, U: 0, V: 1, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: x1, Y: y, Z: z1, U: 1, V: 1, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: x1, Y: y, Z: z0, U: 1, V: 0, NormalY: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 2, LightingMult: 0.95},
+	)
+	mesh.Indices = append(mesh.Indices,
+		base, base+1, base+2, base, base+2, base+3,
+		base+2, base+1, base, base+3, base+2, base,
+	)
 }
 
 func addPaneMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox, getBlock func(int32, int32, int32) int32) {

@@ -94,6 +94,7 @@ func TestTallGrassAndLargeFernPlacementAndShearsDrops(t *testing.T) {
 func TestTallGrassBreakWithoutShearsOnlyDropsSeeds(t *testing.T) {
 	for _, itemID := range []int32{inventory.ItemTallGrass, inventory.ItemLargeFern} {
 		engine := NewEngine()
+		engine.randomTickState = randomStateForNextValueRemainder(0, 8)
 		player := engine.AddPlayer("double-grass-hand", [16]byte{byte(itemID)}, Vec3{X: 8, Y: 64, Z: 8})
 		base := world.BlockPos{X: 0, Y: 64, Z: 0}
 		upper, _ := inventory.TallFlowerBlockState(itemID, true)
@@ -107,6 +108,18 @@ func TestTallGrassBreakWithoutShearsOnlyDropsSeeds(t *testing.T) {
 			if drop.ItemID != 295 || drop.Count != 1 {
 				t.Fatalf("hand-breaking double grass %d produced non-vanilla drop %+v", itemID, drop)
 			}
+		}
+	}
+}
+
+func randomStateForNextValueRemainder(want, modulus uint64) uint64 {
+	for seed := uint64(1); ; seed++ {
+		x := seed
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		if x%modulus == want {
+			return seed
 		}
 	}
 }
