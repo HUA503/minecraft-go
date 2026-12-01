@@ -23,6 +23,21 @@ func TestSmallFlowerPlacementRequiresFlowerSoil(t *testing.T) {
 	}
 }
 
+func TestTorchflowerAndEyeblossomsPlaceAndDropAsFlowers(t *testing.T) {
+	for _, id := range []int32{inventory.ItemTorchflower, inventory.ItemClosedEyeblossom, inventory.ItemOpenEyeblossom} {
+		engine := NewEngine()
+		player := engine.AddPlayer("new-flower", [16]byte{byte(id)}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+		engine.SetBlock(0, 63, 0, inventory.ItemGrass)
+		pos := world.BlockPos{X: 0, Y: 64, Z: 0}
+		if !engine.PlaceBlock(player.ID, pos, id) {
+			t.Fatalf("placing flower %d on grass failed", id)
+		}
+		if got := engine.BreakBlock(player.ID, pos); got != id {
+			t.Fatalf("breaking flower %d returned %d, want its own item", id, got)
+		}
+	}
+}
+
 func TestMushroomsPlaceAndDropAsNaturalPlants(t *testing.T) {
 	plants := []struct {
 		id        int32

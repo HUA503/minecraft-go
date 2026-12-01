@@ -11,7 +11,8 @@ func TestSmallFlowerCreativeIconsAndCrossedQuads(t *testing.T) {
 	for id := inventory.FirstSmallFlower; id <= inventory.LastSmallFlower; id++ {
 		ids = append(ids, id)
 	}
-	ids = append(ids, inventory.ItemDandelion, inventory.ItemPoppy, inventory.ItemWitherRose, inventory.ItemBrownMushroom, inventory.ItemRedMushroom,
+	ids = append(ids, inventory.ItemDandelion, inventory.ItemPoppy, inventory.ItemWitherRose,
+		inventory.ItemTorchflower, inventory.ItemClosedEyeblossom, inventory.ItemOpenEyeblossom, inventory.ItemBrownMushroom, inventory.ItemRedMushroom,
 		inventory.ItemCrimsonFungus, inventory.ItemWarpedFungus, inventory.ItemCrimsonRoots, inventory.ItemWarpedRoots, inventory.ItemNetherSprouts)
 	for _, id := range ids {
 		if _, ok := GetOfficialItemSprite(id); !ok {

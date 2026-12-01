@@ -49,6 +49,9 @@ const (
 	ItemDandelion          int32 = 16321
 	ItemPoppy              int32 = 16322
 	ItemWitherRose         int32 = 16323
+	ItemTorchflower        int32 = 16324
+	ItemClosedEyeblossom   int32 = 16325
+	ItemOpenEyeblossom     int32 = 16326
 	FirstTallFlower        int32 = LastSmallFlower + 1
 	LastTallFlower         int32 = FirstTallFlower + 3
 	TallFlowerStateBase    int32 = 52000
@@ -237,7 +240,8 @@ func smallFlowerBlockDefinitions() []ExtendedBlockDefinition {
 		id      int32
 		name    string
 		display string
-	}{{ItemDandelion, "dandelion", "蒲公英"}, {ItemPoppy, "poppy", "虞美人"}, {ItemWitherRose, "wither_rose", "凋灵玫瑰"}} {
+	}{{ItemDandelion, "dandelion", "蒲公英"}, {ItemPoppy, "poppy", "虞美人"}, {ItemWitherRose, "wither_rose", "凋灵玫瑰"},
+		{ItemTorchflower, "torchflower", "火把花"}, {ItemClosedEyeblossom, "closed_eyeblossom", "闭合眼眸花"}, {ItemOpenEyeblossom, "open_eyeblossom", "开放眼眸花"}} {
 		name := "minecraft:" + flower.name
 		definitions = append(definitions, ExtendedBlockDefinition{
 			RuntimeID: flower.id, Name: name, TextureTop: flower.name, TextureBottom: flower.name,
@@ -1308,6 +1312,7 @@ func IsFlowerPlantBlock(blockID int32) bool {
 func IsSmallFlower(runtimeID int32) bool {
 	return runtimeID >= FirstSmallFlower && runtimeID <= LastSmallFlower ||
 		runtimeID == ItemDandelion || runtimeID == ItemPoppy || runtimeID == ItemWitherRose ||
+		runtimeID == ItemTorchflower || runtimeID == ItemClosedEyeblossom || runtimeID == ItemOpenEyeblossom ||
 		runtimeID >= ItemBrownMushroom && runtimeID <= ItemNetherSprouts
 }
 
