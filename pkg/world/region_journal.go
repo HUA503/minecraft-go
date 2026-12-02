@@ -37,7 +37,7 @@ func encodeRegionJournalRecord(state byte, transaction regionTransaction) []byte
 
 func decodeRegionJournalRecord(record []byte) (byte, regionTransaction, bool) {
 	if len(record) != regionJournalRecordSize || string(record[:4]) != "MCT1" ||
-		binary.BigEndian.Uint32(record[24:28]) != crc32.ChecksumIEEE(record[:24]) {
+		record[5] != 0 || binary.BigEndian.Uint32(record[24:28]) != crc32.ChecksumIEEE(record[:24]) {
 		return 0, regionTransaction{}, false
 	}
 	state := record[4]
@@ -52,7 +52,22 @@ func decodeRegionJournalRecord(record []byte) (byte, regionTransaction, bool) {
 	copy(transaction.newLocation[:], record[12:16])
 	copy(transaction.oldTimestamp[:], record[16:20])
 	copy(transaction.newTimestamp[:], record[20:24])
+	if !validRegionLocation(transaction.oldLocation) || !validRegionLocation(transaction.newLocation) {
+		return 0, regionTransaction{}, false
+	}
 	return state, transaction, true
+}
+
+// validRegionLocation checks the location-table encoding before a journal can
+// replay it into the region header. Empty slots must be all-zero; allocated
+// chunks must begin after the 8 KiB header and reserve at least one sector.
+func validRegionLocation(location [4]byte) bool {
+	offset := int(location[0])<<16 | int(location[1])<<8 | int(location[2])
+	sectors := int(location[3])
+	if offset == 0 {
+		return sectors == 0
+	}
+	return offset >= 2 && sectors > 0
 }
 
 func sameRegionTransaction(a, b regionTransaction) bool {
