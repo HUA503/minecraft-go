@@ -7,6 +7,7 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
+	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
 
 func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
@@ -67,6 +68,31 @@ func TestObsidianAndLavaBucketAdvancementsFollowObtainedItems(t *testing.T) {
 		if !exists || !node.Unlocked {
 			t.Errorf("advancement screen node %s missing or locked: %+v", id, node)
 		}
+	}
+}
+
+func TestEnteringNetherUnlocksStoryAndDimensionAdvancements(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("nether-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	client := &Client{
+		engine:       engine,
+		player:       player,
+		camera:       &render.Camera{},
+		advancements: make(map[string]bool),
+	}
+	client.SwitchDimension(gen.DimensionNether)
+
+	for _, id := range []string{"minecraft:story/enter_the_nether", "minecraft:nether/root"} {
+		if !client.advancements[id] {
+			t.Errorf("entering the Nether did not unlock %s", id)
+		}
+	}
+	nodes := make(map[string]render.AdvancementNode)
+	for _, node := range client.advancementNodes() {
+		nodes[node.ID] = node
+	}
+	if node, exists := nodes["minecraft:story/enter_the_nether"]; !exists || !node.Unlocked {
+		t.Errorf("story advancement node is missing or locked: %+v", node)
 	}
 }
 

@@ -1494,6 +1494,7 @@ func (c *Client) SwitchDimension(dim gen.Dimension) {
 	var newPos sim.Vec3
 	switch dim {
 	case gen.DimensionNether:
+		c.UnlockAdvancement("minecraft:story/enter_the_nether", "我们需要再深入些")
 		c.UnlockAdvancement("minecraft:nether/root", "进入下界")
 		newPos = sim.Vec3{X: 0.5, Y: 66.0, Z: 0.5}
 		c.AddChatMessage("[Dimension] Entered the Nether. Beware the lava seas!")
@@ -3241,6 +3242,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 4},
 		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 3, 4},
 		{"minecraft-go:story/place_crafting_table", "搭建工作台", "minecraft:story/mine_wood", "minecraft", "Minecraft", 3, 1},
+		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 5},
 		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 4, 4},
 		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
 		{"minecraft:end/kill_dragon", "解放末地", "", "end", "末地", 2, 0},
