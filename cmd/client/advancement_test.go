@@ -160,8 +160,10 @@ func TestFurnaceOutputUnlocksAdvancementOnlyWhenCollected(t *testing.T) {
 	engine := sim.NewEngine()
 	client := &Client{engine: engine, advancements: make(map[string]bool)}
 	pos := world.BlockPos{X: 1, Y: 64, Z: 1}
-	furnace := engine.GetOrCreateFurnace(pos)
-	furnace.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}
+	engine.UpdateFurnace(pos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+		furnace.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}
+		return furnace
+	})
 
 	if !client.collectFurnaceOutput(pos) {
 		t.Fatal("expected empty cursor to collect furnace output")
@@ -169,8 +171,8 @@ func TestFurnaceOutputUnlocksAdvancementOnlyWhenCollected(t *testing.T) {
 	if client.cursorItem.ItemID != inventory.ItemIronIngot || client.cursorItem.Count != 1 {
 		t.Fatalf("collected cursor item = %+v, want one iron ingot", client.cursorItem)
 	}
-	if !furnace.OutputSlot.IsEmpty() {
-		t.Fatalf("furnace output was not cleared: %+v", furnace.OutputSlot)
+	if output := engine.FurnaceSnapshot(pos).OutputSlot; !output.IsEmpty() {
+		t.Fatalf("furnace output was not cleared: %+v", output)
 	}
 	if !client.advancements["minecraft:story/smelt_iron"] {
 		t.Fatal("collecting a smelted iron ingot did not unlock smelt_iron")
@@ -185,8 +187,10 @@ func TestFurnaceOutputBlockedCursorDoesNotUnlockAdvancement(t *testing.T) {
 		advancements: make(map[string]bool),
 	}
 	pos := world.BlockPos{X: 1, Y: 64, Z: 1}
-	furnace := engine.GetOrCreateFurnace(pos)
-	furnace.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}
+	engine.UpdateFurnace(pos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+		furnace.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}
+		return furnace
+	})
 
 	if client.collectFurnaceOutput(pos) {
 		t.Fatal("collected furnace output into an incompatible cursor")
@@ -194,7 +198,7 @@ func TestFurnaceOutputBlockedCursorDoesNotUnlockAdvancement(t *testing.T) {
 	if client.advancements["minecraft:story/smelt_iron"] {
 		t.Fatal("smelt_iron unlocked although the output was not collected")
 	}
-	if furnace.OutputSlot.ItemID != inventory.ItemIronIngot || furnace.OutputSlot.Count != 1 {
-		t.Fatalf("blocked output was changed: %+v", furnace.OutputSlot)
+	if output := engine.FurnaceSnapshot(pos).OutputSlot; output.ItemID != inventory.ItemIronIngot || output.Count != 1 {
+		t.Fatalf("blocked output was changed: %+v", output)
 	}
 }

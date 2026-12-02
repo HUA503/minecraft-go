@@ -2173,14 +2173,12 @@ func TestFurnaceSmeltingAndDrop(t *testing.T) {
 		t.Fatalf("expected furnace block at (10, 64, 10), got %d", b)
 	}
 
-	furnace := eng.GetOrCreateFurnace(furnacePos)
-	if furnace == nil {
-		t.Fatalf("expected furnace entity created")
-	}
-
 	// 2. Add Coal (263) and Iron Ore (15)
-	furnace.FuelSlot = inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1}
-	furnace.InputSlot = inventory.ItemStack{ItemID: 15, Count: 1} // Iron Ore
+	eng.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+		furnace.FuelSlot = inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1}
+		furnace.InputSlot = inventory.ItemStack{ItemID: 15, Count: 1} // Iron Ore
+		return furnace
+	})
 
 	// 3. Run ticks until smelting completes (200 ticks = 1 item)
 	for i := 0; i < 205; i++ {
@@ -2188,8 +2186,9 @@ func TestFurnaceSmeltingAndDrop(t *testing.T) {
 	}
 
 	// Verify OutputSlot has Iron Ingot (ID 265)
-	if furnace.OutputSlot.ItemID != inventory.ItemIronIngot || furnace.OutputSlot.Count != 1 {
-		t.Fatalf("expected 1 Iron Ingot smelted in furnace, got ItemID=%d Count=%d", furnace.OutputSlot.ItemID, furnace.OutputSlot.Count)
+	output := eng.FurnaceSnapshot(furnacePos).OutputSlot
+	if output.ItemID != inventory.ItemIronIngot || output.Count != 1 {
+		t.Fatalf("expected 1 Iron Ingot smelted in furnace, got ItemID=%d Count=%d", output.ItemID, output.Count)
 	}
 
 	// 4. Break furnace with pickaxe (tool ID 270: Wooden Pickaxe)

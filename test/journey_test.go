@@ -138,27 +138,29 @@ func TestSingleplayerCompleteJourney(t *testing.T) {
 		t.Fatalf("failed to place furnace")
 	}
 
-	furnaceEntity := engine.GetOrCreateFurnace(furnacePos)
-	if furnaceEntity == nil {
-		t.Fatalf("furnace block entity not created in engine")
-	}
-
 	// Insert Raw Iron / Iron Ore (ID 15) and Coal Fuel (ID 263)
-	furnaceEntity.InputSlot = inventory.ItemStack{ItemID: 15, Count: 1}
-	furnaceEntity.FuelSlot = inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1}
+	engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+		furnace.InputSlot = inventory.ItemStack{ItemID: 15, Count: 1}
+		furnace.FuelSlot = inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1}
+		return furnace
+	})
 
 	// Run ticks until smelted
 	for i := 0; i < 210; i++ {
 		engine.Tick()
 	}
 
-	if furnaceEntity.OutputSlot.ItemID != inventory.ItemIronIngot || furnaceEntity.OutputSlot.Count != 1 {
-		t.Fatalf("expected 1 iron ingot smelted in furnace output slot, got %+v", furnaceEntity.OutputSlot)
+	output := engine.FurnaceSnapshot(furnacePos).OutputSlot
+	if output.ItemID != inventory.ItemIronIngot || output.Count != 1 {
+		t.Fatalf("expected 1 iron ingot smelted in furnace output slot, got %+v", output)
 	}
 
 	// Take smelted iron into player inventory
-	player.Inventory.AddItem(furnaceEntity.OutputSlot.ItemID, furnaceEntity.OutputSlot.Count)
-	furnaceEntity.OutputSlot = inventory.ItemStack{}
+	player.Inventory.AddItem(output.ItemID, output.Count)
+	engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+		furnace.OutputSlot = inventory.ItemStack{}
+		return furnace
+	})
 
 	// 5. 保存退出 (Save & Quit to Title)
 	engine.SaveAll()
@@ -182,6 +184,7 @@ func TestSingleplayerCompleteJourney(t *testing.T) {
 		SpawnZ:    int32(player.Position.Z),
 		LevelName: "Test Journey World",
 		GameMode:  0,
+		Furnaces:  engine.SavedFurnaces(),
 		Player: &world.PlayerSaveData{
 			X:         player.Position.X,
 			Y:         player.Position.Y,

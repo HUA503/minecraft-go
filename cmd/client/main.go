@@ -4592,9 +4592,9 @@ func (c *Client) collectFurnaceOutput(pos world.BlockPos) bool {
 	}
 	collected := false
 	var itemID int32
-	c.engine.UpdateFurnace(pos, func(furnace *inventory.FurnaceBlockEntity) {
+	c.engine.UpdateFurnace(pos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
 		if furnace.OutputSlot.IsEmpty() {
-			return
+			return furnace
 		}
 		itemID = furnace.OutputSlot.ItemID
 		if c.cursorItem.IsEmpty() {
@@ -4602,10 +4602,11 @@ func (c *Client) collectFurnaceOutput(pos world.BlockPos) bool {
 		} else if c.cursorItem.ItemID == itemID && c.cursorItem.Count+furnace.OutputSlot.Count <= inventory.GetMaxStackSize(itemID) {
 			c.cursorItem.Count += furnace.OutputSlot.Count
 		} else {
-			return
+			return furnace
 		}
 		furnace.OutputSlot = inventory.ItemStack{}
 		collected = true
+		return furnace
 	})
 	if collected {
 		c.recordObtainedItem(itemID)
@@ -7258,11 +7259,17 @@ func runGraphicalWindow(c *Client, w, h int) {
 					return
 				}
 				if hit.Type == render.SlotFurnaceInput {
-					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotLeftClick(&c.cursorItem, &furnace.InputSlot) })
+					c.engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+						handleSlotLeftClick(&c.cursorItem, &furnace.InputSlot)
+						return furnace
+					})
 					return
 				}
 				if hit.Type == render.SlotFurnaceFuel {
-					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotLeftClick(&c.cursorItem, &furnace.FuelSlot) })
+					c.engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+						handleSlotLeftClick(&c.cursorItem, &furnace.FuelSlot)
+						return furnace
+					})
 					return
 				}
 				if hit.Type == render.SlotInventory {
@@ -7273,11 +7280,17 @@ func runGraphicalWindow(c *Client, w, h int) {
 				}
 			} else if btn == 2 { // Right click
 				if hit.Type == render.SlotFurnaceInput {
-					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotRightClick(&c.cursorItem, &furnace.InputSlot) })
+					c.engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+						handleSlotRightClick(&c.cursorItem, &furnace.InputSlot)
+						return furnace
+					})
 					return
 				}
 				if hit.Type == render.SlotFurnaceFuel {
-					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotRightClick(&c.cursorItem, &furnace.FuelSlot) })
+					c.engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+						handleSlotRightClick(&c.cursorItem, &furnace.FuelSlot)
+						return furnace
+					})
 					return
 				}
 				if hit.Type == render.SlotInventory {
