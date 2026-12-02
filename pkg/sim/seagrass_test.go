@@ -25,5 +25,8 @@ func TestSeagrassRequiresWaterAndDropsItself(t *testing.T) {
 		if got := engine.BreakBlock(player.ID, pos); got != inventory.ItemSeagrass {
 			t.Fatalf("breaking seagrass dropped %d, want %d", got, inventory.ItemSeagrass)
 		}
+		if got := engine.GetBlock(pos.X, pos.Y, pos.Z); !inventory.IsWaterBlock(got) {
+			t.Fatalf("breaking seagrass left state %d, want source water", got)
+		}
 	}
 }

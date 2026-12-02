@@ -80,6 +80,7 @@ const (
 	ItemVines                 int32 = 16524
 	ItemBamboo                int32 = 16525
 	ItemPointedDripstone      int32 = 16526
+	ItemKelp                  int32 = 16527
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -251,6 +252,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, smallFlowerBlockDefinitions()...)
 	definitions = append(definitions, sporeBlossomBlockDefinition())
 	definitions = append(definitions, seagrassBlockDefinition())
+	definitions = append(definitions, kelpBlockDefinition())
 	definitions = append(definitions, honeyBlockDefinition())
 	definitions = append(definitions, groundCoverAndHangingPlantDefinitions()...)
 	definitions = append(definitions, coralPlantAndFanDefinitions()...)
@@ -410,6 +412,16 @@ func seagrassBlockDefinition() ExtendedBlockDefinition {
 		RuntimeID: ItemSeagrass, Name: name,
 		TextureTop: "seagrass", TextureBottom: "seagrass", TextureSide: "seagrass", TextureItem: "seagrass",
 		Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSeagrass,
+	}
+}
+
+func kelpBlockDefinition() ExtendedBlockDefinition {
+	name := "minecraft:kelp"
+	extendedBlockDisplayNames[name] = "海带"
+	return ExtendedBlockDefinition{
+		RuntimeID: ItemKelp, Name: name,
+		TextureTop: "kelp_plant", TextureBottom: "kelp_plant", TextureSide: "kelp_plant", TextureItem: "kelp",
+		Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemKelp,
 	}
 }
 
@@ -657,10 +669,12 @@ func IsBush(blockID int32) bool { return blockID == ItemBush }
 func IsCactusFlower(blockID int32) bool { return blockID == ItemCactusFlower }
 
 func IsDecorativePlantBlock(blockID int32) bool {
-	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsSeagrass(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsHangingRoots(blockID) || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
+	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsSeagrass(blockID) || IsKelp(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsHangingRoots(blockID) || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
 }
 
 func IsSeagrass(blockID int32) bool { return blockID == ItemSeagrass }
+
+func IsKelp(blockID int32) bool { return blockID == ItemKelp }
 
 func IsHoneyBlock(blockID int32) bool { return blockID == ItemHoneyBlock }
 
@@ -1645,7 +1659,7 @@ func LeafSaplingDropID(blockID int32) int32 {
 }
 
 func IsExtendedFoliage(runtimeID int32) bool {
-	return runtimeID == ItemCobweb || IsCocoaPod(runtimeID) || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID) || IsTorch(runtimeID)
+	return runtimeID == ItemCobweb || IsCocoaPod(runtimeID) || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsKelp(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID) || IsTorch(runtimeID)
 }
 
 // IsBambooBlock reports whether a runtime state is a bamboo stalk segment.

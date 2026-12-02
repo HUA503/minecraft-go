@@ -1430,6 +1430,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	}
 
 	removedState := int32(0)
+	if inventory.IsSeagrass(origBlock) || inventory.IsKelp(origBlock) {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if _, waterlogged, ok := inventory.SeaPickleStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
@@ -1695,6 +1698,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 
 	removedState := int32(0)
+	if inventory.IsSeagrass(origBlock) || inventory.IsKelp(origBlock) {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if _, waterlogged, ok := inventory.SeaPickleStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
@@ -2172,6 +2178,21 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			return false
 		}
 		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, blockID)
+		return true
+	}
+	if inventory.IsKelp(blockID) {
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || (existing != 8 && existing != 9) {
+			return false
+		}
+		below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+		if !inventory.IsKelp(below) && !IsSolidBlock(below) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemKelp) {
 			return false
 		}
 		e.consumePlacedBlockItem(playerID, blockID)
