@@ -3474,6 +3474,7 @@ func (e *Engine) Tick() {
 		e.markItemDropChunkDirtyLocked(drop.Dimension, previousPosition)
 		e.markItemDropChunkDirtyLocked(drop.Dimension, drop.Position)
 	}
+	e.mergeNearbyItemDropsLocked()
 	e.tickTridentProjectilesLocked(getBlock)
 	e.tickWindChargeProjectilesLocked(getBlock)
 
