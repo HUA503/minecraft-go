@@ -26,6 +26,17 @@ func TestUnmarshalRejectsDuplicateCompoundNames(t *testing.T) {
 	}
 }
 
+func TestUnmarshalRejectsTrailingBytes(t *testing.T) {
+	data, err := Marshal("", NewCompound())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, 0xff, 0x00)
+	if _, _, err := Unmarshal(data); err == nil || !strings.Contains(err.Error(), "2 trailing bytes after root tag") {
+		t.Fatalf("trailing-data decode error = %v, want exact trailing-byte error", err)
+	}
+}
+
 func TestCompressedReadersRejectTrailingNBTPayload(t *testing.T) {
 	raw, err := Marshal("", NewCompound())
 	if err != nil {

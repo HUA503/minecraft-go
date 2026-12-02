@@ -545,5 +545,13 @@ func Marshal(name string, root *CompoundTag) ([]byte, error) {
 
 // Unmarshal decodes uncompressed binary NBT bytes.
 func Unmarshal(data []byte) (string, *CompoundTag, error) {
-	return NewDecoder(bytes.NewReader(data)).DecodeNamed()
+	reader := bytes.NewReader(data)
+	name, root, err := NewDecoder(reader).DecodeNamed()
+	if err != nil {
+		return "", nil, err
+	}
+	if reader.Len() != 0 {
+		return "", nil, fmt.Errorf("NBT payload has %d trailing bytes after root tag", reader.Len())
+	}
+	return name, root, nil
 }
