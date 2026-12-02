@@ -3609,6 +3609,11 @@ func (c *Client) PlaceBlockInFront() bool {
 			stackSnow = true
 		}
 	}
+	if inventory.IsVineItem(selected.ItemID) {
+		if face, valid := inventory.VinePlacementFace(res.FaceX, res.FaceY, res.FaceZ); valid {
+			placedBlockID = inventory.VineBlockState(face)
+		}
+	}
 	if inventory.IsPressurePlateItem(selected.ItemID) {
 		if res.FaceY != -1 {
 			return false

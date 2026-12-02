@@ -92,6 +92,12 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("waterlogged", boolString(waterlogged))
 	} else if layers, exists := SnowLayerStateProperties(state); exists {
 		put("layers", strconv.Itoa(layers))
+	} else if faces, exists := VineStateProperties(state); exists {
+		put("up", boolString(faces&VineFaceUp != 0))
+		put("north", boolString(faces&VineFaceNorth != 0))
+		put("south", boolString(faces&VineFaceSouth != 0))
+		put("west", boolString(faces&VineFaceWest != 0))
+		put("east", boolString(faces&VineFaceEast != 0))
 	} else if item, facing, upsideDown, exists := StairStateProperties(state); exists && state != item {
 		name, ok = ItemRegistryName(item)
 		put("facing", face(int(facing)))
@@ -291,6 +297,22 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 	if itemID == ItemSnowLayer {
 		layers, valid := parseInt("layers", 1)
 		return SnowLayerBlockState(layers), valid && layers >= 1 && layers <= 8 && stateProps("layers")
+	}
+	if itemID == ItemVines {
+		faces := uint8(0)
+		properties := []struct {
+			name string
+			bit  uint8
+		}{{"north", VineFaceNorth}, {"south", VineFaceSouth}, {"west", VineFaceWest}, {"east", VineFaceEast}, {"up", VineFaceUp}}
+		valid := stateProps("north", "south", "west", "east", "up")
+		for _, property := range properties {
+			value, valueOK := parseBool(property.name)
+			valid = valid && valueOK
+			if value {
+				faces |= property.bit
+			}
+		}
+		return VineBlockState(faces), valid && faces != 0
 	}
 
 	if itemID == 60 && name == "minecraft:farmland" {

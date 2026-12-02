@@ -1320,6 +1320,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	}
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
+	e.removeUnsupportedVine(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(lantern, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -1458,6 +1459,12 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				dropItem = inventory.ItemGlowLichen
 			}
 		}
+		if inventory.IsVineBlock(origBlock) {
+			dropItem = inventory.ItemAir
+			if toolID == inventory.ItemShears {
+				dropItem = inventory.ItemVines
+			}
+		}
 		if inventory.IsSnowLayerBlock(origBlock) {
 			dropItem = inventory.ItemAir
 			if tool, isTool := inventory.GetToolProperties(toolID); isTool && tool.Type == inventory.ToolShovel {
@@ -1497,6 +1504,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			if inventory.IsSnowLayerBlock(origBlock) {
 				layers, _ := inventory.SnowLayerStateProperties(origBlock)
 				dropCount = layers
+			}
+			if inventory.IsVineBlock(origBlock) && toolID == inventory.ItemShears {
+				dropCount = 1
 			}
 			if dropCount > 0 {
 				e.mu.Lock()
@@ -1560,6 +1570,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
+	e.removeUnsupportedVine(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
@@ -1773,6 +1784,26 @@ func (e *Engine) removeUnsupportedSnowLayer(support world.BlockPos) {
 	}
 }
 
+func (e *Engine) removeUnsupportedVine(support world.BlockPos) {
+	candidates := []struct {
+		dx, dy, dz int32
+		face       uint8
+	}{{0, 0, 1, inventory.VineFaceNorth}, {0, 0, -1, inventory.VineFaceSouth}, {1, 0, 0, inventory.VineFaceWest}, {-1, 0, 0, inventory.VineFaceEast}, {0, -1, 0, inventory.VineFaceUp}}
+	for _, candidate := range candidates {
+		pos := world.BlockPos{X: support.X + candidate.dx, Y: support.Y + candidate.dy, Z: support.Z + candidate.dz}
+		faces, ok := inventory.VineStateProperties(e.GetBlock(pos.X, pos.Y, pos.Z))
+		if !ok || faces&candidate.face == 0 {
+			continue
+		}
+		faces &^= candidate.face
+		if faces == 0 {
+			_ = e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemAir)
+		} else {
+			_ = e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.VineBlockState(faces))
+		}
+	}
+}
+
 type unsupportedShelfMushroomDrop struct {
 	pos    world.BlockPos
 	itemID int32
@@ -1821,6 +1852,34 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if requestedFaces, isVine := inventory.VineStateProperties(blockID); isVine {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		faces := requestedFaces
+		if oldFaces, oldIsVine := inventory.VineStateProperties(existing); oldIsVine {
+			faces |= oldFaces
+		} else if !inventory.IsReplaceableBlock(existing) {
+			return false
+		}
+		for _, support := range []struct {
+			face       uint8
+			dx, dy, dz int32
+		}{{inventory.VineFaceNorth, 0, 0, -1}, {inventory.VineFaceSouth, 0, 0, 1}, {inventory.VineFaceWest, -1, 0, 0}, {inventory.VineFaceEast, 1, 0, 0}, {inventory.VineFaceUp, 0, 1, 0}} {
+			if faces&support.face != 0 && !IsSolidBlock(e.GetBlock(pos.X+support.dx, pos.Y+support.dy, pos.Z+support.dz)) {
+				return false
+			}
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.VineBlockState(faces)) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemVines)
+		return true
+	}
+	if blockID == inventory.ItemVines {
+		return false
+	}
 	if inventory.IsSnowLayerBlock(blockID) {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
 			return false
