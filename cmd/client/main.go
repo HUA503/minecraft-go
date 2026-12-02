@@ -962,7 +962,7 @@ func (c *Client) RespawnLocalPlayer() {
 }
 
 func (c *Client) SaveAndQuitToTitle() error {
-	var saveErrors []error
+	var closeErrors []error
 	// Do not close region files while a periodic save still uses them.
 	c.autosaveWG.Wait()
 	if c.conn != nil {
@@ -981,8 +981,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 		c.waitForChunkStreamIdle()
 		c.engine.Stop()
 		if err := c.engine.SaveAll(); err != nil {
-			log.Printf("[Client] Failed to save one or more chunks while leaving the world: %v", err)
-			saveErrors = append(saveErrors, fmt.Errorf("save chunks: %w", err))
+			return c.retainWorldAfterSaveFailure(fmt.Errorf("save chunks: %w", err))
 		}
 
 		if c.saveMgr != nil && c.player != nil {
@@ -1032,14 +1031,13 @@ func (c *Client) SaveAndQuitToTitle() error {
 				},
 			}
 			if err := c.saveMgr.SaveLevel(lvl); err != nil {
-				log.Printf("[Client] Failed to save level data while leaving the world: %v", err)
-				saveErrors = append(saveErrors, fmt.Errorf("save level data: %w", err))
+				return c.retainWorldAfterSaveFailure(fmt.Errorf("save level data: %w", err))
 			}
 			c.saveMgr = nil
 		}
 		if err := c.engine.CloseStorage(); err != nil {
 			log.Printf("[Client] Failed to close world save files: %v", err)
-			saveErrors = append(saveErrors, fmt.Errorf("close world storage: %w", err))
+			closeErrors = append(closeErrors, fmt.Errorf("close world storage: %w", err))
 		}
 
 		c.engine = nil
@@ -1047,7 +1045,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 	} else if c.saveMgr != nil {
 		if err := c.saveMgr.Close(); err != nil {
 			log.Printf("[Client] Failed to close partially initialized save manager: %v", err)
-			saveErrors = append(saveErrors, fmt.Errorf("close partial save manager: %w", err))
+			closeErrors = append(closeErrors, fmt.Errorf("close partial save manager: %w", err))
 		}
 		c.saveMgr = nil
 	}
@@ -1059,16 +1057,31 @@ func (c *Client) SaveAndQuitToTitle() error {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.screenState = ScreenTitle
-	if len(saveErrors) > 0 {
-		saveErr := errors.Join(saveErrors...)
-		msg := fmt.Sprintf("WORLD SAVE FAILED: %v", saveErr)
+	if len(closeErrors) > 0 {
+		closeErr := errors.Join(closeErrors...)
+		msg := fmt.Sprintf("WORLD SAVE CLOSE FAILED: %v", closeErr)
+		log.Print(msg)
 		writeCrashLog(msg)
 		c.quitSaveFailed.Store(true)
-		return saveErr
+		return closeErr
 	}
 	c.quitSaveFailed.Store(false)
 	c.autosaveFailed.Store(false)
 	return nil
+}
+
+// retainWorldAfterSaveFailure leaves the world and its storage handles alive so
+// the player can fix a disk error and retry instead of silently discarding
+// dirty chunks or unsaved player metadata.
+func (c *Client) retainWorldAfterSaveFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := fmt.Sprintf("WORLD SAVE FAILED; world retained for retry: %v", err)
+	log.Print(msg)
+	writeCrashLog(msg)
+	c.quitSaveFailed.Store(true)
+	return err
 }
 
 // beginSaveAndQuitToTitle keeps the native message loop responsive while the
@@ -7564,6 +7577,11 @@ func runGraphicalWindow(c *Client, w, h int) {
 			}
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			c.backBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenu(mx, my)
+			if c.quitSaveFailed.Load() {
+				msg := "存档失败，世界仍保留；检查磁盘后重试退出"
+				textWidth := render.MeasureText5x7(msg, 1)
+				c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height-42, msg, 0xFFFF7777, 1)
+			}
 			wnd.Present(c.framebuf)
 			continue
 		}
