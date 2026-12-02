@@ -60,6 +60,7 @@ const (
 	ItemRedMushroomBlock      int32 = 16507
 	ItemMangroveRoots         int32 = 16508
 	ItemHangingRoots          int32 = 16509
+	ItemFireflyBush           int32 = 16510
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -311,6 +312,13 @@ func smallFlowerBlockDefinitions() []ExtendedBlockDefinition {
 		})
 		extendedBlockDisplayNames[name] = flower.display
 	}
+	name := "minecraft:firefly_bush"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemFireflyBush, Name: name, TextureTop: "firefly_bush", TextureBottom: "firefly_bush",
+		TextureSide: "firefly_bush", TextureItem: "firefly_bush", Category: CreativeNatural,
+		DropRuntimeID: ItemFireflyBush,
+	})
+	extendedBlockDisplayNames[name] = "萤火虫灌木"
 	for _, plant := range [...]struct {
 		id, stemTexture int32
 		name, display   string
@@ -1515,6 +1523,7 @@ func IsSmallFlower(runtimeID int32) bool {
 	return runtimeID >= FirstSmallFlower && runtimeID <= LastSmallFlower ||
 		runtimeID == ItemDandelion || runtimeID == ItemPoppy || runtimeID == ItemWitherRose ||
 		runtimeID == ItemTorchflower || runtimeID == ItemClosedEyeblossom || runtimeID == ItemOpenEyeblossom ||
+		runtimeID == ItemFireflyBush ||
 		runtimeID == ItemPinkPetals || runtimeID == ItemWildflowers ||
 		runtimeID >= ItemBrownMushroom && runtimeID <= ItemNetherSprouts
 }

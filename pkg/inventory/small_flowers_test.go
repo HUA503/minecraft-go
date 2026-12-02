@@ -13,6 +13,7 @@ func TestSmallFlowerRegistryAndCreativeEntries(t *testing.T) {
 		{"lily_of_the_valley", FirstSmallFlower + 9}, {"dandelion", ItemDandelion}, {"poppy", ItemPoppy},
 		{"wither_rose", ItemWitherRose}, {"brown_mushroom", ItemBrownMushroom}, {"red_mushroom", ItemRedMushroom},
 		{"torchflower", ItemTorchflower}, {"closed_eyeblossom", ItemClosedEyeblossom}, {"open_eyeblossom", ItemOpenEyeblossom},
+		{"firefly_bush", ItemFireflyBush},
 		{"crimson_fungus", ItemCrimsonFungus}, {"warped_fungus", ItemWarpedFungus},
 		{"crimson_roots", ItemCrimsonRoots}, {"warped_roots", ItemWarpedRoots}, {"nether_sprouts", ItemNetherSprouts},
 	}

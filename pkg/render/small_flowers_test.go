@@ -12,7 +12,7 @@ func TestSmallFlowerCreativeIconsAndCrossedQuads(t *testing.T) {
 		ids = append(ids, id)
 	}
 	ids = append(ids, inventory.ItemDandelion, inventory.ItemPoppy, inventory.ItemWitherRose,
-		inventory.ItemTorchflower, inventory.ItemClosedEyeblossom, inventory.ItemOpenEyeblossom, inventory.ItemBrownMushroom, inventory.ItemRedMushroom,
+		inventory.ItemTorchflower, inventory.ItemClosedEyeblossom, inventory.ItemOpenEyeblossom, inventory.ItemFireflyBush, inventory.ItemBrownMushroom, inventory.ItemRedMushroom,
 		inventory.ItemCrimsonFungus, inventory.ItemWarpedFungus, inventory.ItemCrimsonRoots, inventory.ItemWarpedRoots, inventory.ItemNetherSprouts)
 	for _, id := range ids {
 		if _, ok := GetOfficialItemSprite(id); !ok {
@@ -26,6 +26,9 @@ func TestSmallFlowerCreativeIconsAndCrossedQuads(t *testing.T) {
 		}, 0, 0, 0)
 		if len(mesh.Vertices) != 8 || len(mesh.Indices) != 24 {
 			t.Errorf("flower %d mesh has %d vertices/%d indices, want 8/24 crossed planes", id, len(mesh.Vertices), len(mesh.Indices))
+		}
+		if id == inventory.ItemFireflyBush && Textures[id] == nil {
+			t.Errorf("firefly bush block texture was not loaded")
 		}
 	}
 }

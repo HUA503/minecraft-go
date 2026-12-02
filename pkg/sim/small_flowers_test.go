@@ -38,6 +38,26 @@ func TestTorchflowerAndEyeblossomsPlaceAndDropAsFlowers(t *testing.T) {
 	}
 }
 
+func TestFireflyBushPlacesOnFlowerSoilAndDropsItself(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("firefly-bush", [16]byte{1}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemGrass)
+	pos := world.BlockPos{X: 0, Y: 64, Z: 0}
+	if !engine.PlaceBlock(player.ID, pos, inventory.ItemFireflyBush) {
+		t.Fatal("firefly bush placement on grass failed")
+	}
+	engine.BreakBlock(player.ID, pos)
+	count := 0
+	for _, stack := range player.Inventory.Slots {
+		if stack.ItemID == inventory.ItemFireflyBush {
+			count += stack.Count
+		}
+	}
+	if count != 1 {
+		t.Fatalf("breaking firefly bush returned %d items, want one", count)
+	}
+}
+
 func TestMushroomsPlaceAndDropAsNaturalPlants(t *testing.T) {
 	plants := []struct {
 		id        int32
