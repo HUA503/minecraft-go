@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1306
+const expectedCreativeCatalogSize = 1311
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -39,7 +39,7 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing := 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 39, CreativeFunctional: 105,
+		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 34, CreativeFunctional: 105,
 		CreativeRedstone: 31, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
@@ -67,8 +67,8 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1545 || missing != 189 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 189 unmapped", total, missing)
+	if total != 1545 || missing != 184 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 184 unmapped", total, missing)
 	}
 }
 
@@ -83,6 +83,26 @@ func TestNaturalSeedItemsAreCataloguedWithVanillaNames(t *testing.T) {
 		matches := SearchCreativeCatalog(CreativeNatural, name)
 		if len(matches) != 1 || matches[0].ID != id || GetMaxStackSize(id) != 64 {
 			t.Errorf("Natural item %s mapping = %#v, max stack=%d; want runtime ID %d and stack size 64", name, matches, GetMaxStackSize(id), id)
+		}
+	}
+}
+
+func TestNaturalSolidBlockFamiliesAreCatalogued(t *testing.T) {
+	want := map[string]int32{
+		"minecraft:carved_pumpkin":       ItemCarvedPumpkin,
+		"minecraft:mushroom_stem":        ItemMushroomStem,
+		"minecraft:brown_mushroom_block": ItemBrownMushroomBlock,
+		"minecraft:red_mushroom_block":   ItemRedMushroomBlock,
+		"minecraft:mangrove_roots":       ItemMangroveRoots,
+	}
+	for name, id := range want {
+		matches := SearchCreativeCatalog(CreativeNatural, name)
+		if len(matches) != 1 || matches[0].ID != id || !IsPlaceableBlock(id) || GetMaxStackSize(id) != 64 {
+			t.Errorf("Natural block %s mapping = %#v, placeable=%v, max stack=%d; want runtime ID %d", name, matches, IsPlaceableBlock(id), GetMaxStackSize(id), id)
+		}
+		definition, ok := ExtendedBlockByID(id)
+		if !ok || definition.Name != name {
+			t.Errorf("Natural block %s definition = %+v, present=%v", name, definition, ok)
 		}
 	}
 }

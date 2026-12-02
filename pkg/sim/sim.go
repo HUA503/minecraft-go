@@ -1401,6 +1401,12 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				dropItem = inventory.ItemAir
 			}
 		}
+		if inventory.IsGiantMushroomCapBlock(origBlock) && toolID == inventory.ItemShears {
+			dropItem = origBlock
+		}
+		if origBlock == inventory.ItemMushroomStem && toolID == inventory.ItemShears {
+			dropItem = origBlock
+		}
 		if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 			dropItem = e.tallGrassDrop(inventory.BlockItemForState(origBlock), toolID)
 		}
@@ -1411,6 +1417,12 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 				// Their seed drop is selected separately; their block definition has
 				// no fixed drop count, so the random seed was otherwise spawned at 0.
+				dropCount = 1
+			}
+			if inventory.IsGiantMushroomCapBlock(origBlock) && toolID == inventory.ItemShears {
+				dropCount = 1
+			}
+			if origBlock == inventory.ItemMushroomStem && toolID == inventory.ItemShears {
 				dropCount = 1
 			}
 			if _, candleCount, _, isCandle := inventory.CandleStateProperties(origBlock); isCandle {

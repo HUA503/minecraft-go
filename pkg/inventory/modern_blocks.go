@@ -54,6 +54,11 @@ const (
 	ItemOpenEyeblossom        int32 = 16326
 	ItemSporeBlossom          int32 = 16342
 	ItemPitcherPlant          int32 = 16347
+	ItemCarvedPumpkin         int32 = 16504
+	ItemMushroomStem          int32 = 16505
+	ItemBrownMushroomBlock    int32 = 16506
+	ItemRedMushroomBlock      int32 = 16507
+	ItemMangroveRoots         int32 = 16508
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -197,6 +202,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, springPlantBlockDefinitions()...)
 	definitions = append(definitions, dryGrassBlockDefinitions()...)
 	definitions = append(definitions, additionalTreeFoliageDefinitions()...)
+	definitions = append(definitions, naturalSolidBlockDefinitions()...)
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemShelfMushroom, Name: "minecraft:shelf_mushroom",
 		TextureTop: "shelf_mushroom_stage0", TextureBottom: "shelf_mushroom_stage0", TextureSide: "shelf_mushroom_stage0", TextureItem: "shelf_mushroom_stage0",
@@ -204,6 +210,44 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	})
 	extendedBlockDisplayNames["minecraft:shelf_mushroom"] = "架子蘑菇"
 	return definitions
+}
+
+func naturalSolidBlockDefinitions() []ExtendedBlockDefinition {
+	blocks := [...]struct {
+		id                               int32
+		name, display, top, bottom, side string
+		drop                             int32
+		minDrop, maxDrop                 int
+	}{{
+		ItemCarvedPumpkin, "carved_pumpkin", "雕刻南瓜", "pumpkin_top", "pumpkin_top", "carved_pumpkin", ItemCarvedPumpkin, 1, 1,
+	}, {
+		ItemMushroomStem, "mushroom_stem", "蘑菇柄", "mushroom_stem", "mushroom_stem", "mushroom_stem", ItemMushroomStem, 1, 1,
+	}, {
+		ItemBrownMushroomBlock, "brown_mushroom_block", "棕色蘑菇方块", "brown_mushroom_block", "mushroom_block_inside", "brown_mushroom_block", ItemBrownMushroom, 0, 2,
+	}, {
+		ItemRedMushroomBlock, "red_mushroom_block", "红色蘑菇方块", "red_mushroom_block", "mushroom_block_inside", "red_mushroom_block", ItemRedMushroom, 0, 2,
+	}, {
+		ItemMangroveRoots, "mangrove_roots", "红树根", "mangrove_roots_top", "mangrove_roots_top", "mangrove_roots_side", ItemMangroveRoots, 1, 1,
+	}}
+	definitions := make([]ExtendedBlockDefinition, 0, len(blocks))
+	for _, block := range blocks {
+		name := "minecraft:" + block.name
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: block.id, Name: name, TextureTop: block.top, TextureBottom: block.bottom,
+			TextureSide: block.side, TextureItem: block.side, Category: CreativeNatural,
+			Hardness: 1.0, HarvestTool: ToolAxe, DropRuntimeID: block.drop,
+			DropCountMin: block.minDrop, DropCountMax: block.maxDrop,
+		})
+		if block.id == ItemMushroomStem {
+			definitions[len(definitions)-1].DropsNothing = true
+		}
+		extendedBlockDisplayNames[name] = block.display
+	}
+	return definitions
+}
+
+func IsGiantMushroomCapBlock(blockID int32) bool {
+	return blockID == ItemBrownMushroomBlock || blockID == ItemRedMushroomBlock
 }
 
 func mushroomPlantDefinitions() []ExtendedBlockDefinition {

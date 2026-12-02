@@ -24,6 +24,40 @@ func TestCommon26CubesHaveOfficialFaceTextures(t *testing.T) {
 	}
 }
 
+func TestNaturalSolidBlockFamiliesUseBundledTextures(t *testing.T) {
+	for _, id := range []int32{
+		inventory.ItemCarvedPumpkin,
+		inventory.ItemMushroomStem,
+		inventory.ItemBrownMushroomBlock,
+		inventory.ItemRedMushroomBlock,
+		inventory.ItemMangroveRoots,
+	} {
+		definition, ok := inventory.ExtendedBlockByID(id)
+		if !ok {
+			t.Fatalf("natural block %d has no extended block definition", id)
+		}
+		for _, face := range []struct{ name, texture string }{
+			{"top", definition.TextureTop}, {"bottom", definition.TextureBottom}, {"side", definition.TextureSide},
+		} {
+			if _, ok := GetOfficialTexture("block", face.texture); !ok {
+				t.Errorf("%s %s texture %q is missing from bundled vanilla assets", definition.Name, face.name, face.texture)
+			}
+		}
+		if _, ok := GetOfficialItemSprite(id); !ok {
+			t.Errorf("%s has no rendered inventory icon", definition.Name)
+		}
+		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			if x == 1 && y == 2 && z == 3 {
+				return id
+			}
+			return 0
+		}, 0, 0, 0)
+		if len(mesh.Vertices) != 24 || len(mesh.Indices) != 36 {
+			t.Errorf("%s mesh = %d vertices/%d indices, want a full-cube mesh", definition.Name, len(mesh.Vertices), len(mesh.Indices))
+		}
+	}
+}
+
 func TestColoredBedStatesAndInventoryIconsUseBundledTextures(t *testing.T) {
 	var firstSprite [16][16]uint32
 	for itemID := inventory.FirstColoredBedItem; itemID <= inventory.LastColoredBedItem; itemID++ {
