@@ -82,6 +82,14 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("axis", [...]string{"y", "x", "z"}[axis])
 	} else if facing, exists := EndRodStateProperties(state); exists && state != ItemEndRod {
 		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
+	} else if faces, waterlogged, exists := GlowLichenStateProperties(state); exists {
+		put("down", boolString(faces&LichenFaceDown != 0))
+		put("up", boolString(faces&LichenFaceUp != 0))
+		put("north", boolString(faces&LichenFaceNorth != 0))
+		put("south", boolString(faces&LichenFaceSouth != 0))
+		put("west", boolString(faces&LichenFaceWest != 0))
+		put("east", boolString(faces&LichenFaceEast != 0))
+		put("waterlogged", boolString(waterlogged))
 	} else if item, facing, upsideDown, exists := StairStateProperties(state); exists && state != item {
 		name, ok = ItemRegistryName(item)
 		put("facing", face(int(facing)))
@@ -260,6 +268,23 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		facing, valid := facingNames[get("facing", "up")]
 		state, facingValid := EndRodBlockState(facing)
 		return state, valid && facingValid && stateProps("facing")
+	}
+	if itemID == ItemGlowLichen {
+		faces := uint8(0)
+		properties := []struct {
+			name string
+			bit  uint8
+		}{{"down", LichenFaceDown}, {"up", LichenFaceUp}, {"north", LichenFaceNorth}, {"south", LichenFaceSouth}, {"west", LichenFaceWest}, {"east", LichenFaceEast}}
+		valid := stateProps("down", "up", "north", "south", "west", "east", "waterlogged")
+		for _, property := range properties {
+			value, valueOK := parseBool(property.name)
+			valid = valid && valueOK
+			if value {
+				faces |= property.bit
+			}
+		}
+		waterlogged, wetOK := parseBool("waterlogged")
+		return GlowLichenBlockState(faces, waterlogged), valid && wetOK && faces != 0
 	}
 
 	if itemID == 60 && name == "minecraft:farmland" {

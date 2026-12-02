@@ -70,6 +70,7 @@ const (
 	ItemCopperLantern         int32 = 16519
 	ItemCopperChain           int32 = 16520
 	ItemEndRod                int32 = 16521
+	ItemGlowLichen            int32 = 16522
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -221,6 +222,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, copperChainDefinition())
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemEndRod, Name: "minecraft:end_rod", TextureTop: "end_rod", TextureBottom: "end_rod", TextureSide: "end_rod", TextureItem: "end_rod", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemEndRod})
 	extendedBlockDisplayNames["minecraft:end_rod"] = "末地烛"
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemGlowLichen, Name: "minecraft:glow_lichen", TextureTop: "glow_lichen", TextureBottom: "glow_lichen", TextureSide: "glow_lichen", TextureItem: "glow_lichen", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true, DropsOnlyWithShears: true})
+	extendedBlockDisplayNames["minecraft:glow_lichen"] = "发光地衣"
 	definitions = append(definitions, ControlBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)

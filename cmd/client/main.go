@@ -3596,6 +3596,11 @@ func (c *Client) PlaceBlockInFront() bool {
 	if rodState, isEndRod := inventory.EndRodPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ); isEndRod {
 		placedBlockID = rodState
 	}
+	if inventory.IsGlowLichenItem(selected.ItemID) {
+		if face, valid := inventory.GlowLichenPlacementFace(res.FaceX, res.FaceY, res.FaceZ); valid {
+			placedBlockID = inventory.GlowLichenBlockState(face, false)
+		}
+	}
 	if inventory.IsPressurePlateItem(selected.ItemID) {
 		if res.FaceY != -1 {
 			return false

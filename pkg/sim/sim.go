@@ -1312,9 +1312,13 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if _, _, waterlogged, ok := inventory.LanternStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, waterlogged, ok := inventory.GlowLichenStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
 	}
+	e.removeUnsupportedGlowLichen(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(lantern, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -1447,6 +1451,12 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				dropItem = inventory.ItemAir
 			}
 		}
+		if inventory.IsGlowLichenBlock(origBlock) {
+			dropItem = inventory.ItemAir
+			if toolID == inventory.ItemShears {
+				dropItem = inventory.ItemGlowLichen
+			}
+		}
 		if inventory.IsGiantMushroomCapBlock(origBlock) && toolID == inventory.ItemShears {
 			dropItem = origBlock
 		}
@@ -1473,6 +1483,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			}
 			if _, candleCount, _, isCandle := inventory.CandleStateProperties(origBlock); isCandle {
 				dropCount = candleCount
+			}
+			if inventory.IsGlowLichenBlock(origBlock) && toolID == inventory.ItemShears {
+				dropCount = 1
 			}
 			if dropCount > 0 {
 				e.mu.Lock()
@@ -1528,9 +1541,13 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if _, _, waterlogged, ok := inventory.LanternStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, waterlogged, ok := inventory.GlowLichenStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0
 	}
+	e.removeUnsupportedGlowLichen(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
@@ -1667,8 +1684,20 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 				dropItem = inventory.ItemAir
 			}
 		}
+		dropsWithShears := false
 		if definition.DropsOnlyWithShears {
-			dropItem = inventory.ItemAir
+			toolID := inventory.ItemAir
+			e.mu.RLock()
+			if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+				toolID = player.Inventory.GetSelectedItem().ItemID
+			}
+			e.mu.RUnlock()
+			dropsWithShears = toolID == inventory.ItemShears
+			if !dropsWithShears {
+				dropItem = inventory.ItemAir
+			} else {
+				dropItem = definition.RuntimeID
+			}
 		}
 	}
 	if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
@@ -1690,6 +1719,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	dropCount := 0
 	if dropItem != inventory.ItemAir {
 		dropCount = e.rollBlockDropCount(origBlock)
+		if definition, ok := inventory.ExtendedBlockByID(inventory.BlockItemForState(origBlock)); ok && definition.DropsOnlyWithShears && dropCount == 0 {
+			dropCount = 1
+		}
 		if _, candleCount, _, isCandle := inventory.CandleStateProperties(origBlock); isCandle {
 			dropCount = candleCount
 		}
@@ -1751,6 +1783,42 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if requestedFaces, requestedWaterlogged, isLichen := inventory.GlowLichenStateProperties(blockID); isLichen {
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+			return false
+		}
+		faces := requestedFaces
+		waterlogged := requestedWaterlogged
+		if oldFaces, oldWaterlogged, oldIsLichen := inventory.GlowLichenStateProperties(existing); oldIsLichen {
+			faces |= oldFaces
+			waterlogged = waterlogged || oldWaterlogged
+		} else if _, _, isFluid := inventory.FluidStateProperties(existing); isFluid {
+			waterlogged = true
+		} else if !inventory.IsReplaceableBlock(existing) {
+			return false
+		}
+		if faces == 0 {
+			return false
+		}
+		for _, support := range []struct {
+			face       uint8
+			dx, dy, dz int32
+		}{{inventory.LichenFaceUp, 0, -1, 0}, {inventory.LichenFaceDown, 0, 1, 0}, {inventory.LichenFaceNorth, 0, 0, -1}, {inventory.LichenFaceSouth, 0, 0, 1}, {inventory.LichenFaceWest, -1, 0, 0}, {inventory.LichenFaceEast, 1, 0, 0}} {
+			if faces&support.face != 0 && !IsSolidBlock(e.GetBlock(pos.X+support.dx, pos.Y+support.dy, pos.Z+support.dz)) {
+				return false
+			}
+		}
+		state := inventory.GlowLichenBlockState(faces, waterlogged)
+		if state == 0 || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemGlowLichen)
+		return true
+	}
+	if blockID == inventory.ItemGlowLichen {
+		return false
+	}
 	if inventory.IsLanternItem(blockID) {
 		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(existing) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
@@ -2064,6 +2132,28 @@ func (e *Engine) removeUnsupportedLantern(support world.BlockPos) int32 {
 		}
 	}
 	return 0
+}
+
+func (e *Engine) removeUnsupportedGlowLichen(support world.BlockPos) {
+	candidates := []struct {
+		dx, dy, dz int32
+		face       uint8
+	}{{0, 1, 0, inventory.LichenFaceUp}, {0, -1, 0, inventory.LichenFaceDown}, {0, 0, -1, inventory.LichenFaceSouth}, {0, 0, 1, inventory.LichenFaceNorth}, {-1, 0, 0, inventory.LichenFaceEast}, {1, 0, 0, inventory.LichenFaceWest}}
+	for _, candidate := range candidates {
+		pos := world.BlockPos{X: support.X + candidate.dx, Y: support.Y + candidate.dy, Z: support.Z + candidate.dz}
+		faces, waterlogged, ok := inventory.GlowLichenStateProperties(e.GetBlock(pos.X, pos.Y, pos.Z))
+		if !ok || faces&candidate.face == 0 {
+			continue
+		}
+		faces &^= candidate.face
+		replacement := int32(0)
+		if faces != 0 {
+			replacement = inventory.GlowLichenBlockState(faces, waterlogged)
+		} else if waterlogged {
+			replacement = inventory.FluidBlockState(false, 0)
+		}
+		_ = e.SetBlockChecked(pos.X, pos.Y, pos.Z, replacement)
+	}
 }
 
 func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
