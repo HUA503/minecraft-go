@@ -47,6 +47,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 					e.randomTickCocoaPodLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
 				}
+				if inventory.IsVineBlock(blockID) {
+					e.randomTickVineLocked(world.BlockPos{X: x, Y: y, Z: z})
+					continue
+				}
 				if inventory.IsCrop(blockID) {
 					e.randomTickCropLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
@@ -66,6 +70,39 @@ func (e *Engine) tickRandomBlocksLocked() {
 			}
 		}
 	}
+}
+
+// randomTickVineLocked extends a vine downward into air. The new segment uses
+// the vanilla `up` attachment property to remain attached to the vine above.
+func (e *Engine) randomTickVineLocked(pos world.BlockPos) bool {
+	if e.CurrentDimension != 0 || pos.Y <= world.MinWorldY || !inventory.IsVineBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
+		return false
+	}
+	if e.nextRandomTickValueLocked()%4 != 0 || e.getBlockLocked(pos.X, pos.Y-1, pos.Z) != inventory.ItemAir {
+		return false
+	}
+	length := 1
+	for y := pos.Y - 1; y >= world.MinWorldY && length < 8; y-- {
+		if !inventory.IsVineBlock(e.getBlockLocked(pos.X, y, pos.Z)) {
+			break
+		}
+		length++
+	}
+	for y := pos.Y + 1; y <= world.MaxWorldY && length < 8; y++ {
+		if !inventory.IsVineBlock(e.getBlockLocked(pos.X, y, pos.Z)) {
+			break
+		}
+		length++
+	}
+	if length >= 8 {
+		return false
+	}
+	child := inventory.VineBlockState(inventory.VineFaceUp)
+	if child == 0 {
+		return false
+	}
+	e.setBlockLocked(pos.X, pos.Y-1, pos.Z, child)
+	return true
 }
 
 // tickCoralBlockLocked applies Java's exposed-coral check at a random tick:
