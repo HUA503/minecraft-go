@@ -29,6 +29,9 @@ var (
 
 	officialRawCache   = make(map[string]*RawImage)
 	officialRawCacheMu sync.RWMutex
+
+	officialItemImageCache   = make(map[int32]*RawImage)
+	officialItemImageCacheMu sync.RWMutex
 )
 
 // RawImage represents an authentic decoded RGBA texture.
@@ -375,6 +378,36 @@ func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
 		}
 	}
 	return [16][16]uint32{}, false
+}
+
+// GetOfficialItemImage returns a cached RGBA image for an item's official
+// inventory sprite. It is useful for render paths that need the sprite as a
+// texture rather than as a 16x16 color array.
+func GetOfficialItemImage(itemID int32) (*RawImage, bool) {
+	officialItemImageCacheMu.RLock()
+	if cached, ok := officialItemImageCache[itemID]; ok {
+		officialItemImageCacheMu.RUnlock()
+		return cached, true
+	}
+	officialItemImageCacheMu.RUnlock()
+
+	sprite, ok := GetOfficialItemSprite(itemID)
+	if !ok {
+		return nil, false
+	}
+	image := &RawImage{Width: 16, Height: 16, Pixels: make([]uint32, 16*16)}
+	for y := range sprite {
+		copy(image.Pixels[y*16:(y+1)*16], sprite[y][:])
+	}
+
+	officialItemImageCacheMu.Lock()
+	if cached, ok := officialItemImageCache[itemID]; ok {
+		image = cached
+	} else {
+		officialItemImageCache[itemID] = image
+	}
+	officialItemImageCacheMu.Unlock()
+	return image, true
 }
 
 // GetOfficialItemTextureName maps item IDs to official Mojang vanilla texture filenames.

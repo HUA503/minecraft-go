@@ -27,7 +27,29 @@ func TestLocalClientCanPlaceAndDrawItemFrameWithoutWindow(t *testing.T) {
 	if len(frames) != 1 || frames[0].Position != (world.BlockPos{X: 0, Y: 64, Z: 1}) || frames[0].Facing != 2 {
 		t.Fatalf("placed frames = %+v", frames)
 	}
+	if !engine.SetItemFrameItem(frames[0].Position, frames[0].Facing, inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 1}) {
+		t.Fatal("could not put a diamond icon in the test frame")
+	}
+	frames = engine.GetItemFrames()
+	client.camera.Z = 3
+	client.camera.Yaw = 180
+	if _, ok := render.GetOfficialImage("block/item_frame"); !ok {
+		t.Fatal("bundled item-frame texture is unavailable")
+	}
+	if _, ok := render.GetOfficialItemSprite(inventory.ItemDiamond); !ok {
+		t.Fatal("bundled diamond item sprite is unavailable")
+	}
+	client.framebuf.Clear(0xFF102030)
 	client.drawItemFrame(frames[0])
+	changedPixels := 0
+	for _, pixel := range client.framebuf.Color {
+		if pixel != 0xFF102030 {
+			changedPixels++
+		}
+	}
+	if changedPixels < 10 {
+		t.Fatalf("textured frame and item rendered only %d pixels", changedPixels)
+	}
 }
 
 func TestItemFrameFacingNormalMapping(t *testing.T) {

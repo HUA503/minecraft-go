@@ -5821,9 +5821,16 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 	}
 	wood := uint32(0xFF754B2B)
 	highlight := uint32(0xFFA6764E)
+	frameTextureName := "item_frame"
 	if frame.Glow {
 		wood = 0xFFB9E6D7
 		highlight = 0xFFE4FFF4
+		frameTextureName = "glow_item_frame"
+	}
+	frameTexture, _ := render.GetOfficialImage("block/" + frameTextureName)
+	frameUV := [6]BoxFaceUV{}
+	if frameTexture != nil {
+		frameUV = makeUniformFaceUV(float32(frameTexture.Width), float32(frameTexture.Height), 0, 0, float32(frameTexture.Width), float32(frameTexture.Height))
 	}
 	placeBar := func(dx, dy, dz, hx, hy, hz float64, top, bottom, side uint32) {
 		yawRad, pitchRad := yaw*math.Pi/180, pitch*math.Pi/180
@@ -5831,6 +5838,11 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 		rotZ := -dx*math.Sin(yawRad) + dz*math.Cos(yawRad)
 		rotY := dy*math.Cos(pitchRad) - rotZ*math.Sin(pitchRad)
 		rotZ = dy*math.Sin(pitchRad) + rotZ*math.Cos(pitchRad)
+		if frameTexture != nil {
+			c.renderTextured3DBox(center.X+rotX, center.Y+rotY, center.Z+rotZ, hx, hy, hz, yaw, pitch,
+				frameTexture, frameUV, [6]uint32{top, bottom, side, side, side, side}, 0)
+			return
+		}
 		c.render3DBox(center.X+rotX, center.Y+rotY, center.Z+rotZ, hx, hy, hz, yaw, pitch, top, bottom, side)
 	}
 	// Four wood rails leave a central opening for the displayed item. The
@@ -5841,11 +5853,17 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 	placeBar(-.385, 0, 0, .045, .32, .04, highlight, wood, wood)
 	placeBar(.385, 0, 0, .045, .32, .04, wood, wood, wood)
 	if !frame.Item.IsEmpty() {
-		top := render.SampleBlockColor(frame.Item.ItemID, 2, .5, .5, 1)
-		side := render.SampleBlockColor(frame.Item.ItemID, 0, .5, .5, .8)
-		bottom := render.SampleBlockColor(frame.Item.ItemID, 1, .5, .5, .6)
-		c.render3DBox(center.X, center.Y, center.Z, .18, .18, .035,
-			float64(frame.Rotation)*45, 0, top, bottom, side)
+		if image, ok := render.GetOfficialItemImage(frame.Item.ItemID); ok {
+			uv := makeUniformFaceUV(16, 16, 0, 0, 16, 16)
+			c.renderTextured3DBox(center.X, center.Y, center.Z, .18, .18, .018,
+				float64(frame.Rotation)*45, 0, image, uv, [6]uint32{}, 0)
+		} else {
+			top := render.SampleBlockColor(frame.Item.ItemID, 2, .5, .5, 1)
+			side := render.SampleBlockColor(frame.Item.ItemID, 0, .5, .5, .8)
+			bottom := render.SampleBlockColor(frame.Item.ItemID, 1, .5, .5, .6)
+			c.render3DBox(center.X, center.Y, center.Z, .18, .18, .018,
+				float64(frame.Rotation)*45, 0, top, bottom, side)
+		}
 	}
 }
 

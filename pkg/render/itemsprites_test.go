@@ -37,6 +37,28 @@ func TestRenderIsometricBlock16x16(t *testing.T) {
 	}
 }
 
+func TestOfficialItemImageIsCachedRGBAViewOfSprite(t *testing.T) {
+	first, ok := GetOfficialItemImage(inventory.ItemDiamond)
+	if !ok || first == nil {
+		t.Fatal("diamond sprite image is unavailable")
+	}
+	second, ok := GetOfficialItemImage(inventory.ItemDiamond)
+	if !ok || second != first {
+		t.Fatal("item sprite image was not reused from cache")
+	}
+	sprite, ok := GetOfficialItemSprite(inventory.ItemDiamond)
+	if !ok {
+		t.Fatal("diamond sprite is unavailable")
+	}
+	for y := range sprite {
+		for x, expected := range sprite[y] {
+			if got := first.Pixels[y*16+x]; got != expected {
+				t.Fatalf("sprite pixel (%d,%d) = %#08x, want %#08x", x, y, got, expected)
+			}
+		}
+	}
+}
+
 func TestJava263ColoredStairItemIconsUseTheirShape(t *testing.T) {
 	for _, stair := range inventory.ModernStairItemDefinitions() {
 		source, ok := inventory.ExtendedBlockByName(strings.TrimSuffix(stair.Name, "_stairs"))
