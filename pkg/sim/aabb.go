@@ -181,6 +181,9 @@ func IsSolidBlock(blockID int32) bool {
 	if inventory.IsVineBlock(blockID) {
 		return false
 	}
+	if inventory.IsBambooBlock(blockID) {
+		return true
+	}
 	if inventory.IsSnowLayerBlock(blockID) {
 		layers, _ := inventory.SnowLayerStateProperties(blockID)
 		return layers == 8

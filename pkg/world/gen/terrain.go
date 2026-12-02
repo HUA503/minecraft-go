@@ -401,6 +401,10 @@ func (g *Generator) generateOverworld(c *world.Chunk, cp world.ChunkPos) {
 				} else if treeChance > -0.38 {
 					c.SetBlock(toI32(wx), h+1, toI32(wz), BlockMelon)
 				}
+				bambooChance := g.noise.Noise2D(wx*0.83+61.0, wz*0.83-47.0)
+				if bambooChance > 0.78 {
+					g.growBamboo(c, toI32(wx), h+1, toI32(wz), 3+int(math.Abs(g.noise.Noise2D(wx*1.7, wz*1.7))*5))
+				}
 			case BiomeForest:
 				treeChance := g.noise.Noise2D(wx*0.35, wz*0.35)
 				if treeChance > 0.28 {
@@ -544,6 +548,21 @@ func (g *Generator) growJungleTree(c *world.Chunk, x, baseY, z int32) {
 		if c.GetBlock(vinePos.X, vinePos.Y, vinePos.Z) == BlockAir {
 			c.SetBlock(vinePos.X, vinePos.Y, vinePos.Z, inventory.VineBlockState(vineFaces[facing]))
 		}
+	}
+}
+
+func (g *Generator) growBamboo(c *world.Chunk, x, baseY, z int32, height int) {
+	if height < 1 || baseY <= world.MinWorldY || baseY+int32(height) > world.MaxWorldY ||
+		!inventory.IsBambooSoil(c.GetBlock(x, baseY-1, z)) {
+		return
+	}
+	for dy := 0; dy < height; dy++ {
+		if c.GetBlock(x, baseY+int32(dy), z) != BlockAir {
+			return
+		}
+	}
+	for dy := 0; dy < height; dy++ {
+		c.SetBlock(x, baseY+int32(dy), z, inventory.ItemBamboo)
 	}
 }
 

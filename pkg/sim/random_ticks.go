@@ -51,6 +51,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 					e.randomTickVineLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
 				}
+				if inventory.IsBambooBlock(blockID) {
+					e.randomTickBambooLocked(world.BlockPos{X: x, Y: y, Z: z})
+					continue
+				}
 				if inventory.IsCrop(blockID) {
 					e.randomTickCropLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
@@ -70,6 +74,26 @@ func (e *Engine) tickRandomBlocksLocked() {
 			}
 		}
 	}
+}
+
+// randomTickBambooLocked grows the top segment by one block. The caller owns Engine.mu.
+func (e *Engine) randomTickBambooLocked(pos world.BlockPos) bool {
+	if e.CurrentDimension != 0 || !inventory.IsBambooBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) ||
+		e.getBlockLocked(pos.X, pos.Y+1, pos.Z) != inventory.ItemAir || e.nextRandomTickValueLocked()%3 != 0 {
+		return false
+	}
+	length := int32(1)
+	for y := pos.Y - 1; y >= world.MinWorldY && inventory.IsBambooBlock(e.getBlockLocked(pos.X, y, pos.Z)); y-- {
+		length++
+	}
+	for y := pos.Y + 1; y <= world.MaxWorldY && inventory.IsBambooBlock(e.getBlockLocked(pos.X, y, pos.Z)); y++ {
+		length++
+	}
+	if length >= 16 || pos.Y >= world.MaxWorldY {
+		return false
+	}
+	e.setBlockLocked(pos.X, pos.Y+1, pos.Z, inventory.ItemBamboo)
+	return true
 }
 
 // randomTickVineLocked extends a vine downward into air. The new segment uses

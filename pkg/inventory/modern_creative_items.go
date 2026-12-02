@@ -194,6 +194,7 @@ const (
 )
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
+	{ItemBamboo, "minecraft:bamboo", "竹子", "bamboo", CreativeNatural, 64},
 	{ItemPumpkinSeeds, "minecraft:pumpkin_seeds", "南瓜种子", "pumpkin_seeds", CreativeNatural, 64},
 	{ItemMelonSeeds, "minecraft:melon_seeds", "西瓜种子", "melon_seeds", CreativeNatural, 64},
 	{ItemTorchflowerSeeds, "minecraft:torchflower_seeds", "火把花种子", "torchflower_seeds", CreativeNatural, 64},

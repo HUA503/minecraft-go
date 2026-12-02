@@ -75,3 +75,21 @@ func TestJungleBiomeAndNaturalCocoaGeneration(t *testing.T) {
 		t.Fatalf("restored jungle biome ID = %d, want %d", got, BiomeJungle)
 	}
 }
+
+func TestGrowBambooRequiresSoilAndClearCells(t *testing.T) {
+	generator := NewGenerator(1, DimensionOverworld)
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemDirt)
+	generator.growBamboo(chunk, 8, 64, 8, 4)
+	for y := int32(64); y < 68; y++ {
+		if got := chunk.GetBlock(8, y, 8); got != inventory.ItemBamboo {
+			t.Fatalf("generated bamboo y=%d block=%d", y, got)
+		}
+	}
+	blocked := world.NewChunk(world.ChunkPos{})
+	blocked.SetBlock(8, 63, 8, inventory.ItemStone)
+	generator.growBamboo(blocked, 8, 64, 8, 4)
+	if got := blocked.GetBlock(8, 64, 8); got != BlockAir {
+		t.Fatalf("bamboo generated on invalid soil: %d", got)
+	}
+}

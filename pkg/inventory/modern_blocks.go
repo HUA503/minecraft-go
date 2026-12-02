@@ -73,6 +73,7 @@ const (
 	ItemGlowLichen            int32 = 16522
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
+	ItemBamboo                int32 = 16525
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -230,6 +231,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:snow"] = "雪"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemVines, Name: "minecraft:vine", TextureTop: "vine", TextureBottom: "vine", TextureSide: "vine", TextureItem: "vine", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true, DropsOnlyWithShears: true})
 	extendedBlockDisplayNames["minecraft:vine"] = "藤蔓"
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemBamboo, Name: "minecraft:bamboo", TextureTop: "bamboo_stage0", TextureBottom: "bamboo_stage0", TextureSide: "bamboo_stalk", TextureItem: "bamboo", Category: CreativeNatural, Hardness: 1.0, DropRuntimeID: ItemBamboo})
+	extendedBlockDisplayNames["minecraft:bamboo"] = "竹子"
 	definitions = append(definitions, ControlBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
@@ -1604,6 +1607,22 @@ func LeafSaplingDropID(blockID int32) int32 {
 
 func IsExtendedFoliage(runtimeID int32) bool {
 	return runtimeID == ItemCobweb || IsCocoaPod(runtimeID) || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID) || IsTorch(runtimeID)
+}
+
+// IsBambooBlock reports whether a runtime state is a bamboo stalk segment.
+func IsBambooBlock(runtimeID int32) bool { return runtimeID == ItemBamboo }
+
+// IsBambooSoil reports the common soil blocks bamboo can root into.
+func IsBambooSoil(blockID int32) bool {
+	if blockID == ItemDirt || blockID == ItemGrass || blockID == 2 || blockID == 3 || blockID == 12 || blockID == 13 || blockID == 60 || blockID == 110 || blockID == 14206 || blockID == 14205 {
+		return true
+	}
+	for _, name := range [...]string{"coarse_dirt", "rooted_dirt", "moss_block", "mud", "muddy_mangrove_roots", "red_sand"} {
+		if block, ok := ExtendedBlockByName("minecraft:" + name); ok && block.RuntimeID == blockID {
+			return true
+		}
+	}
+	return false
 }
 
 // IsCocoaSupportBlock reports the jungle logs and wood blocks cocoa may grow on.

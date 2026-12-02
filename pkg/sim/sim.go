@@ -1852,6 +1852,21 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsBambooBlock(blockID) {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+		if !inventory.IsBambooBlock(below) && !inventory.IsBambooSoil(below) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemBamboo) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemBamboo)
+		return true
+	}
 	if requestedFaces, isVine := inventory.VineStateProperties(blockID); isVine {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
 			return false
