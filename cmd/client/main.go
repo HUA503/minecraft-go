@@ -6455,6 +6455,7 @@ func main() {
 	if err := configureRuntimeCrashOutput(); err != nil {
 		log.Printf("[Client] Could not configure runtime crash output: %v", err)
 	}
+	log.Printf("[Client] Build: %s", clientBuildFingerprint())
 
 	singleplayer := flag.Bool("singleplayer", true, "Run singleplayer embedded server with procedural world")
 	serverAddr := flag.String("server", "", "Multiplayer server address (e.g. 127.0.0.1:25565)")
@@ -6540,7 +6541,27 @@ func configureRuntimeCrashOutput() error {
 		log.Printf("[Client] Could not close crash log setup handle %q: %v", logPath, err)
 	}
 	log.Printf("[Client] Runtime crash output path: %s", logPath)
+	writeCrashLog("CLIENT STARTUP")
 	return nil
+}
+
+func clientBuildFingerprint() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info == nil {
+		return "go=unknown revision=unknown time=unknown modified=unknown"
+	}
+	settings := make(map[string]string, len(info.Settings))
+	for _, setting := range info.Settings {
+		settings[setting.Key] = setting.Value
+	}
+	value := func(key string) string {
+		if result := settings[key]; result != "" {
+			return result
+		}
+		return "unknown"
+	}
+	return fmt.Sprintf("go=%s revision=%s time=%s modified=%s",
+		info.GoVersion, value("vcs.revision"), value("vcs.time"), value("vcs.modified"))
 }
 
 func stopClientStallWatchdog(done chan<- struct{}, stopped <-chan struct{}) {
@@ -6581,7 +6602,8 @@ func writeCrashLog(contents string) {
 		log.Printf("[Client] Could not write crash log %q: %v", logPath, err)
 		return
 	}
-	_, writeErr := fmt.Fprintf(file, "\n===== %s =====\n%s\n", time.Now().Format(time.RFC3339Nano), contents)
+	_, writeErr := fmt.Fprintf(file, "\n===== %s =====\nBuild: %s\n%s\n",
+		time.Now().Format(time.RFC3339Nano), clientBuildFingerprint(), contents)
 	closeErr := file.Close()
 	if writeErr != nil || closeErr != nil {
 		if writeErr != nil {

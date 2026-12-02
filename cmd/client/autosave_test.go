@@ -30,8 +30,10 @@ func TestRuntimeFatalCrashOutputIsPersisted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read persisted runtime crash output: %v; child output: %s", err, output)
 	}
-	if !strings.Contains(string(contents), "runtime crash output probe") {
-		t.Fatalf("crash log does not contain the unhandled runtime panic: %s; child output: %s", contents, output)
+	for _, want := range []string{"CLIENT STARTUP", "Build: go=", "revision=", "modified=", "runtime crash output probe"} {
+		if !strings.Contains(string(contents), want) {
+			t.Fatalf("crash log missing %q: %s; child output: %s", want, contents, output)
+		}
 	}
 }
 
