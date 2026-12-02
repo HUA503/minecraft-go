@@ -32,6 +32,20 @@ type PlayerStatusEffect struct {
 	Amplifier     int
 }
 
+// SavedFurnace preserves the local simulator's furnace inventory and timers.
+// Item IDs are internal runtime IDs; the namespaced furnace data is stored in
+// a project-owned level.dat field and is not a vanilla Java block-entity codec.
+type SavedFurnace struct {
+	Dimension                             int
+	X, Y, Z                               int32
+	InputID, FuelID                       int32
+	OutputID                              int32
+	InputCount, FuelCount, OutputCount    int
+	InputDamage, FuelDamage, OutputDamage int
+	BurnTimeRemaining, MaxBurnTime        int
+	CookTimeProgress, CookTimeTotal       int
+}
+
 // PlayerOffhandInventorySlot is the signed byte slot used by Java player NBT.
 const PlayerOffhandInventorySlot = -106
 
@@ -61,6 +75,7 @@ type LevelData struct {
 	LevelName string
 	GameMode  int // 0: Survival, 1: Creative
 	Player    *PlayerSaveData
+	Furnaces  []SavedFurnace
 }
 
 // SaveManager coordinates persistence for chunks and world level data in Anvil MCA format.
@@ -244,6 +259,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 				return fmt.Errorf("refuse to replace invalid level.dat: %w", err)
 			}
 		}
+		if _, err := loadSavedFurnaces(existingData); err != nil {
+			return fmt.Errorf("refuse to replace invalid level.dat furnaces: %w", err)
+		}
 		if playerRaw := existingData.Get("Player"); playerRaw != nil {
 			playerTag, ok := playerRaw.(*nbt.CompoundTag)
 			if !ok || playerTag == nil {
@@ -298,6 +316,27 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	dataTag.Put("SpawnZ", &nbt.IntTag{Value: data.SpawnZ})
 	dataTag.Put("LevelName", &nbt.StringTag{Value: data.LevelName})
 	dataTag.Put("GameType", &nbt.IntTag{Value: int32(data.GameMode)})
+	furnaces := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, len(data.Furnaces))}
+	for _, furnace := range data.Furnaces {
+		tag := nbt.NewCompound()
+		for key, value := range map[string]int32{
+			"X": furnace.X, "Y": furnace.Y, "Z": furnace.Z,
+			"InputID": furnace.InputID, "FuelID": furnace.FuelID, "OutputID": furnace.OutputID,
+		} {
+			tag.Put(key, &nbt.IntTag{Value: value})
+		}
+		tag.Put("Dimension", &nbt.IntTag{Value: int32(furnace.Dimension)})
+		for key, value := range map[string]int32{
+			"InputCount": int32(furnace.InputCount), "FuelCount": int32(furnace.FuelCount), "OutputCount": int32(furnace.OutputCount),
+			"InputDamage": int32(furnace.InputDamage), "FuelDamage": int32(furnace.FuelDamage), "OutputDamage": int32(furnace.OutputDamage),
+			"BurnTimeRemaining": int32(furnace.BurnTimeRemaining), "MaxBurnTime": int32(furnace.MaxBurnTime),
+			"CookTimeProgress": int32(furnace.CookTimeProgress), "CookTimeTotal": int32(furnace.CookTimeTotal),
+		} {
+			tag.Put(key, &nbt.IntTag{Value: value})
+		}
+		furnaces.Elements = append(furnaces.Elements, tag)
+	}
+	dataTag.Put("MinecraftGoFurnaces", furnaces)
 
 	if data.Player != nil {
 		pTag := dataTag.Get("Player").(*nbt.CompoundTag)
@@ -444,6 +483,9 @@ func validateLevelDataForSave(data *LevelData) error {
 	if data.GameMode < 0 || data.GameMode > 3 {
 		return fmt.Errorf("invalid world game mode %d", data.GameMode)
 	}
+	if err := ValidateSavedFurnaces(data.Furnaces); err != nil {
+		return err
+	}
 	if data.Player == nil {
 		return nil
 	}
@@ -509,6 +551,58 @@ func validateLevelDataForSave(data *LevelData) error {
 	}
 	if err := validateStacks("armor", p.Armor, true); err != nil {
 		return err
+	}
+	return nil
+}
+
+// ValidateSavedFurnaces rejects malformed or unsafe furnace NBT values.
+func ValidateSavedFurnaces(furnaces []SavedFurnace) error {
+	if len(furnaces) > 1<<16 {
+		return fmt.Errorf("furnace count %d exceeds save limit", len(furnaces))
+	}
+	type savedFurnaceKey struct {
+		dimension int
+		position  BlockPos
+	}
+	seen := make(map[savedFurnaceKey]struct{}, len(furnaces))
+	validateStack := func(label string, id int32, count, damage int) error {
+		if id == 0 {
+			if count != 0 || damage != 0 {
+				return fmt.Errorf("empty furnace %s slot has count or damage", label)
+			}
+			return nil
+		}
+		if id < 0 || count <= 0 || count > inventory.GetMaxStackSize(id) || damage < 0 || damage > 32767 {
+			return fmt.Errorf("invalid furnace %s stack: id=%d count=%d damage=%d", label, id, count, damage)
+		}
+		return nil
+	}
+	for _, furnace := range furnaces {
+		if furnace.Dimension < 0 || furnace.Dimension > 2 {
+			return fmt.Errorf("invalid furnace dimension %d", furnace.Dimension)
+		}
+		pos := BlockPos{X: furnace.X, Y: furnace.Y, Z: furnace.Z}
+		if !ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+			return fmt.Errorf("invalid furnace position %v", pos)
+		}
+		key := savedFurnaceKey{dimension: furnace.Dimension, position: pos}
+		if _, ok := seen[key]; ok {
+			return fmt.Errorf("duplicate furnace position %v", pos)
+		}
+		seen[key] = struct{}{}
+		if err := validateStack("input", furnace.InputID, furnace.InputCount, furnace.InputDamage); err != nil {
+			return err
+		}
+		if err := validateStack("fuel", furnace.FuelID, furnace.FuelCount, furnace.FuelDamage); err != nil {
+			return err
+		}
+		if err := validateStack("output", furnace.OutputID, furnace.OutputCount, furnace.OutputDamage); err != nil {
+			return err
+		}
+		if furnace.BurnTimeRemaining < 0 || furnace.BurnTimeRemaining > 1_000_000 || furnace.MaxBurnTime < furnace.BurnTimeRemaining || furnace.MaxBurnTime > 1_000_000 ||
+			furnace.CookTimeTotal <= 0 || furnace.CookTimeTotal > 10_000 || furnace.CookTimeProgress < 0 || furnace.CookTimeProgress >= furnace.CookTimeTotal {
+			return fmt.Errorf("invalid furnace timers at %v", pos)
+		}
 	}
 	return nil
 }
@@ -876,6 +970,10 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 		LevelName: dataTag.GetString("LevelName"),
 		GameMode:  int(dataTag.GetInt("GameType")),
 	}
+	res.Furnaces, err = loadSavedFurnaces(dataTag)
+	if err != nil {
+		return nil, err
+	}
 
 	if playerRaw := dataTag.Get("Player"); playerRaw != nil {
 		pTag, ok := playerRaw.(*nbt.CompoundTag)
@@ -979,6 +1077,61 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 	}
 
 	return res, nil
+}
+
+func loadSavedFurnaces(tag *nbt.CompoundTag) ([]SavedFurnace, error) {
+	raw := tag.Get("MinecraftGoFurnaces")
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok || list.ElementType != nbt.TagCompound {
+		return nil, fmt.Errorf("invalid MinecraftGoFurnaces: expected compound list")
+	}
+	if len(list.Elements) > 1<<16 {
+		return nil, fmt.Errorf("invalid MinecraftGoFurnaces: count %d exceeds save limit", len(list.Elements))
+	}
+	fields := []string{
+		"Dimension", "X", "Y", "Z", "InputID", "FuelID", "OutputID",
+		"InputCount", "FuelCount", "OutputCount", "InputDamage", "FuelDamage", "OutputDamage",
+		"BurnTimeRemaining", "MaxBurnTime", "CookTimeProgress", "CookTimeTotal",
+	}
+	readInt := func(compound *nbt.CompoundTag, key string) (int32, error) {
+		value, ok := compound.Get(key).(*nbt.IntTag)
+		if !ok || value == nil {
+			return 0, fmt.Errorf("field %s is missing or not an int", key)
+		}
+		return value.Value, nil
+	}
+	furnaces := make([]SavedFurnace, 0, len(list.Elements))
+	for index, element := range list.Elements {
+		compound, ok := element.(*nbt.CompoundTag)
+		if !ok || compound == nil {
+			return nil, fmt.Errorf("invalid MinecraftGoFurnaces entry %d: expected compound", index)
+		}
+		values := make(map[string]int32, len(fields))
+		for _, field := range fields {
+			value, err := readInt(compound, field)
+			if err != nil {
+				return nil, fmt.Errorf("invalid MinecraftGoFurnaces entry %d: %w", index, err)
+			}
+			values[field] = value
+		}
+		furnace := SavedFurnace{
+			Dimension: int(values["Dimension"]),
+			X:         values["X"], Y: values["Y"], Z: values["Z"],
+			InputID: values["InputID"], FuelID: values["FuelID"], OutputID: values["OutputID"],
+			InputCount: int(values["InputCount"]), FuelCount: int(values["FuelCount"]), OutputCount: int(values["OutputCount"]),
+			InputDamage: int(values["InputDamage"]), FuelDamage: int(values["FuelDamage"]), OutputDamage: int(values["OutputDamage"]),
+			BurnTimeRemaining: int(values["BurnTimeRemaining"]), MaxBurnTime: int(values["MaxBurnTime"]),
+			CookTimeProgress: int(values["CookTimeProgress"]), CookTimeTotal: int(values["CookTimeTotal"]),
+		}
+		furnaces = append(furnaces, furnace)
+	}
+	if err := ValidateSavedFurnaces(furnaces); err != nil {
+		return nil, err
+	}
+	return furnaces, nil
 }
 
 // Close closes all open region files.

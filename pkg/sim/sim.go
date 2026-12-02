@@ -50,6 +50,12 @@ type PlayerEntity struct {
 	ArmorToughness float32
 }
 
+// FurnaceKey distinguishes the same block coordinates across dimensions.
+type FurnaceKey struct {
+	Dimension int
+	Position  world.BlockPos
+}
+
 // AddExp adds canonical Minecraft experience points and levels up accordingly.
 func (p *PlayerEntity) AddExp(amount int) {
 	if amount <= 0 {
@@ -162,7 +168,7 @@ type Engine struct {
 	stopOnce              sync.Once
 	Storage               *world.SaveManager
 	DimensionStorage      [3]*world.SaveManager
-	Furnaces              map[world.BlockPos]*inventory.FurnaceBlockEntity
+	Furnaces              map[FurnaceKey]*inventory.FurnaceBlockEntity
 	buttonReleaseAt       map[world.BlockPos]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
 	pressurePlatePowered  map[world.BlockPos]struct{}
@@ -193,7 +199,7 @@ func NewEngine() *Engine {
 		Events:                make(chan WorldEvent, 1024),
 		stopChan:              make(chan struct{}),
 		tickDone:              make(chan struct{}),
-		Furnaces:              make(map[world.BlockPos]*inventory.FurnaceBlockEntity),
+		Furnaces:              make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
 	}
@@ -1314,7 +1320,8 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	e.removeWoodDoorOtherHalf(pos, origBlock)
 	if origBlock == 61 || origBlock == 62 {
 		e.mu.Lock()
-		if f, ok := e.Furnaces[pos]; ok && f != nil {
+		key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+		if f, ok := e.Furnaces[key]; ok && f != nil {
 			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
 			if !f.InputSlot.IsEmpty() {
 				e.spawnItemDropLocked(f.InputSlot.ItemID, f.InputSlot.Count, dropPos, Vec3{Y: 0.1}, 0.2)
@@ -1325,7 +1332,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			if !f.OutputSlot.IsEmpty() {
 				e.spawnItemDropLocked(f.OutputSlot.ItemID, f.OutputSlot.Count, dropPos, Vec3{Y: 0.1}, 0.2)
 			}
-			delete(e.Furnaces, pos)
+			delete(e.Furnaces, key)
 		}
 		e.mu.Unlock()
 	}
@@ -1524,7 +1531,8 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	if origBlock == 61 || origBlock == 62 {
 		e.mu.Lock()
-		if f, ok := e.Furnaces[pos]; ok && f != nil {
+		key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+		if f, ok := e.Furnaces[key]; ok && f != nil {
 			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
 			if !f.InputSlot.IsEmpty() {
 				e.spawnItemDropLocked(f.InputSlot.ItemID, f.InputSlot.Count, dropPos, Vec3{Y: 0.1}, 0.2)
@@ -1535,7 +1543,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 			if !f.OutputSlot.IsEmpty() {
 				e.spawnItemDropLocked(f.OutputSlot.ItemID, f.OutputSlot.Count, dropPos, Vec3{Y: 0.1}, 0.2)
 			}
-			delete(e.Furnaces, pos)
+			delete(e.Furnaces, key)
 		}
 		e.mu.Unlock()
 	}
@@ -1868,9 +1876,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if blockID == inventory.ItemFurnace {
 		e.mu.Lock()
 		if e.Furnaces == nil {
-			e.Furnaces = make(map[world.BlockPos]*inventory.FurnaceBlockEntity)
+			e.Furnaces = make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
 		}
-		e.Furnaces[pos] = inventory.NewFurnaceBlockEntity()
+		e.Furnaces[FurnaceKey{Dimension: e.CurrentDimension, Position: pos}] = inventory.NewFurnaceBlockEntity()
 		e.mu.Unlock()
 	}
 	return true
@@ -2926,10 +2934,14 @@ func (e *Engine) Tick() {
 	}
 
 	// Tick active Furnaces
-	for pos, f := range e.Furnaces {
+	for key, f := range e.Furnaces {
+		if key.Dimension != e.CurrentDimension {
+			continue
+		}
 		if f != nil {
 			changed := f.Tick()
 			if changed {
+				pos := key.Position
 				curBlock := e.getBlockLocked(pos.X, pos.Y, pos.Z)
 				if f.IsBurning() && curBlock == 61 {
 					e.setBlockLocked(pos.X, pos.Y, pos.Z, 62) // Lit furnace
@@ -3214,14 +3226,112 @@ func (e *Engine) GetOrCreateFurnace(pos world.BlockPos) *inventory.FurnaceBlockE
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.Furnaces == nil {
-		e.Furnaces = make(map[world.BlockPos]*inventory.FurnaceBlockEntity)
+		e.Furnaces = make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
 	}
-	f, ok := e.Furnaces[pos]
+	key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+	f, ok := e.Furnaces[key]
 	if !ok || f == nil {
 		f = inventory.NewFurnaceBlockEntity()
-		e.Furnaces[pos] = f
+		e.Furnaces[key] = f
 	}
 	return f
+}
+
+// FurnaceSnapshot returns a detached read snapshot suitable for rendering.
+func (e *Engine) FurnaceSnapshot(pos world.BlockPos) inventory.FurnaceBlockEntity {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.Furnaces == nil {
+		e.Furnaces = make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
+	}
+	key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+	furnace := e.Furnaces[key]
+	if furnace == nil {
+		furnace = inventory.NewFurnaceBlockEntity()
+		e.Furnaces[key] = furnace
+	}
+	return *furnace
+}
+
+// UpdateFurnace applies one inventory operation while holding the simulation
+// lock, so autosave snapshots and furnace ticks cannot race the UI.
+func (e *Engine) UpdateFurnace(pos world.BlockPos, update func(*inventory.FurnaceBlockEntity)) {
+	if update == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.Furnaces == nil {
+		e.Furnaces = make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
+	}
+	key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+	furnace := e.Furnaces[key]
+	if furnace == nil {
+		furnace = inventory.NewFurnaceBlockEntity()
+		e.Furnaces[key] = furnace
+	}
+	update(furnace)
+}
+
+// SavedFurnaces snapshots all local furnace state in stable coordinate order.
+func (e *Engine) SavedFurnaces() []world.SavedFurnace {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	positions := make([]FurnaceKey, 0, len(e.Furnaces))
+	for key := range e.Furnaces {
+		positions = append(positions, key)
+	}
+	sort.Slice(positions, func(i, j int) bool {
+		if positions[i].Dimension != positions[j].Dimension {
+			return positions[i].Dimension < positions[j].Dimension
+		}
+		if positions[i].Position.X != positions[j].Position.X {
+			return positions[i].Position.X < positions[j].Position.X
+		}
+		if positions[i].Position.Y != positions[j].Position.Y {
+			return positions[i].Position.Y < positions[j].Position.Y
+		}
+		return positions[i].Position.Z < positions[j].Position.Z
+	})
+	saved := make([]world.SavedFurnace, 0, len(positions))
+	for _, key := range positions {
+		furnace := e.Furnaces[key]
+		if furnace == nil {
+			continue
+		}
+		saved = append(saved, world.SavedFurnace{
+			Dimension: key.Dimension, X: key.Position.X, Y: key.Position.Y, Z: key.Position.Z,
+			InputID: furnace.InputSlot.ItemID, InputCount: furnace.InputSlot.Count, InputDamage: furnace.InputSlot.Damage,
+			FuelID: furnace.FuelSlot.ItemID, FuelCount: furnace.FuelSlot.Count, FuelDamage: furnace.FuelSlot.Damage,
+			OutputID: furnace.OutputSlot.ItemID, OutputCount: furnace.OutputSlot.Count, OutputDamage: furnace.OutputSlot.Damage,
+			BurnTimeRemaining: furnace.BurnTimeRemaining, MaxBurnTime: furnace.MaxBurnTime,
+			CookTimeProgress: furnace.CookTimeProgress, CookTimeTotal: furnace.CookTimeTotal,
+		})
+	}
+	return saved
+}
+
+// RestoreFurnaces installs validated furnace state loaded from the world save.
+func (e *Engine) RestoreFurnaces(saved []world.SavedFurnace) error {
+	data := &world.LevelData{Furnaces: saved}
+	if err := world.ValidateSavedFurnaces(data.Furnaces); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.Furnaces = make(map[FurnaceKey]*inventory.FurnaceBlockEntity, len(saved))
+	for _, value := range saved {
+		pos := world.BlockPos{X: value.X, Y: value.Y, Z: value.Z}
+		key := FurnaceKey{Dimension: value.Dimension, Position: pos}
+		e.Furnaces[key] = &inventory.FurnaceBlockEntity{
+			InputSlot:         inventory.ItemStack{ItemID: value.InputID, Count: value.InputCount, Damage: value.InputDamage},
+			FuelSlot:          inventory.ItemStack{ItemID: value.FuelID, Count: value.FuelCount, Damage: value.FuelDamage},
+			OutputSlot:        inventory.ItemStack{ItemID: value.OutputID, Count: value.OutputCount, Damage: value.OutputDamage},
+			BurnTimeRemaining: value.BurnTimeRemaining, MaxBurnTime: value.MaxBurnTime,
+			CookTimeProgress: value.CookTimeProgress, CookTimeTotal: value.CookTimeTotal,
+		}
+	}
+	return nil
 }
 
 func (e *Engine) tickNaturalMobSpawningLocked() {

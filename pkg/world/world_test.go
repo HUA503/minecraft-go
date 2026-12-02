@@ -881,6 +881,12 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 		SpawnZ:    -20,
 		LevelName: "Test World",
 		GameMode:  0,
+		Furnaces: []SavedFurnace{{
+			Dimension: 1, X: 10, Y: 64, Z: -20,
+			InputID: 15, InputCount: 2, FuelID: inventory.ItemCoal, FuelCount: 1,
+			OutputID: inventory.ItemIronIngot, OutputCount: 3,
+			BurnTimeRemaining: 640, MaxBurnTime: 1600, CookTimeProgress: 120, CookTimeTotal: 200,
+		}},
 		Player: &PlayerSaveData{
 			X:          12.5,
 			Y:          65.0,
@@ -923,6 +929,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if loaded.LevelName != original.LevelName {
 		t.Errorf("LevelName mismatch: got %s, want %s", loaded.LevelName, original.LevelName)
+	}
+	if len(loaded.Furnaces) != 1 || loaded.Furnaces[0] != original.Furnaces[0] {
+		t.Errorf("furnace state mismatch: got %+v, want %+v", loaded.Furnaces, original.Furnaces)
 	}
 	if loaded.Player == nil {
 		t.Fatalf("Player data was not loaded")
@@ -989,6 +998,37 @@ func TestSaveLevelRejectsInvalidBundleWithoutReplacingSave(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatal("rejected bundle save modified the previous level.dat")
+	}
+}
+
+func TestSaveLevelRejectsInvalidFurnaceWithoutReplacingSave(t *testing.T) {
+	manager, err := NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	baseline := &LevelData{Seed: 12, LevelName: "furnace preservation", GameMode: 0,
+		Furnaces: []SavedFurnace{{X: 1, Y: 64, Z: 2, InputID: 15, InputCount: 1, CookTimeTotal: 200}}}
+	if err := manager.SaveLevel(baseline); err != nil {
+		t.Fatalf("save baseline: %v", err)
+	}
+	path := filepath.Join(manager.worldDir, "level.dat")
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalid := *baseline
+	invalid.Furnaces = append([]SavedFurnace(nil), baseline.Furnaces...)
+	invalid.Furnaces[0].InputCount = inventory.GetMaxStackSize(15) + 1
+	if err := manager.SaveLevel(&invalid); err == nil {
+		t.Fatal("SaveLevel accepted an overstacked furnace input")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatal("rejected furnace save modified the previous level.dat")
 	}
 }
 

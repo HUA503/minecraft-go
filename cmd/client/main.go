@@ -798,6 +798,13 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 	} else {
 		lvlData, err := sm.LoadLevel()
 		if err == nil && lvlData != nil {
+			if err := c.engine.RestoreFurnaces(lvlData.Furnaces); err != nil {
+				log.Printf("[Client] Refusing to load world %q because furnace data is invalid: %v", worldDirName, err)
+				_ = c.engine.CloseStorage()
+				c.saveMgr = nil
+				c.engine = nil
+				return
+			}
 			if lvlData.Time != 0 || lvlData.DayTime != 0 {
 				c.engine.SetWorldClock(lvlData.Time, lvlData.DayTime)
 			} else {
@@ -1016,6 +1023,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 				SpawnZ:    int32(spawnPos.Z),
 				LevelName: c.currentWorldName,
 				GameMode:  gm,
+				Furnaces:  c.engine.SavedFurnaces(),
 				Player: &world.PlayerSaveData{
 					X:            saveX,
 					Y:            saveY,
@@ -1145,7 +1153,7 @@ func (c *Client) snapshotLevelData() *world.LevelData {
 	return &world.LevelData{
 		Seed: seed, Time: ticks, DayTime: dayTime,
 		SpawnX: int32(spawnPos.X), SpawnY: int32(spawnPos.Y), SpawnZ: int32(spawnPos.Z),
-		LevelName: c.currentWorldName, GameMode: gm,
+		LevelName: c.currentWorldName, GameMode: gm, Furnaces: c.engine.SavedFurnaces(),
 		Player: &world.PlayerSaveData{
 			X: position.X, Y: position.Y, Z: position.Z,
 			Yaw: float32(c.camera.Yaw), Pitch: float32(c.camera.Pitch),
@@ -4428,8 +4436,8 @@ func (c *Client) RenderFrame() {
 		if c.wndRef != nil {
 			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		}
-		furnace := c.engine.GetOrCreateFurnace(c.currentFurnacePos)
-		c.framebuf.DrawFurnaceGUI(furnace, c.player.Inventory, c.cursorItem, mx, my)
+		furnace := c.engine.FurnaceSnapshot(c.currentFurnacePos)
+		c.framebuf.DrawFurnaceGUI(&furnace, c.player.Inventory, c.cursorItem, mx, my)
 	}
 
 	// 7. Draw F3 Debug Screen overlay if toggled (F3 key)
@@ -4578,21 +4586,31 @@ func (c *Client) recordObtainedItem(itemID int32) {
 
 // collectFurnaceOutput transfers a completed smelting result to the cursor and
 // records inventory-based advancement criteria only when that transfer succeeds.
-func (c *Client) collectFurnaceOutput(furnace *inventory.FurnaceBlockEntity) bool {
-	if furnace == nil || furnace.OutputSlot.IsEmpty() {
+func (c *Client) collectFurnaceOutput(pos world.BlockPos) bool {
+	if c.engine == nil {
 		return false
 	}
-	itemID := furnace.OutputSlot.ItemID
-	if c.cursorItem.IsEmpty() {
-		c.cursorItem = furnace.OutputSlot
-	} else if c.cursorItem.ItemID == itemID && c.cursorItem.Count+furnace.OutputSlot.Count <= 64 {
-		c.cursorItem.Count += furnace.OutputSlot.Count
-	} else {
-		return false
+	collected := false
+	var itemID int32
+	c.engine.UpdateFurnace(pos, func(furnace *inventory.FurnaceBlockEntity) {
+		if furnace.OutputSlot.IsEmpty() {
+			return
+		}
+		itemID = furnace.OutputSlot.ItemID
+		if c.cursorItem.IsEmpty() {
+			c.cursorItem = furnace.OutputSlot
+		} else if c.cursorItem.ItemID == itemID && c.cursorItem.Count+furnace.OutputSlot.Count <= inventory.GetMaxStackSize(itemID) {
+			c.cursorItem.Count += furnace.OutputSlot.Count
+		} else {
+			return
+		}
+		furnace.OutputSlot = inventory.ItemStack{}
+		collected = true
+	})
+	if collected {
+		c.recordObtainedItem(itemID)
 	}
-	furnace.OutputSlot = inventory.ItemStack{}
-	c.recordObtainedItem(itemID)
-	return true
+	return collected
 }
 
 func isLogItem(itemID int32) bool {
@@ -7229,22 +7247,22 @@ func runGraphicalWindow(c *Client, w, h int) {
 		}
 
 		if c.isFurnaceOpen && c.engine != nil && c.player != nil && c.player.Inventory != nil {
-			furnace := c.engine.GetOrCreateFurnace(c.currentFurnacePos)
+			furnacePos := c.currentFurnacePos
 			hit := render.HitTestFurnaceGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
 			if hit.Type == render.SlotNone {
 				return
 			}
 			if btn == 1 { // Left click
 				if hit.Type == render.SlotFurnaceOutput {
-					c.collectFurnaceOutput(furnace)
+					c.collectFurnaceOutput(furnacePos)
 					return
 				}
 				if hit.Type == render.SlotFurnaceInput {
-					handleSlotLeftClick(&c.cursorItem, &furnace.InputSlot)
+					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotLeftClick(&c.cursorItem, &furnace.InputSlot) })
 					return
 				}
 				if hit.Type == render.SlotFurnaceFuel {
-					handleSlotLeftClick(&c.cursorItem, &furnace.FuelSlot)
+					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotLeftClick(&c.cursorItem, &furnace.FuelSlot) })
 					return
 				}
 				if hit.Type == render.SlotInventory {
@@ -7255,11 +7273,11 @@ func runGraphicalWindow(c *Client, w, h int) {
 				}
 			} else if btn == 2 { // Right click
 				if hit.Type == render.SlotFurnaceInput {
-					handleSlotRightClick(&c.cursorItem, &furnace.InputSlot)
+					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotRightClick(&c.cursorItem, &furnace.InputSlot) })
 					return
 				}
 				if hit.Type == render.SlotFurnaceFuel {
-					handleSlotRightClick(&c.cursorItem, &furnace.FuelSlot)
+					c.engine.UpdateFurnace(furnacePos, func(furnace *inventory.FurnaceBlockEntity) { handleSlotRightClick(&c.cursorItem, &furnace.FuelSlot) })
 					return
 				}
 				if hit.Type == render.SlotInventory {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/sim"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
@@ -156,10 +157,13 @@ func TestPickupAdvancementUsesLocalPlayerItemEvent(t *testing.T) {
 }
 
 func TestFurnaceOutputUnlocksAdvancementOnlyWhenCollected(t *testing.T) {
-	client := &Client{advancements: make(map[string]bool)}
-	furnace := &inventory.FurnaceBlockEntity{OutputSlot: inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}}
+	engine := sim.NewEngine()
+	client := &Client{engine: engine, advancements: make(map[string]bool)}
+	pos := world.BlockPos{X: 1, Y: 64, Z: 1}
+	furnace := engine.GetOrCreateFurnace(pos)
+	furnace.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}
 
-	if !client.collectFurnaceOutput(furnace) {
+	if !client.collectFurnaceOutput(pos) {
 		t.Fatal("expected empty cursor to collect furnace output")
 	}
 	if client.cursorItem.ItemID != inventory.ItemIronIngot || client.cursorItem.Count != 1 {
@@ -174,13 +178,17 @@ func TestFurnaceOutputUnlocksAdvancementOnlyWhenCollected(t *testing.T) {
 }
 
 func TestFurnaceOutputBlockedCursorDoesNotUnlockAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
 	client := &Client{
+		engine:       engine,
 		cursorItem:   inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1},
 		advancements: make(map[string]bool),
 	}
-	furnace := &inventory.FurnaceBlockEntity{OutputSlot: inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}}
+	pos := world.BlockPos{X: 1, Y: 64, Z: 1}
+	furnace := engine.GetOrCreateFurnace(pos)
+	furnace.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}
 
-	if client.collectFurnaceOutput(furnace) {
+	if client.collectFurnaceOutput(pos) {
 		t.Fatal("collected furnace output into an incompatible cursor")
 	}
 	if client.advancements["minecraft:story/smelt_iron"] {
