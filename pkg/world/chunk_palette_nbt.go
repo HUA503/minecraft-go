@@ -23,6 +23,7 @@ var biomeRegistryNames = map[int32]string{
 	5: "minecraft:swamp",
 	6: "minecraft:windswept_hills",
 	7: "minecraft:ocean",
+	8: "minecraft:jungle",
 }
 
 var biomeIDsByRegistryName = func() map[string]int32 {

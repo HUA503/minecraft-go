@@ -3,6 +3,7 @@ package gen
 import (
 	"math"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -91,6 +92,7 @@ const (
 	BiomeSwamp
 	BiomeMountains
 	BiomeOcean
+	BiomeJungle
 )
 
 // Generator produces procedural voxel chunks.
@@ -144,6 +146,9 @@ func (g *Generator) SampleBiome(wx, wz float64) BiomeType {
 	if temp > 0.35 && humid < -0.15 {
 		return BiomeDesert
 	}
+	if temp > 0.15 && humid > 0.5 {
+		return BiomeJungle
+	}
 	if temp < -0.25 {
 		return BiomeTaiga
 	}
@@ -191,7 +196,7 @@ func (g *Generator) generateOverworld(c *world.Chunk, cp world.ChunkPos) {
 			case BiomeTaiga:
 				tElev := g.noise.FBM2D(wx*0.014, wz*0.014, 4, 0.5, 2.0)
 				height = int32(66 + tElev*18)
-			case BiomeForest, BiomeBirchForest:
+			case BiomeForest, BiomeBirchForest, BiomeJungle:
 				fElev := g.noise.FBM2D(wx*0.014, wz*0.014, 4, 0.5, 2.0)
 				height = int32(65 + fElev*16)
 			default: // BiomePlains
@@ -389,6 +394,13 @@ func (g *Generator) generateOverworld(c *world.Chunk, cp world.ChunkPos) {
 			}
 
 			switch biome {
+			case BiomeJungle:
+				treeChance := g.noise.Noise2D(wx*0.31+17.0, wz*0.31-29.0)
+				if treeChance > -0.18 {
+					g.growJungleTree(c, toI32(wx), h+1, toI32(wz))
+				} else if treeChance > -0.38 {
+					c.SetBlock(toI32(wx), h+1, toI32(wz), BlockMelon)
+				}
 			case BiomeForest:
 				treeChance := g.noise.Noise2D(wx*0.35, wz*0.35)
 				if treeChance > 0.28 {
@@ -479,6 +491,46 @@ func (g *Generator) generateOverworld(c *world.Chunk, cp world.ChunkPos) {
 
 	// 5. Procedural Structures
 	g.generateStructures(c, cp, cols)
+}
+
+func (g *Generator) growJungleTree(c *world.Chunk, x, baseY, z int32) {
+	log, logOK := inventory.ExtendedBlockByName("minecraft:jungle_log")
+	leaves, leavesOK := inventory.ExtendedBlockByName("minecraft:jungle_leaves")
+	if !logOK || !leavesOK || baseY <= world.MinWorldY || baseY+10 > world.MaxWorldY {
+		return
+	}
+	trunkHeight := int32(7 + int(math.Abs(g.noise.Noise2D(float64(x)*0.27, float64(z)*0.27))*4))
+	for dy := int32(0); dy < trunkHeight; dy++ {
+		c.SetBlock(x, baseY+dy, z, log.RuntimeID)
+	}
+	for dy := trunkHeight - 2; dy <= trunkHeight+1; dy++ {
+		radius := int32(2)
+		if dy >= trunkHeight {
+			radius = 1
+		}
+		for dx := -radius; dx <= radius; dx++ {
+			for dz := -radius; dz <= radius; dz++ {
+				if dx == 0 && dz == 0 && dy < trunkHeight {
+					continue
+				}
+				if radius == 2 && dx*dx+dz*dz > 5 {
+					continue
+				}
+				c.SetBlock(x+dx, baseY+dy, z+dz, leaves.RuntimeID)
+			}
+		}
+	}
+
+	// Cocoa pods naturally grow on the exposed trunk. Their position, side,
+	// and initial age are deterministic for a given world seed and tree.
+	count := 1 + int(math.Abs(g.noise.Noise2D(float64(x)*0.71+4, float64(z)*0.71-8))*2)
+	for index := 0; index < count; index++ {
+		y := baseY + 1 + int32(index*2)
+		facing := int(math.Abs(g.noise.Noise2D(float64(x)+float64(index)*9.3, float64(z)-float64(index)*7.1))*4) % 4
+		offsets := [...]world.BlockPos{{Z: -1}, {X: 1}, {Z: 1}, {X: -1}}
+		offset := offsets[facing]
+		c.SetBlock(x+offset.X, y, z+offset.Z, inventory.CocoaPodBlockState(facing, 0))
+	}
 }
 
 func (g *Generator) generateStructures(c *world.Chunk, cp world.ChunkPos, cols [16][16]ColInfo) {
