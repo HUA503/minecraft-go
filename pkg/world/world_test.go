@@ -139,6 +139,77 @@ func TestChunkNBTPreservesUnknownRootAndSectionTags(t *testing.T) {
 	}
 }
 
+func TestChunkBlockEntitiesUseStandardRootListAndStayDetached(t *testing.T) {
+	chunk := NewChunk(ChunkPos{X: -2, Z: 3})
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:furnace"})
+	entity.Put("x", &nbt.IntTag{Value: -17})
+	entity.Put("y", &nbt.IntTag{Value: 65})
+	entity.Put("z", &nbt.IntTag{Value: 49})
+	entity.Put("CustomName", &nbt.StringTag{Value: "preserve me"})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{entity}); err != nil {
+		t.Fatalf("set block entities: %v", err)
+	}
+	entity.Put("CustomName", &nbt.StringTag{Value: "caller mutation"})
+
+	reloaded, err := ChunkFromNBT(chunk.ToNBT())
+	if err != nil {
+		t.Fatalf("chunk NBT round trip: %v", err)
+	}
+	entities, err := reloaded.BlockEntities()
+	if err != nil {
+		t.Fatalf("read block entities: %v", err)
+	}
+	if len(entities) != 1 || entities[0].GetString("CustomName") != "preserve me" {
+		t.Fatalf("block_entities after round trip = %#v", entities)
+	}
+	list, ok := reloaded.ToNBT().Get("block_entities").(*nbt.ListTag)
+	if !ok || list.ElementType != nbt.TagCompound || len(list.Elements) != 1 {
+		t.Fatalf("serialized block_entities list = %#v", list)
+	}
+	entities[0].Put("CustomName", &nbt.StringTag{Value: "returned mutation"})
+	again, err := reloaded.BlockEntities()
+	if err != nil || again[0].GetString("CustomName") != "preserve me" {
+		t.Fatalf("mutating returned entity changed chunk state: %#v, err=%v", again, err)
+	}
+
+	bad := nbt.NewCompound()
+	bad.Put("id", &nbt.StringTag{Value: "minecraft:furnace"})
+	bad.Put("x", &nbt.IntTag{Value: 0})
+	bad.Put("y", &nbt.IntTag{Value: 65})
+	bad.Put("z", &nbt.IntTag{Value: 49})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{bad}); err == nil {
+		t.Fatal("accepted a block entity belonging to another chunk")
+	}
+}
+
+func TestChunkFromNBTRejectsMalformedBlockEntities(t *testing.T) {
+	validEntity := func() *nbt.CompoundTag {
+		entity := nbt.NewCompound()
+		entity.Put("id", &nbt.StringTag{Value: "minecraft:chest"})
+		entity.Put("x", &nbt.IntTag{Value: 1})
+		entity.Put("y", &nbt.IntTag{Value: 64})
+		entity.Put("z", &nbt.IntTag{Value: 2})
+		return entity
+	}
+	for _, tc := range []struct {
+		name string
+		list nbt.Tag
+	}{
+		{name: "wrong list tag", list: &nbt.StringTag{Value: "not a list"}},
+		{name: "wrong element type", list: &nbt.ListTag{ElementType: nbt.TagString}},
+		{name: "duplicate position", list: &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{validEntity(), validEntity()}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := NewChunk(ChunkPos{}).ToNBT()
+			root.Put("block_entities", tc.list)
+			if _, err := ChunkFromNBT(root); err == nil {
+				t.Fatal("accepted malformed block_entities")
+			}
+		})
+	}
+}
+
 func TestChunkNBTReadsLargeLegacyModifiedBlockListsWithoutRewritingThem(t *testing.T) {
 	const editCount = 20_001 // Five NBT nodes per entry exceeds the former 100,000-node limit.
 	chunk := NewChunk(ChunkPos{})

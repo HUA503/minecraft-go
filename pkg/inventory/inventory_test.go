@@ -1903,6 +1903,22 @@ func TestEveryCreativeCatalogItemHasSearchableVanillaRegistryName(t *testing.T) 
 	}
 }
 
+func TestItemRegistryNameRoundTripsCreativeRuntimeIDs(t *testing.T) {
+	for _, id := range []int32{ItemCoal, ItemStick, ItemIronIngot, ItemRawIron} {
+		name, ok := ItemRegistryName(id)
+		if !ok || name == "" {
+			t.Fatalf("runtime ID %d has no registry name", id)
+		}
+		got, found := ItemIDByRegistryName(name)
+		if !found || got != id {
+			t.Fatalf("registry name %q resolved to (%d, %v), want (%d, true)", name, got, found, id)
+		}
+	}
+	if name, ok := ItemRegistryName(-1); ok || name != "" {
+		t.Fatalf("unknown runtime ID mapping = (%q, %v), want empty/false", name, ok)
+	}
+}
+
 func TestCreativeCatalogDoesNotListNonItemBlockStates(t *testing.T) {
 	// These legacy runtime IDs represent fluid/portal/lit-state blocks or the
 	// double-slab block state. Java's creative item catalog offers the bucket,

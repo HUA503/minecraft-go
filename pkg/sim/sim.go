@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -862,6 +863,13 @@ func (e *Engine) SaveAll() error {
 		}
 		revision := item.live.Revision
 		snapshot := item.live.Clone()
+		if err := e.syncFurnaceBlockEntitiesLocked(item.dimension, snapshot); err != nil {
+			e.mu.RUnlock()
+			if firstErr == nil {
+				firstErr = fmt.Errorf("snapshot furnace block entities for chunk %v: %w", item.position, err)
+			}
+			continue
+		}
 		e.mu.RUnlock()
 		if err := item.storage.SaveChunk(snapshot); err != nil {
 			if firstErr == nil {
@@ -1043,6 +1051,10 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 		if existing := chunks[cp]; existing != nil {
 			chunk = existing
 		} else {
+			if err := e.restoreFurnacesFromChunkLocked(dim, loaded); err != nil {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("load furnace block entities for chunk %v: %w", cp, err)
+			}
 			chunks[cp] = loaded
 			chunk = loaded
 			e.scheduleConcretePowderChunkLocked(dim, loaded)
@@ -2942,6 +2954,7 @@ func (e *Engine) Tick() {
 			changed := f.Tick()
 			if changed {
 				pos := key.Position
+				e.markChunkDirtyLocked(key.Dimension, pos)
 				curBlock := e.getBlockLocked(pos.X, pos.Y, pos.Z)
 				if f.IsBurning() && curBlock == 61 {
 					e.setBlockLocked(pos.X, pos.Y, pos.Z, 62) // Lit furnace
@@ -3251,7 +3264,263 @@ func (e *Engine) UpdateFurnace(pos world.BlockPos, update func(inventory.Furnace
 		e.furnaces[key] = furnace
 	}
 	updated := update(*furnace)
-	e.furnaces[key] = &updated
+	if updated != *furnace {
+		e.furnaces[key] = &updated
+		e.markChunkDirtyLocked(key.Dimension, pos)
+	}
+}
+
+func (e *Engine) markChunkDirtyLocked(dimension int, pos world.BlockPos) {
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return
+	}
+	chunk := e.DimensionWorlds[dimension][pos.ToChunkPos()]
+	if chunk == nil {
+		return
+	}
+	chunk.IsDirty = true
+	chunk.Revision++
+}
+
+func savedFurnaceBlockEntity(saved world.SavedFurnace) (*nbt.CompoundTag, error) {
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:furnace"})
+	entity.Put("x", &nbt.IntTag{Value: saved.X})
+	entity.Put("y", &nbt.IntTag{Value: saved.Y})
+	entity.Put("z", &nbt.IntTag{Value: saved.Z})
+	entity.Put("BurnTime", &nbt.IntTag{Value: int32(saved.BurnTimeRemaining)})
+	entity.Put("MaxBurnTime", &nbt.IntTag{Value: int32(saved.MaxBurnTime)})
+	entity.Put("CookTime", &nbt.IntTag{Value: int32(saved.CookTimeProgress)})
+	entity.Put("CookTimeTotal", &nbt.IntTag{Value: int32(saved.CookTimeTotal)})
+	items := &nbt.ListTag{ElementType: nbt.TagCompound}
+	runtimeIDs := []int32{saved.InputID, saved.FuelID, saved.OutputID}
+	counts := []int{saved.InputCount, saved.FuelCount, saved.OutputCount}
+	damages := []int{saved.InputDamage, saved.FuelDamage, saved.OutputDamage}
+	for slot, itemID := range runtimeIDs {
+		if itemID == 0 {
+			continue
+		}
+		name, ok := inventory.ItemRegistryName(itemID)
+		if !ok {
+			return nil, fmt.Errorf("item runtime ID %d has no Java registry name", itemID)
+		}
+		item := nbt.NewCompound()
+		item.Put("Slot", &nbt.ByteTag{Value: int8(slot)})
+		item.Put("id", &nbt.StringTag{Value: name})
+		item.Put("count", &nbt.IntTag{Value: int32(counts[slot])})
+		if damages[slot] > 0 {
+			components := nbt.NewCompound()
+			components.Put("minecraft:damage", &nbt.IntTag{Value: int32(damages[slot])})
+			item.Put("components", components)
+		}
+		items.Elements = append(items.Elements, item)
+	}
+	entity.Put("Items", items)
+	// Keep runtime IDs alongside the standard registry names. This allows this
+	// project to round-trip catalog entries whose legacy numeric IDs differ
+	// from current Java item IDs, while vanilla readers ignore the extension.
+	entity.Put("MinecraftGoRuntimeItemIds", &nbt.IntArrayTag{Value: runtimeIDs})
+	entity.Put("MinecraftGoItemDamage", &nbt.IntArrayTag{Value: []int32{int32(saved.InputDamage), int32(saved.FuelDamage), int32(saved.OutputDamage)}})
+	return entity, nil
+}
+
+func (e *Engine) syncFurnaceBlockEntitiesLocked(dimension int, chunk *world.Chunk) error {
+	if chunk == nil {
+		return nil
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return err
+	}
+	byPosition := make(map[world.BlockPos]world.SavedFurnace)
+	for key, furnace := range e.furnaces {
+		if furnace == nil || key.Dimension != dimension || key.Position.ToChunkPos() != chunk.Pos {
+			continue
+		}
+		byPosition[key.Position] = world.SavedFurnace{
+			Dimension: dimension, X: key.Position.X, Y: key.Position.Y, Z: key.Position.Z,
+			InputID: furnace.InputSlot.ItemID, InputCount: furnace.InputSlot.Count, InputDamage: furnace.InputSlot.Damage,
+			FuelID: furnace.FuelSlot.ItemID, FuelCount: furnace.FuelSlot.Count, FuelDamage: furnace.FuelSlot.Damage,
+			OutputID: furnace.OutputSlot.ItemID, OutputCount: furnace.OutputSlot.Count, OutputDamage: furnace.OutputSlot.Damage,
+			BurnTimeRemaining: furnace.BurnTimeRemaining, MaxBurnTime: furnace.MaxBurnTime,
+			CookTimeProgress: furnace.CookTimeProgress, CookTimeTotal: furnace.CookTimeTotal,
+		}
+	}
+	for _, saved := range byPosition {
+		if err := world.ValidateSavedFurnaces([]world.SavedFurnace{saved}); err != nil {
+			return fmt.Errorf("invalid furnace state at %v: %w", world.BlockPos{X: saved.X, Y: saved.Y, Z: saved.Z}, err)
+		}
+	}
+	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(byPosition))
+	for _, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if id == nil || id.Value != "minecraft:furnace" {
+			merged = append(merged, entity)
+			continue
+		}
+		x, _ := entity.Get("x").(*nbt.IntTag)
+		y, _ := entity.Get("y").(*nbt.IntTag)
+		z, _ := entity.Get("z").(*nbt.IntTag)
+		if x == nil || y == nil || z == nil {
+			return fmt.Errorf("malformed furnace position in chunk %v", chunk.Pos)
+		}
+		pos := world.BlockPos{X: x.Value, Y: y.Value, Z: z.Value}
+		if _, tracked := byPosition[pos]; tracked {
+			continue
+		}
+		block := chunk.GetBlock(pos.X, pos.Y, pos.Z)
+		if block == inventory.ItemFurnace || block == inventory.ItemFurnace+1 {
+			merged = append(merged, entity)
+		}
+	}
+	positions := make([]world.BlockPos, 0, len(byPosition))
+	for pos := range byPosition {
+		positions = append(positions, pos)
+	}
+	sort.Slice(positions, func(i, j int) bool {
+		if positions[i].X != positions[j].X {
+			return positions[i].X < positions[j].X
+		}
+		if positions[i].Y != positions[j].Y {
+			return positions[i].Y < positions[j].Y
+		}
+		return positions[i].Z < positions[j].Z
+	})
+	for _, pos := range positions {
+		entity, err := savedFurnaceBlockEntity(byPosition[pos])
+		if err != nil {
+			return err
+		}
+		merged = append(merged, entity)
+	}
+	return chunk.SetBlockEntities(merged)
+}
+
+func (e *Engine) restoreFurnacesFromChunkLocked(dimension int, chunk *world.Chunk) error {
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return err
+	}
+	restored := make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
+	for _, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if id == nil || id.Value != "minecraft:furnace" {
+			continue
+		}
+		x, _ := entity.Get("x").(*nbt.IntTag)
+		y, _ := entity.Get("y").(*nbt.IntTag)
+		z, _ := entity.Get("z").(*nbt.IntTag)
+		if x == nil || y == nil || z == nil {
+			return fmt.Errorf("malformed furnace position in chunk %v", chunk.Pos)
+		}
+		pos := world.BlockPos{X: x.Value, Y: y.Value, Z: z.Value}
+		if chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemFurnace && chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemFurnace+1 {
+			continue
+		}
+		runtimeIDs := [3]int32{}
+		if raw, ok := entity.Get("MinecraftGoRuntimeItemIds").(*nbt.IntArrayTag); ok {
+			if len(raw.Value) != 3 {
+				return fmt.Errorf("invalid runtime item ID extension at %v", pos)
+			}
+			copy(runtimeIDs[:], raw.Value)
+		} else if raw, ok := entity.Get("Items").(*nbt.ListTag); ok {
+			if len(raw.Elements) > 0 && raw.ElementType != nbt.TagCompound {
+				return fmt.Errorf("invalid furnace Items list at %v", pos)
+			}
+			for _, itemTag := range raw.Elements {
+				item, ok := itemTag.(*nbt.CompoundTag)
+				if !ok {
+					return fmt.Errorf("invalid furnace item entry at %v", pos)
+				}
+				slot, ok := item.Get("Slot").(*nbt.ByteTag)
+				name, nameOK := item.Get("id").(*nbt.StringTag)
+				if !ok || !nameOK || slot.Value < 0 || slot.Value > 2 {
+					return fmt.Errorf("invalid furnace item identity at %v", pos)
+				}
+				itemID, exists := inventory.ItemIDByRegistryName(name.Value)
+				if !exists {
+					return fmt.Errorf("unsupported furnace item %q at %v", name.Value, pos)
+				}
+				runtimeIDs[slot.Value] = itemID
+			}
+		} else {
+			return fmt.Errorf("furnace Items tag missing or malformed at %v", pos)
+		}
+		counts := [3]int{}
+		damages := [3]int{}
+		if raw, ok := entity.Get("Items").(*nbt.ListTag); ok {
+			for _, itemTag := range raw.Elements {
+				item := itemTag.(*nbt.CompoundTag)
+				slot, ok := item.Get("Slot").(*nbt.ByteTag)
+				if !ok || slot.Value < 0 || slot.Value > 2 {
+					return fmt.Errorf("invalid furnace item slot at %v", pos)
+				}
+				if count, ok := readFurnaceInt(item, "count"); ok {
+					counts[slot.Value] = int(count)
+				} else if count, ok := readFurnaceInt(item, "Count"); ok {
+					counts[slot.Value] = int(count)
+				} else {
+					return fmt.Errorf("missing furnace item count at %v", pos)
+				}
+				if components, ok := item.Get("components").(*nbt.CompoundTag); ok {
+					if damage, ok := readFurnaceInt(components, "minecraft:damage"); ok {
+						damages[slot.Value] = int(damage)
+					}
+				}
+			}
+		}
+		if raw, ok := entity.Get("MinecraftGoItemDamage").(*nbt.IntArrayTag); ok && len(raw.Value) == 3 {
+			for i := range damages {
+				damages[i] = int(raw.Value[i])
+			}
+		}
+		burn, _ := readFurnaceInt(entity, "BurnTime")
+		cook, _ := readFurnaceInt(entity, "CookTime")
+		total, ok := readFurnaceInt(entity, "CookTimeTotal")
+		if !ok || total == 0 {
+			total = 200
+		}
+		maxBurn, ok := readFurnaceInt(entity, "MaxBurnTime")
+		if !ok {
+			maxBurn = burn
+		}
+		saved := world.SavedFurnace{
+			Dimension: dimension, X: pos.X, Y: pos.Y, Z: pos.Z,
+			InputID: runtimeIDs[0], InputCount: counts[0], InputDamage: damages[0],
+			FuelID: runtimeIDs[1], FuelCount: counts[1], FuelDamage: damages[1],
+			OutputID: runtimeIDs[2], OutputCount: counts[2], OutputDamage: damages[2],
+			BurnTimeRemaining: int(burn), MaxBurnTime: int(maxBurn),
+			CookTimeProgress: int(cook), CookTimeTotal: int(total),
+		}
+		if err := world.ValidateSavedFurnaces([]world.SavedFurnace{saved}); err != nil {
+			return fmt.Errorf("invalid furnace state at %v: %w", pos, err)
+		}
+		key := FurnaceKey{Dimension: dimension, Position: pos}
+		restored[key] = &inventory.FurnaceBlockEntity{
+			InputSlot:         inventory.ItemStack{ItemID: saved.InputID, Count: saved.InputCount, Damage: saved.InputDamage},
+			FuelSlot:          inventory.ItemStack{ItemID: saved.FuelID, Count: saved.FuelCount, Damage: saved.FuelDamage},
+			OutputSlot:        inventory.ItemStack{ItemID: saved.OutputID, Count: saved.OutputCount, Damage: saved.OutputDamage},
+			BurnTimeRemaining: saved.BurnTimeRemaining, MaxBurnTime: saved.MaxBurnTime,
+			CookTimeProgress: saved.CookTimeProgress, CookTimeTotal: saved.CookTimeTotal,
+		}
+	}
+	for key, furnace := range restored {
+		e.furnaces[key] = furnace
+	}
+	return nil
+}
+
+func readFurnaceInt(tag *nbt.CompoundTag, key string) (int32, bool) {
+	switch value := tag.Get(key).(type) {
+	case *nbt.ByteTag:
+		return int32(value.Value), true
+	case *nbt.ShortTag:
+		return int32(value.Value), true
+	case *nbt.IntTag:
+		return value.Value, true
+	default:
+		return 0, false
+	}
 }
 
 // SavedFurnaces snapshots all local furnace state in stable coordinate order.

@@ -385,6 +385,27 @@ func creativeItemRegistryName(itemID int32) string {
 	return ""
 }
 
+// ItemRegistryName returns the namespaced Java registry identifier for a
+// runtime item ID when the item is represented in the local catalog.
+func ItemRegistryName(itemID int32) (string, bool) {
+	name := creativeItemRegistryName(itemID)
+	if name == "" || strings.HasPrefix(name, "物品 #") {
+		return "", false
+	}
+	return name, true
+}
+
+// ItemIDByRegistryName resolves a namespaced Java item identifier to the
+// corresponding local runtime ID.
+func ItemIDByRegistryName(name string) (int32, bool) {
+	for _, item := range CreativeCatalogView(CreativeAll) {
+		if creativeItemRegistryName(item.ID) == name {
+			return item.ID, true
+		}
+	}
+	return 0, false
+}
+
 // legacyCreativeRegistryNames bridges the project's pre-registry numeric item
 // IDs to modern vanilla names for creative search. These IDs remain internal
 // runtime IDs; this map does not claim protocol or save-format compatibility.
