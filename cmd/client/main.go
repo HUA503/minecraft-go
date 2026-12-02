@@ -6429,6 +6429,7 @@ func main() {
 			msg := fmt.Sprintf("FATAL CLIENT PANIC: %v\n\nStack:\n%s\n", r, string(stack))
 			log.Println(msg)
 			writeCrashLog(msg)
+			os.Exit(1)
 		}
 	}()
 	if err := configureRuntimeCrashOutput(); err != nil {
@@ -6487,7 +6488,10 @@ func main() {
 		return
 	}
 
-	runGraphicalWindow(client, *width, *height)
+	if err := runGraphicalWindow(client, *width, *height); err != nil {
+		log.Printf("[Client] Graphical client stopped after a panic: %v", err)
+		os.Exit(1)
+	}
 }
 
 // configureRuntimeCrashOutput mirrors otherwise-unhandled runtime panics and
@@ -6571,7 +6575,7 @@ func writeCrashLog(contents string) {
 	log.Printf("[Client] Crash details saved to %s", logPath)
 }
 
-func runGraphicalWindow(c *Client, w, h int) {
+func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer func() {
@@ -6580,6 +6584,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 			msg := fmt.Sprintf("FATAL GRAPHICAL WINDOW PANIC: %v\n\nStack:\n%s\n", r, string(stack))
 			log.Println(msg)
 			writeCrashLog(msg)
+			panicErr = fmt.Errorf("graphical window panic: %v", r)
 		}
 	}()
 
@@ -8080,6 +8085,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 	}
 
 	log.Println("[Client] Game window closed.")
+	return nil
 }
 
 func runInteractiveLoop(c *Client) {
