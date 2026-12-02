@@ -7,7 +7,11 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
-const itemDropMergeRadius = 0.5
+const (
+	itemDropMergeHorizontalReach = 0.75
+	itemDropMergeVerticalReach   = 0.25
+	itemDropNeverPickupDelay     = 32767.0 / 20.0
+)
 
 type itemDropMergeCell struct {
 	dimension int
@@ -46,9 +50,9 @@ func (e *Engine) mergeNearbyItemDropsLocked() {
 
 		cell := dropMergeCell(drop)
 		maxStack := inventory.GetMaxStackSize(drop.ItemID)
-		for dx := int64(-1); dx <= 1 && drop.Count < maxStack; dx++ {
-			for dy := int64(-1); dy <= 1 && drop.Count < maxStack; dy++ {
-				for dz := int64(-1); dz <= 1 && drop.Count < maxStack; dz++ {
+		for dx := int64(-1); dx <= 1 && drop.Count > 0 && drop.Count < maxStack; dx++ {
+			for dy := int64(-1); dy <= 1 && drop.Count > 0 && drop.Count < maxStack; dy++ {
+				for dz := int64(-1); dz <= 1 && drop.Count > 0 && drop.Count < maxStack; dz++ {
 					key := itemDropMergeCell{
 						dimension: cell.dimension,
 						x:         cell.x + dx,
@@ -62,22 +66,22 @@ func (e *Engine) mergeNearbyItemDropsLocked() {
 						if target == nil || target.Count >= inventory.GetMaxStackSize(target.ItemID) || !itemDropsCanMerge(target, drop) || !itemDropsAreClose(target, drop) {
 							continue
 						}
-						space := inventory.GetMaxStackSize(target.ItemID) - target.Count
-						moved := min(space, drop.Count)
-						if moved <= 0 {
-							continue
+						receiver, donor := target, drop
+						donorID := id
+						if drop.Count >= target.Count {
+							receiver, donor = drop, target
+							donorID = targetID
 						}
-						previousTargetPosition := target.Position
-						previousDropPosition := drop.Position
-						target.Count += moved
-						drop.Count -= moved
-						target.Age = math.Min(target.Age, drop.Age)
-						target.PickupDelay = math.Min(target.PickupDelay, drop.PickupDelay)
-						e.markItemDropChunkDirtyLocked(target.Dimension, previousTargetPosition)
-						e.markItemDropChunkDirtyLocked(drop.Dimension, previousDropPosition)
-						e.markItemDropChunkDirtyLocked(target.Dimension, target.Position)
-						if drop.Count == 0 {
-							delete(e.ItemDrops, id)
+						receiverPosition, donorPosition := receiver.Position, donor.Position
+						receiver.Count += donor.Count
+						receiver.Age = math.Min(receiver.Age, donor.Age)
+						receiver.PickupDelay = math.Max(receiver.PickupDelay, donor.PickupDelay)
+						e.markItemDropChunkDirtyLocked(receiver.Dimension, receiverPosition)
+						e.markItemDropChunkDirtyLocked(donor.Dimension, donorPosition)
+						e.markItemDropChunkDirtyLocked(receiver.Dimension, receiver.Position)
+						delete(e.ItemDrops, donorID)
+						if donorID == id {
+							break
 						}
 					}
 				}
@@ -92,9 +96,9 @@ func (e *Engine) mergeNearbyItemDropsLocked() {
 func dropMergeCell(drop *ItemDrop) itemDropMergeCell {
 	return itemDropMergeCell{
 		dimension: drop.Dimension,
-		x:         int64(math.Floor(drop.Position.X / itemDropMergeRadius)),
-		y:         int64(math.Floor(drop.Position.Y / itemDropMergeRadius)),
-		z:         int64(math.Floor(drop.Position.Z / itemDropMergeRadius)),
+		x:         int64(math.Floor(drop.Position.X / itemDropMergeHorizontalReach)),
+		y:         int64(math.Floor(drop.Position.Y / itemDropMergeVerticalReach)),
+		z:         int64(math.Floor(drop.Position.Z / itemDropMergeHorizontalReach)),
 		itemID:    drop.ItemID,
 		damage:    drop.Damage,
 	}
@@ -102,12 +106,14 @@ func dropMergeCell(drop *ItemDrop) itemDropMergeCell {
 
 func itemDropsCanMerge(a, b *ItemDrop) bool {
 	return a != nil && b != nil && a.Dimension == b.Dimension && a.ItemID == b.ItemID && a.Damage == b.Damage &&
-		a.BundleContentCount == 0 && b.BundleContentCount == 0
+		a.BundleContentCount == 0 && b.BundleContentCount == 0 && a.Age < 300 && b.Age < 300 &&
+		a.PickupDelay != itemDropNeverPickupDelay && b.PickupDelay != itemDropNeverPickupDelay &&
+		a.Count+b.Count <= inventory.GetMaxStackSize(a.ItemID)
 }
 
 func itemDropsAreClose(a, b *ItemDrop) bool {
 	dx := a.Position.X - b.Position.X
 	dy := a.Position.Y - b.Position.Y
 	dz := a.Position.Z - b.Position.Z
-	return dx*dx+dy*dy+dz*dz <= itemDropMergeRadius*itemDropMergeRadius
+	return math.Abs(dx) < itemDropMergeHorizontalReach && math.Abs(dz) < itemDropMergeHorizontalReach && math.Abs(dy) < itemDropMergeVerticalReach
 }

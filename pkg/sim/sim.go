@@ -3398,9 +3398,9 @@ func (e *Engine) Tick() {
 			continue
 		}
 		previousPosition := drop.Position
-		drop.Age += 0.05
-		if drop.PickupDelay > 0 {
-			drop.PickupDelay -= 0.05
+		drop.Age = math.Round(drop.Age*20+1) / 20
+		if drop.PickupDelay > 0 && drop.PickupDelay != itemDropNeverPickupDelay {
+			drop.PickupDelay = math.Max(0, math.Round(drop.PickupDelay*20-1)/20)
 		}
 		// Item physics: gravity & gentle air resistance
 		drop.Velocity.Y -= 0.04
@@ -3466,7 +3466,7 @@ func (e *Engine) Tick() {
 		}
 
 		// Despawn ancient item drops after 5 minutes
-		if drop.Age > 300.0 {
+		if drop.Age >= 300.0 {
 			e.markItemDropChunkDirtyLocked(drop.Dimension, previousPosition)
 			delete(e.ItemDrops, id)
 			continue

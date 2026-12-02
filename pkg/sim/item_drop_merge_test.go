@@ -27,12 +27,12 @@ func TestTickMergesNearbyMatchingItemDrops(t *testing.T) {
 	if drops[0].ID != first.ID || drops[0].Count != 50 {
 		t.Fatalf("merged drop = %+v, want ID %d and count 50", drops[0], first.ID)
 	}
-	if drops[0].Age > 2.1 || drops[0].PickupDelay > 0.2 {
-		t.Fatalf("merge did not preserve the earlier age and pickup eligibility: %+v", drops[0])
+	if drops[0].Age > 2.1 || drops[0].PickupDelay < 0.9 {
+		t.Fatalf("merge did not preserve the smaller age and larger pickup delay: %+v", drops[0])
 	}
 }
 
-func TestTickMergesOnlyUpToItemStackLimit(t *testing.T) {
+func TestTickDoesNotMergeWhenCombinedStackWouldExceedLimit(t *testing.T) {
 	engine := NewEngine()
 	engine.SpawnItemDrop(inventory.ItemDiamond, 60, Vec3{X: 4, Y: 80, Z: 4}, Vec3{})
 	engine.SpawnItemDrop(inventory.ItemDiamond, 10, Vec3{X: 4.1, Y: 80, Z: 4}, Vec3{})
@@ -41,7 +41,7 @@ func TestTickMergesOnlyUpToItemStackLimit(t *testing.T) {
 
 	drops := engine.GetItemDrops()
 	if len(drops) != 2 {
-		t.Fatalf("stack-limited drops = %+v, want a full stack and remainder", drops)
+		t.Fatalf("oversized combined stack = %+v, want both original entities", drops)
 	}
 	total := 0
 	counts := make([]int, 0, len(drops))
@@ -53,8 +53,74 @@ func TestTickMergesOnlyUpToItemStackLimit(t *testing.T) {
 		t.Fatalf("merged item count = %d, want 70", total)
 	}
 	sort.Ints(counts)
-	if counts[0] != 6 || counts[1] != 64 {
-		t.Fatalf("stack-limited counts = %v, want [6 64]", counts)
+	if counts[0] != 10 || counts[1] != 60 {
+		t.Fatalf("oversized combined counts = %v, want [10 60]", counts)
+	}
+}
+
+func TestTickKeepsLargerStackAndUsesVanillaItemBoundsForMerge(t *testing.T) {
+	engine := NewEngine()
+	engine.SpawnItemDrop(inventory.ItemDiamond, 10, Vec3{X: 4, Y: 80, Z: 4}, Vec3{})
+	larger := engine.SpawnItemDrop(inventory.ItemDiamond, 20, Vec3{X: 4.74, Y: 80.24, Z: 4}, Vec3{})
+	if larger == nil {
+		t.Fatal("failed to spawn larger stack")
+	}
+
+	engine.Tick()
+
+	drops := engine.GetItemDrops()
+	if len(drops) != 1 || drops[0].ID != larger.ID || drops[0].Count != 30 {
+		t.Fatalf("merge result = %+v, want larger stack ID %d with count 30", drops, larger.ID)
+	}
+}
+
+func TestTickKeepsLaterEntityWhenMatchingStacksHaveEqualCounts(t *testing.T) {
+	engine := NewEngine()
+	engine.SpawnItemDrop(inventory.ItemDiamond, 10, Vec3{X: 4, Y: 80, Z: 4}, Vec3{})
+	later := engine.SpawnItemDrop(inventory.ItemDiamond, 10, Vec3{X: 4.1, Y: 80, Z: 4}, Vec3{})
+	if later == nil {
+		t.Fatal("failed to spawn second matching stack")
+	}
+
+	engine.Tick()
+
+	drops := engine.GetItemDrops()
+	if len(drops) != 1 || drops[0].ID != later.ID || drops[0].Count != 20 {
+		t.Fatalf("equal-stack merge = %+v, want later entity ID %d with count 20", drops, later.ID)
+	}
+}
+
+func TestTickDoesNotMergeItemsOutsideVanillaVerticalBounds(t *testing.T) {
+	engine := NewEngine()
+	engine.SpawnItemDrop(inventory.ItemDiamond, 10, Vec3{X: 4, Y: 80, Z: 4}, Vec3{})
+	engine.SpawnItemDrop(inventory.ItemDiamond, 10, Vec3{X: 4, Y: 80.26, Z: 4}, Vec3{})
+
+	engine.Tick()
+
+	if drops := engine.GetItemDrops(); len(drops) != 2 {
+		t.Fatalf("items separated vertically did merge: %+v", drops)
+	}
+}
+
+func TestTickPreservesNeverPickupDelayAndExpiresAtFiveMinutes(t *testing.T) {
+	engine := NewEngine()
+	neverA := engine.SpawnItemDrop(inventory.ItemDiamond, 1, Vec3{X: 4, Y: 80, Z: 4}, Vec3{})
+	neverB := engine.SpawnItemDrop(inventory.ItemDiamond, 1, Vec3{X: 4.1, Y: 80, Z: 4}, Vec3{})
+	neverA.PickupDelay = itemDropNeverPickupDelay
+	neverB.PickupDelay = itemDropNeverPickupDelay
+	expiring := engine.SpawnItemDrop(inventory.ItemStone, 1, Vec3{X: 8, Y: 80, Z: 4}, Vec3{})
+	expiring.Age = 299.95
+
+	engine.Tick()
+
+	drops := engine.GetItemDrops()
+	if len(drops) != 2 {
+		t.Fatalf("drops after never-pickup and expiry tick = %+v, want two never-pickup drops", drops)
+	}
+	for _, drop := range drops {
+		if drop.ItemID != inventory.ItemDiamond || drop.PickupDelay != itemDropNeverPickupDelay {
+			t.Errorf("never-pickup drop changed or expired: %+v", drop)
+		}
 	}
 }
 
