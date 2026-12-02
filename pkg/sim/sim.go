@@ -125,7 +125,7 @@ type ItemDrop struct {
 
 // WorldEvent represents a simulation event to broadcast to connected clients.
 type WorldEvent struct {
-	Type     string // "block_update", "player_move", "player_join", "player_leave", "player_death", "player_respawn", "item_pickup", "dimension_change"
+	Type     string // "block_update", "player_move", "player_join", "player_leave", "player_death", "player_respawn", "item_pickup", "dimension_change", "shield_blocked_arrow"
 	PlayerID int32
 	BlockPos world.BlockPos
 	BlockID  int32
@@ -2459,6 +2459,12 @@ func (e *Engine) DamagePlayerFrom(id int32, amount float32, reason string, sourc
 				snapshot.Inventory = &inventoryCopy
 			}
 			e.clientPlayers[id] = snapshot
+		}
+		if reason == "skeleton_arrow" {
+			select {
+			case e.Events <- WorldEvent{Type: "shield_blocked_arrow", PlayerID: id}:
+			default:
+			}
 		}
 		return
 	}

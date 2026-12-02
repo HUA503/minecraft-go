@@ -3238,6 +3238,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/mine_diamond", "钻石！", "minecraft:story/mine_stone", "minecraft", "Minecraft", 1, 3},
 		{"minecraft:story/form_obsidian", "冰桶挑战", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 1, 4},
 		{"minecraft:story/lava_bucket", "热腾腾的膏药", "minecraft:story/root", "minecraft", "Minecraft", 4, 2},
+		{"minecraft:story/deflect_arrow", "今天不行，谢谢", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 4, 3},
 		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/mine_stone", "minecraft", "Minecraft", 3, 3},
 		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 4},
 		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 3, 4},
@@ -4583,6 +4584,9 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "shield_blocked_arrow" && event.PlayerID == c.player.ID {
+				c.UnlockAdvancement("minecraft:story/deflect_arrow", "今天不行，谢谢")
+			}
 			if event.Type == "player_teleport" && event.PlayerID == c.player.ID {
 				c.camera.X = event.Position.X
 				c.camera.Y = event.Position.Y + 1.62

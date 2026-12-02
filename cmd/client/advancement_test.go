@@ -96,6 +96,31 @@ func TestEnteringNetherUnlocksStoryAndDimensionAdvancements(t *testing.T) {
 	}
 }
 
+func TestDeflectArrowAdvancementRequiresBlockingSkeletonArrow(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("arrow-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1}
+	engine.SetPlayerShieldBlocking(player.ID, true)
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+
+	engine.DamagePlayerFrom(player.ID, 4, "skeleton_arrow", sim.Vec3{X: 0.5, Y: 64, Z: 2.5})
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:story/deflect_arrow"] {
+		t.Fatal("blocking a skeleton arrow with a shield did not unlock deflect_arrow")
+	}
+
+	otherEngine := sim.NewEngine()
+	otherPlayer := otherEngine.AddPlayer("melee-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	otherPlayer.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1}
+	otherEngine.SetPlayerShieldBlocking(otherPlayer.ID, true)
+	otherClient := &Client{isLocal: true, engine: otherEngine, player: otherPlayer, advancements: make(map[string]bool)}
+	otherEngine.DamagePlayerFrom(otherPlayer.ID, 3, "zombie", sim.Vec3{X: 0.5, Y: 64, Z: 2.5})
+	otherClient.processLocalWorldEvents()
+	if otherClient.advancements["minecraft:story/deflect_arrow"] {
+		t.Fatal("blocking melee damage incorrectly unlocked deflect_arrow")
+	}
+}
+
 func TestMonsterHunterAdvancementRequiresHostileMobKill(t *testing.T) {
 	for _, mobType := range []sim.MobType{
 		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman, sim.MobSpider,
