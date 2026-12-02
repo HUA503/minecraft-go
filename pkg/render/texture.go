@@ -1032,6 +1032,12 @@ func initOfficialBlockTextures() {
 			loadSingle(inventory.CropBlockState(crop.kind, age), texture)
 		}
 	}
+	for facing := 0; facing < 4; facing++ {
+		for age := 0; age <= 2; age++ {
+			state := inventory.CocoaPodBlockState(facing, age)
+			loadSingle(state, fmt.Sprintf("cocoa_stage%d", age))
+		}
+	}
 	loadSingle(7, "bedrock")
 	loadBlock(24, "sandstone_top", "sandstone_bottom", "sandstone")
 	loadSingle(25, "note_block")

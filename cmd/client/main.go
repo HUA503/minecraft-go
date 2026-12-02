@@ -3740,6 +3740,20 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 
 	sel := c.player.Inventory.GetSelectedItem()
+	if sel.ItemID == inventory.ItemCocoaBeans {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
+			podPos, placed := c.engine.UseCocoaBeansOnLog(c.player.ID, c.targetedPos, c.targetedFace)
+			if placed {
+				c.RebuildAffectedMeshes(podPos)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: podPos.X, Y: podPos.Y, Z: podPos.Z, BlockID: c.engine.GetBlock(podPos.X, podPos.Y, podPos.Z)})
+				}
+				sound.PlayHardwareFeedback("minecraft:block.cocoa.place")
+				c.placeCooldown = 0.3
+			}
+		}
+		return
+	}
 	if props, isShovel := inventory.GetToolProperties(sel.ItemID); isShovel && props.Type == inventory.ToolShovel {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget && c.engine.UseShovelOnDirtPath(c.player.ID, c.targetedPos) {
 			c.RebuildAffectedMeshes(c.targetedPos)

@@ -212,6 +212,9 @@ var BlockHardness = map[int32]float64{
 
 // GetBlockHardness returns the hardness of a block ID.
 func GetBlockHardness(blockID int32) float64 {
+	if IsCocoaPod(blockID) {
+		return 0.2
+	}
 	blockID = BlockItemForState(blockID)
 	if IsDecorativePlantBlock(blockID) {
 		return 0 // Vanilla small decorative plants break instantly.

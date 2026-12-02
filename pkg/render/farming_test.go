@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -45,6 +46,58 @@ func TestFarmlandUsesOfficialMoistureTexturesAndCreativeIcon(t *testing.T) {
 	}
 	if _, ok := GetOfficialItemSprite(60); !ok {
 		t.Fatal("farmland creative icon could not be rendered from the official block texture")
+	}
+}
+
+func TestCocoaPodsUseOfficialStageTexturesAndAttachedModels(t *testing.T) {
+	for facing := 0; facing < 4; facing++ {
+		for age := 0; age <= 2; age++ {
+			state := inventory.CocoaPodBlockState(facing, age)
+			if Textures[state] == nil {
+				t.Fatalf("cocoa facing %d age %d has no stage texture", facing, age)
+			}
+			textureName := fmt.Sprintf("cocoa_stage%d", age)
+			if _, ok := GetOfficialTexture("block", textureName); !ok {
+				t.Fatalf("official cocoa texture %q is missing", textureName)
+			}
+		}
+	}
+	state := inventory.CocoaPodBlockState(0, 2)
+	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		if x == 0 && y == 0 && z == 0 {
+			return state
+		}
+		if x == 0 && y == 0 && z == 1 {
+			block, _ := inventory.ExtendedBlockByName("minecraft:jungle_log")
+			return block.RuntimeID
+		}
+		return 0
+	}, 0, 0, 0)
+	cocoaVertices := 0
+	minX, maxX, minZ, maxZ := float32(1), float32(0), float32(1), float32(0)
+	for _, vertex := range mesh.Vertices {
+		if vertex.BlockID != state {
+			continue
+		}
+		cocoaVertices++
+		if vertex.X < minX {
+			minX = vertex.X
+		}
+		if vertex.X > maxX {
+			maxX = vertex.X
+		}
+		if vertex.Z < minZ {
+			minZ = vertex.Z
+		}
+		if vertex.Z > maxZ {
+			maxZ = vertex.Z
+		}
+	}
+	if cocoaVertices != 20 {
+		t.Fatalf("attached cocoa pod has %d vertices, want 20 with support-side culling", cocoaVertices)
+	}
+	if minX < .24 || maxX > .76 || minZ < .68 || maxZ > 1 {
+		t.Fatalf("north-facing cocoa model bounds X=[%.3f,%.3f] Z=[%.3f,%.3f]", minX, maxX, minZ, maxZ)
 	}
 }
 

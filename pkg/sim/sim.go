@@ -1289,6 +1289,9 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 // BreakBlockWithTool processes player mining using held tool, enforcing authentic harvest requirements and tool wear.
 func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID int32) (int32, bool) {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if inventory.IsCocoaPod(origBlock) {
+		return e.breakCocoaPod(playerID, pos, origBlock, false)
+	}
 	if inventory.IsCrop(origBlock) {
 		return e.breakCropBlock(playerID, pos, origBlock, false)
 	}
@@ -1304,6 +1307,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.spawnItemDropLocked(plant, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) - 0.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
+	e.removeUnsupportedCocoaPods(playerID, pos, false)
 	e.removeTallFlowerOtherHalf(pos, origBlock)
 	e.removeBedOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {
@@ -1482,6 +1486,10 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 // BreakBlock processes player mining, updates block to Air, and adds dropped item to inventory.
 func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if inventory.IsCocoaPod(origBlock) {
+		itemID, _ := e.breakCocoaPod(playerID, pos, origBlock, true)
+		return itemID
+	}
 	if inventory.IsCrop(origBlock) {
 		itemID, _ := e.breakCropBlock(playerID, pos, origBlock, true)
 		return itemID
@@ -1500,6 +1508,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		}
 		e.mu.Unlock()
 	}
+	e.removeUnsupportedCocoaPods(playerID, pos, true)
 	e.removeTallFlowerOtherHalf(pos, origBlock)
 	e.removeWoodDoorOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {

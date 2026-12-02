@@ -1409,6 +1409,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if IsCocoaPod(blockID) {
+		return blockID
+	}
 	if _, ok := FarmlandMoisture(blockID); ok && blockID != 60 {
 		return blockID
 	}
@@ -1549,7 +1552,17 @@ func LeafSaplingDropID(blockID int32) int32 {
 }
 
 func IsExtendedFoliage(runtimeID int32) bool {
-	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID) || IsTorch(runtimeID)
+	return runtimeID == ItemCobweb || IsCocoaPod(runtimeID) || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID) || IsTorch(runtimeID)
+}
+
+// IsCocoaSupportBlock reports the jungle logs and wood blocks cocoa may grow on.
+func IsCocoaSupportBlock(state int32) bool {
+	for _, name := range [...]string{"jungle_log", "jungle_wood", "stripped_jungle_log", "stripped_jungle_wood"} {
+		if definition, ok := ExtendedBlockByName("minecraft:" + name); ok && definition.RuntimeID == state {
+			return true
+		}
+	}
+	return false
 }
 
 // IsTorch reports whether a runtime ID uses the crossed-plane torch model.

@@ -72,6 +72,87 @@ func TestHoePlantsAndHarvestsWheat(t *testing.T) {
 	}
 }
 
+func TestCocoaPodPlacementGrowthHarvestAndSupportLoss(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemCocoaBeans, Count: 3}
+	logPos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	log, ok := inventory.ExtendedBlockByName("minecraft:jungle_log")
+	if !ok {
+		t.Fatal("jungle log is absent from the block catalog")
+	}
+	engine.SetBlock(logPos.X, logPos.Y, logPos.Z, log.RuntimeID)
+	podPos, placed := engine.UseCocoaBeansOnLog(player.ID, logPos, world.BlockPos{Z: -1})
+	if !placed || podPos != (world.BlockPos{X: 8, Y: 64, Z: 7}) {
+		t.Fatalf("cocoa pod placement = %+v, placed=%v", podPos, placed)
+	}
+	if player.Inventory.Slots[0].Count != 2 {
+		t.Fatalf("cocoa beans after placement = %d, want 2", player.Inventory.Slots[0].Count)
+	}
+	state := engine.GetBlock(podPos.X, podPos.Y, podPos.Z)
+	if facing, age, valid := inventory.CocoaPodStateProperties(state); !valid || facing != 0 || age != 0 {
+		t.Fatalf("placed cocoa state = facing %d age %d valid=%v", facing, age, valid)
+	}
+	encoded := engine.World[chunkPos].ToNBT()
+	restoredChunk, err := world.ChunkFromNBT(encoded)
+	if err != nil {
+		t.Fatalf("serialize cocoa pod chunk: %v", err)
+	}
+	if got := restoredChunk.GetBlock(podPos.X, podPos.Y, podPos.Z); got != state {
+		t.Fatalf("saved cocoa state = %d, want facing/age state %d", got, state)
+	}
+	if _, placed := engine.UseCocoaBeansOnLog(player.ID, logPos, world.BlockPos{Y: 1}); placed {
+		t.Fatal("placed cocoa pod on a vertical face")
+	}
+	engine.mu.Lock()
+	for i := 0; i < 500; i++ {
+		engine.randomTickCocoaPodLocked(podPos, engine.getBlockLocked(podPos.X, podPos.Y, podPos.Z))
+		_, age, valid := inventory.CocoaPodStateProperties(engine.getBlockLocked(podPos.X, podPos.Y, podPos.Z))
+		if valid && age == 2 {
+			break
+		}
+	}
+	_, age, valid := inventory.CocoaPodStateProperties(engine.getBlockLocked(podPos.X, podPos.Y, podPos.Z))
+	engine.mu.Unlock()
+	if !valid || age != 2 {
+		t.Fatalf("cocoa pod age after random ticks = %d (valid=%v), want mature age 2", age, valid)
+	}
+	if item, harvested := engine.BreakBlockWithTool(player.ID, podPos, inventory.ItemAir); !harvested || item != inventory.ItemCocoaBeans {
+		t.Fatalf("mature cocoa harvest = item %d, harvested=%v", item, harvested)
+	}
+	if engine.GetBlock(podPos.X, podPos.Y, podPos.Z) != 0 {
+		t.Fatal("harvest left cocoa block in world")
+	}
+	count := 0
+	for _, drop := range engine.ItemDrops {
+		if drop.ItemID == inventory.ItemCocoaBeans {
+			count += drop.Count
+		}
+	}
+	if count != 3 {
+		t.Fatalf("mature cocoa drop count = %d, want 3", count)
+	}
+
+	engine.SetBlock(podPos.X, podPos.Y, podPos.Z, inventory.CocoaPodBlockState(0, 1))
+	if _, harvested := engine.BreakBlockWithTool(player.ID, logPos, inventory.ItemAir); !harvested {
+		t.Fatal("jungle log was not breakable")
+	}
+	if engine.GetBlock(podPos.X, podPos.Y, podPos.Z) != 0 {
+		t.Fatal("cocoa pod remained attached after its support was removed")
+	}
+	foundImmatureDrop := false
+	for _, drop := range engine.ItemDrops {
+		if drop.ItemID == inventory.ItemCocoaBeans && drop.Count == 1 {
+			foundImmatureDrop = true
+		}
+	}
+	if !foundImmatureDrop {
+		t.Fatal("support removal did not drop one bean from the immature pod")
+	}
+}
+
 func TestCarrotPotatoAndBeetrootCropLoop(t *testing.T) {
 	for _, kind := range []inventory.CropKind{inventory.CropCarrot, inventory.CropPotato, inventory.CropBeetroot} {
 		t.Run(map[inventory.CropKind]string{inventory.CropCarrot: "carrot", inventory.CropPotato: "potato", inventory.CropBeetroot: "beetroot"}[kind], func(t *testing.T) {

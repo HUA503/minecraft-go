@@ -14,6 +14,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if kind, _, exists := CropStateProperties(state); exists {
 		name, ok = cropNameForKind(kind), true
 	}
+	if IsCocoaPod(state) {
+		name, ok = "minecraft:cocoa", true
+	}
 	if !ok {
 		return "", nil, false
 	}
@@ -35,6 +38,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		if kind == CropPitcher {
 			put("half", "lower")
 		}
+	} else if facing, age, exists := CocoaPodStateProperties(state); exists {
+		put("age", strconv.Itoa(age))
+		put("facing", face(facing))
 	} else if item, facing, age, exists := ShelfMushroomStateProperties(state); exists && state != item {
 		put("age", strconv.Itoa(age))
 		put("facing", face(facing))
@@ -132,6 +138,12 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:cocoa" {
+		facingNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
+		facing, facingOK := facingNames[props["facing"]]
+		age, err := strconv.Atoi(props["age"])
+		return CocoaPodBlockState(facing, age), facingOK && err == nil && age >= 0 && age <= 2 && onlyBlockStateProperties(props, "age", "facing")
+	}
 	if kind, recognized := cropKindForName(name); recognized {
 		ageText, exists := props["age"]
 		age := 0
