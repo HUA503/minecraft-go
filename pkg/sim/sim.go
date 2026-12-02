@@ -1802,6 +1802,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		return true
 	}
 	below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+	if inventory.IsTorch(blockID) && (pos.Y <= world.MinWorldY || !IsSolidBlock(below)) {
+		return false // Torches require a sturdy block beneath them in this placement path.
+	}
 	if inventory.IsLeafLitter(blockID) && (pos.Y <= world.MinWorldY || !IsSolidBlock(below)) {
 		return false
 	}

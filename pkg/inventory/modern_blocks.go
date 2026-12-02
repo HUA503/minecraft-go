@@ -63,6 +63,8 @@ const (
 	ItemFireflyBush           int32 = 16510
 	ItemSeagrass              int32 = 16511
 	ItemHoneyBlock            int32 = 16512
+	ItemSoulTorch             int32 = 16513
+	ItemCopperTorch           int32 = 16514
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -173,6 +175,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 2.8, HarvestTool: ToolPickaxe,
 		RequiresHarvestTool: true, DropRuntimeID: ItemBlueIce,
 	})
+	definitions = append(definitions,
+		ExtendedBlockDefinition{RuntimeID: ItemSoulTorch, Name: "minecraft:soul_torch", TextureTop: "soul_torch", TextureBottom: "soul_torch", TextureSide: "soul_torch", TextureItem: "soul_torch", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemSoulTorch},
+		ExtendedBlockDefinition{RuntimeID: ItemCopperTorch, Name: "minecraft:copper_torch", TextureTop: "copper_torch", TextureBottom: "copper_torch", TextureSide: "copper_torch", TextureItem: "copper_torch", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemCopperTorch},
+	)
+	extendedBlockDisplayNames["minecraft:soul_torch"] = "灵魂火把"
+	extendedBlockDisplayNames["minecraft:copper_torch"] = "铜火把"
 	extendedBlockDisplayNames["minecraft:blue_ice"] = "蓝冰"
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemDirtPath, Name: "minecraft:dirt_path",
@@ -1541,7 +1549,12 @@ func LeafSaplingDropID(blockID int32) int32 {
 }
 
 func IsExtendedFoliage(runtimeID int32) bool {
-	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
+	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID) || IsTorch(runtimeID)
+}
+
+// IsTorch reports whether a runtime ID uses the crossed-plane torch model.
+func IsTorch(runtimeID int32) bool {
+	return runtimeID == ItemTorch || runtimeID == ItemSoulTorch || runtimeID == ItemCopperTorch
 }
 
 func IsFlowerPlantBlock(blockID int32) bool {

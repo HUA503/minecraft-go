@@ -203,6 +203,9 @@ func IsReplaceableBlock(blockID int32) bool {
 	if IsDecorativePlantBlock(blockID) {
 		return true
 	}
+	if IsTorch(blockID) {
+		return true
+	}
 	switch blockID {
 	case 0, 6, 8, 9, 10, 11, 31, 32, 33, 37, 38, 50, 83, 111, 10063, 10100:
 		return true
