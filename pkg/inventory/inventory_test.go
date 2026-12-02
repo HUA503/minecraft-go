@@ -1277,6 +1277,24 @@ func TestModernCreativeMaterialsHaveRegistryNamesAndUsefulRecipes(t *testing.T) 
 	}
 }
 
+func TestCocoaBeansCreativeEntryAndBrownDyeRecipe(t *testing.T) {
+	definition, ok := ModernCreativeItemByName("minecraft:cocoa_beans")
+	if !ok || definition.RuntimeID != ItemCocoaBeans || definition.Category != CreativeNatural || definition.MaxStack != 64 {
+		t.Fatalf("cocoa bean registry definition = %+v, present=%t", definition, ok)
+	}
+	matches := SearchCreativeCatalog(CreativeNatural, "minecraft:cocoa_beans")
+	if len(matches) != 1 || matches[0].ID != ItemCocoaBeans {
+		t.Fatalf("cocoa beans Natural tab entry = %+v", matches)
+	}
+	if got := CreativeItemStack(ItemCocoaBeans, 1); got != (ItemStack{ItemID: ItemCocoaBeans, Count: 64}) {
+		t.Fatalf("cocoa bean creative stack = %+v, want a full stack", got)
+	}
+	crafted, ok := NewCraftingManager().MatchCrafting([]int32{ItemCocoaBeans, ItemAir, ItemAir, ItemAir}, 2)
+	if !ok || crafted != (ItemStack{ItemID: ItemBrownDye, Count: 1}) {
+		t.Fatalf("cocoa bean dye recipe = %+v, matched=%t", crafted, ok)
+	}
+}
+
 func TestCreativeMaterialsIncludeJava263DyesInVanillaTagOrder(t *testing.T) {
 	want := []string{
 		"minecraft:white_dye", "minecraft:orange_dye", "minecraft:magenta_dye", "minecraft:light_blue_dye",

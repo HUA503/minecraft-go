@@ -30,6 +30,12 @@ func (cm *CraftingManager) registerDefaults() {
 		Pattern: []int32{ItemBone},
 		Output:  ItemStack{ItemID: ItemBoneMeal, Count: 3},
 	})
+	// One cocoa bean makes one brown dye.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 1, Height: 1,
+		Pattern: []int32{ItemCocoaBeans},
+		Output:  ItemStack{ItemID: ItemBrownDye, Count: 1},
+	})
 	// Nine packed ice blocks make one blue ice block.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 3, Height: 3,

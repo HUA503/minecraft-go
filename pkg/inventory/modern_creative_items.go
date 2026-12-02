@@ -32,6 +32,7 @@ const (
 	ItemMelonSeeds             int32 = 16501
 	ItemTorchflowerSeeds       int32 = 16502
 	ItemPitcherPod             int32 = 16503
+	ItemCocoaBeans             int32 = 16515
 	ItemIronNugget             int32 = 16100
 	ItemNetherBrick            int32 = 16117
 	ItemResinClump             int32 = 16103
@@ -197,6 +198,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemMelonSeeds, "minecraft:melon_seeds", "西瓜种子", "melon_seeds", CreativeNatural, 64},
 	{ItemTorchflowerSeeds, "minecraft:torchflower_seeds", "火把花种子", "torchflower_seeds", CreativeNatural, 64},
 	{ItemPitcherPod, "minecraft:pitcher_pod", "瓶子草荚", "pitcher_pod", CreativeNatural, 64},
+	{ItemCocoaBeans, "minecraft:cocoa_beans", "可可豆", "cocoa_beans", CreativeNatural, 64},
 	{ItemAmethystShard, "minecraft:amethyst_shard", "紫水晶碎片", "amethyst_shard", CreativeMaterials, 64},
 	{ItemBlazePowder, "minecraft:blaze_powder", "烈焰粉", "blaze_powder", CreativeMaterials, 64},
 	{ItemBlazeRod, "minecraft:blaze_rod", "烈焰棒", "blaze_rod", CreativeMaterials, 64},
