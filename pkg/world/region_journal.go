@@ -61,19 +61,18 @@ func sameRegionTransaction(a, b regionTransaction) bool {
 }
 
 func writeRegionJournal(path string, state byte, transaction regionTransaction) error {
-	flags := os.O_WRONLY
+	record := encodeRegionJournalRecord(state, transaction)
 	if state == regionJournalPrepared {
-		flags |= os.O_CREATE | os.O_EXCL
+		return createPreparedRegionJournal(path, record)
 	}
-	file, err := os.OpenFile(path, flags, 0600)
+	if state != regionJournalCommitted {
+		return fmt.Errorf("invalid region transaction journal state %d", state)
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
-	record := encodeRegionJournalRecord(state, transaction)
-	offset := int64(0)
-	if state == regionJournalCommitted {
-		offset = regionJournalRecordSize
-	}
+	offset := int64(regionJournalRecordSize)
 	writeErr := writeAtFull(file, record, offset)
 	if writeErr == nil {
 		writeErr = file.Sync()

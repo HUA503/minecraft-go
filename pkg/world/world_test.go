@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -928,6 +929,34 @@ func TestRegionOpenPreservesInvalidFullJournalInsteadOfIgnoringIt(t *testing.T) 
 	}
 	if _, err := os.Stat(path + ".txn"); err != nil {
 		t.Fatalf("invalid journal was removed instead of preserved: %v", err)
+	}
+}
+
+func TestPreparedRegionJournalDoesNotReplaceExistingJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.0.0.mca.txn")
+	want := []byte("existing transaction must remain intact")
+	if err := os.WriteFile(path, want, 0600); err != nil {
+		t.Fatal(err)
+	}
+	transaction := regionTransaction{index: chunkIndex(1, 1)}
+	if err := writeRegionJournal(path, regionJournalPrepared, transaction); err == nil {
+		t.Fatal("prepared journal creation unexpectedly replaced an existing transaction")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("existing journal changed: got %q, want %q", got, want)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".txn.tmp-") {
+			t.Fatalf("temporary journal file was left behind: %s", entry.Name())
+		}
 	}
 }
 
