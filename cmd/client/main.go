@@ -5810,15 +5810,7 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 	if math.Hypot(math.Hypot(c.camera.X-center.X, c.camera.Y-center.Y), c.camera.Z-center.Z) > 48 {
 		return
 	}
-	yaw, pitch := 0.0, 0.0
-	switch frame.Facing {
-	case 1, 3:
-		yaw = 90
-	case 4:
-		pitch = 90
-	case 5:
-		pitch = -90
-	}
+	yaw, pitch := itemFrameFacingAngles(frame.Facing)
 	wood := uint32(0xFF754B2B)
 	highlight := uint32(0xFFA6764E)
 	frameTextureName := "item_frame"
@@ -5854,9 +5846,7 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 	placeBar(.385, 0, 0, .045, .32, .04, wood, wood, wood)
 	if !frame.Item.IsEmpty() {
 		if image, ok := render.GetOfficialItemImage(frame.Item.ItemID); ok {
-			uv := makeUniformFaceUV(16, 16, 0, 0, 16, 16)
-			c.renderTextured3DBox(center.X, center.Y, center.Z, .18, .18, .018,
-				float64(frame.Rotation)*45, 0, image, uv, [6]uint32{}, 0)
+			c.renderItemFrameSprite(center.X, center.Y, center.Z, .18, .18, yaw, pitch, frame.Rotation, image)
 		} else {
 			top := render.SampleBlockColor(frame.Item.ItemID, 2, .5, .5, 1)
 			side := render.SampleBlockColor(frame.Item.ItemID, 0, .5, .5, .8)
@@ -5865,6 +5855,71 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 				float64(frame.Rotation)*45, 0, top, bottom, side)
 		}
 	}
+}
+
+func itemFrameFacingAngles(facing uint8) (yaw, pitch float64) {
+	switch facing {
+	case 1:
+		yaw = -90
+	case 2:
+		yaw = 180
+	case 3:
+		yaw = 90
+	case 4:
+		pitch = -90
+	case 5:
+		pitch = 90
+	}
+	return yaw, pitch
+}
+
+// renderItemFrameSprite rotates the displayed icon in the frame's own plane.
+// Item-frame rotation is a roll around the hanging entity's facing normal,
+// which differs from rotating the icon around the world's vertical axis.
+func (c *Client) renderItemFrameSprite(cx, cy, cz, halfWidth, halfHeight, yawDeg, pitchDeg float64, rotation uint8, image *render.RawImage) {
+	if c == nil || c.framebuf == nil || c.camera == nil || image == nil || image.Width <= 0 || image.Height <= 0 {
+		return
+	}
+	yawRad := yawDeg * math.Pi / 180
+	pitchRad := pitchDeg * math.Pi / 180
+	rollRad := float64(rotation%8) * math.Pi / 4
+	cosY, sinY := math.Cos(yawRad), math.Sin(yawRad)
+	cosP, sinP := math.Cos(pitchRad), math.Sin(pitchRad)
+	cosR, sinR := math.Cos(rollRad), math.Sin(rollRad)
+	transform := func(x, y, z float64) (float64, float64, float64) {
+		rx := x*cosR - y*sinR
+		ry := x*sinR + y*cosR
+		py := ry*cosP - z*sinP
+		pz := ry*sinP + z*cosP
+		px := rx*cosY + pz*sinY
+		pz = -rx*sinY + pz*cosY
+		return cx + px, cy + py, cz + pz
+	}
+
+	// Cull the back of the card using its facing normal. The card is a single
+	// textured surface, so drawing its reverse side would mirror the icon.
+	normalX, normalY, normalZ := cosP*sinY, -sinP, cosP*cosY
+	if normalX*(cx-c.camera.X)+normalY*(cy-c.camera.Y)+normalZ*(cz-c.camera.Z) >= 0 {
+		return
+	}
+	local := [4][3]float64{
+		{-halfWidth, halfHeight, .025},
+		{halfWidth, halfHeight, .025},
+		{halfWidth, -halfHeight, .025},
+		{-halfWidth, -halfHeight, .025},
+	}
+	uv := [4][2]float32{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
+	var points [4]render.ScreenPoint
+	for i, corner := range local {
+		wx, wy, wz := transform(corner[0], corner[1], corner[2])
+		point, ok := c.camera.ProjectToScreen(wx, wy, wz, c.framebuf.Width, c.framebuf.Height)
+		if !ok {
+			return
+		}
+		points[i] = point
+	}
+	c.framebuf.DrawTexturedTriangle(points[0], points[1], points[2], uv[0][0], uv[0][1], uv[1][0], uv[1][1], uv[2][0], uv[2][1], image, 0)
+	c.framebuf.DrawTexturedTriangle(points[0], points[2], points[3], uv[0][0], uv[0][1], uv[2][0], uv[2][1], uv[3][0], uv[3][1], image, 0)
 }
 
 func (c *Client) drawTridentProjectile(projectile sim.TridentProjectile) {
