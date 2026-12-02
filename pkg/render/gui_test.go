@@ -474,6 +474,49 @@ func TestCreativeTabIconsUseJava263ReferenceItems(t *testing.T) {
 	}
 }
 
+func TestAdvancementScreenDrawsTreeNodesAndLinks(t *testing.T) {
+	fb := NewFramebuffer(640, 480)
+	nodes := []AdvancementNode{
+		{ID: "root", Title: "进入世界", TabID: "minecraft", TabTitle: "Minecraft", Column: 1, Row: 0, Unlocked: true},
+		{ID: "child", Title: "获取木头", ParentID: "root", TabID: "minecraft", TabTitle: "Minecraft", Column: 1, Row: 1},
+		{ID: "branch", Title: "种下种子", ParentID: "root", TabID: "minecraft", TabTitle: "Minecraft", Column: 2, Row: 1, Unlocked: true},
+		{ID: "nether", Title: "进入下界", TabID: "nether", TabTitle: "下界", Column: 1, Row: 0},
+	}
+	fb.DrawAdvancementScreen(nodes, 0)
+	colors := map[uint32]int{}
+	for _, pixel := range fb.Color {
+		colors[pixel]++
+	}
+	if colors[0xFFD6B94C] == 0 {
+		t.Fatal("advancement tree did not draw the unlocked-node border or connector")
+	}
+	if colors[0xFF676767] == 0 {
+		t.Fatal("advancement tree did not draw a locked-node border")
+	}
+	if colors[0xFF51451F] == 0 || colors[0xFF252525] == 0 {
+		t.Fatal("advancement tree node cards were not filled")
+	}
+
+	// The smallest supported framebuffer should clip the graph cleanly.
+	small := NewFramebuffer(400, 300)
+	small.DrawAdvancementScreen(nodes, 0)
+	if small.Color[(small.Height/2)*small.Width+small.Width/2] == 0 {
+		t.Fatal("small-window advancement view failed to render its panel")
+	}
+
+	otherTab := NewFramebuffer(640, 480)
+	otherTab.DrawAdvancementScreen(nodes, 1)
+	lockedPixels := 0
+	for _, pixel := range otherTab.Color {
+		if pixel == 0xFF676767 {
+			lockedPixels++
+		}
+	}
+	if lockedPixels == 0 {
+		t.Fatal("selected advancement tab did not render its locked node")
+	}
+}
+
 func TestInventoryTabUsesOfficialChestModelTexture(t *testing.T) {
 	texture, ok := GetOfficialImage("entity/chest/normal.png")
 	if !ok || texture.Width != 64 || texture.Height != 64 {

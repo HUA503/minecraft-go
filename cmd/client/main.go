@@ -231,6 +231,7 @@ type Client struct {
 	creativeDrag           creativeInventoryDrag
 	creativeHotbars        inventory.CreativeHotbarPresets
 	showAdvancementsGUI    bool
+	advancementTab         int
 	showPauseMenu          bool
 	backBtnRect            [4]int
 	quitBtnRect            [4]int
@@ -3224,33 +3225,41 @@ func (c *Client) AdvanceSimulation(dt float64) {
 	}
 }
 
-func (c *Client) advancementLines() []string {
-	definitions := []struct{ ID, Title string }{
-		{"minecraft:story/root", "进入世界"},
-		{"minecraft:story/mine_wood", "获取木头"},
-		{"minecraft:story/mine_stone", "石器时代"},
-		{"minecraft:story/upgrade_tools", "装配升级"},
-		{"minecraft:story/mine_diamond", "钻石！"},
-		{"minecraft:story/smelt_iron", "来硬的"},
-		{"minecraft:story/iron_tools", "不再是木镐"},
-		{"minecraft:story/obtain_armor", "穿上盔甲"},
-		{"minecraft-go:story/place_crafting_table", "搭建工作台"},
-		{"minecraft:nether/root", "进入下界"},
-		{"minecraft:story/enter_the_end", "进入末地"},
-		{"minecraft:end/kill_dragon", "解放末地"},
-		{"minecraft:adventure/kill_a_mob", "怪物猎人"},
-		{"minecraft:husbandry/plant_seed", "一粒种子"},
-		{"minecraft:husbandry/balanced_diet", "均衡饮食"},
+func (c *Client) advancementNodes() []render.AdvancementNode {
+	definitions := []struct {
+		ID, Title, Parent, TabID, TabTitle string
+		Column, Row                        int
+	}{
+		{"minecraft:story/root", "进入世界", "", "minecraft", "Minecraft", 2, 0},
+		{"minecraft:story/mine_wood", "获取木头", "minecraft:story/root", "minecraft", "Minecraft", 2, 1},
+		{"minecraft:story/mine_stone", "石器时代", "minecraft:story/mine_wood", "minecraft", "Minecraft", 2, 2},
+		{"minecraft:story/upgrade_tools", "装配升级", "minecraft:story/mine_stone", "minecraft", "Minecraft", 2, 3},
+		{"minecraft:story/mine_diamond", "钻石！", "minecraft:story/mine_stone", "minecraft", "Minecraft", 1, 3},
+		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/mine_stone", "minecraft", "Minecraft", 3, 3},
+		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 4},
+		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 3, 4},
+		{"minecraft-go:story/place_crafting_table", "搭建工作台", "minecraft:story/mine_wood", "minecraft", "Minecraft", 3, 1},
+		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 4, 4},
+		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
+		{"minecraft:end/kill_dragon", "解放末地", "", "end", "末地", 2, 0},
+		{"minecraft:adventure/kill_a_mob", "怪物猎人", "", "adventure", "冒险", 2, 0},
+		{"minecraft:husbandry/plant_seed", "一粒种子", "", "husbandry", "农牧", 1, 0},
+		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/plant_seed", "husbandry", "农牧", 3, 1},
 	}
-	lines := make([]string, 0, len(definitions))
+	nodes := make([]render.AdvancementNode, 0, len(definitions))
+	seen := make(map[string]struct{}, len(definitions))
 	for _, advancement := range definitions {
-		if c.advancements[advancement.ID] {
-			lines = append(lines, "✓  "+advancement.Title)
-		} else {
-			lines = append(lines, "○  "+advancement.Title)
+		if _, duplicate := seen[advancement.ID]; duplicate {
+			continue
 		}
+		seen[advancement.ID] = struct{}{}
+		nodes = append(nodes, render.AdvancementNode{
+			ID: advancement.ID, Title: advancement.Title, ParentID: advancement.Parent,
+			TabID: advancement.TabID, TabTitle: advancement.TabTitle,
+			Column: advancement.Column, Row: advancement.Row, Unlocked: c.advancements[advancement.ID],
+		})
 	}
-	return lines
+	return nodes
 }
 
 // ExecuteCommand parses and executes in-game commands or sends player chat.
@@ -6432,6 +6441,15 @@ func runGraphicalWindow(c *Client, w, h int) {
 			wnd.SetMouseCaptured(true)
 			return
 		}
+		if c.showAdvancementsGUI && (vkCode == 0x25 || vkCode == 0x27) {
+			const tabCount = 5
+			if vkCode == 0x25 {
+				c.advancementTab = (c.advancementTab + tabCount - 1) % tabCount
+			} else {
+				c.advancementTab = (c.advancementTab + 1) % tabCount
+			}
+			return
+		}
 		if c.isCreative && c.showInventoryGUI && c.creativeSearchActive {
 			if wnd.IsKeyDown(0x11) {
 				switch vkCode {
@@ -6530,6 +6548,9 @@ func runGraphicalWindow(c *Client, w, h int) {
 		case 0x1B: // Escape: Close GUI or toggle Pause Menu
 			if c.showInventoryGUI || c.isFurnaceOpen {
 				c.CloseCurrentGUI()
+			} else if c.showAdvancementsGUI {
+				c.showAdvancementsGUI = false
+				wnd.SetMouseCaptured(true)
 			} else {
 				c.showPauseMenu = !c.showPauseMenu
 				if c.engine != nil {
@@ -7640,7 +7661,7 @@ func runGraphicalWindow(c *Client, w, h int) {
 				}
 				continue
 			}
-			c.framebuf.DrawAdvancementScreen(c.advancementLines())
+			c.framebuf.DrawAdvancementScreen(c.advancementNodes(), c.advancementTab)
 			wnd.Present(c.framebuf)
 			continue
 		}

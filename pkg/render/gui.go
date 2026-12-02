@@ -2,7 +2,6 @@ package render
 
 import (
 	"fmt"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -865,8 +864,24 @@ func drawTitleImageRegion(fb *Framebuffer, x, y, scale int, image *RawImage, wid
 	}
 }
 
-// DrawAdvancementScreen renders the player's advancement overview.
-func (fb *Framebuffer) DrawAdvancementScreen(lines []string) {
+// AdvancementNode describes one unlocked or locked node in the local
+// advancement graph. Column and Row are stable logical positions, not pixels.
+type AdvancementNode struct {
+	ID       string
+	Title    string
+	ParentID string
+	TabID    string
+	TabTitle string
+	Column   int
+	Row      int
+	Unlocked bool
+}
+
+// DrawAdvancementScreen renders advancement nodes and their parent links.
+func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTab int) {
+	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || len(fb.Color) < fb.Width*fb.Height {
+		return
+	}
 	fb.DrawRect(0, 0, fb.Width, fb.Height, 0xB0000000)
 	w := min(560, fb.Width-24)
 	h := min(420, fb.Height-24)
@@ -878,19 +893,103 @@ func (fb *Framebuffer) DrawAdvancementScreen(lines []string) {
 	fb.DrawRect(x, y, w, h, 0xFF282828)
 	fb.DrawRect(x+3, y+3, w-6, h-6, 0xFF3C3C3C)
 	fb.DrawText5x7(x+16, y+14, "进度", 0xFFFFFFFF, 2)
-	fb.DrawText5x7(x+16, y+46, "世界目标", 0xFFBFBFBF, 1)
-	rowY := y + 72
-	maxRows := max(0, (h-92)/20)
-	for i := 0; i < len(lines) && i < maxRows; i++ {
-		fb.DrawRect(x+12, rowY-3, w-24, 18, 0xFF303030)
-		textColor := uint32(0xFFAAAAAA)
-		if strings.HasPrefix(lines[i], "✓") {
-			textColor = 0xFFFFFF55
+	type tab struct{ id, title string }
+	tabs := make([]tab, 0, 5)
+	seenTabs := make(map[string]struct{}, 5)
+	for _, node := range nodes {
+		if node.TabID == "" {
+			continue
 		}
-		fb.DrawText5x7(x+20, rowY, lines[i], textColor, 1)
-		rowY += 20
+		if _, exists := seenTabs[node.TabID]; !exists {
+			seenTabs[node.TabID] = struct{}{}
+			tabs = append(tabs, tab{id: node.TabID, title: node.TabTitle})
+		}
 	}
-	fb.DrawText5x7(x+16, y+h-20, "按 L 或 Esc 关闭", 0xFFAAAAAA, 1)
+	if len(tabs) == 0 {
+		tabs = append(tabs, tab{id: "minecraft", title: "Minecraft"})
+	}
+	selectedTab = max(0, min(len(tabs)-1, selectedTab))
+	activeTab := tabs[selectedTab]
+	activeNodes := make([]AdvancementNode, 0, len(nodes))
+	completed := 0
+	for _, node := range nodes {
+		if node.TabID != activeTab.id {
+			continue
+		}
+		activeNodes = append(activeNodes, node)
+		if node.Unlocked {
+			completed++
+		}
+	}
+	progressText := fmt.Sprintf("%s  %d/%d", activeTab.title, completed, len(activeNodes))
+	fb.DrawText5x7(x+16, y+43, progressText, 0xFFBFBFBF, 1)
+
+	gridX, gridY := x+14, y+88
+	gridW, gridH := w-28, h-138
+	if gridW < 1 || gridH < 1 || len(activeNodes) == 0 {
+		fb.DrawText5x7(x+16, y+h-20, "按 ←/→ 切换分类，Esc 关闭", 0xFFAAAAAA, 1)
+		return
+	}
+	tabWidth := gridW / len(tabs)
+	for index, item := range tabs {
+		tabX := gridX + index*tabWidth
+		if index == selectedTab {
+			fb.DrawRect(tabX+1, y+62, max(1, tabWidth-2), 17, 0xFF544820)
+		}
+		textWidth := MeasureText5x7(item.title, 1)
+		drawCreativeSearchText(fb, tabX+(tabWidth-textWidth)/2, y+67, item.title, 0xFFFFFFFF, 1, max(1, tabWidth-4))
+	}
+	const columns, rows = 5, 5
+	cellW, cellH := gridW/columns, gridH/rows
+	cardW, cardH := min(108, cellW-6), min(44, cellH-6)
+	if cardW < 1 || cardH < 1 {
+		return
+	}
+	positions := make(map[string][2]int, len(activeNodes))
+	for _, node := range activeNodes {
+		column, row := max(0, min(columns-1, node.Column)), max(0, min(rows-1, node.Row))
+		positions[node.ID] = [2]int{gridX + column*cellW + (cellW-cardW)/2, gridY + row*cellH + (cellH-cardH)/2}
+	}
+	for _, node := range activeNodes {
+		if node.ParentID == "" {
+			continue
+		}
+		child, childOK := positions[node.ID]
+		parent, parentOK := positions[node.ParentID]
+		if !childOK || !parentOK {
+			continue
+		}
+		lineColor := uint32(0xFF555555)
+		if node.Unlocked {
+			lineColor = 0xFFD6B94C
+		}
+		fb.DrawLine(parent[0]+cardW/2, parent[1]+cardH/2, child[0]+cardW/2, child[1]+cardH/2, lineColor)
+	}
+	for _, node := range activeNodes {
+		position := positions[node.ID]
+		cardX, cardY := position[0], position[1]
+		border, fill, text := uint32(0xFF676767), uint32(0xFF252525), uint32(0xFF888888)
+		if node.Unlocked {
+			border, fill, text = 0xFFD6B94C, 0xFF51451F, 0xFFFFE98A
+		}
+		fb.DrawRect(cardX, cardY, cardW, cardH, border)
+		fb.DrawRect(cardX+2, cardY+2, cardW-4, cardH-4, fill)
+		mark := "◇"
+		if node.Unlocked {
+			mark = "✓"
+		}
+		fb.DrawText5x7(cardX+5, cardY+(cardH-7)/2, mark, text, 1)
+		labelX := cardX + 18
+		labelWidth := max(0, cardW-22)
+		if labelWidth > 0 {
+			drawCreativeSearchText(fb, labelX, cardY+(cardH-7)/2, node.Title, text, 1, labelWidth)
+		}
+	}
+	fb.DrawRect(x+16, y+h-34, 8, 8, 0xFFD6B94C)
+	fb.DrawText5x7(x+29, y+h-34, "已达成", 0xFFCCCCCC, 1)
+	fb.DrawRect(x+92, y+h-34, 8, 8, 0xFF676767)
+	fb.DrawText5x7(x+105, y+h-34, "未达成", 0xFFCCCCCC, 1)
+	fb.DrawText5x7(x+16, y+h-20, "按 ←/→ 切换分类，Esc 关闭", 0xFFAAAAAA, 1)
 }
 
 // DrawWorldSelectScreen renders the world selection and management dialog.
