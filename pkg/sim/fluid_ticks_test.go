@@ -52,3 +52,19 @@ func TestScheduledFlowingWaterRegeneratesSource(t *testing.T) {
 		t.Fatalf("flowing water between two supported sources = %d, want source state %d", got, inventory.FluidBlockState(false, 0))
 	}
 }
+
+func TestScheduledFlowDoesNotUsePressurePlateAsSourceSupport(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemOakPressurePlate)
+	chunk.SetBlock(7, 64, 8, inventory.FluidBlockState(false, 0))
+	chunk.SetBlock(8, 64, 8, inventory.FluidBlockState(false, 1))
+	chunk.SetBlock(9, 64, 8, inventory.FluidBlockState(false, 0))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	for range 5 {
+		engine.Tick()
+	}
+	if got := engine.GetBlock(8, 64, 8); got != inventory.FluidBlockState(false, 1) {
+		t.Fatalf("flowing water over a pressure plate = %d, want it to remain flowing", got)
+	}
+}

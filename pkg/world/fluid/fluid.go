@@ -15,14 +15,22 @@ const (
 
 // Simulator manages tick-based fluid spreading and interaction.
 type Simulator struct {
-	worldGetter func(x, y, z int32) int32
-	worldSetter func(x, y, z int32, blockID int32)
+	worldGetter         func(x, y, z int32) int32
+	worldSetter         func(x, y, z int32, blockID int32)
+	supportsWaterSource func(blockID int32) bool
 }
 
-func NewSimulator(getter func(x, y, z int32) int32, setter func(x, y, z int32, blockID int32)) *Simulator {
+func NewSimulator(getter func(x, y, z int32) int32, setter func(x, y, z int32, blockID int32), support ...func(blockID int32) bool) *Simulator {
+	supportsWaterSource := func(blockID int32) bool {
+		return blockID != gen.BlockAir && !inventory.IsReplaceableBlock(blockID) && !inventory.IsWaterBlock(blockID) && !inventory.IsLavaBlock(blockID)
+	}
+	if len(support) > 0 && support[0] != nil {
+		supportsWaterSource = support[0]
+	}
 	return &Simulator{
-		worldGetter: getter,
-		worldSetter: setter,
+		worldGetter:         getter,
+		worldSetter:         setter,
+		supportsWaterSource: supportsWaterSource,
 	}
 }
 
@@ -100,7 +108,7 @@ func (s *Simulator) CheckInfiniteWaterSource(x, y, z int32) bool {
 	// Flowing water only regenerates when its block has sturdy support. Air,
 	// replaceable plants, and other fluids cannot act as the source floor.
 	below := s.worldGetter(x, y-1, z)
-	if below == gen.BlockAir || inventory.IsReplaceableBlock(below) || inventory.IsWaterBlock(below) || inventory.IsLavaBlock(below) {
+	if !s.supportsWaterSource(below) {
 		return false
 	}
 

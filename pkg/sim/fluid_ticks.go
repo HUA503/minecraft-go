@@ -131,6 +131,7 @@ func (e *Engine) tickFluidBlocksLocked() {
 			default:
 			}
 		},
+		blockHasFullTopSupport,
 	)
 	for _, tick := range due {
 		if e.fluidTicks[dim][tick.pos] != tick.due {
@@ -155,4 +156,20 @@ func (e *Engine) tickFluidBlocksLocked() {
 			e.scheduleFluidTickLocked(dim, tick.pos)
 		}
 	}
+}
+
+func blockHasFullTopSupport(blockID int32) bool {
+	if !IsSolidBlock(blockID) {
+		return false
+	}
+	boxes, hasShape := inventory.BlockCollisionBoxesAt(blockID, 0, 0, 0, nil)
+	if !hasShape {
+		return true
+	}
+	for _, box := range boxes {
+		if box.MinX <= 0 && box.MaxX >= 1 && box.MinZ <= 0 && box.MaxZ >= 1 && box.MaxY >= 1 {
+			return true
+		}
+	}
+	return false
 }
