@@ -41,7 +41,11 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		return "north"
 	}
 
-	if count, waterlogged, exists := SeaPickleStateProperties(state); exists {
+	if item, hanging, waterlogged, exists := LanternStateProperties(state); exists && state != item {
+		name, ok = ItemRegistryName(item)
+		put("hanging", boolString(hanging))
+		put("waterlogged", boolString(waterlogged))
+	} else if count, waterlogged, exists := SeaPickleStateProperties(state); exists {
 		put("pickles", strconv.Itoa(count))
 		put("waterlogged", boolString(waterlogged))
 	} else if moisture, exists := FarmlandMoisture(state); exists {
@@ -235,6 +239,11 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 	}
 	if name == "minecraft:air" {
 		return 0, len(props) == 0
+	}
+	if itemID >= ItemLantern && itemID <= ItemCopperLantern {
+		hanging, hangingOK := parseBool("hanging")
+		waterlogged, waterloggedOK := parseBool("waterlogged")
+		return LanternBlockState(itemID, hanging, waterlogged), hangingOK && waterloggedOK && stateProps("hanging", "waterlogged")
 	}
 
 	if itemID == 60 && name == "minecraft:farmland" {

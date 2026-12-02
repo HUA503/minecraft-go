@@ -1309,8 +1309,16 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if _, waterlogged, ok := inventory.SeaPickleStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, _, waterlogged, ok := inventory.LanternStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
+	}
+	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
+		e.mu.Lock()
+		e.spawnItemDropLocked(lantern, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
 	}
 	if pickle, count := e.removeUnsupportedSeaPickleAbove(pos); count > 0 {
 		e.mu.Lock()
@@ -1517,8 +1525,18 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if _, waterlogged, ok := inventory.SeaPickleStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, _, waterlogged, ok := inventory.LanternStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0
+	}
+	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
+		e.mu.Lock()
+		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+			player.Inventory.AddItem(lantern, 1)
+		}
+		e.mu.Unlock()
 	}
 	if pickle, count := e.removeUnsupportedSeaPickleAbove(pos); count > 0 {
 		e.mu.Lock()
@@ -1733,6 +1751,27 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsLanternItem(blockID) {
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(existing) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		below := IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z))
+		above := IsSolidBlock(e.GetBlock(pos.X, pos.Y+1, pos.Z))
+		if !below && !above {
+			return false
+		}
+		_, _, wet := inventory.FluidStateProperties(existing)
+		state := inventory.LanternBlockState(blockID, !below && above, wet)
+		if IsSolidBlock(state) && e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, blockID)
+		return true
+	}
 	if blockID == inventory.ItemSeaPickle {
 		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 		if count, waterlogged, ok := inventory.SeaPickleStateProperties(existing); ok {
@@ -1991,6 +2030,40 @@ func (e *Engine) removeUnsupportedSeaPickleAbove(support world.BlockPos) (int32,
 		return 0, 0
 	}
 	return inventory.ItemSeaPickle, count
+}
+
+// removeUnsupportedLantern checks the two vertical faces whose support may
+// have just been removed: floor lanterns above and hanging lanterns below.
+func (e *Engine) removeUnsupportedLantern(support world.BlockPos) int32 {
+	if support.Y < world.MaxWorldY {
+		above := world.BlockPos{X: support.X, Y: support.Y + 1, Z: support.Z}
+		state := e.GetBlock(above.X, above.Y, above.Z)
+		itemID, hanging, waterlogged, ok := inventory.LanternStateProperties(state)
+		if ok && !hanging && !IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+			replacement := int32(0)
+			if waterlogged {
+				replacement = inventory.FluidBlockState(false, 0)
+			}
+			if e.SetBlockChecked(above.X, above.Y, above.Z, replacement) {
+				return itemID
+			}
+		}
+	}
+	if support.Y > world.MinWorldY {
+		below := world.BlockPos{X: support.X, Y: support.Y - 1, Z: support.Z}
+		state := e.GetBlock(below.X, below.Y, below.Z)
+		itemID, hanging, waterlogged, ok := inventory.LanternStateProperties(state)
+		if ok && hanging && !IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+			replacement := int32(0)
+			if waterlogged {
+				replacement = inventory.FluidBlockState(false, 0)
+			}
+			if e.SetBlockChecked(below.X, below.Y, below.Z, replacement) {
+				return itemID
+			}
+		}
+	}
+	return 0
 }
 
 func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {

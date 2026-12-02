@@ -65,6 +65,9 @@ const (
 	ItemHoneyBlock            int32 = 16512
 	ItemSoulTorch             int32 = 16513
 	ItemCopperTorch           int32 = 16514
+	ItemLantern               int32 = 16517
+	ItemSoulLantern           int32 = 16518
+	ItemCopperLantern         int32 = 16519
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -178,9 +181,15 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions,
 		ExtendedBlockDefinition{RuntimeID: ItemSoulTorch, Name: "minecraft:soul_torch", TextureTop: "soul_torch", TextureBottom: "soul_torch", TextureSide: "soul_torch", TextureItem: "soul_torch", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemSoulTorch},
 		ExtendedBlockDefinition{RuntimeID: ItemCopperTorch, Name: "minecraft:copper_torch", TextureTop: "copper_torch", TextureBottom: "copper_torch", TextureSide: "copper_torch", TextureItem: "copper_torch", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemCopperTorch},
+		ExtendedBlockDefinition{RuntimeID: ItemLantern, Name: "minecraft:lantern", TextureTop: "lantern", TextureBottom: "lantern", TextureSide: "lantern", TextureItem: "lantern", Category: CreativeFunctional, Hardness: 3.5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemLantern},
+		ExtendedBlockDefinition{RuntimeID: ItemSoulLantern, Name: "minecraft:soul_lantern", TextureTop: "soul_lantern", TextureBottom: "soul_lantern", TextureSide: "soul_lantern", TextureItem: "soul_lantern", Category: CreativeFunctional, Hardness: 3.5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemSoulLantern},
+		ExtendedBlockDefinition{RuntimeID: ItemCopperLantern, Name: "minecraft:copper_lantern", TextureTop: "copper_lantern", TextureBottom: "copper_lantern", TextureSide: "copper_lantern", TextureItem: "copper_lantern", Category: CreativeFunctional, Hardness: 3.5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemCopperLantern},
 	)
 	extendedBlockDisplayNames["minecraft:soul_torch"] = "灵魂火把"
 	extendedBlockDisplayNames["minecraft:copper_torch"] = "铜火把"
+	extendedBlockDisplayNames["minecraft:lantern"] = "灯笼"
+	extendedBlockDisplayNames["minecraft:soul_lantern"] = "灵魂灯笼"
+	extendedBlockDisplayNames["minecraft:copper_lantern"] = "铜灯笼"
 	extendedBlockDisplayNames["minecraft:blue_ice"] = "蓝冰"
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemDirtPath, Name: "minecraft:dirt_path",
