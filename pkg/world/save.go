@@ -514,7 +514,7 @@ func validateLevelDataForSave(data *LevelData) error {
 	validateStacks := func(label string, stacks []SavedItemStack, armor bool) error {
 		seen := make(map[int]struct{}, len(stacks))
 		for _, stack := range stacks {
-			if stack.ItemID <= 0 || stack.Count <= 0 || stack.Count > 127 || stack.Damage < 0 || stack.Damage > 32767 {
+			if stack.ItemID <= 0 || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) || stack.Count > 127 || stack.Damage < 0 || stack.Damage > 32767 {
 				return fmt.Errorf("invalid %s item stack: slot=%d id=%d count=%d damage=%d", label, stack.Slot, stack.ItemID, stack.Count, stack.Damage)
 			}
 			if stack.Slot < -128 || stack.Slot > 127 || (armor && (stack.Slot < 0 || stack.Slot >= 4)) {
@@ -682,7 +682,7 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 		if !hasSlot || !hasCount || !hasID {
 			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: incomplete stack", index)
 		}
-		if itemID <= 0 || countTag.Value <= 0 {
+		if itemID <= 0 || countTag.Value <= 0 || int(countTag.Value) > inventory.GetMaxStackSize(itemID) {
 			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: item id %d or count %d is invalid", index, itemID, countTag.Value)
 		}
 		slot := int(slotTag.Value)

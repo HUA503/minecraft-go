@@ -1417,6 +1417,9 @@ func TestSaveLevelRejectsNarrowingAndNonFiniteValuesWithoutReplacingSave(t *test
 		mutate func(*LevelData)
 	}{
 		{"count exceeds signed byte", func(data *LevelData) { data.Player.Inventory[0].Count = 128 }},
+		{"count exceeds item stack limit", func(data *LevelData) {
+			data.Player.Inventory[0].Count = inventory.GetMaxStackSize(data.Player.Inventory[0].ItemID) + 1
+		}},
 		{"slot exceeds signed byte", func(data *LevelData) { data.Player.Inventory[0].Slot = 128 }},
 		{"damage exceeds signed short", func(data *LevelData) { data.Player.Inventory[0].Damage = 32768 }},
 		{"non-finite player position", func(data *LevelData) { data.Player.X = math.NaN() }},
@@ -1473,6 +1476,14 @@ func TestLoadLevelRejectsMalformedInventoryWithoutReplacingSave(t *testing.T) {
 				list := player.Get("Inventory").(*nbt.ListTag)
 				item := list.Elements[0].(*nbt.CompoundTag)
 				item.Put("Count", &nbt.ByteTag{Value: 0})
+			},
+		},
+		{
+			name: "stack exceeds item stack limit",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list := player.Get("Inventory").(*nbt.ListTag)
+				item := list.Elements[0].(*nbt.CompoundTag)
+				item.Put("Count", &nbt.ByteTag{Value: int8(inventory.GetMaxStackSize(inventory.ItemStone) + 1)})
 			},
 		},
 		{
