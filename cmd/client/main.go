@@ -6175,6 +6175,11 @@ func configureRuntimeCrashOutput() error {
 	return nil
 }
 
+func stopClientStallWatchdog(done chan<- struct{}, stopped <-chan struct{}) {
+	close(done)
+	<-stopped
+}
+
 func runClientTaskWithPanicLog(taskName string, task func()) (taskErr error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -6251,7 +6256,6 @@ func runGraphicalWindow(c *Client, w, h int) {
 		writeCrashLog(msg)
 	})
 	watchdogDone := make(chan struct{})
-	defer close(watchdogDone)
 	defer func() {
 		if c.worldStartDone != nil {
 			<-c.worldStartDone
@@ -6269,7 +6273,9 @@ func runGraphicalWindow(c *Client, w, h int) {
 	var loopHeartbeat atomic.Int64
 	loopHeartbeat.Store(time.Now().UnixNano())
 	var hangReported atomic.Bool
+	watchdogStopped := make(chan struct{})
 	go func() {
+		defer close(watchdogStopped)
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		for {
@@ -6295,6 +6301,12 @@ func runGraphicalWindow(c *Client, w, h int) {
 				writeCrashLog(msg)
 			}
 		}
+	}()
+	// Stop and join the monitor before destroying the window or performing the
+	// potentially slow final save. Otherwise a normal multi-second flush can be
+	// misreported as a frozen UI and pollute the crash log with a false alarm.
+	defer func() {
+		stopClientStallWatchdog(watchdogDone, watchdogStopped)
 	}()
 
 	if c.screenState == ScreenTitle {
