@@ -145,6 +145,10 @@ func (e *Engine) tickFluidBlocksLocked() {
 		fluid := worldfluid.FluidWater
 		if lava {
 			fluid = worldfluid.FluidLava
+		} else if simulator.CheckInfiniteWaterSource(tick.pos.X, tick.pos.Y, tick.pos.Z) {
+			// The simulator writes through setBlockLocked, which reschedules this
+			// source and its neighbors after the state changes.
+			continue
 		}
 		simulator.SpreadStep(tick.pos.X, tick.pos.Y, tick.pos.Z, fluid)
 		if e.blockAtDimensionLocked(dim, tick.pos) == state {

@@ -88,11 +88,19 @@ func (s *Simulator) SpreadStep(x, y, z int32, fluid FluidType) {
 
 // CheckInfiniteWaterSource checks if (x, y, z) has >= 2 adjacent water source blocks.
 func (s *Simulator) CheckInfiniteWaterSource(x, y, z int32) bool {
-	if s.worldGetter(x, y, z) != gen.BlockAir && !inventory.IsWaterBlock(s.worldGetter(x, y, z)) {
-		return false
+	current := s.worldGetter(x, y, z)
+	if current != gen.BlockAir {
+		lava, level, isFluid := inventory.FluidStateProperties(current)
+		// Source blocks do not need regeneration, and falling water cannot
+		// become a source merely because it is next to two source blocks.
+		if !isFluid || lava || level == 0 || level >= 8 {
+			return false
+		}
 	}
-	// Must have a solid block below to form infinite water
-	if s.worldGetter(x, y-1, z) == gen.BlockAir {
+	// Flowing water only regenerates when its block has sturdy support. Air,
+	// replaceable plants, and other fluids cannot act as the source floor.
+	below := s.worldGetter(x, y-1, z)
+	if below == gen.BlockAir || inventory.IsReplaceableBlock(below) || inventory.IsWaterBlock(below) || inventory.IsLavaBlock(below) {
 		return false
 	}
 

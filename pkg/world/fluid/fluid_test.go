@@ -124,3 +124,36 @@ func TestInfiniteWaterSource(t *testing.T) {
 		t.Fatalf("center should become water source, got %d", b)
 	}
 }
+
+func TestInfiniteWaterSourceRequiresSupportedNonFallingFlow(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		current    int32
+		below      int32
+		wantSource bool
+	}{
+		{name: "flowing water over stone", current: inventory.FluidBlockState(false, 1), below: gen.BlockStone, wantSource: true},
+		{name: "falling water over stone", current: inventory.FluidBlockState(false, 8), below: gen.BlockStone},
+		{name: "flowing water over air", current: inventory.FluidBlockState(false, 1), below: gen.BlockAir},
+		{name: "flowing water over plant", current: inventory.FluidBlockState(false, 1), below: 37},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			blocks := map[[3]int32]int32{
+				{0, 64, 0}:  test.current,
+				{0, 63, 0}:  test.below,
+				{-1, 64, 0}: inventory.FluidBlockState(false, 0),
+				{1, 64, 0}:  inventory.FluidBlockState(false, 0),
+			}
+			get := func(x, y, z int32) int32 { return blocks[[3]int32{x, y, z}] }
+			set := func(x, y, z int32, state int32) { blocks[[3]int32{x, y, z}] = state }
+			simulator := NewSimulator(get, set)
+			created := simulator.CheckInfiniteWaterSource(0, 64, 0)
+			if created != test.wantSource {
+				t.Fatalf("source regeneration = %v, want %v", created, test.wantSource)
+			}
+			if test.wantSource && get(0, 64, 0) != inventory.FluidBlockState(false, 0) {
+				t.Fatalf("regenerated state = %d, want source water", get(0, 64, 0))
+			}
+		})
+	}
+}
