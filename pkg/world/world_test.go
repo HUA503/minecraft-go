@@ -771,6 +771,9 @@ func TestRegionRecoveryRollsBackPreparedHeaderAfterCrash(t *testing.T) {
 	if err := region.WriteChunkData(1, 1, testChunkTag("old")); err != nil {
 		t.Fatal(err)
 	}
+	if err := region.WriteChunkData(2, 2, testChunkTag("new")); err != nil {
+		t.Fatal(err)
+	}
 	index := chunkIndex(1, 1)
 	txn := regionTransaction{index: index}
 	if _, err := region.file.ReadAt(txn.oldLocation[:], int64(index*4)); err != nil {
@@ -779,7 +782,9 @@ func TestRegionRecoveryRollsBackPreparedHeaderAfterCrash(t *testing.T) {
 	if _, err := region.file.ReadAt(txn.oldTimestamp[:], int64(4096+index*4)); err != nil {
 		t.Fatal(err)
 	}
-	txn.newLocation = [4]byte{0, 0, 50, 1}
+	if _, err := region.file.ReadAt(txn.newLocation[:], int64(chunkIndex(2, 2)*4)); err != nil {
+		t.Fatal(err)
+	}
 	txn.newTimestamp = [4]byte{1, 2, 3, 4}
 	if err := writeRegionJournal(path+".txn", regionJournalPrepared, txn); err != nil {
 		t.Fatal(err)

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"hash/crc32"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -52,6 +54,52 @@ func TestDecodeRegionJournalRejectsNonCanonicalHeaders(t *testing.T) {
 				t.Fatal("decoder accepted a non-canonical region header")
 			}
 		})
+	}
+}
+
+func TestRegionRecoveryPreservesJournalOutsideFileBounds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.0.0.mca")
+	region, err := OpenRegion(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := region.WriteChunkData(1, 1, testChunkTag("preserve")); err != nil {
+		t.Fatal(err)
+	}
+	index := chunkIndex(1, 1)
+	transaction := regionTransaction{index: index}
+	if _, err := region.file.ReadAt(transaction.oldLocation[:], int64(index*4)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := region.file.ReadAt(transaction.oldTimestamp[:], int64(4096+index*4)); err != nil {
+		t.Fatal(err)
+	}
+	if err := region.file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	region.file = nil
+
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transaction.newLocation = [4]byte{0, 0xFF, 0xFF, 1}
+	journal := encodeRegionJournalRecord(regionJournalPrepared, transaction)
+	if err := os.WriteFile(path+".txn", journal, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenRegion(path); err == nil {
+		t.Fatal("opening a region with an out-of-file recovery allocation should fail")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after[:8192], before[:8192]) {
+		t.Fatal("invalid recovery journal changed the region headers")
+	}
+	if _, err := os.Stat(path + ".txn"); err != nil {
+		t.Fatalf("out-of-file journal was not preserved: %v", err)
 	}
 }
 

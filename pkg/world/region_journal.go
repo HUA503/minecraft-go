@@ -141,6 +141,13 @@ func recoverRegionJournal(path string, file regionFile) error {
 	if state != regionJournalPrepared {
 		return fmt.Errorf("region transaction journal starts in invalid state %d; preserved at %s", state, journalPath)
 	}
+	info, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("inspect region before transaction recovery: %w", err)
+	}
+	if !regionLocationWithinSize(transaction.oldLocation, info.Size()) || !regionLocationWithinSize(transaction.newLocation, info.Size()) {
+		return fmt.Errorf("region transaction journal references sectors outside region size %d; preserved at %s", info.Size(), journalPath)
+	}
 	committed := false
 	if len(data) >= regionJournalRecordSize*2 {
 		commitState, commitTransaction, valid := decodeRegionJournalRecord(data[regionJournalRecordSize : regionJournalRecordSize*2])
@@ -150,6 +157,18 @@ func recoverRegionJournal(path string, file regionFile) error {
 		return fmt.Errorf("recover region transaction for chunk slot %d: %w", transaction.index, err)
 	}
 	return removeRegionJournal(journalPath)
+}
+
+func regionLocationWithinSize(location [4]byte, fileSize int64) bool {
+	if !validRegionLocation(location) {
+		return false
+	}
+	offset := int64(location[0])<<16 | int64(location[1])<<8 | int64(location[2])
+	sectors := int64(location[3])
+	if offset == 0 {
+		return true
+	}
+	return (offset+sectors)*SectorSize <= fileSize
 }
 
 func removeRegionJournal(path string) error {
