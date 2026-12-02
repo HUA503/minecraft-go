@@ -8,9 +8,11 @@ import (
 )
 
 var (
-	ErrVarIntTooBig  = errors.New("varint is too big (exceeds 5 bytes)")
-	ErrVarLongTooBig = errors.New("varlong is too big (exceeds 10 bytes)")
-	ErrStringTooLong = errors.New("string length exceeds maximum allowed")
+	ErrVarIntTooBig    = errors.New("varint is too big (exceeds 5 bytes)")
+	ErrVarLongTooBig   = errors.New("varlong is too big (exceeds 10 bytes)")
+	ErrVarIntOverflow  = errors.New("varint overflows 32 bits")
+	ErrVarLongOverflow = errors.New("varlong overflows 64 bits")
+	ErrStringTooLong   = errors.New("string length exceeds maximum allowed")
 )
 
 // WriteVarInt serializes an int32 as a 7-bit LEB128 VarInt.
@@ -45,6 +47,9 @@ func ReadVarInt(r io.Reader) (int32, int, error) {
 			return 0, count, err
 		}
 		b := buf[0]
+		if count == 4 && b&0xF0 != 0 {
+			return 0, count + 1, ErrVarIntOverflow
+		}
 		val |= uint32(b&0x7F) << (7 * count)
 		count++
 		if (b & 0x80) == 0 {
@@ -86,6 +91,9 @@ func ReadVarLong(r io.Reader) (int64, int, error) {
 			return 0, count, err
 		}
 		b := buf[0]
+		if count == 9 && b&0xFE != 0 {
+			return 0, count + 1, ErrVarLongOverflow
+		}
 		val |= uint64(b&0x7F) << (7 * count)
 		count++
 		if (b & 0x80) == 0 {

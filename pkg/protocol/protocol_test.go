@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 )
 
@@ -55,6 +56,35 @@ func TestVarLongRoundTrip(t *testing.T) {
 		if readN != n {
 			t.Fatalf("bytes read mismatch: got %d, expected %d", readN, n)
 		}
+	}
+}
+
+func TestReadVarIntRejectsOverflowBitsInFifthByte(t *testing.T) {
+	for _, final := range []byte{0x10, 0x70, 0x80, 0xFF} {
+		input := []byte{0x80, 0x80, 0x80, 0x80, final}
+		_, count, err := ReadVarInt(bytes.NewReader(input))
+		if !errors.Is(err, ErrVarIntOverflow) || count != 5 {
+			t.Errorf("ReadVarInt(% x) = count %d, err %v; want overflow after 5 bytes", input, count, err)
+		}
+	}
+	valid := bytes.NewReader([]byte{0xFF, 0xFF, 0xFF, 0xFF, 0x0F})
+	if got, count, err := ReadVarInt(valid); err != nil || got != -1 || count != 5 {
+		t.Fatalf("valid negative VarInt = %d, %d, %v; want -1, 5, nil", got, count, err)
+	}
+}
+
+func TestReadVarLongRejectsOverflowBitsInTenthByte(t *testing.T) {
+	for _, final := range []byte{0x02, 0x7F, 0x80, 0xFF} {
+		input := bytes.Repeat([]byte{0x80}, 9)
+		input = append(input, final)
+		_, count, err := ReadVarLong(bytes.NewReader(input))
+		if !errors.Is(err, ErrVarLongOverflow) || count != 10 {
+			t.Errorf("ReadVarLong(% x) = count %d, err %v; want overflow after 10 bytes", input, count, err)
+		}
+	}
+	valid := bytes.NewReader([]byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01})
+	if got, count, err := ReadVarLong(valid); err != nil || got != -1 || count != 10 {
+		t.Fatalf("valid negative VarLong = %d, %d, %v; want -1, 10, nil", got, count, err)
 	}
 }
 
