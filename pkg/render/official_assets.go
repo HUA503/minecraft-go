@@ -307,6 +307,44 @@ func GetOfficialTexture(category, name string) ([16][16]uint32, bool) {
 	return tex, true
 }
 
+// GetOfficialTextureFirstFrame returns the first square frame from an animated
+// vanilla texture strip, scaled to the block renderer's 16x16 texture size.
+func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) {
+	data, err := ReadOfficialTextureBytes(category, name)
+	if err != nil {
+		return [16][16]uint32{}, false
+	}
+	img, err := decodeBoundedImage(bytes.NewReader(data))
+	if err != nil {
+		return [16][16]uint32{}, false
+	}
+	bounds := img.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	frame := bounds
+	if height > width && height%width == 0 {
+		frame.Max.Y = frame.Min.Y + width
+	} else if width > height && width%height == 0 {
+		frame.Max.X = frame.Min.X + height
+	}
+	var texture [16][16]uint32
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			srcX := frame.Min.X + x*frame.Dx()/16
+			srcY := frame.Min.Y + y*frame.Dy()/16
+			r, g, b, a := img.At(srcX, srcY).RGBA()
+			if a == 0 {
+				continue
+			}
+			a8 := uint32(a >> 8)
+			r8 := uint32((r * 255) / a)
+			g8 := uint32((g * 255) / a)
+			b8 := uint32((b * 255) / a)
+			texture[y][x] = (a8 << 24) | (r8 << 16) | (g8 << 8) | b8
+		}
+	}
+	return texture, true
+}
+
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {

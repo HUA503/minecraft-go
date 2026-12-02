@@ -49,3 +49,28 @@ func TestAdjacentAndStackedFluidsCullInternalFaces(t *testing.T) {
 		}
 	}
 }
+
+func TestFluidTexturesUseOfficialAnimationFrameAssets(t *testing.T) {
+	for _, tc := range []struct {
+		ids         [2]int32
+		still, flow string
+	}{
+		{ids: [2]int32{8, 9}, still: "water_still", flow: "water_flow"},
+		{ids: [2]int32{10, 11}, still: "lava_still", flow: "lava_flow"},
+	} {
+		wantTop, ok := GetOfficialTextureFirstFrame("block", tc.still)
+		if !ok {
+			t.Fatalf("missing official %s texture", tc.still)
+		}
+		wantSide, ok := GetOfficialTextureFirstFrame("block", tc.flow)
+		if !ok {
+			t.Fatalf("missing official %s texture", tc.flow)
+		}
+		for _, id := range tc.ids {
+			textures := Textures[id]
+			if textures == nil || textures.Top != wantTop || textures.Bottom != wantTop || textures.Side != wantSide {
+				t.Errorf("fluid %d textures do not use the first frames of %s and %s", id, tc.still, tc.flow)
+			}
+		}
+	}
+}

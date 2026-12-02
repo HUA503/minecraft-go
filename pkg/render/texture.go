@@ -1198,6 +1198,22 @@ func initOfficialBlockTextures() {
 	loadSingle(173, "coal_block")
 	loadSingle(174, "packed_ice")
 	loadBlock(179, "red_sandstone_top", "red_sandstone_bottom", "red_sandstone")
+	for _, fluid := range []struct {
+		ids         [2]int32
+		still, flow string
+	}{
+		{ids: [2]int32{8, 9}, still: "water_still", flow: "water_flow"},
+		{ids: [2]int32{10, 11}, still: "lava_still", flow: "lava_flow"},
+	} {
+		top, topOK := GetOfficialTextureFirstFrame("block", fluid.still)
+		side, sideOK := GetOfficialTextureFirstFrame("block", fluid.flow)
+		if !topOK || !sideOK {
+			continue
+		}
+		for _, id := range fluid.ids {
+			Textures[id] = &BlockFaceTextures{Top: top, Bottom: top, Side: side}
+		}
+	}
 }
 
 // SampleBlockColor samples pixel color from block texture and applies directional lighting.
