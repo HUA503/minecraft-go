@@ -41,6 +41,7 @@ func TestLeafLitterAndPaleHangingMossNaturalDefinitions(t *testing.T) {
 	}{
 		{ItemLeafLitter, "minecraft:leaf_litter"},
 		{ItemPaleHangingMoss, "minecraft:pale_hanging_moss"},
+		{ItemHangingRoots, "minecraft:hanging_roots"},
 	} {
 		definition, ok := ExtendedBlockByID(tc.id)
 		if !ok || definition.Name != tc.name || definition.Category != CreativeNatural || definition.DropRuntimeID != tc.id {
@@ -48,6 +49,9 @@ func TestLeafLitterAndPaleHangingMossNaturalDefinitions(t *testing.T) {
 		}
 		if !IsPlaceableBlock(tc.id) || !IsDecorativePlantBlock(tc.id) || !IsExtendedFoliage(tc.id) || !IsReplaceableBlock(tc.id) {
 			t.Errorf("natural plant %d is missing placeable decorative foliage behavior", tc.id)
+		}
+		if tc.id == ItemHangingRoots && (!IsCeilingPlant(tc.id) || CeilingPlantItem(tc.id) != tc.id) {
+			t.Errorf("hanging roots is missing ceiling-plant attachment/drop behavior")
 		}
 		found := false
 		for _, item := range CreativeCatalog(CreativeNatural) {

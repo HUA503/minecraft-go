@@ -84,7 +84,7 @@ func TestGroundPetalPlantsUseOfficialTexturesAndThinTopMeshes(t *testing.T) {
 }
 
 func TestLeafLitterAndPaleHangingMossTexturesAndMeshes(t *testing.T) {
-	for _, itemID := range []int32{inventory.ItemLeafLitter, inventory.ItemPaleHangingMoss} {
+	for _, itemID := range []int32{inventory.ItemLeafLitter, inventory.ItemPaleHangingMoss, inventory.ItemHangingRoots} {
 		if _, ok := GetOfficialItemSprite(itemID); !ok {
 			t.Errorf("official item sprite for natural plant %d is missing", itemID)
 		}
@@ -101,8 +101,10 @@ func TestLeafLitterAndPaleHangingMossTexturesAndMeshes(t *testing.T) {
 			if len(mesh.Vertices) != 4 || len(mesh.Indices) != 6 || mesh.Vertices[0].FaceIndex != 2 || mesh.Vertices[0].Y != 0.0625 {
 				t.Errorf("leaf litter mesh has wrong thin top layer geometry: %+v", mesh)
 			}
-		} else if len(mesh.Vertices) != 8 || len(mesh.Indices) != 24 || mesh.Vertices[0].Y < 0.149 || mesh.Vertices[0].Y > 0.151 || mesh.Vertices[1].Y != 1 {
+		} else if itemID == inventory.ItemPaleHangingMoss && (len(mesh.Vertices) != 8 || len(mesh.Indices) != 24 || mesh.Vertices[0].Y < 0.149 || mesh.Vertices[0].Y > 0.151 || mesh.Vertices[1].Y != 1) {
 			t.Errorf("pale hanging moss mesh has wrong hanging geometry: %+v", mesh)
+		} else if itemID == inventory.ItemHangingRoots && (len(mesh.Vertices) != 8 || len(mesh.Indices) != 24 || mesh.Vertices[0].Y < 0.179 || mesh.Vertices[0].Y > 0.181 || mesh.Vertices[1].Y != 1) {
+			t.Errorf("hanging roots mesh has wrong underside geometry: %+v", mesh)
 		}
 	}
 }

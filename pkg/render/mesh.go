@@ -202,6 +202,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addPaleHangingMossMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
 				}
+				if inventory.IsHangingRoots(blockID) {
+					addHangingRootsMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					continue
+				}
 				if inventory.IsCoralPlantBlock(blockID) {
 					addCoralPlantMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
@@ -312,6 +316,18 @@ func addPaleHangingMossMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 		vertex.X = fx + 0.5 + (vertex.X-(fx+0.5))*0.62
 		vertex.Z = fz + 0.5 + (vertex.Z-(fz+0.5))*0.62
 		vertex.Y = fy + 0.15 + (vertex.Y-fy)*0.85
+	}
+}
+
+func addHangingRootsMesh(mesh *Mesh, x, y, z int32, blockID int32) {
+	base := len(mesh.Vertices)
+	addCrossedQuads(mesh, x, y, z, blockID)
+	fx, fy, fz := float32(x), float32(y), float32(z)
+	for i := base; i < len(mesh.Vertices); i++ {
+		vertex := &mesh.Vertices[i]
+		vertex.X = fx + 0.5 + (vertex.X-(fx+0.5))*0.58
+		vertex.Z = fz + 0.5 + (vertex.Z-(fz+0.5))*0.58
+		vertex.Y = fy + 0.18 + (vertex.Y-fy)*0.82
 	}
 }
 

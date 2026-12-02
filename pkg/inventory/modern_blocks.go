@@ -59,6 +59,7 @@ const (
 	ItemBrownMushroomBlock    int32 = 16506
 	ItemRedMushroomBlock      int32 = 16507
 	ItemMangroveRoots         int32 = 16508
+	ItemHangingRoots          int32 = 16509
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -345,6 +346,7 @@ func groundCoverAndHangingPlantDefinitions() []ExtendedBlockDefinition {
 	}{
 		{ItemLeafLitter, "leaf_litter", "枯叶堆"},
 		{ItemPaleHangingMoss, "pale_hanging_moss", "苍白垂挂苔藓"},
+		{ItemHangingRoots, "hanging_roots", "垂根"},
 	}
 	definitions := make([]ExtendedBlockDefinition, 0, len(blocks))
 	for _, block := range blocks {
@@ -569,12 +571,14 @@ func IsBush(blockID int32) bool { return blockID == ItemBush }
 func IsCactusFlower(blockID int32) bool { return blockID == ItemCactusFlower }
 
 func IsDecorativePlantBlock(blockID int32) bool {
-	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
+	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsHangingRoots(blockID) || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
 }
 
 func IsSporeBlossom(blockID int32) bool { return blockID == ItemSporeBlossom }
 
-func IsCeilingPlant(blockID int32) bool { return IsSporeBlossom(blockID) || IsPaleHangingMoss(blockID) }
+func IsCeilingPlant(blockID int32) bool {
+	return IsSporeBlossom(blockID) || IsPaleHangingMoss(blockID) || IsHangingRoots(blockID)
+}
 
 func CeilingPlantItem(blockID int32) int32 {
 	if IsCeilingPlant(blockID) {
@@ -586,6 +590,8 @@ func CeilingPlantItem(blockID int32) int32 {
 func IsLeafLitter(blockID int32) bool { return blockID == ItemLeafLitter }
 
 func IsPaleHangingMoss(blockID int32) bool { return blockID == ItemPaleHangingMoss }
+
+func IsHangingRoots(blockID int32) bool { return blockID == ItemHangingRoots }
 
 func IsCoralPlantBlock(blockID int32) bool {
 	return blockID >= FirstLiveCoralPlant && blockID < FirstLiveCoralFan
