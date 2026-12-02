@@ -27,6 +27,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if IsSeaPickleBlock(state) {
 		name, ok = "minecraft:sea_pickle", true
 	}
+	if IsPointedDripstone(state) {
+		name, ok = "minecraft:pointed_dripstone", true
+	}
 	if !ok {
 		return "", nil, false
 	}
@@ -41,7 +44,15 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		return "north"
 	}
 
-	if item, hanging, waterlogged, exists := LanternStateProperties(state); exists && state != item {
+	if down, thickness, waterlogged, exists := PointedDripstoneStateProperties(state); exists {
+		verticalDirection := "up"
+		if down {
+			verticalDirection = "down"
+		}
+		put("vertical_direction", verticalDirection)
+		put("thickness", [...]string{"tip", "tip_merge", "frustum", "middle", "base"}[thickness])
+		put("waterlogged", boolString(waterlogged))
+	} else if item, hanging, waterlogged, exists := LanternStateProperties(state); exists && state != item {
 		name, ok = ItemRegistryName(item)
 		put("hanging", boolString(hanging))
 		put("waterlogged", boolString(waterlogged))
@@ -259,6 +270,14 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 	}
 	if name == "minecraft:air" {
 		return 0, len(props) == 0
+	}
+	if itemID == ItemPointedDripstone {
+		directions := map[string]bool{"up": false, "down": true}
+		down, directionOK := directions[get("vertical_direction", "up")]
+		thicknesses := map[string]PointedDripstoneThickness{"tip": DripstoneTip, "tip_merge": DripstoneTipMerge, "frustum": DripstoneFrustum, "middle": DripstoneMiddle, "base": DripstoneBase}
+		thickness, thicknessOK := thicknesses[get("thickness", "tip")]
+		waterlogged, wetOK := parseBool("waterlogged")
+		return PointedDripstoneBlockState(down, thickness, waterlogged), directionOK && thicknessOK && wetOK && stateProps("vertical_direction", "thickness", "waterlogged")
 	}
 	if itemID >= ItemLantern && itemID <= ItemCopperLantern {
 		hanging, hangingOK := parseBool("hanging")

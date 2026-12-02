@@ -74,6 +74,7 @@ const (
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
 	ItemBamboo                int32 = 16525
+	ItemPointedDripstone      int32 = 16526
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -236,6 +237,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:vine"] = "藤蔓"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemBamboo, Name: "minecraft:bamboo", TextureTop: "bamboo_stage0", TextureBottom: "bamboo_stage0", TextureSide: "bamboo_stalk", TextureItem: "bamboo", Category: CreativeNatural, Hardness: 1.0, DropRuntimeID: ItemBamboo})
 	extendedBlockDisplayNames["minecraft:bamboo"] = "竹子"
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemPointedDripstone, Name: "minecraft:pointed_dripstone", TextureTop: "pointed_dripstone_up_tip", TextureBottom: "pointed_dripstone_down_tip", TextureSide: "pointed_dripstone_up_middle", TextureItem: "pointed_dripstone", Category: CreativeNatural, Hardness: 1.5, DropRuntimeID: ItemPointedDripstone})
+	extendedBlockDisplayNames["minecraft:pointed_dripstone"] = "滴水石锥"
 	definitions = append(definitions, ControlBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
@@ -1454,6 +1457,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if IsPointedDripstone(blockID) {
+		return blockID
+	}
 	if lava, _, ok := FluidStateProperties(blockID); ok {
 		if lava {
 			return 10

@@ -1970,6 +1970,26 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if blockID == inventory.ItemPointedDripstone {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		down := false
+		if IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			down = false
+		} else if IsSolidBlock(e.GetBlock(pos.X, pos.Y+1, pos.Z)) {
+			down = true
+		} else {
+			return false
+		}
+		state := inventory.PointedDripstoneBlockState(down, inventory.DripstoneTip, false)
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemPointedDripstone)
+		return true
+	}
 	if inventory.IsBambooBlock(blockID) {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
 			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {

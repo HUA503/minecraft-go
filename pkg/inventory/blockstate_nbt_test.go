@@ -19,6 +19,7 @@ func TestBlockStateNBTPropertyRoundTrip(t *testing.T) {
 	bed := BedBlockState(FirstColoredBedItem+4, 1, true)
 	chain, _ := IronChainBlockState(2)
 	candle := CandleBlockState(FirstCandleItem+2, 3, true)
+	dripstone := PointedDripstoneBlockState(true, DripstoneFrustum, true)
 
 	cases := []struct {
 		name  string
@@ -44,6 +45,7 @@ func TestBlockStateNBTPropertyRoundTrip(t *testing.T) {
 		{"bed", bed},
 		{"chain axis", chain},
 		{"candle count and light", candle},
+		{"pointed dripstone", dripstone},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

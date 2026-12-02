@@ -1054,6 +1054,17 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	for down := 0; down < 2; down++ {
+		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
+			for _, wet := range []bool{false, true} {
+				state := inventory.PointedDripstoneBlockState(down == 1, thickness, wet)
+				name := inventory.PointedDripstoneSegmentTexture(state)
+				if texture, ok := GetOfficialTexture("block", name); ok {
+					Textures[state] = &BlockFaceTextures{Top: texture, Bottom: texture, Side: texture}
+				}
+			}
+		}
+	}
 	loadSingle(inventory.SporeBlossomStemTextureID, "spore_blossom_base")
 	loadSingle(inventory.PinkPetalsStemTextureID, "pink_petals_stem")
 	loadSingle(inventory.WildflowersStemTextureID, "wildflowers_stem")

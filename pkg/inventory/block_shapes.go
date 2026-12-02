@@ -194,6 +194,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if box, ok := PointedDripstoneModelBox(blockID); ok {
+		return []BlockBox{box}, true
+	}
 	if blockID == ItemBamboo {
 		return []BlockBox{{MinX: 6.0 / 16, MinZ: 6.0 / 16, MaxX: 10.0 / 16, MaxY: 1, MaxZ: 10.0 / 16}}, true
 	}
@@ -526,6 +529,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if IsPointedDripstone(blockID) {
+		return ItemPointedDripstone
+	}
 	if itemID, _, _, ok := LanternStateProperties(blockID); ok {
 		return itemID
 	}
