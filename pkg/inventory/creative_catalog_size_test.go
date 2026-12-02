@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1318
+const expectedCreativeCatalogSize = 1319
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -39,7 +39,7 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing := 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 29, CreativeFunctional: 103,
+		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 28, CreativeFunctional: 103,
 		CreativeRedstone: 30, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
@@ -67,8 +67,8 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
 		}
 	}
-	if total != 1545 || missing != 176 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 176 unmapped", total, missing)
+	if total != 1545 || missing != 175 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 175 unmapped", total, missing)
 	}
 }
 

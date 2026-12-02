@@ -194,6 +194,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if count, _, ok := SeaPickleStateProperties(blockID); ok {
+		return SeaPickleModelBoxes(count), true
+	}
 	if box, ok := CocoaPodModelBox(blockID); ok {
 		return []BlockBox{box}, true
 	}
@@ -510,6 +513,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if IsCocoaPod(blockID) {
 		return ItemCocoaBeans
+	}
+	if IsSeaPickleBlock(blockID) {
+		return ItemSeaPickle
 	}
 	if IsFarmland(blockID) {
 		return 60

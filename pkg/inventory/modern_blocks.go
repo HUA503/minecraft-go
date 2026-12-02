@@ -188,6 +188,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 0.65, HarvestTool: ToolShovel, DropRuntimeID: ItemDirt,
 	})
 	extendedBlockDisplayNames["minecraft:dirt_path"] = "泥土径"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemSeaPickle, Name: "minecraft:sea_pickle",
+		TextureTop: "sea_pickle", TextureBottom: "sea_pickle", TextureSide: "sea_pickle", TextureItem: "sea_pickle",
+		Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSeaPickle,
+	})
+	extendedBlockDisplayNames["minecraft:sea_pickle"] = "海泡菜"
 	definitions = append(definitions, woodSlabBlockDefinitions()...)
 	definitions = append(definitions, colorSlabBlockDefinitions()...)
 	definitions = append(definitions, colorStairBlockDefinitions()...)
@@ -1418,6 +1424,9 @@ func BlockTextureForState(blockID int32) int32 {
 	if IsCocoaPod(blockID) {
 		return blockID
 	}
+	if IsSeaPickleBlock(blockID) {
+		return ItemSeaPickle
+	}
 	if _, ok := FarmlandMoisture(blockID); ok && blockID != 60 {
 		return blockID
 	}
@@ -1498,6 +1507,9 @@ func ExtendedBlockByName(name string) (ExtendedBlockDefinition, bool) {
 
 // BlockDropCountRange returns the base quantity range before enchantment bonuses.
 func BlockDropCountRange(blockID int32) (int, int) {
+	if count, _, ok := SeaPickleStateProperties(blockID); ok {
+		return count, count
+	}
 	if _, _, age, ok := ShelfMushroomStateProperties(blockID); ok && age == 1 {
 		return 2, 2
 	}

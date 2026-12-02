@@ -1305,8 +1305,17 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		return 0, false
 	}
 
-	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+	removedState := int32(0)
+	if _, waterlogged, ok := inventory.SeaPickleStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
+	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
+	}
+	if pickle, count := e.removeUnsupportedSeaPickleAbove(pos); count > 0 {
+		e.mu.Lock()
+		e.spawnItemDropLocked(pickle, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
 	}
 	if plant := e.removeUnsupportedCeilingPlantBelow(pos); plant != 0 {
 		e.mu.Lock()
@@ -1504,8 +1513,19 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		return 0
 	}
 
-	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+	removedState := int32(0)
+	if _, waterlogged, ok := inventory.SeaPickleStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
+	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0
+	}
+	if pickle, count := e.removeUnsupportedSeaPickleAbove(pos); count > 0 {
+		e.mu.Lock()
+		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+			player.Inventory.AddItem(pickle, count)
+		}
+		e.mu.Unlock()
 	}
 	if plant := e.removeUnsupportedCeilingPlantBelow(pos); plant != 0 {
 		e.mu.Lock()
@@ -1713,6 +1733,31 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if blockID == inventory.ItemSeaPickle {
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if count, waterlogged, ok := inventory.SeaPickleStateProperties(existing); ok {
+			if count >= 4 {
+				return false
+			}
+			if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.SeaPickleBlockState(count+1, waterlogged)) {
+				return false
+			}
+			e.consumePlacedBlockItem(playerID, blockID)
+			return true
+		}
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || (existing != 8 && existing != 9) || pos.Y <= world.MinWorldY {
+			return false
+		}
+		below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+		if !inventory.IsCoralBlockOrPlant(below) || !IsSolidBlock(below) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.SeaPickleBlockState(1, true)) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, blockID)
+		return true
+	}
 	if inventory.IsSeagrass(blockID) {
 		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || (existing != 8 && existing != 9) {
@@ -1924,6 +1969,28 @@ func (e *Engine) removeUnsupportedCarpetAbove(pos world.BlockPos) int32 {
 		return carpet
 	}
 	return 0
+}
+
+// removeUnsupportedSeaPickleAbove drops a waterlogged sea pickle back into its
+// water cell when the coral support directly below is removed.
+func (e *Engine) removeUnsupportedSeaPickleAbove(support world.BlockPos) (int32, int) {
+	if support.Y >= world.MaxWorldY {
+		return 0, 0
+	}
+	pos := world.BlockPos{X: support.X, Y: support.Y + 1, Z: support.Z}
+	state := e.GetBlock(pos.X, pos.Y, pos.Z)
+	count, waterlogged, ok := inventory.SeaPickleStateProperties(state)
+	if !ok || inventory.IsCoralBlockOrPlant(e.GetBlock(support.X, support.Y, support.Z)) && IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+		return 0, 0
+	}
+	replacement := int32(0)
+	if waterlogged {
+		replacement = inventory.FluidBlockState(false, 0)
+	}
+	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, replacement) {
+		return 0, 0
+	}
+	return inventory.ItemSeaPickle, count
 }
 
 func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
@@ -2196,6 +2263,89 @@ func (e *Engine) UseBoneMealOnRedShrub(playerID int32, pos world.BlockPos) (worl
 	}
 	e.mu.Unlock()
 	return grown, true
+}
+
+// UseBoneMealOnSeaPickle grows the targeted sea pickle by one up to its
+// four-pickle limit, or places one on a nearby underwater coral block.
+func (e *Engine) UseBoneMealOnSeaPickle(playerID int32, pos world.BlockPos) ([]world.BlockPos, bool) {
+	if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return nil, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil || e.CurrentDimension != 0 {
+		return nil, false
+	}
+	selected := player.Inventory.GetSelectedItem()
+	if selected.ItemID != inventory.ItemBoneMeal || player.GameMode != 1 && selected.Count < 1 {
+		return nil, false
+	}
+	candidates := make([]world.BlockPos, 0, 25)
+	current := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	center := pos
+	if count, _, ok := inventory.SeaPickleStateProperties(current); ok && count < 4 {
+		candidates = append(candidates, pos)
+	} else {
+		if _, _, isPickle := inventory.SeaPickleStateProperties(current); isPickle {
+			if pos.Y <= world.MinWorldY {
+				return nil, false
+			}
+			center.Y--
+		} else if !inventory.IsCoralBlockOrPlant(current) {
+			return nil, false
+		}
+		for dx := int32(-2); dx <= 2; dx++ {
+			for dz := int32(-2); dz <= 2; dz++ {
+				base := world.BlockPos{X: center.X + dx, Y: center.Y, Z: center.Z + dz}
+				top := world.BlockPos{X: base.X, Y: base.Y + 1, Z: base.Z}
+				if !world.ValidBlockCoordinates(top.X, top.Y, top.Z) || e.World[top.ToChunkPos()] == nil || e.World[base.ToChunkPos()] == nil {
+					continue
+				}
+				old := e.getBlockLocked(top.X, top.Y, top.Z)
+				_, _, isPickle := inventory.SeaPickleStateProperties(old)
+				if inventory.IsCoralBlockOrPlant(e.getBlockLocked(base.X, base.Y, base.Z)) && IsSolidBlock(e.getBlockLocked(base.X, base.Y, base.Z)) && (inventory.IsWaterBlock(old) || isPickle) {
+					candidates = append(candidates, top)
+				}
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, false
+	}
+	start := int(e.nextRandomTickValueLocked() % uint64(len(candidates)))
+	for i := range candidates {
+		target := candidates[(start+i)%len(candidates)]
+		old := e.getBlockLocked(target.X, target.Y, target.Z)
+		newState := int32(0)
+		if count, waterlogged, ok := inventory.SeaPickleStateProperties(old); ok {
+			if count >= 4 {
+				continue
+			}
+			newState = inventory.SeaPickleBlockState(count+1, waterlogged)
+		} else if inventory.IsWaterBlock(old) && target.Y > world.MinWorldY && inventory.IsCoralBlockOrPlant(e.getBlockLocked(target.X, target.Y-1, target.Z)) && IsSolidBlock(e.getBlockLocked(target.X, target.Y-1, target.Z)) {
+			newState = inventory.SeaPickleBlockState(1, true)
+		} else {
+			continue
+		}
+		e.setBlockLocked(target.X, target.Y, target.Z, newState)
+		if e.getBlockLocked(target.X, target.Y, target.Z) != newState {
+			return nil, false
+		}
+		if player.GameMode != 1 {
+			slot := player.Inventory.SelectedHotbar
+			if slot < 0 || slot >= len(player.Inventory.Slots) || player.Inventory.Slots[slot].ItemID != inventory.ItemBoneMeal || player.Inventory.Slots[slot].Count < 1 {
+				return nil, false
+			}
+			stack := &player.Inventory.Slots[slot]
+			stack.Count--
+			if stack.Count == 0 {
+				*stack = inventory.ItemStack{}
+			}
+		}
+		return []world.BlockPos{target}, true
+	}
+	return nil, false
 }
 
 // UseBoneMealOnDryGrass grows short dry grass in place or spreads tall dry

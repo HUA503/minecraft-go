@@ -3828,7 +3828,18 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 	if sel.ItemID == inventory.ItemBoneMeal {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
-			if newState, ok := c.engine.UseBoneMealOnCocoaPod(c.player.ID, c.targetedPos); ok {
+			if positions, ok := c.engine.UseBoneMealOnSeaPickle(c.player.ID, c.targetedPos); ok {
+				for _, changed := range positions {
+					c.RebuildAffectedMeshes(changed)
+					state := c.engine.GetBlock(changed.X, changed.Y, changed.Z)
+					c.spawnBlockDebris(changed, state, 6)
+					if c.conn != nil {
+						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: changed.X, Y: changed.Y, Z: changed.Z, BlockID: state})
+					}
+				}
+				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
+				c.placeCooldown = 0.3
+			} else if newState, ok := c.engine.UseBoneMealOnCocoaPod(c.player.ID, c.targetedPos); ok {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				c.spawnBlockDebris(c.targetedPos, newState, 6)
 				if c.conn != nil {

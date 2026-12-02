@@ -24,6 +24,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if IsCocoaPod(state) {
 		name, ok = "minecraft:cocoa", true
 	}
+	if IsSeaPickleBlock(state) {
+		name, ok = "minecraft:sea_pickle", true
+	}
 	if !ok {
 		return "", nil, false
 	}
@@ -38,7 +41,10 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		return "north"
 	}
 
-	if moisture, exists := FarmlandMoisture(state); exists {
+	if count, waterlogged, exists := SeaPickleStateProperties(state); exists {
+		put("pickles", strconv.Itoa(count))
+		put("waterlogged", boolString(waterlogged))
+	} else if moisture, exists := FarmlandMoisture(state); exists {
 		put("moisture", strconv.Itoa(moisture))
 	} else if kind, age, exists := CropStateProperties(state); exists {
 		put("age", strconv.Itoa(age))
@@ -234,6 +240,11 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 	if itemID == 60 && name == "minecraft:farmland" {
 		moisture, valid := parseInt("moisture", 0)
 		return FarmlandBlockState(moisture), valid && stateProps("moisture") && moisture >= 0 && moisture <= 7
+	}
+	if itemID == ItemSeaPickle {
+		count, countOK := parseInt("pickles", 1)
+		waterlogged, wetOK := parseBool("waterlogged")
+		return SeaPickleBlockState(count, waterlogged), countOK && wetOK && count >= 1 && count <= 4 && stateProps("pickles", "waterlogged")
 	}
 	if IsShelfMushroom(itemID) {
 		faceNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
