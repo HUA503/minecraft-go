@@ -186,6 +186,9 @@ type Client struct {
 	targetedPos              world.BlockPos
 	targetedFace             world.BlockPos
 	hasTarget                bool
+	targetedFrame            sim.ItemFrameEntity
+	hasTargetedFrame         bool
+	frameBreakLatch          bool
 	walkCycle                float64
 	isMoving                 bool
 	isSprinting              bool
@@ -2931,6 +2934,7 @@ func (c *Client) RotateView(dYaw, dPitch float64) {
 func (c *Client) UpdateRaycastTarget() {
 	if c.player == nil || c.engine == nil {
 		c.hasTarget = false
+		c.hasTargetedFrame = false
 		return
 	}
 	origin := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
@@ -2946,13 +2950,54 @@ func (c *Client) UpdateRaycastTarget() {
 	}
 
 	res := sim.RaycastBlocks(origin, dir, 5.0, getTargetBlock)
+	blockDistance := 5.0
 	if res.Hit {
 		c.hasTarget = true
 		c.targetedPos = world.BlockPos{X: res.BlockX, Y: res.BlockY, Z: res.BlockZ}
 		c.targetedFace = world.BlockPos{X: res.FaceX, Y: res.FaceY, Z: res.FaceZ}
+		blockDistance = origin.DistanceTo(res.HitPos)
 	} else {
 		c.hasTarget = false
 	}
+	c.targetedFrame, c.hasTargetedFrame = c.raycastItemFrame(origin, dir, blockDistance)
+}
+
+func (c *Client) raycastItemFrame(origin, direction sim.Vec3, maxDistance float64) (sim.ItemFrameEntity, bool) {
+	if c == nil || c.engine == nil || maxDistance <= 0 {
+		return sim.ItemFrameEntity{}, false
+	}
+	closest := maxDistance
+	var hit sim.ItemFrameEntity
+	found := false
+	for _, frame := range c.engine.GetItemFrames() {
+		center := sim.Vec3{X: float64(frame.Position.X) + .5, Y: float64(frame.Position.Y) + .5, Z: float64(frame.Position.Z) + .5}
+		yaw, pitch := itemFrameFacingAngles(frame.Facing)
+		yawRad, pitchRad := yaw*math.Pi/180, pitch*math.Pi/180
+		sinY, cosY := math.Sin(yawRad), math.Cos(yawRad)
+		sinP, cosP := math.Sin(pitchRad), math.Cos(pitchRad)
+		normal := sim.Vec3{X: cosP * sinY, Y: -sinP, Z: cosP * cosY}
+		denom := direction.X*normal.X + direction.Y*normal.Y + direction.Z*normal.Z
+		if denom >= -1e-9 {
+			continue
+		}
+		plane := center.Add(normal.Scale(.025))
+		distance := ((plane.X-origin.X)*normal.X + (plane.Y-origin.Y)*normal.Y + (plane.Z-origin.Z)*normal.Z) / denom
+		if distance < 0 || distance >= closest {
+			continue
+		}
+		point := origin.Add(direction.Scale(distance)).Sub(plane)
+		right := sim.Vec3{X: cosY, Z: -sinY}
+		up := sim.Vec3{X: sinY * sinP, Y: cosP, Z: cosY * sinP}
+		localX := point.X*right.X + point.Y*right.Y + point.Z*right.Z
+		localY := point.X*up.X + point.Y*up.Y + point.Z*up.Z
+		if math.Abs(localX) > .47 || math.Abs(localY) > .40 {
+			continue
+		}
+		closest = distance
+		hit = frame
+		found = true
+	}
+	return hit, found
 }
 
 func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
@@ -2982,6 +3027,21 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 		}
 	}
 	c.particles = activeParticles
+	if !isLeftMouseDown {
+		c.frameBreakLatch = false
+	} else if c.frameBreakLatch {
+		return
+	}
+	if isLeftMouseDown && c.isLocal && c.hasTargetedFrame &&
+		c.engine.BreakItemFrame(c.player.ID, c.targetedFrame.Position, c.targetedFrame.Facing) {
+		c.frameBreakLatch = true
+		c.breakProgress = 0
+		c.hasMiningBlock = false
+		c.isMining = false
+		c.isSwinging = true
+		c.swingProgress = 0
+		return
+	}
 
 	// A spear's primary action is a jab, not block mining. Keep the arm swing
 	// animation but clear any block-breaking state while the spear is selected.
@@ -3759,6 +3819,21 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if c.updateWindChargeUse(isRightDown) {
+		return
+	}
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTargetedFrame {
+		if c.targetedFrame.Item.IsEmpty() {
+			if selected := c.player.Inventory.GetSelectedItem(); !selected.IsEmpty() {
+				if !c.engine.PutSelectedItemInFrame(c.player.ID, c.targetedFrame.Position, c.targetedFrame.Facing) {
+					return
+				}
+			}
+		} else if !c.engine.RotateItemFrame(c.targetedFrame.Position, c.targetedFrame.Facing) {
+			return
+		}
+		c.placeCooldown = .3
+		c.isSwinging = true
+		c.swingProgress = 0
 		return
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {

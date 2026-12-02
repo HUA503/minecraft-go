@@ -57,6 +57,83 @@ func TestPlaceGlowItemFrameAndDisplayedItemState(t *testing.T) {
 	}
 }
 
+func TestItemFrameInsertRotateAndBreakInteractions(t *testing.T) {
+	engine := NewEngine()
+	position := world.BlockPos{X: 3, Y: 64, Z: 3}
+	support := world.BlockPos{X: 3, Y: 64, Z: 4}
+	chunk := world.NewChunk(position.ToChunkPos())
+	chunk.SetBlock(support.X, support.Y, support.Z, inventory.ItemStone)
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	player := engine.AddPlayer("frame-interaction-test", [16]byte{}, Vec3{X: 10, Y: 64, Z: 10})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemFrame, Count: 1}
+	if !engine.PlaceItemFrame(player.ID, position, 2) {
+		t.Fatal("failed to place test frame")
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3, Damage: 2}
+	if !engine.PutSelectedItemInFrame(player.ID, position, 2) {
+		t.Fatal("failed to insert selected item")
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 2, Damage: 2}) {
+		t.Fatalf("remaining selected stack = %+v", got)
+	}
+	if got := engine.GetItemFrames()[0].Item; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 1, Damage: 2}) {
+		t.Fatalf("displayed item = %+v", got)
+	}
+	for rotation := uint8(1); rotation <= 8; rotation++ {
+		if !engine.RotateItemFrame(position, 2) {
+			t.Fatal("failed to rotate displayed item")
+		}
+		want := rotation % 8
+		if got := engine.GetItemFrames()[0].Rotation; got != want {
+			t.Fatalf("rotation after click %d = %d, want %d", rotation, got, want)
+		}
+	}
+	if engine.BreakItemFrame(999, position, 2) {
+		t.Fatal("frame break accepted a missing player")
+	}
+	if len(engine.GetItemFrames()) != 1 {
+		t.Fatal("invalid frame-break request removed the entity")
+	}
+	if !engine.BreakItemFrame(player.ID, position, 2) {
+		t.Fatal("failed to break item frame")
+	}
+	if engine.BreakItemFrame(player.ID, position, 2) {
+		t.Fatal("breaking an absent item frame succeeded")
+	}
+	drops := engine.GetItemDrops()
+	gotFrame, gotDisplayed := false, false
+	for _, drop := range drops {
+		gotFrame = gotFrame || drop.ItemID == inventory.ItemFrame
+		gotDisplayed = gotDisplayed || (drop.ItemID == inventory.ItemDiamond && drop.Damage == 2)
+	}
+	if !gotFrame || !gotDisplayed {
+		t.Fatalf("frame break drops = %+v, want frame and displayed damaged diamond", drops)
+	}
+	if !chunk.IsDirty {
+		t.Fatal("frame interaction did not mark its chunk dirty")
+	}
+}
+
+func TestCreativeItemFrameBreakDoesNotDrop(t *testing.T) {
+	engine := NewEngine()
+	position := world.BlockPos{X: 0, Y: 64, Z: 0}
+	chunk := world.NewChunk(position.ToChunkPos())
+	chunk.SetBlock(0, 64, 1, inventory.ItemStone)
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	player := engine.AddPlayer("creative-frame-test", [16]byte{}, Vec3{X: 0, Y: 64, Z: 0})
+	player.GameMode = 1
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemFrame, Count: 1}
+	if !engine.PlaceItemFrame(player.ID, position, 2) || !engine.SetItemFrameItem(position, 2, inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 1}) {
+		t.Fatal("failed to create creative frame fixture")
+	}
+	if !engine.BreakItemFrame(player.ID, position, 2) {
+		t.Fatal("creative frame break failed")
+	}
+	if drops := engine.GetItemDrops(); len(drops) != 0 {
+		t.Fatalf("creative frame break dropped items: %+v", drops)
+	}
+}
+
 func TestItemFrameDropsWhenBackingBlockIsRemoved(t *testing.T) {
 	engine := NewEngine()
 	position := world.BlockPos{X: 0, Y: 64, Z: 0}
@@ -169,5 +246,38 @@ func TestSaveAllPersistsItemFrameEntityAndRestoresIt(t *testing.T) {
 	remaining, err := withoutFrame.Entities()
 	if err != nil || len(remaining) != 1 || remaining[0].GetString("id") != "minecraft:marker" {
 		t.Fatalf("entity list after frame removal = %#v, err=%v", remaining, err)
+	}
+}
+
+func TestItemFrameBundlePayloadRoundTripsNBT(t *testing.T) {
+	frame := ItemFrameEntity{
+		Position: world.BlockPos{X: 3, Y: 70, Z: -4},
+		Facing:   2,
+		Rotation: 5,
+		Item: inventory.ItemStack{
+			ItemID: inventory.ItemBundle, Count: 1, Damage: 4,
+			BundleContentCount: 2,
+			BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
+				{ItemID: inventory.ItemDiamond, Count: 1},
+				{ItemID: inventory.ItemStone, Count: 1, Damage: 42},
+			},
+		},
+	}
+	encoded, err := itemFrameEntityNBT(frame)
+	if err != nil {
+		t.Fatalf("encode item frame: %v", err)
+	}
+	decoded, isFrame, err := parseItemFrameEntity(encoded)
+	if err != nil {
+		t.Fatalf("decode item frame: %v", err)
+	}
+	if !isFrame || decoded != frame {
+		t.Fatalf("round-tripped frame = %+v, want %+v (isFrame=%v)", decoded, frame, isFrame)
+	}
+
+	invalid := frame
+	invalid.Item.BundleContents[2] = inventory.BundleContentStack{ItemID: inventory.ItemDiamond, Count: 1}
+	if _, err := itemFrameEntityNBT(invalid); err == nil {
+		t.Fatal("encoded non-canonical trailing bundle content")
 	}
 }

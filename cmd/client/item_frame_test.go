@@ -110,3 +110,48 @@ func TestItemFrameSpriteRotationStaysInFramePlane(t *testing.T) {
 		t.Fatalf("90-degree item-frame rotation changed only %d framebuffer pixels", differentPixels)
 	}
 }
+
+func TestLocalClientCanInsertRotateAndBreakTargetedItemFrame(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(0, 64, 2, inventory.ItemStone)
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	player := engine.AddPlayer("frame-input-test", [16]byte{}, sim.Vec3{X: 10, Y: 64, Z: 10})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemFrame, Count: 1}
+	client := &Client{
+		isLocal: true, engine: engine, player: player, camera: render.NewCamera(.5, 64.5, 0), framebuf: render.NewFramebuffer(160, 120), hasTarget: true,
+	}
+	if !client.PlaceBlockInFront() {
+		t.Fatal("failed to place the test frame")
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}
+	client.UpdateRaycastTarget()
+	if !client.hasTargetedFrame {
+		t.Fatal("crosshair did not select the frame in front of its support block")
+	}
+	client.UpdateRightClick(true, 0.016)
+	if frame := engine.GetItemFrames()[0]; frame.Item != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 1}) || player.Inventory.Slots[0].Count != 2 {
+		t.Fatalf("inserted frame=%+v selected stack=%+v", frame.Item, player.Inventory.Slots[0])
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{}
+	client.placeCooldown = 0
+	client.UpdateRaycastTarget()
+	client.UpdateRightClick(true, 0.016)
+	if got := engine.GetItemFrames()[0].Rotation; got != 1 {
+		t.Fatalf("empty-hand right click rotation = %d, want 1", got)
+	}
+	client.UpdateRaycastTarget()
+	client.UpdateMining(true, 0.016)
+	if len(engine.GetItemFrames()) != 0 {
+		t.Fatal("left click did not remove the targeted item frame")
+	}
+	if got := engine.GetBlockIfLoaded(0, 64, 2); got != inventory.ItemStone {
+		t.Fatalf("holding left click mined the frame support: block ID %d", got)
+	}
+	if !client.frameBreakLatch {
+		t.Fatal("frame break did not latch until the mouse button is released")
+	}
+	if drops := engine.GetItemDrops(); len(drops) != 2 {
+		t.Fatalf("breaking frame with displayed item produced drops %+v, want frame and diamond", drops)
+	}
+}

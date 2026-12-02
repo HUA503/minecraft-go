@@ -41,6 +41,19 @@ func itemFrameKey(dimension int, frame ItemFrameEntity) ItemFrameKey {
 	return ItemFrameKey{Dimension: dimension, Position: frame.Position, Facing: frame.Facing}
 }
 
+func validItemFrameStack(stack inventory.ItemStack) bool {
+	if stack.ItemID <= inventory.ItemAir || stack.Damage < 0 {
+		return false
+	}
+	if _, ok := inventory.ItemRegistryName(stack.ItemID); !ok {
+		return false
+	}
+	if inventory.IsBundleItem(stack.ItemID) {
+		return inventory.ValidateBundleContents(stack.ItemID, 1, stack.BundleContents, stack.BundleContentCount)
+	}
+	return stack.BundleContentCount == 0 && stack.BundleContents == ([inventory.BundleCapacity]inventory.BundleContentStack{})
+}
+
 // PlaceItemFrame attaches a normal or glow frame to a sturdy neighboring block.
 // The entity is stored in the chunk containing its occupied cell, even when the
 // backing block is across a chunk boundary.
@@ -131,15 +144,15 @@ func (e *Engine) GetItemFrames() []ItemFrameEntity {
 // SetItemFrameItem displays one item in the frame and returns a value copy on
 // reads. Frames hold one displayed item regardless of the source stack size.
 func (e *Engine) SetItemFrameItem(position world.BlockPos, facing uint8, stack inventory.ItemStack) bool {
-	if e == nil || facing >= uint8(len(itemFrameFacingOffsets)) || stack.Count <= 0 || stack.ItemID <= 0 || stack.Damage < 0 {
-		return false
-	}
-	if _, ok := inventory.ItemRegistryName(stack.ItemID); !ok {
+	if e == nil || facing >= uint8(len(itemFrameFacingOffsets)) || !world.ValidBlockCoordinates(position.X, position.Y, position.Z) || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) || !validItemFrameStack(stack) {
 		return false
 	}
 	dimension := e.GetDimension()
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.CurrentDimension != dimension {
+		return false
+	}
 	key := ItemFrameKey{Dimension: dimension, Position: position, Facing: facing}
 	frame, exists := e.itemFrames[key]
 	if !exists {
@@ -155,6 +168,113 @@ func (e *Engine) SetItemFrameItem(position world.BlockPos, facing uint8, stack i
 		}
 	}
 	return true
+}
+
+// PutSelectedItemInFrame consumes one selected item in survival mode and
+// stores it in an empty frame. The displayed stack always has a count of one.
+func (e *Engine) PutSelectedItemInFrame(playerID int32, position world.BlockPos, facing uint8) bool {
+	if e == nil || facing >= uint8(len(itemFrameFacingOffsets)) {
+		return false
+	}
+	dimension := e.GetDimension()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.CurrentDimension != dimension || dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return false
+	}
+	key := ItemFrameKey{Dimension: dimension, Position: position, Facing: facing}
+	frame, exists := e.itemFrames[key]
+	player := e.Players[playerID]
+	if !exists || !frame.Item.IsEmpty() || player == nil || player.Inventory == nil {
+		return false
+	}
+	slot := player.Inventory.SelectedHotbar
+	if slot < 0 || slot >= len(player.Inventory.Slots) {
+		return false
+	}
+	selected := player.Inventory.Slots[slot]
+	if selected.IsEmpty() || selected.Count <= 0 || selected.Count > inventory.GetMaxStackSize(selected.ItemID) || !validItemFrameStack(selected) {
+		return false
+	}
+	if player.GameMode != 1 {
+		if err := player.Inventory.RemoveItem(slot, 1); err != nil {
+			return false
+		}
+	}
+	selected.Count = 1
+	frame.Item = selected
+	e.itemFrames[key] = frame
+	e.markItemFrameChunkDirtyLocked(dimension, position)
+	return true
+}
+
+// RotateItemFrame advances a displayed icon by one eighth-turn.
+func (e *Engine) RotateItemFrame(position world.BlockPos, facing uint8) bool {
+	if e == nil || facing >= uint8(len(itemFrameFacingOffsets)) {
+		return false
+	}
+	dimension := e.GetDimension()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.CurrentDimension != dimension {
+		return false
+	}
+	key := ItemFrameKey{Dimension: dimension, Position: position, Facing: facing}
+	frame, exists := e.itemFrames[key]
+	if !exists || frame.Item.IsEmpty() {
+		return false
+	}
+	frame.Rotation = (frame.Rotation + 1) % 8
+	e.itemFrames[key] = frame
+	e.markItemFrameChunkDirtyLocked(dimension, position)
+	return true
+}
+
+// BreakItemFrame removes a frame. Survival players receive floating frame and
+// displayed-item drops; creative players remove it without drops.
+func (e *Engine) BreakItemFrame(playerID int32, position world.BlockPos, facing uint8) bool {
+	if e == nil || facing >= uint8(len(itemFrameFacingOffsets)) {
+		return false
+	}
+	dimension := e.GetDimension()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.CurrentDimension != dimension {
+		return false
+	}
+	key := ItemFrameKey{Dimension: dimension, Position: position, Facing: facing}
+	frame, exists := e.itemFrames[key]
+	player := e.Players[playerID]
+	if !exists || player == nil {
+		return false
+	}
+	delete(e.itemFrames, key)
+	e.markItemFrameChunkDirtyLocked(dimension, position)
+	if player.GameMode == 1 {
+		return true
+	}
+	center := Vec3{X: float64(position.X) + .5, Y: float64(position.Y) + .5, Z: float64(position.Z) + .5}
+	frameID := inventory.ItemFrame
+	if frame.Glow {
+		frameID = inventory.ItemGlowItemFrame
+	}
+	e.spawnItemDropLocked(frameID, 1, center, Vec3{Y: .15}, .2)
+	if !frame.Item.IsEmpty() {
+		e.spawnItemDropStackLocked(frame.Item, center, Vec3{Y: .15}, .2)
+	}
+	return true
+}
+
+// markItemFrameChunkDirtyLocked records entity changes in the frame's chunk.
+// The caller must hold Engine.mu.
+func (e *Engine) markItemFrameChunkDirtyLocked(dimension int, position world.BlockPos) {
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return
+	}
+	if chunk := e.DimensionWorlds[dimension][position.ToChunkPos()]; chunk != nil {
+		chunk.IsDirty = true
+		chunk.Revision++
+	}
 }
 
 func itemFrameEntityNBT(frame ItemFrameEntity) (*nbt.CompoundTag, error) {
@@ -179,7 +299,7 @@ func itemFrameEntityNBT(frame ItemFrameEntity) (*nbt.CompoundTag, error) {
 	entity.Put("ItemRotation", &nbt.ByteTag{Value: int8(frame.Rotation)})
 	if !frame.Item.IsEmpty() {
 		itemName, ok := inventory.ItemRegistryName(frame.Item.ItemID)
-		if !ok || frame.Item.Count != 1 || frame.Item.Damage < 0 {
+		if !ok || frame.Item.Count != 1 || !validItemFrameStack(frame.Item) {
 			return nil, fmt.Errorf("invalid displayed item stack %+v", frame.Item)
 		}
 		item := nbt.NewCompound()
@@ -189,6 +309,18 @@ func itemFrameEntityNBT(frame ItemFrameEntity) (*nbt.CompoundTag, error) {
 			components := nbt.NewCompound()
 			components.Put("minecraft:damage", &nbt.IntTag{Value: int32(frame.Item.Damage)})
 			item.Put("components", components)
+		}
+		if frame.Item.BundleContentCount > 0 {
+			contents := &nbt.ListTag{ElementType: nbt.TagCompound}
+			for index := 0; index < int(frame.Item.BundleContentCount); index++ {
+				entry := frame.Item.BundleContents[index]
+				entryTag := nbt.NewCompound()
+				entryTag.Put("id", &nbt.IntTag{Value: entry.ItemID})
+				entryTag.Put("Count", &nbt.ByteTag{Value: int8(entry.Count)})
+				entryTag.Put("Damage", &nbt.ShortTag{Value: int16(entry.Damage)})
+				contents.Elements = append(contents.Elements, entryTag)
+			}
+			item.Put("MinecraftGoBundleItems", contents)
 		}
 		item.Put("MinecraftGoRuntimeItemId", &nbt.IntTag{Value: frame.Item.ItemID})
 		entity.Put("Item", item)
@@ -258,7 +390,44 @@ func parseItemFrameEntity(entity *nbt.CompoundTag) (ItemFrameEntity, bool, error
 		if damage < 0 {
 			return ItemFrameEntity{}, true, errors.New("negative displayed item damage")
 		}
-		frame.Item = inventory.ItemStack{ItemID: itemID, Count: 1, Damage: int(damage)}
+		stack := inventory.ItemStack{ItemID: itemID, Count: 1, Damage: int(damage)}
+		if rawContents := item.Get("MinecraftGoBundleItems"); rawContents != nil {
+			if !inventory.IsBundleItem(itemID) {
+				return ItemFrameEntity{}, true, errors.New("bundle contents on a non-bundle displayed item")
+			}
+			contents, ok := rawContents.(*nbt.ListTag)
+			if !ok || contents.ElementType != nbt.TagCompound || len(contents.Elements) > inventory.BundleCapacity {
+				return ItemFrameEntity{}, true, errors.New("malformed displayed bundle contents")
+			}
+			for index, rawEntry := range contents.Elements {
+				entry, ok := rawEntry.(*nbt.CompoundTag)
+				if !ok || entry == nil {
+					return ItemFrameEntity{}, true, fmt.Errorf("malformed displayed bundle entry %d", index)
+				}
+				entryID, idOK := readFurnaceInt(entry, "id")
+				entryCount, countOK := readFurnaceInt(entry, "Count")
+				if !idOK || !countOK || entryCount <= 0 || entryCount > 255 {
+					return ItemFrameEntity{}, true, fmt.Errorf("invalid displayed bundle entry %d", index)
+				}
+				if _, exists := inventory.ItemRegistryName(entryID); !exists {
+					return ItemFrameEntity{}, true, fmt.Errorf("unsupported item ID %d in displayed bundle", entryID)
+				}
+				entryDamage := int32(0)
+				if rawDamage := entry.Get("Damage"); rawDamage != nil {
+					value, ok := rawDamage.(*nbt.ShortTag)
+					if !ok || value.Value < 0 {
+						return ItemFrameEntity{}, true, fmt.Errorf("invalid displayed bundle damage at entry %d", index)
+					}
+					entryDamage = int32(value.Value)
+				}
+				stack.BundleContents[index] = inventory.BundleContentStack{ItemID: entryID, Count: uint8(entryCount), Damage: uint16(entryDamage)}
+			}
+			stack.BundleContentCount = uint8(len(contents.Elements))
+			if !inventory.ValidateBundleContents(itemID, 1, stack.BundleContents, stack.BundleContentCount) {
+				return ItemFrameEntity{}, true, errors.New("invalid displayed bundle contents")
+			}
+		}
+		frame.Item = stack
 	}
 	return frame, true, nil
 }
