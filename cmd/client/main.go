@@ -3534,6 +3534,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	if selected.IsEmpty() {
 		return false
 	}
+	if selected.ItemID == inventory.ItemFrame || selected.ItemID == inventory.ItemGlowItemFrame {
+		return c.placeItemFrameInFront()
+	}
 	if !inventory.IsPlaceableBlock(selected.ItemID) {
 		return false
 	}
@@ -3709,6 +3712,33 @@ func (c *Client) PlaceBlockInFront() bool {
 		}
 	}
 	return ok
+}
+
+func (c *Client) placeItemFrameInFront() bool {
+	if c == nil || !c.isLocal || c.engine == nil || c.player == nil || c.camera == nil || !c.hasTarget {
+		return false
+	}
+	origin := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
+	lx, ly, lz := c.camera.GetLookVector()
+	result := sim.RaycastBlocks(origin, sim.Vec3{X: lx, Y: ly, Z: lz}, 5.0, c.engine.GetBlockIfLoaded)
+	if !result.Hit {
+		return false
+	}
+	facing, ok := sim.ItemFrameFacingFromNormal(result.FaceX, result.FaceY, result.FaceZ)
+	if !ok {
+		return false
+	}
+	position := world.BlockPos{
+		X: result.BlockX + result.FaceX,
+		Y: result.BlockY + result.FaceY,
+		Z: result.BlockZ + result.FaceZ,
+	}
+	if !world.ValidBlockCoordinates(position.X, position.Y, position.Z) || !c.engine.PlaceItemFrame(c.player.ID, position, facing) {
+		return false
+	}
+	c.isSwinging = true
+	c.swingProgress = 0
+	return true
 }
 
 // UpdateRightClick handles eating food and placing blocks/interacting with blocks.
@@ -4298,6 +4328,9 @@ func (c *Client) RenderFrame() {
 		drops := c.engine.GetItemDrops()
 		for _, drop := range drops {
 			c.drawItemDrop(drop)
+		}
+		for _, frame := range c.engine.GetItemFrames() {
+			c.drawItemFrame(frame)
 		}
 		for _, projectile := range c.engine.GetTridentProjectiles() {
 			c.drawTridentProjectile(projectile)
@@ -5766,6 +5799,54 @@ func (c *Client) drawItemDrop(drop sim.ItemDrop) {
 	// Authentic Minecraft item rotation: continuous 90 deg/s around Y axis
 	spinYaw := drop.Age * 90.0
 	c.render3DBox(cx, cy, cz, 0.12, 0.12, 0.12, spinYaw, 15.0, topCol, darkCol, sideCol)
+}
+
+func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
+	center := sim.Vec3{
+		X: float64(frame.Position.X) + .5,
+		Y: float64(frame.Position.Y) + .5,
+		Z: float64(frame.Position.Z) + .5,
+	}
+	if math.Hypot(math.Hypot(c.camera.X-center.X, c.camera.Y-center.Y), c.camera.Z-center.Z) > 48 {
+		return
+	}
+	yaw, pitch := 0.0, 0.0
+	switch frame.Facing {
+	case 1, 3:
+		yaw = 90
+	case 4:
+		pitch = 90
+	case 5:
+		pitch = -90
+	}
+	wood := uint32(0xFF754B2B)
+	highlight := uint32(0xFFA6764E)
+	if frame.Glow {
+		wood = 0xFFB9E6D7
+		highlight = 0xFFE4FFF4
+	}
+	placeBar := func(dx, dy, dz, hx, hy, hz float64, top, bottom, side uint32) {
+		yawRad, pitchRad := yaw*math.Pi/180, pitch*math.Pi/180
+		rotX := dx*math.Cos(yawRad) + dz*math.Sin(yawRad)
+		rotZ := -dx*math.Sin(yawRad) + dz*math.Cos(yawRad)
+		rotY := dy*math.Cos(pitchRad) - rotZ*math.Sin(pitchRad)
+		rotZ = dy*math.Sin(pitchRad) + rotZ*math.Cos(pitchRad)
+		c.render3DBox(center.X+rotX, center.Y+rotY, center.Z+rotZ, hx, hy, hz, yaw, pitch, top, bottom, side)
+	}
+	// Four wood rails leave a central opening for the displayed item. The
+	// geometry is deliberately isolated from block meshes because frames are
+	// hanging entities and can share a block cell with other frame orientations.
+	placeBar(0, .365, 0, .43, .045, .04, highlight, wood, wood)
+	placeBar(0, -.365, 0, .43, .045, .04, wood, wood, wood)
+	placeBar(-.385, 0, 0, .045, .32, .04, highlight, wood, wood)
+	placeBar(.385, 0, 0, .045, .32, .04, wood, wood, wood)
+	if !frame.Item.IsEmpty() {
+		top := render.SampleBlockColor(frame.Item.ItemID, 2, .5, .5, 1)
+		side := render.SampleBlockColor(frame.Item.ItemID, 0, .5, .5, .8)
+		bottom := render.SampleBlockColor(frame.Item.ItemID, 1, .5, .5, .6)
+		c.render3DBox(center.X, center.Y, center.Z, .18, .18, .035,
+			float64(frame.Rotation)*45, 0, top, bottom, side)
+	}
 }
 
 func (c *Client) drawTridentProjectile(projectile sim.TridentProjectile) {

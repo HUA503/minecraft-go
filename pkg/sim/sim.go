@@ -57,6 +57,14 @@ type FurnaceKey struct {
 	Position  world.BlockPos
 }
 
+// ItemFrameKey distinguishes different frame faces at the same position and
+// keeps identically placed frames in separate dimensions independent.
+type ItemFrameKey struct {
+	Dimension int
+	Position  world.BlockPos
+	Facing    uint8
+}
+
 // AddExp adds canonical Minecraft experience points and levels up accordingly.
 func (p *PlayerEntity) AddExp(amount int) {
 	if amount <= 0 {
@@ -170,6 +178,7 @@ type Engine struct {
 	Storage               *world.SaveManager
 	DimensionStorage      [3]*world.SaveManager
 	furnaces              map[FurnaceKey]*inventory.FurnaceBlockEntity
+	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	buttonReleaseAt       map[world.BlockPos]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
 	fluidTicks            [3]map[world.BlockPos]int64
@@ -202,6 +211,7 @@ func NewEngine() *Engine {
 		stopChan:              make(chan struct{}),
 		tickDone:              make(chan struct{}),
 		furnaces:              make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
+		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
 	}
@@ -872,6 +882,13 @@ func (e *Engine) SaveAll() error {
 			}
 			continue
 		}
+		if err := e.syncItemFrameEntitiesLocked(item.dimension, snapshot); err != nil {
+			e.mu.RUnlock()
+			if firstErr == nil {
+				firstErr = fmt.Errorf("snapshot item frame entities for chunk %v: %w", item.position, err)
+			}
+			continue
+		}
 		e.mu.RUnlock()
 		if err := item.storage.SaveChunk(snapshot); err != nil {
 			if firstErr == nil {
@@ -1059,6 +1076,10 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 				e.mu.Unlock()
 				return nil, fmt.Errorf("load furnace block entities for chunk %v: %w", cp, err)
 			}
+			if err := e.restoreItemFramesFromChunkLocked(dim, loaded); err != nil {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("load item frame entities for chunk %v: %w", cp, err)
+			}
 			chunks[cp] = loaded
 			chunk = loaded
 			e.scheduleConcretePowderChunkLocked(dim, loaded)
@@ -1179,8 +1200,12 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 		chunk = world.NewChunk(cp)
 		e.World[cp] = chunk
 	}
+	oldState := chunk.GetBlock(x, y, z)
 	chunk.SetBlock(x, y, z, state)
 	pos := world.BlockPos{X: x, Y: y, Z: z}
+	if oldState != state && !IsSolidBlock(state) {
+		e.removeUnsupportedItemFramesLocked(e.CurrentDimension, pos)
+	}
 	e.scheduleFluidAtAndAroundLocked(e.CurrentDimension, pos)
 	if dim := e.CurrentDimension; dim >= 0 && dim < len(e.concretePowderTicks) {
 		delete(e.concretePowderTicks[dim], pos)
@@ -1203,6 +1228,36 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 		BlockID:  state,
 	}:
 	default:
+	}
+}
+
+func (e *Engine) removeUnsupportedItemFramesLocked(dimension int, support world.BlockPos) {
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return
+	}
+	for facing, offset := range itemFrameFacingOffsets {
+		position := world.BlockPos{X: support.X + offset.X, Y: support.Y + offset.Y, Z: support.Z + offset.Z}
+		key := ItemFrameKey{Dimension: dimension, Position: position, Facing: uint8(facing)}
+		frame, exists := e.itemFrames[key]
+		if !exists {
+			continue
+		}
+		delete(e.itemFrames, key)
+		if chunks := e.DimensionWorlds[dimension]; chunks != nil {
+			if chunk := chunks[position.ToChunkPos()]; chunk != nil {
+				chunk.IsDirty = true
+				chunk.Revision++
+			}
+		}
+		itemID := int32(inventory.ItemFrame)
+		if frame.Glow {
+			itemID = inventory.ItemGlowItemFrame
+		}
+		center := Vec3{X: float64(position.X) + .5, Y: float64(position.Y) + .5, Z: float64(position.Z) + .5}
+		e.spawnItemDropLocked(itemID, 1, center, Vec3{}, 0.2)
+		if !frame.Item.IsEmpty() {
+			e.spawnItemDropStackLocked(frame.Item, center, Vec3{}, 0.2)
+		}
 	}
 }
 
@@ -1275,6 +1330,14 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 			}
 			revision := chunk.Revision
 			snapshot := chunk.Clone()
+			if err := e.syncFurnaceBlockEntitiesLocked(dim, snapshot); err != nil {
+				e.mu.Unlock()
+				return fmt.Errorf("snapshot furnace block entities for chunk %v: %w", pos, err)
+			}
+			if err := e.syncItemFrameEntitiesLocked(dim, snapshot); err != nil {
+				e.mu.Unlock()
+				return fmt.Errorf("snapshot item frame entities for chunk %v: %w", pos, err)
+			}
 			e.mu.Unlock()
 			if err := storage.SaveChunk(snapshot); err != nil {
 				return err
@@ -1287,6 +1350,11 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 			chunk.IsDirty = false
 		}
 		delete(chunks, pos)
+		for key := range e.itemFrames {
+			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
+				delete(e.itemFrames, key)
+			}
+		}
 	}
 	e.mu.Unlock()
 	return nil
