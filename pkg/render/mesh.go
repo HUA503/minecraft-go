@@ -265,6 +265,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addPaneMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
+				if inventory.IsVineBlock(blockID) {
+					addVineMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					continue
+				}
 				if boxes, ok := blockCollisionBoxes(blockID); ok && !isOpaque(blockID) {
 					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
@@ -326,6 +330,58 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 	}
 
 	return mesh
+}
+
+func addVineMesh(mesh *Mesh, x, y, z int32, blockID int32) {
+	faces, ok := inventory.VineStateProperties(blockID)
+	if !ok {
+		return
+	}
+	fx, fy, fz := float32(x), float32(y), float32(z)
+	const inset = float32(1.0 / 1024)
+	addPlane := func(points [4][3]float32, normal [3]float32, face int) {
+		base := uint32(len(mesh.Vertices))
+		for i, point := range points {
+			u, v := float32(0), float32(0)
+			switch i {
+			case 1:
+				v = 1
+			case 2:
+				u, v = 1, 1
+			case 3:
+				u = 1
+			}
+			mesh.Vertices = append(mesh.Vertices, Vertex{
+				X: point[0], Y: point[1], Z: point[2], U: u, V: v,
+				NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
+				BlockID: inventory.BlockTextureForState(blockID), FaceIndex: face, LightingMult: FaceLighting[face],
+			})
+		}
+		mesh.Indices = append(mesh.Indices,
+			base, base+1, base+2, base, base+2, base+3,
+			base+2, base+1, base, base+3, base+2, base,
+		)
+	}
+	if faces&inventory.VineFaceNorth != 0 {
+		zPlane := fz + inset
+		addPlane([4][3]float32{{fx, fy, zPlane}, {fx, fy + 1, zPlane}, {fx + 1, fy + 1, zPlane}, {fx + 1, fy, zPlane}}, [3]float32{0, 0, 1}, 4)
+	}
+	if faces&inventory.VineFaceSouth != 0 {
+		zPlane := fz + 1 - inset
+		addPlane([4][3]float32{{fx + 1, fy, zPlane}, {fx + 1, fy + 1, zPlane}, {fx, fy + 1, zPlane}, {fx, fy, zPlane}}, [3]float32{0, 0, -1}, 5)
+	}
+	if faces&inventory.VineFaceWest != 0 {
+		xPlane := fx + inset
+		addPlane([4][3]float32{{xPlane, fy, fz + 1}, {xPlane, fy + 1, fz + 1}, {xPlane, fy + 1, fz}, {xPlane, fy, fz}}, [3]float32{1, 0, 0}, 1)
+	}
+	if faces&inventory.VineFaceEast != 0 {
+		xPlane := fx + 1 - inset
+		addPlane([4][3]float32{{xPlane, fy, fz}, {xPlane, fy + 1, fz}, {xPlane, fy + 1, fz + 1}, {xPlane, fy, fz + 1}}, [3]float32{-1, 0, 0}, 0)
+	}
+	if faces&inventory.VineFaceUp != 0 {
+		yPlane := fy + 1 - inset
+		addPlane([4][3]float32{{fx, yPlane, fz}, {fx, yPlane, fz + 1}, {fx + 1, yPlane, fz + 1}, {fx + 1, yPlane, fz}}, [3]float32{0, -1, 0}, 2)
+	}
 }
 
 func addSporeBlossomMesh(mesh *Mesh, x, y, z int32) {

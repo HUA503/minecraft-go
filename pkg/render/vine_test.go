@@ -21,8 +21,9 @@ func TestVineTextureIconAndAttachedFaceMeshes(t *testing.T) {
 			}
 			return inventory.ItemAir
 		}, 0, 0, 0)
-		if len(mesh.Vertices) < len(mustVineBoxes(state))*24 {
-			t.Errorf("faces=%05b mesh has %d vertices", faces, len(mesh.Vertices))
+		wantPlanes := len(mustVineBoxes(state))
+		if len(mesh.Vertices) != wantPlanes*4 || len(mesh.Indices) != wantPlanes*12 {
+			t.Errorf("faces=%05b mesh has %d vertices/%d indices, want %d/%d", faces, len(mesh.Vertices), len(mesh.Indices), wantPlanes*4, wantPlanes*12)
 		}
 		for _, vertex := range mesh.Vertices {
 			if vertex.BlockID != inventory.ItemVines {

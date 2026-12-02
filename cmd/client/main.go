@@ -2600,13 +2600,13 @@ func (c *Client) PhysicsStep(fwdInput, strafeInput float64, jumpRequested bool, 
 		return
 	}
 
-	// 0.5 Ladder Detection & Climbing (Authentic Minecraft: touching ladder allows climbing with +3.0 m/s when Space or W is held, and halts falling)
+	// Ladders and vines are climbable surfaces in Java Edition.
 	onLadder := false
 	if c.engine != nil {
 		bx := int32(math.Floor(c.player.Position.X))
 		by := int32(math.Floor(c.player.Position.Y))
 		bz := int32(math.Floor(c.player.Position.Z))
-		onLadder = c.engine.GetBlockIfLoaded(bx, by, bz) == 65 || c.engine.GetBlockIfLoaded(bx, by+1, bz) == 65
+		onLadder = inventory.IsClimbableBlock(c.engine.GetBlockIfLoaded(bx, by, bz)) || inventory.IsClimbableBlock(c.engine.GetBlockIfLoaded(bx, by+1, bz))
 	}
 
 	// 1. Water Detection & Aquatic Physics vs Air Gravity

@@ -39,3 +39,12 @@ func TestVinePlacementFaceUsesAttachedSupportDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestVinesAreClimbableButOtherAttachedBlocksAreNot(t *testing.T) {
+	if !IsClimbableBlock(65) || !IsClimbableBlock(VineBlockState(VineFaceNorth|VineFaceUp)) {
+		t.Fatal("ladder or vine state is not climbable")
+	}
+	if IsClimbableBlock(ItemStone) || IsClimbableBlock(GlowLichenBlockState(LichenFaceNorth, false)) {
+		t.Fatal("solid block or glow lichen was classified as climbable")
+	}
+}
