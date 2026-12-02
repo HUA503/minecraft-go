@@ -73,4 +73,16 @@ func TestBlockStateFromNBTRejectsPropertiesTheRuntimeCannotRepresent(t *testing.
 	if _, ok := BlockStateFromNBT("minecraft:oak_stairs", invalid); ok {
 		t.Errorf("accepted waterlogged stair state unsupported by runtime")
 	}
+	if _, ok := BlockStateFromNBT("minecraft:red_bed", map[string]string{"facing": "east", "part": "head", "occupied": "true"}); ok {
+		t.Errorf("accepted occupied bed state unsupported by runtime")
+	}
+	if _, ok := BlockStateFromNBT("minecraft:pitcher_crop", map[string]string{"age": "4", "half": "upper"}); ok {
+		t.Errorf("accepted upper pitcher-crop half unsupported by runtime")
+	}
+	if _, ok := BlockStateFromNBT("minecraft:oak_button", map[string]string{"face": "floor", "facing": "east", "powered": "false"}); ok {
+		t.Errorf("accepted floor button orientation unsupported by runtime")
+	}
+	if _, ok := BlockStateFromNBT("minecraft:oak_button", map[string]string{"face": "floor", "facing": "south", "powered": "false"}); !ok {
+		t.Errorf("rejected representable floor button orientation")
+	}
 }

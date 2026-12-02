@@ -142,7 +142,8 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 			}
 			age = parsed
 		}
-		if !onlyBlockStateProperties(props, "age") || age < 0 || age > CropMaxAge(kind) {
+		if !onlyBlockStateProperties(props, "age", "half") || age < 0 || age > CropMaxAge(kind) ||
+			(kind == CropPitcher && props["half"] != "" && props["half"] != "lower") {
 			return 0, false
 		}
 		return CropBlockState(kind, age), true
@@ -211,7 +212,7 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		faceNames := map[string]int{"south": 0, "west": 1, "north": 2, "east": 3}
 		faceValue, faceOK := faceNames[get("facing", "south")]
 		part := get("part", "foot")
-		return BedBlockState(itemID, faceValue, part == "head"), faceOK && (part == "head" || part == "foot") && stateProps("facing", "part", "occupied")
+		return BedBlockState(itemID, faceValue, part == "head"), faceOK && (part == "head" || part == "foot") && stateProps("facing", "part", "occupied") && get("occupied", "false") == "false"
 	}
 	if stairID, valid := parseStairState(itemID, props); valid {
 		return stairID, true
@@ -257,7 +258,10 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 			facing = map[string]int{"north": 2, "south": 3, "west": 4, "east": 5}[facingName]
 		}
 		powered, poweredOK := parseBool("powered")
-		return ButtonBlockState(itemID, facing, powered), facing >= 0 && poweredOK && (faceValue == "floor" || faceValue == "ceiling" || faceValue == "wall") && stateProps("face", "facing", "powered")
+		orientationOK := faceValue == "wall" ||
+			(faceValue == "ceiling" && facingName == "north") ||
+			(faceValue == "floor" && facingName == "south")
+		return ButtonBlockState(itemID, facing, powered), facing >= 0 && poweredOK && orientationOK && (faceValue == "floor" || faceValue == "ceiling" || faceValue == "wall") && stateProps("face", "facing", "powered")
 	}
 	if IsPressurePlateItem(itemID) {
 		if controlDefinitionByID(weightedPressurePlateDefinitions, itemID) != nil {
