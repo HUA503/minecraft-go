@@ -1318,6 +1318,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
 	}
+	e.removeBambooAbove(pos)
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
@@ -1540,6 +1541,23 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	return dropItem, canHarvest
 }
 
+// removeBambooAbove applies bamboo's connected-stalk break behavior after a
+// segment is mined. The caller must not hold Engine.mu.
+func (e *Engine) removeBambooAbove(pos world.BlockPos) {
+	for y := pos.Y + 1; y <= world.MaxWorldY; y++ {
+		if !inventory.IsBambooBlock(e.GetBlock(pos.X, y, pos.Z)) {
+			return
+		}
+		if !e.SetBlockChecked(pos.X, y, pos.Z, inventory.ItemAir) {
+			return
+		}
+		e.mu.Lock()
+		e.spawnItemDropLocked(inventory.ItemBamboo, 1,
+			Vec3{X: float64(pos.X) + 0.5, Y: float64(y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
+}
+
 // BreakBlock processes player mining, updates block to Air, and adds dropped item to inventory.
 func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
@@ -1568,6 +1586,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0
 	}
+	e.removeBambooAbove(pos)
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
