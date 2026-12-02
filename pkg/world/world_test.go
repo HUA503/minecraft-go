@@ -155,6 +155,32 @@ func TestChunkUsesPalettedNBTAndRetainsLegacyReads(t *testing.T) {
 	if got := legacyReloaded.GetBiome(1, 64, 2); got != 4 {
 		t.Fatalf("legacy biome ID = %d, want 4", got)
 	}
+
+	// Decode a vanilla-style palette entry without the project's runtime-ID
+	// extension, including the current lowercase properties field.
+	javaStyle := NewChunk(ChunkPos{}).ToNBT()
+	javaSections := javaStyle.Get("sections").(*nbt.ListTag)
+	javaSection := javaSections.Elements[BlockPos{Y: 64}.ToSectionY()].(*nbt.CompoundTag)
+	state := nbt.NewCompound()
+	state.Put("id", &nbt.StringTag{Value: "minecraft:oak_stairs"})
+	properties := nbt.NewCompound()
+	properties.Put("facing", &nbt.StringTag{Value: "west"})
+	properties.Put("half", &nbt.StringTag{Value: "top"})
+	properties.Put("shape", &nbt.StringTag{Value: "straight"})
+	properties.Put("waterlogged", &nbt.StringTag{Value: "false"})
+	state.Put("properties", properties)
+	javaPalette := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{state}}
+	javaBlockStates := nbt.NewCompound()
+	javaBlockStates.Put("palette", javaPalette)
+	javaSection.Put("block_states", javaBlockStates)
+	javaReloaded, err := ChunkFromNBT(javaStyle)
+	if err != nil {
+		t.Fatalf("read Java-style block state properties: %v", err)
+	}
+	wantStair, ok := inventory.StairBlockState(inventory.FirstWoodStairItem, inventory.StairFacing(3), true)
+	if !ok || javaReloaded.GetBlock(0, 64, 0) != wantStair {
+		t.Fatalf("Java stair state = %d, want %d", javaReloaded.GetBlock(0, 64, 0), wantStair)
+	}
 }
 
 func TestChunkNBTPreservesUnknownRootAndSectionTags(t *testing.T) {

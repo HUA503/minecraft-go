@@ -1,0 +1,416 @@
+package inventory
+
+import "strconv"
+
+// BlockStateNBT returns the namespaced Java block ID and the properties that
+// the local runtime ID can represent. Runtime IDs are project-local; callers
+// must not use them as Java global block-state IDs.
+func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if state == 0 {
+		return "minecraft:air", nil, true
+	}
+	itemID := BlockItemForState(state)
+	name, ok := ItemRegistryName(itemID)
+	if kind, _, exists := CropStateProperties(state); exists {
+		name, ok = cropNameForKind(kind), true
+	}
+	if !ok {
+		return "", nil, false
+	}
+	props := map[string]string{}
+	put := func(key, value string) { props[key] = value }
+	boolString := func(value bool) string { return strconv.FormatBool(value) }
+	horizontal := [...]string{"north", "east", "south", "west"}
+	face := func(value int) string {
+		if value >= 0 && value < len(horizontal) {
+			return horizontal[value]
+		}
+		return "north"
+	}
+
+	if moisture, exists := FarmlandMoisture(state); exists {
+		put("moisture", strconv.Itoa(moisture))
+	} else if kind, age, exists := CropStateProperties(state); exists {
+		put("age", strconv.Itoa(age))
+		if kind == CropPitcher {
+			put("half", "lower")
+		}
+	} else if item, facing, age, exists := ShelfMushroomStateProperties(state); exists && state != item {
+		put("age", strconv.Itoa(age))
+		put("facing", face(facing))
+	} else if item, facing, head, exists := BedStateProperties(state); exists && state != item {
+		bedFacing := [...]string{"south", "west", "north", "east"}
+		put("facing", bedFacing[facing])
+		if head {
+			put("part", "head")
+		} else {
+			put("part", "foot")
+		}
+		put("occupied", "false")
+	} else if item, upper, exists := TallFlowerStateProperties(state); exists && state != item {
+		if upper {
+			put("half", "upper")
+		} else {
+			put("half", "lower")
+		}
+	} else if axis, exists := IronChainStateProperties(state); exists && state != ItemIronChain {
+		put("axis", [...]string{"y", "x", "z"}[axis])
+	} else if item, facing, upsideDown, exists := StairStateProperties(state); exists && state != item {
+		name, ok = ItemRegistryName(item)
+		put("facing", face(int(facing)))
+		if upsideDown {
+			put("half", "top")
+		} else {
+			put("half", "bottom")
+		}
+		put("shape", "straight")
+		put("waterlogged", "false")
+	} else if slabItem, exists := SlabItemForBlockState(state); exists {
+		name, ok = ItemRegistryName(slabItem)
+		switch {
+		case IsDoubleSlabState(state):
+			put("type", "double")
+		case isTopSlabState(state):
+			put("type", "top")
+		default:
+			put("type", "bottom")
+		}
+		put("waterlogged", "false")
+	} else if item, facing, open, inWall, exists := FenceGateStateProperties(state); exists && state != item {
+		name, ok = ItemRegistryName(item)
+		put("facing", face(facing))
+		put("in_wall", boolString(inWall))
+		put("open", boolString(open))
+		put("powered", "false")
+	} else if item, facing, open, hinge, upper, exists := WoodDoorStateProperties(state); exists && state != item {
+		name, ok = ItemRegistryName(item)
+		put("facing", face(facing))
+		put("half", map[bool]string{true: "upper", false: "lower"}[upper])
+		put("hinge", map[bool]string{true: "right", false: "left"}[hinge])
+		put("open", boolString(open))
+		put("powered", "false")
+	} else if item, facing, open, top, exists := WoodTrapdoorStateProperties(state); exists && state != item {
+		name, ok = ItemRegistryName(item)
+		put("facing", face(facing))
+		put("half", map[bool]string{true: "top", false: "bottom"}[top])
+		put("open", boolString(open))
+		put("powered", "false")
+	} else if facing, open, top, exists := IronTrapdoorStateProperties(state); exists {
+		put("facing", face(facing))
+		put("half", map[bool]string{true: "top", false: "bottom"}[top])
+		put("open", boolString(open))
+		put("powered", "false")
+	} else if item, facing, open, exists := ButtonStateProperties(state); exists {
+		name, ok = ItemRegistryName(item)
+		buttonFacing := [...]string{"north", "south", "north", "south", "west", "east"}
+		buttonFace := [...]string{"ceiling", "floor", "wall", "wall", "wall", "wall"}
+		put("facing", buttonFacing[facing])
+		put("face", buttonFace[facing])
+		put("powered", boolString(open))
+	} else if item, powered, exists := PressurePlateStateProperties(state); exists {
+		name, ok = ItemRegistryName(item)
+		if controlDefinitionByID(weightedPressurePlateDefinitions, item) != nil {
+			put("power", strconv.Itoa(PressurePlateSignalStrength(state)))
+		} else {
+			put("powered", boolString(powered))
+		}
+	} else if item, count, lit, exists := CandleStateProperties(state); exists && state != item {
+		name, ok = ItemRegistryName(item)
+		put("candles", strconv.Itoa(count))
+		put("lit", boolString(lit))
+	}
+	if !ok {
+		return "", nil, false
+	}
+	if len(props) == 0 {
+		props = nil
+	}
+	return name, props, true
+}
+
+// BlockStateFromNBT maps supported Java block IDs and properties into local
+// state IDs. Unsupported property combinations are rejected instead of
+// silently turning a detailed block state into its default state.
+func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if kind, recognized := cropKindForName(name); recognized {
+		ageText, exists := props["age"]
+		age := 0
+		if exists {
+			parsed, err := strconv.Atoi(ageText)
+			if err != nil {
+				return 0, false
+			}
+			age = parsed
+		}
+		if !onlyBlockStateProperties(props, "age") || age < 0 || age > CropMaxAge(kind) {
+			return 0, false
+		}
+		return CropBlockState(kind, age), true
+	}
+	itemID, ok := ItemIDByRegistryName(name)
+	if !ok {
+		return 0, false
+	}
+	get := func(key, fallback string) string {
+		if value, exists := props[key]; exists {
+			return value
+		}
+		return fallback
+	}
+	parseInt := func(key string, fallback int) (int, bool) {
+		value, exists := props[key]
+		if !exists {
+			return fallback, true
+		}
+		parsed, err := strconv.Atoi(value)
+		return parsed, err == nil
+	}
+	parseBool := func(key string) (bool, bool) {
+		value, exists := props[key]
+		if !exists {
+			return false, true
+		}
+		parsed, err := strconv.ParseBool(value)
+		return parsed, err == nil
+	}
+	parseFacing := func(fallback int) (int, bool) {
+		values := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
+		value, exists := values[get("facing", [...]string{"north", "east", "south", "west"}[fallback])]
+		return value, exists
+	}
+	stateProps := func(allowed ...string) bool {
+		for key := range props {
+			found := false
+			for _, valid := range allowed {
+				if key == valid {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+		return true
+	}
+	if name == "minecraft:air" {
+		return 0, len(props) == 0
+	}
+
+	if itemID == 60 && name == "minecraft:farmland" {
+		moisture, valid := parseInt("moisture", 0)
+		return FarmlandBlockState(moisture), valid && stateProps("moisture") && moisture >= 0 && moisture <= 7
+	}
+	if IsShelfMushroom(itemID) {
+		faceNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
+		faceValue, faceOK := faceNames[get("facing", "north")]
+		ageValue, ageOK := parseInt("age", 0)
+		return ShelfMushroomBlockState(faceValue, ageValue), faceOK && ageOK && stateProps("facing", "age") && ageValue >= 0 && ageValue <= 1
+	}
+	if IsBedItem(itemID) {
+		faceNames := map[string]int{"south": 0, "west": 1, "north": 2, "east": 3}
+		faceValue, faceOK := faceNames[get("facing", "south")]
+		part := get("part", "foot")
+		return BedBlockState(itemID, faceValue, part == "head"), faceOK && (part == "head" || part == "foot") && stateProps("facing", "part", "occupied")
+	}
+	if stairID, valid := parseStairState(itemID, props); valid {
+		return stairID, true
+	}
+	if slabID, valid := parseSlabState(itemID, props); valid {
+		return slabID, true
+	}
+	if IsWoodFenceGateItem(itemID) {
+		facing, facingOK := parseFacing(0)
+		open, openOK := parseBool("open")
+		inWall, wallOK := parseBool("in_wall")
+		return FenceGateBlockState(itemID, facing, open, inWall), facingOK && openOK && wallOK && stateProps("facing", "open", "in_wall", "powered") && get("powered", "false") == "false"
+	}
+	if IsWoodDoorItem(itemID) {
+		facing, facingOK := parseFacing(0)
+		open, openOK := parseBool("open")
+		hinge := get("hinge", "left")
+		half := get("half", "lower")
+		return WoodDoorBlockState(itemID, facing, open, hinge == "right", half == "upper"), facingOK && openOK && (hinge == "left" || hinge == "right") && (half == "lower" || half == "upper") && stateProps("facing", "open", "hinge", "half", "powered") && get("powered", "false") == "false"
+	}
+	if IsWoodTrapdoorItem(itemID) {
+		facing, facingOK := parseFacing(0)
+		open, openOK := parseBool("open")
+		half := get("half", "bottom")
+		return WoodTrapdoorBlockState(itemID, facing, open, half == "top"), facingOK && openOK && (half == "bottom" || half == "top") && stateProps("facing", "open", "half", "powered") && get("powered", "false") == "false"
+	}
+	if itemID == ItemIronTrapdoor {
+		facing, facingOK := parseFacing(0)
+		open, openOK := parseBool("open")
+		half := get("half", "bottom")
+		return IronTrapdoorBlockState(facing, open, half == "top"), facingOK && openOK && (half == "bottom" || half == "top") && stateProps("facing", "open", "half", "powered") && get("powered", "false") == "false"
+	}
+	if IsButtonItem(itemID) {
+		faceValue := get("face", "wall")
+		facingName := get("facing", "north")
+		facing := -1
+		switch faceValue {
+		case "floor":
+			facing = 1
+		case "ceiling":
+			facing = 0
+		case "wall":
+			facing = map[string]int{"north": 2, "south": 3, "west": 4, "east": 5}[facingName]
+		}
+		powered, poweredOK := parseBool("powered")
+		return ButtonBlockState(itemID, facing, powered), facing >= 0 && poweredOK && (faceValue == "floor" || faceValue == "ceiling" || faceValue == "wall") && stateProps("face", "facing", "powered")
+	}
+	if IsPressurePlateItem(itemID) {
+		if controlDefinitionByID(weightedPressurePlateDefinitions, itemID) != nil {
+			power, valid := parseInt("power", 0)
+			return WeightedPressurePlateBlockState(itemID, power), valid && power >= 0 && power <= 15 && stateProps("power")
+		}
+		powered, valid := parseBool("powered")
+		return PressurePlateBlockState(itemID, powered), valid && stateProps("powered")
+	}
+	if IsCandleItem(itemID) {
+		candles, countOK := parseInt("candles", 1)
+		lit, litOK := parseBool("lit")
+		return CandleBlockState(itemID, candles, lit), countOK && litOK && candles >= 1 && candles <= 4 && stateProps("candles", "lit")
+	}
+	if itemID == ItemIronChain {
+		axis := map[string]int{"y": 0, "x": 1, "z": 2}[get("axis", "y")]
+		state, valid := IronChainBlockState(axis)
+		return state, valid && stateProps("axis")
+	}
+	if IsTallFlowerItem(itemID) {
+		half := get("half", "lower")
+		state, valid := TallFlowerBlockState(itemID, half == "upper")
+		return state, valid && (half == "lower" || half == "upper") && stateProps("half")
+	}
+	return itemID, len(props) == 0
+}
+
+func onlyBlockStateProperties(properties map[string]string, allowed ...string) bool {
+	for key := range properties {
+		found := false
+		for _, candidate := range allowed {
+			if key == candidate {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+func parseStairState(itemID int32, props map[string]string) (int32, bool) {
+	if _, ok := StairItemForBlockState(itemID); !ok {
+		return 0, false
+	}
+	facingNames := map[string]StairFacing{"north": 0, "east": 1, "south": 2, "west": 3}
+	facing, ok := facingNames[props["facing"]]
+	if !ok && len(props) == 0 {
+		facing, ok = StairFacing(0), true
+	}
+	half := props["half"]
+	if half == "" {
+		half = "bottom"
+	}
+	if _, exists := props["shape"]; exists && props["shape"] != "straight" {
+		return 0, false
+	}
+	if _, exists := props["waterlogged"]; exists && props["waterlogged"] != "false" {
+		return 0, false
+	}
+	for key := range props {
+		if key != "facing" && key != "half" && key != "shape" && key != "waterlogged" {
+			return 0, false
+		}
+	}
+	if half != "top" && half != "bottom" {
+		return 0, false
+	}
+	return StairBlockState(itemID, facing, half == "top")
+}
+
+func parseSlabState(itemID int32, props map[string]string) (int32, bool) {
+	if _, ok := SlabItemForBlockState(itemID); !ok {
+		return 0, false
+	}
+	typeName := props["type"]
+	if typeName == "" && len(props) == 0 {
+		typeName = "bottom"
+	}
+	if _, exists := props["waterlogged"]; exists && props["waterlogged"] != "false" {
+		return 0, false
+	}
+	for key := range props {
+		if key != "type" && key != "waterlogged" {
+			return 0, false
+		}
+	}
+	switch typeName {
+	case "bottom":
+		return SlabPlacementState(itemID, 1, 0)
+	case "top":
+		return SlabPlacementState(itemID, -1, 1)
+	case "double":
+		switch {
+		case itemID == ItemStoneSlab:
+			return BlockStoneSlabDouble, true
+		case itemID == ItemOakSlab:
+			return BlockOakSlabDouble, true
+		case itemID >= FirstWoodSlabItem && itemID <= LastWoodSlabItem:
+			return FirstWoodSlabDouble + itemID - FirstWoodSlabItem, true
+		case itemID >= FirstColorSlabItem && itemID <= LastColorSlabItem:
+			return FirstColorSlabDouble + itemID - FirstColorSlabItem, true
+		case itemID >= FirstMasonrySlabItem && itemID < FirstMasonrySlabItem+int32(len(masonrySlabDefinitions)):
+			return FirstMasonrySlabDouble + itemID - FirstMasonrySlabItem, true
+		}
+	}
+	return 0, false
+}
+
+func cropKindForName(name string) (CropKind, bool) {
+	switch name {
+	case "minecraft:wheat":
+		return CropWheat, true
+	case "minecraft:carrots":
+		return CropCarrot, true
+	case "minecraft:potatoes":
+		return CropPotato, true
+	case "minecraft:beetroots":
+		return CropBeetroot, true
+	case "minecraft:pumpkin_stem":
+		return CropPumpkinStem, true
+	case "minecraft:melon_stem":
+		return CropMelonStem, true
+	case "minecraft:torchflower_crop":
+		return CropTorchflower, true
+	case "minecraft:pitcher_crop":
+		return CropPitcher, true
+	default:
+		return 0, false
+	}
+}
+
+func cropNameForKind(kind CropKind) string {
+	switch kind {
+	case CropWheat:
+		return "minecraft:wheat"
+	case CropCarrot:
+		return "minecraft:carrots"
+	case CropPotato:
+		return "minecraft:potatoes"
+	case CropBeetroot:
+		return "minecraft:beetroots"
+	case CropPumpkinStem:
+		return "minecraft:pumpkin_stem"
+	case CropMelonStem:
+		return "minecraft:melon_stem"
+	case CropTorchflower:
+		return "minecraft:torchflower_crop"
+	case CropPitcher:
+		return "minecraft:pitcher_crop"
+	default:
+		return ""
+	}
+}

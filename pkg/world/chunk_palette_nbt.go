@@ -3,6 +3,7 @@ package world
 import (
 	"fmt"
 	"math/bits"
+	"sort"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
@@ -54,10 +55,7 @@ func encodePalettedContainer(container *PalettedContainer, blocks bool) *nbt.Com
 	for _, value := range palette {
 		if blocks {
 			entry := nbt.NewCompound()
-			name, ok := inventory.ItemRegistryName(value)
-			if value == 0 {
-				name, ok = "minecraft:air", true
-			}
+			name, properties, ok := inventory.BlockStateNBT(value)
 			if !ok {
 				// The extension keeps the local runtime ID lossless. Air is a
 				// safe vanilla fallback for IDs absent from the current catalog.
@@ -65,6 +63,18 @@ func encodePalettedContainer(container *PalettedContainer, blocks bool) *nbt.Com
 			}
 			entry.Put("id", &nbt.StringTag{Value: name})
 			entry.Put(runtimeIDTag, &nbt.IntTag{Value: value})
+			if len(properties) > 0 {
+				propertyTag := nbt.NewCompound()
+				keys := make([]string, 0, len(properties))
+				for key := range properties {
+					keys = append(keys, key)
+				}
+				sort.Strings(keys)
+				for _, key := range keys {
+					propertyTag.Put(key, &nbt.StringTag{Value: properties[key]})
+				}
+				entry.Put("properties", propertyTag)
+			}
 			entries.Elements = append(entries.Elements, entry)
 		} else {
 			name, ok := biomeRegistryNames[value]
@@ -142,7 +152,11 @@ func decodePalettedContainer(tag nbt.Tag, target *PalettedContainer, blocks bool
 				palette[i] = 0
 				continue
 			}
-			value, exists := inventory.ItemIDByRegistryName(name)
+			properties, err := parseBlockStateProperties(entry)
+			if err != nil {
+				return fmt.Errorf("palette entry %d properties: %w", i, err)
+			}
+			value, exists := inventory.BlockStateFromNBT(name, properties)
 			if !exists {
 				return fmt.Errorf("unknown block %q in palette entry %d", name, i)
 			}
@@ -194,4 +208,27 @@ func decodePalettedContainer(tag nbt.Tag, target *PalettedContainer, blocks bool
 		}
 	}
 	return nil
+}
+
+func parseBlockStateProperties(entry *nbt.CompoundTag) (map[string]string, error) {
+	value := entry.Get("properties")
+	if value == nil {
+		value = entry.Get("Properties") // old block state codec field name
+	}
+	if value == nil {
+		return nil, nil
+	}
+	compound, ok := value.(*nbt.CompoundTag)
+	if !ok {
+		return nil, fmt.Errorf("expected compound, got %T", value)
+	}
+	properties := make(map[string]string, len(compound.Value))
+	for key, property := range compound.Value {
+		text, ok := property.(*nbt.StringTag)
+		if !ok {
+			return nil, fmt.Errorf("property %q must be a string", key)
+		}
+		properties[key] = text.Value
+	}
+	return properties, nil
 }
