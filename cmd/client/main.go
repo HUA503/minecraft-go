@@ -5787,6 +5787,28 @@ func (c *Client) TryQuickCraft(recipeIndex int) bool {
 		return false
 	}
 	inv := c.player.Inventory
+	type ingredient struct {
+		slot  int
+		count int
+	}
+	craft := func(outputID int32, inputs ...ingredient) bool {
+		// Apply the transaction to a copy first. AddItem can partially insert an
+		// output stack, so consuming ingredients on the live inventory first can
+		// silently destroy the remainder when every slot is occupied.
+		candidate := *inv
+		for _, input := range inputs {
+			if err := candidate.RemoveItem(input.slot, input.count); err != nil {
+				return false
+			}
+		}
+		if overflow := candidate.AddItem(outputID, 1); overflow != 0 {
+			return false
+		}
+		*inv = candidate
+		c.recordObtainedItem(outputID)
+		sound.PlayHardwareFeedback("minecraft:item.craft")
+		return true
+	}
 
 	findItem := func(id int32, minCount int) int {
 		for i, s := range inv.Slots {
@@ -5801,65 +5823,56 @@ func (c *Client) TryQuickCraft(recipeIndex int) bool {
 	case 1: // 1 Log -> 4 Planks
 		slot := findItem(inventory.ItemOakLog, 1)
 		if slot >= 0 {
-			_ = inv.RemoveItem(slot, 1)
-			inv.AddItem(inventory.ItemOakPlanks, 4)
+			// This shortcut recipe produces four planks; keep it separate from
+			// the one-item transaction helper.
+			candidate := *inv
+			if err := candidate.RemoveItem(slot, 1); err != nil || candidate.AddItem(inventory.ItemOakPlanks, 4) != 0 {
+				return false
+			}
+			*inv = candidate
+			c.recordObtainedItem(inventory.ItemOakPlanks)
 			sound.PlayHardwareFeedback("minecraft:item.craft")
 			return true
 		}
 	case 2: // 2 Planks -> 4 Sticks (ID 280)
 		slot := findItem(inventory.ItemOakPlanks, 2)
 		if slot >= 0 {
-			_ = inv.RemoveItem(slot, 2)
-			inv.AddItem(280, 4)
+			candidate := *inv
+			if err := candidate.RemoveItem(slot, 2); err != nil || candidate.AddItem(280, 4) != 0 {
+				return false
+			}
+			*inv = candidate
+			c.recordObtainedItem(280)
 			sound.PlayHardwareFeedback("minecraft:item.craft")
 			return true
 		}
 	case 3: // 4 Planks -> Crafting Table
 		slot := findItem(inventory.ItemOakPlanks, 4)
 		if slot >= 0 {
-			_ = inv.RemoveItem(slot, 4)
-			inv.AddItem(inventory.ItemCraftingTable, 1)
-			sound.PlayHardwareFeedback("minecraft:item.craft")
-			return true
+			return craft(inventory.ItemCraftingTable, ingredient{slot, 4})
 		}
 	case 4: // 3 Planks + 2 Sticks -> Wooden Pickaxe
 		pSlot := findItem(inventory.ItemOakPlanks, 3)
 		sSlot := findItem(280, 2)
 		if pSlot >= 0 && sSlot >= 0 {
-			_ = inv.RemoveItem(pSlot, 3)
-			_ = inv.RemoveItem(sSlot, 2)
-			inv.AddItem(inventory.ItemWoodenPickaxe, 1)
-			sound.PlayHardwareFeedback("minecraft:item.craft")
-			return true
+			return craft(inventory.ItemWoodenPickaxe, ingredient{pSlot, 3}, ingredient{sSlot, 2})
 		}
 	case 5: // 2 Planks + 1 Stick -> Wooden Sword
 		pSlot := findItem(inventory.ItemOakPlanks, 2)
 		sSlot := findItem(280, 1)
 		if pSlot >= 0 && sSlot >= 0 {
-			_ = inv.RemoveItem(pSlot, 2)
-			_ = inv.RemoveItem(sSlot, 1)
-			inv.AddItem(268, 1)
-			sound.PlayHardwareFeedback("minecraft:item.craft")
-			return true
+			return craft(268, ingredient{pSlot, 2}, ingredient{sSlot, 1})
 		}
 	case 6: // 3 Cobble + 2 Sticks -> Stone Pickaxe
 		cSlot := findItem(inventory.ItemCobblestone, 3)
 		sSlot := findItem(280, 2)
 		if cSlot >= 0 && sSlot >= 0 {
-			_ = inv.RemoveItem(cSlot, 3)
-			_ = inv.RemoveItem(sSlot, 2)
-			inv.AddItem(inventory.ItemStonePickaxe, 1)
-			sound.PlayHardwareFeedback("minecraft:item.craft")
-			c.UnlockAdvancement("minecraft:story/upgrade_tools", "装配升级")
-			return true
+			return craft(inventory.ItemStonePickaxe, ingredient{cSlot, 3}, ingredient{sSlot, 2})
 		}
 	case 7: // 8 Cobble -> Furnace
 		cSlot := findItem(inventory.ItemCobblestone, 8)
 		if cSlot >= 0 {
-			_ = inv.RemoveItem(cSlot, 8)
-			inv.AddItem(inventory.ItemFurnace, 1)
-			sound.PlayHardwareFeedback("minecraft:item.craft")
-			return true
+			return craft(inventory.ItemFurnace, ingredient{cSlot, 8})
 		}
 	}
 	return false

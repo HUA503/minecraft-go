@@ -315,3 +315,52 @@ func TestFurnaceOutputBlockedCursorDoesNotUnlockAdvancement(t *testing.T) {
 		t.Fatalf("blocked output was changed: %+v", output)
 	}
 }
+
+func TestQuickCraftDoesNotConsumeIngredientsWhenOutputCannotFit(t *testing.T) {
+	inv := &inventory.PlayerInventory{}
+	for index := range inv.Slots {
+		inv.Slots[index] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 64}
+	}
+	inv.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemOakPlanks, Count: 10}
+	inv.Slots[1] = inventory.ItemStack{ItemID: 280, Count: 10}
+	player := &sim.PlayerEntity{Inventory: inv}
+	client := &Client{player: player, advancements: make(map[string]bool)}
+	before := *inv
+
+	if client.TryQuickCraft(4) {
+		t.Fatal("quick craft succeeded although the output could not fit")
+	}
+	if *inv != before {
+		t.Fatal("failed quick craft changed inventory or consumed ingredients")
+	}
+	if client.advancements["minecraft:story/upgrade_tools"] {
+		t.Fatal("failed quick craft unlocked an advancement")
+	}
+}
+
+func TestQuickCraftStonePickaxeRecordsObtainedItemAdvancement(t *testing.T) {
+	inv := &inventory.PlayerInventory{}
+	inv.AddItem(inventory.ItemCobblestone, 3)
+	inv.AddItem(280, 2)
+	client := &Client{
+		player:       &sim.PlayerEntity{Inventory: inv},
+		advancements: make(map[string]bool),
+	}
+
+	if !client.TryQuickCraft(6) {
+		t.Fatal("quick craft failed with available ingredients and inventory space")
+	}
+	if !client.advancements["minecraft:story/upgrade_tools"] {
+		t.Fatal("crafting a stone pickaxe did not record upgrade_tools")
+	}
+	found := false
+	for _, stack := range inv.Slots {
+		if stack.ItemID == inventory.ItemStonePickaxe && stack.Count > 0 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("crafted stone pickaxe was not inserted into inventory")
+	}
+}
