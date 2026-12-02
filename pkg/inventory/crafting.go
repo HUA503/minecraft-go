@@ -24,6 +24,25 @@ func NewCraftingManager() *CraftingManager {
 }
 
 func (cm *CraftingManager) registerDefaults() {
+	// Item frames use eight sticks around leather; glow item frames combine a
+	// normal frame with a glow ink sac in any two-slot arrangement.
+	cm.Recipes = append(cm.Recipes,
+		Recipe{
+			Width: 3, Height: 3,
+			Pattern: []int32{
+				ItemStick, ItemStick, ItemStick,
+				ItemStick, 334, ItemStick, // 334 is the legacy leather item ID.
+				ItemStick, ItemStick, ItemStick,
+			},
+			Output: ItemStack{ItemID: ItemFrame, Count: 1},
+		},
+		Recipe{
+			Width: 2, Height: 2, Shapeless: true,
+			Pattern: []int32{ItemFrame, 16105}, // 16105 is the registered glow ink sac.
+			Output:  ItemStack{ItemID: ItemGlowItemFrame, Count: 1},
+		},
+	)
+
 	// Bone -> bone meal.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 1, Height: 1,

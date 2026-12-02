@@ -23,3 +23,30 @@ func TestJava263ItemFramesAreInDecorationCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestJava263ItemFrameRecipes(t *testing.T) {
+	crafting := NewCraftingManager()
+	frame, ok := crafting.MatchCrafting([]int32{
+		ItemStick, ItemStick, ItemStick,
+		ItemStick, 334, ItemStick,
+		ItemStick, ItemStick, ItemStick,
+	}, 3)
+	if !ok || frame != (ItemStack{ItemID: ItemFrame, Count: 1}) {
+		t.Fatalf("item frame recipe = %+v, matched=%v", frame, ok)
+	}
+	if _, ok := crafting.MatchCrafting([]int32{
+		ItemStick, ItemStick, ItemStick,
+		ItemStick, ItemLeatherHelmet, ItemStick,
+		ItemStick, ItemStick, ItemStick,
+	}, 3); ok {
+		t.Fatal("item frame recipe accepted armor instead of leather")
+	}
+
+	glowFrame, ok := crafting.MatchCrafting([]int32{16105, ItemFrame, 0, 0}, 2)
+	if !ok || glowFrame != (ItemStack{ItemID: ItemGlowItemFrame, Count: 1}) {
+		t.Fatalf("glow item frame recipe = %+v, matched=%v", glowFrame, ok)
+	}
+	if _, ok := crafting.MatchCrafting([]int32{16105, ItemGlowItemFrame, 0, 0}, 2); ok {
+		t.Fatal("glow item frame recipe accepted a glow frame as its base")
+	}
+}
