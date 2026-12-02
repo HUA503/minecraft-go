@@ -153,6 +153,42 @@ func TestCocoaPodPlacementGrowthHarvestAndSupportLoss(t *testing.T) {
 	}
 }
 
+func TestBoneMealAdvancesCocoaAndDoesNotConsumeOnFailure(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBoneMeal, Count: 2}
+	log, _ := inventory.ExtendedBlockByName("minecraft:jungle_log")
+	engine.SetBlock(8, 64, 8, log.RuntimeID)
+	pos := world.BlockPos{X: 8, Y: 64, Z: 7}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.CocoaPodBlockState(0, 0))
+	state, ok := engine.UseBoneMealOnCocoaPod(player.ID, pos)
+	if !ok {
+		t.Fatal("bone meal did not advance supported cocoa pod")
+	}
+	if _, age, valid := inventory.CocoaPodStateProperties(state); !valid || age != 1 {
+		t.Fatalf("bone-mealed cocoa state age = %d, valid=%v; want age 1", age, valid)
+	}
+	if player.Inventory.Slots[0].Count != 1 {
+		t.Fatalf("bone meal count after growth = %d, want 1", player.Inventory.Slots[0].Count)
+	}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.CocoaPodBlockState(0, 2))
+	if _, ok := engine.UseBoneMealOnCocoaPod(player.ID, pos); ok {
+		t.Fatal("bone meal grew an already mature cocoa pod")
+	}
+	if player.Inventory.Slots[0].Count != 1 {
+		t.Fatalf("failed mature growth consumed bone meal; count=%d", player.Inventory.Slots[0].Count)
+	}
+	engine.SetBlock(8, 64, 8, inventory.ItemDirt)
+	if _, ok := engine.UseBoneMealOnCocoaPod(player.ID, pos); ok {
+		t.Fatal("bone meal grew unsupported cocoa pod")
+	}
+	if player.Inventory.Slots[0].Count != 1 {
+		t.Fatalf("failed unsupported growth consumed bone meal; count=%d", player.Inventory.Slots[0].Count)
+	}
+}
+
 func TestCarrotPotatoAndBeetrootCropLoop(t *testing.T) {
 	for _, kind := range []inventory.CropKind{inventory.CropCarrot, inventory.CropPotato, inventory.CropBeetroot} {
 		t.Run(map[inventory.CropKind]string{inventory.CropCarrot: "carrot", inventory.CropPotato: "potato", inventory.CropBeetroot: "beetroot"}[kind], func(t *testing.T) {

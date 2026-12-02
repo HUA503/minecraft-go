@@ -56,6 +56,45 @@ func (e *Engine) UseCocoaBeansOnLog(playerID int32, logPos world.BlockPos, face 
 	return podPos, e.getBlockLocked(podPos.X, podPos.Y, podPos.Z) == state
 }
 
+// UseBoneMealOnCocoaPod advances a supported pod by one age and only consumes
+// bone meal when the pod can grow.
+func (e *Engine) UseBoneMealOnCocoaPod(playerID int32, pos world.BlockPos) (int32, bool) {
+	if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return 0, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil || e.World[pos.ToChunkPos()] == nil {
+		return 0, false
+	}
+	facing, age, ok := inventory.CocoaPodStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !ok || age >= 2 {
+		return 0, false
+	}
+	offset := cocoaFacingOffsets[facing]
+	if !inventory.IsCocoaSupportBlock(e.getBlockLocked(pos.X-offset.X, pos.Y-offset.Y, pos.Z-offset.Z)) {
+		return 0, false
+	}
+	slotIndex := player.Inventory.SelectedHotbar
+	if slotIndex < 0 || slotIndex >= len(player.Inventory.Slots) {
+		return 0, false
+	}
+	slot := &player.Inventory.Slots[slotIndex]
+	if slot.ItemID != inventory.ItemBoneMeal || slot.Count < 1 {
+		return 0, false
+	}
+	state := inventory.CocoaPodBlockState(facing, age+1)
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, state)
+	if player.GameMode != 1 {
+		slot.Count--
+		if slot.Count == 0 {
+			*slot = inventory.ItemStack{}
+		}
+	}
+	return state, true
+}
+
 func (e *Engine) randomTickCocoaPodLocked(pos world.BlockPos, state int32) bool {
 	facing, age, ok := inventory.CocoaPodStateProperties(state)
 	if !ok {

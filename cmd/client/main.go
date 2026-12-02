@@ -3822,7 +3822,15 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 	if sel.ItemID == inventory.ItemBoneMeal {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
-			if c.engine.UseBoneMealOnShelfMushroom(c.player.ID, c.targetedPos) {
+			if newState, ok := c.engine.UseBoneMealOnCocoaPod(c.player.ID, c.targetedPos); ok {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				c.spawnBlockDebris(c.targetedPos, newState, 6)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+				}
+				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
+				c.placeCooldown = 0.3
+			} else if c.engine.UseBoneMealOnShelfMushroom(c.player.ID, c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				c.spawnBlockDebris(c.targetedPos, inventory.ItemShelfMushroom, 6)
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
