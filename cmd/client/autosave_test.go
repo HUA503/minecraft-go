@@ -76,6 +76,21 @@ func TestAutosavePanicIsVisibleAndRecorded(t *testing.T) {
 	}
 }
 
+func TestNormalClientExitWritesCrashLogMarker(t *testing.T) {
+	configRoot := t.TempDir()
+	t.Setenv("APPDATA", configRoot)
+
+	recordClientNormalExit()
+
+	contents, err := os.ReadFile(filepath.Join(configRoot, "minecraft-go", "crash.log"))
+	if err != nil {
+		t.Fatalf("read crash log: %v", err)
+	}
+	if !strings.Contains(string(contents), "CLIENT SHUTDOWN (normal)") {
+		t.Fatalf("crash log missing normal shutdown marker: %s", contents)
+	}
+}
+
 func TestBackgroundTaskPanicIsRecordedAndReturned(t *testing.T) {
 	configRoot := t.TempDir()
 	t.Setenv("APPDATA", configRoot)

@@ -6487,6 +6487,7 @@ func main() {
 		fps := 1000.0 / elapsed.Seconds()
 		mspt := elapsed.Seconds() * 1000.0 / 1000.0
 		log.Printf("[Benchmark] Completed: %.2f FPS, %.3f ms/frame", fps, mspt)
+		recordClientNormalExit()
 		return
 	}
 
@@ -6506,6 +6507,7 @@ func main() {
 			client.StartSingleplayerWorld("cli_world", true, 12345, "CLI World", 0)
 		}
 		runInteractiveLoop(client)
+		recordClientNormalExit()
 		return
 	}
 
@@ -6513,6 +6515,11 @@ func main() {
 		log.Printf("[Client] Graphical client stopped after a panic: %v", err)
 		os.Exit(1)
 	}
+	recordClientNormalExit()
+}
+
+func recordClientNormalExit() {
+	writeCrashLog("CLIENT SHUTDOWN (normal)")
 }
 
 // configureRuntimeCrashOutput mirrors otherwise-unhandled runtime panics and
