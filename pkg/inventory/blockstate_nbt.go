@@ -78,6 +78,8 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		}
 	} else if axis, exists := IronChainStateProperties(state); exists && state != ItemIronChain {
 		put("axis", [...]string{"y", "x", "z"}[axis])
+	} else if axis, exists := CopperChainStateProperties(state); exists && state != ItemCopperChain {
+		put("axis", [...]string{"y", "x", "z"}[axis])
 	} else if item, facing, upsideDown, exists := StairStateProperties(state); exists && state != item {
 		name, ok = ItemRegistryName(item)
 		put("facing", face(int(facing)))
@@ -244,6 +246,12 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		hanging, hangingOK := parseBool("hanging")
 		waterlogged, waterloggedOK := parseBool("waterlogged")
 		return LanternBlockState(itemID, hanging, waterlogged), hangingOK && waterloggedOK && stateProps("hanging", "waterlogged")
+	}
+	if itemID == ItemCopperChain {
+		axisNames := map[string]int{"y": 0, "x": 1, "z": 2}
+		axis, valid := axisNames[get("axis", "y")]
+		state, axisValid := CopperChainBlockState(axis)
+		return state, valid && axisValid && stateProps("axis")
 	}
 
 	if itemID == 60 && name == "minecraft:farmland" {

@@ -68,6 +68,7 @@ const (
 	ItemLantern               int32 = 16517
 	ItemSoulLantern           int32 = 16518
 	ItemCopperLantern         int32 = 16519
+	ItemCopperChain           int32 = 16520
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -216,6 +217,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, woodTrapdoorBlockDefinitions()...)
 	definitions = append(definitions, ironTrapdoorDefinition())
 	definitions = append(definitions, ironChainDefinition())
+	definitions = append(definitions, copperChainDefinition())
 	definitions = append(definitions, ControlBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
@@ -1357,6 +1359,11 @@ func IsPaneBlock(runtimeID int32) bool {
 
 func IsIronChainBlock(runtimeID int32) bool {
 	_, ok := IronChainStateProperties(runtimeID)
+	return ok
+}
+
+func IsCopperChainBlock(runtimeID int32) bool {
+	_, ok := CopperChainStateProperties(runtimeID)
 	return ok
 }
 
