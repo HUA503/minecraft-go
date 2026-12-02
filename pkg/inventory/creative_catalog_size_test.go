@@ -85,6 +85,12 @@ func TestNaturalSeedItemsAreCataloguedWithVanillaNames(t *testing.T) {
 			t.Errorf("Natural item %s mapping = %#v, max stack=%d; want runtime ID %d and stack size 64", name, matches, GetMaxStackSize(id), id)
 		}
 	}
+	for _, id := range []int32{ItemBrownMushroomBlock, ItemRedMushroomBlock} {
+		minimum, maximum := BlockDropCountRange(id)
+		if minimum != 0 || maximum != 2 {
+			t.Errorf("giant mushroom block %d drop range = %d..%d, want 0..2 mushrooms", id, minimum, maximum)
+		}
+	}
 }
 
 func TestNaturalSolidBlockFamiliesAreCatalogued(t *testing.T) {

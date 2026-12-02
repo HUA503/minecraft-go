@@ -1444,7 +1444,7 @@ func BlockDropCountRange(blockID int32) (int, int) {
 		if definition.DropsNothing {
 			return 0, 0
 		}
-		if definition.DropCountMin > 0 && definition.DropCountMax >= definition.DropCountMin {
+		if definition.DropCountMax > definition.DropCountMin || definition.DropCountMin > 0 {
 			return definition.DropCountMin, definition.DropCountMax
 		}
 	}
