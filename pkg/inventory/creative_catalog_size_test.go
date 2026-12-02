@@ -37,18 +37,22 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 }
 
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
-	total, missing := 0, 0
+	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
 		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 25, CreativeFunctional: 97,
 		CreativeRedstone: 30, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
+	}
+	wantFamilySelectors := map[CreativeCategory]int{
+		CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 2,
+		CreativeRedstone: 1, CreativeFood: 3,
 	}
 	for _, category := range []CreativeCategory{
 		CreativeBlocks, CreativeDecoration, CreativeNatural, CreativeFunctional,
 		CreativeRedstone, CreativeTools, CreativeCombat, CreativeFood, CreativeMaterials, CreativeSpawnEggs,
 	} {
 		catalog := CreativeCatalog(category)
-		categoryMissing := 0
+		categoryMissing, categoryFamilies := 0, 0
 		for _, name := range vanillaCreativeTabOrder[category] {
 			total++
 			found := false
@@ -60,15 +64,62 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			}
 			if !found {
 				categoryMissing++
+				if isCreativeFamilySelector(name) {
+					categoryFamilies++
+				}
 			}
 		}
 		missing += categoryMissing
+		familySelectors += categoryFamilies
 		if categoryMissing != wantUnmatched[category] {
 			t.Errorf("category %d has %d unmapped direct references, want %d", category, categoryMissing, wantUnmatched[category])
+		}
+		if categoryFamilies != wantFamilySelectors[category] {
+			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
 	if total != 1545 || missing != 166 {
 		t.Errorf("direct creative tab references=%d unmatched=%d, want 1545 references and 166 unmapped", total, missing)
+	}
+	if familySelectors != 16 || missing-familySelectors != 150 {
+		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 166/16/150", missing, familySelectors, missing-familySelectors)
+	}
+}
+
+func isCreativeFamilySelector(name string) bool {
+	switch name {
+	case "minecraft:wool", "minecraft:wool_stairs", "minecraft:carpet", "minecraft:dyed_terracotta",
+		"minecraft:concrete", "minecraft:concrete_stairs", "minecraft:concrete_powder", "minecraft:glazed_terracotta",
+		"minecraft:dyed_shulker_box", "minecraft:banner",
+		"minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion":
+		return true
+	default:
+		return false
+	}
+}
+
+func TestCreativeColorFamiliesHaveAllSixteenConcreteVariants(t *testing.T) {
+	families := []struct {
+		category CreativeCategory
+		suffix   string
+	}{
+		{CreativeDecoration, "_wool"}, {CreativeDecoration, "_wool_stairs"},
+		{CreativeDecoration, "_carpet"}, {CreativeDecoration, "_terracotta"},
+		{CreativeDecoration, "_concrete"}, {CreativeDecoration, "_concrete_stairs"},
+		{CreativeDecoration, "_concrete_powder"}, {CreativeDecoration, "_glazed_terracotta"},
+		{CreativeRedstone, "_wool"},
+	}
+	for _, family := range families {
+		catalog := make(map[string]struct{})
+		for _, item := range CreativeCatalog(family.category) {
+			catalog[creativeItemRegistryName(item.ID)] = struct{}{}
+		}
+		for _, color := range cushionColors {
+			name := "minecraft:" + color.name + family.suffix
+			if _, ok := catalog[name]; !ok {
+				t.Errorf("creative category %d is missing expanded family variant %s", family.category, name)
+			}
+		}
 	}
 }
 

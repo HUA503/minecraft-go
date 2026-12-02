@@ -129,6 +129,21 @@ func buildCreativeCatalog(category CreativeCategory) []CreativeItem {
 			byRegistryName[creativeItemRegistryName(item.ID)] = item
 		}
 		for _, registryName := range vanillaCreativeTabOrder[category] {
+			if variants := creativeFamilyVariantRegistryNames(registryName); len(variants) > 0 {
+				for _, variant := range variants {
+					item, ok := byRegistryName[variant]
+					if !ok {
+						continue
+					}
+					if _, alreadyIncluded := included[item.ID]; alreadyIncluded {
+						continue
+					}
+					item.Category = category
+					filtered = append(filtered, item)
+					included[item.ID] = struct{}{}
+				}
+				continue
+			}
 			item, ok := byRegistryName[registryName]
 			if !ok {
 				continue
@@ -144,6 +159,31 @@ func buildCreativeCatalog(category CreativeCategory) []CreativeItem {
 	}
 	sortCreativeItemsByVanillaOrder(items, category == CreativeAll)
 	return items
+}
+
+// creativeFamilyVariantRegistryNames expands Java creative-tab selectors into
+// the concrete registry entries that the game inserts for dynamic item families.
+func creativeFamilyVariantRegistryNames(selector string) []string {
+	suffix, ok := map[string]string{
+		"minecraft:wool":              "_wool",
+		"minecraft:wool_stairs":       "_wool_stairs",
+		"minecraft:carpet":            "_carpet",
+		"minecraft:dyed_terracotta":   "_terracotta",
+		"minecraft:concrete":          "_concrete",
+		"minecraft:concrete_stairs":   "_concrete_stairs",
+		"minecraft:concrete_powder":   "_concrete_powder",
+		"minecraft:glazed_terracotta": "_glazed_terracotta",
+		"minecraft:dyed_shulker_box":  "_shulker_box",
+		"minecraft:banner":            "_banner",
+	}[selector]
+	if !ok {
+		return nil
+	}
+	variants := make([]string, 0, len(cushionColors))
+	for _, color := range cushionColors {
+		variants = append(variants, "minecraft:"+color.name+suffix)
+	}
+	return variants
 }
 
 func dedupeCreativeItemsByRegistryName(items []CreativeItem) []CreativeItem {
