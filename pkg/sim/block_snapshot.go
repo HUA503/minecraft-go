@@ -18,6 +18,29 @@ type SectionBlockSnapshot struct {
 	blocks  [sectionSnapshotWidth * sectionSnapshotWidth * sectionSnapshotWidth]int32
 }
 
+// SectionIsEmpty reports whether the loaded section at the aligned world-space
+// origin contains only air. Empty sections cannot contribute mesh geometry, so
+// callers can skip allocating and copying a block snapshot altogether.
+func (e *Engine) SectionIsEmpty(originX, originY, originZ int32) bool {
+	if e == nil || originX&15 != 0 || originY&15 != 0 || originZ&15 != 0 ||
+		originY < world.MinWorldY || originY+15 > world.MaxWorldY {
+		return true
+	}
+	sectionIndex := (world.BlockPos{Y: originY}).ToSectionY()
+	if sectionIndex < 0 || sectionIndex >= world.NumSections {
+		return true
+	}
+	chunkPos := (world.BlockPos{X: originX, Z: originZ}).ToChunkPos()
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	chunk := e.World[chunkPos]
+	if chunk == nil {
+		return true
+	}
+	section := chunk.Sections[sectionIndex]
+	return section == nil || section.IsEmpty()
+}
+
 // GetBlock returns a block from the captured section and its neighbor border.
 // Coordinates outside the snapshot are treated as air.
 func (s *SectionBlockSnapshot) GetBlock(x, y, z int32) int32 {

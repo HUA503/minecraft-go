@@ -44,3 +44,24 @@ func TestSnapshotSectionBlocksTreatsWorldBoundsAsAir(t *testing.T) {
 		t.Fatalf("block below world minimum=%d, want air", got)
 	}
 }
+
+func TestSectionIsEmptyTracksLoadedSectionMutations(t *testing.T) {
+	engine := NewEngine()
+	originY := int32(64)
+	if !engine.SectionIsEmpty(0, originY, 0) {
+		t.Fatal("missing chunk section should be empty")
+	}
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunkInDimension(0, world.ChunkPos{}, chunk)
+	if !engine.SectionIsEmpty(0, originY, 0) {
+		t.Fatal("new chunk section should be empty")
+	}
+	engine.SetBlock(0, originY, 0, 1)
+	if engine.SectionIsEmpty(0, originY, 0) {
+		t.Fatal("section with a non-air block should not be empty")
+	}
+	engine.SetBlock(0, originY, 0, 0)
+	if !engine.SectionIsEmpty(0, originY, 0) {
+		t.Fatal("section should become empty after removing its last block")
+	}
+}

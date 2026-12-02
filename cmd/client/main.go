@@ -273,6 +273,9 @@ func buildSectionMeshSafely(engine *sim.Engine, key [3]int32) (mesh *render.Mesh
 		}
 	}()
 	originX, originY, originZ := key[0]*16, key[1]*16, key[2]*16
+	if engine.SectionIsEmpty(originX, originY, originZ) {
+		return &render.Mesh{}
+	}
 	blocks := engine.SnapshotSectionBlocks(originX, originY, originZ)
 	return render.BuildSectionMesh(blocks.GetBlock, originX, originY, originZ)
 }
