@@ -117,6 +117,8 @@ func TestChunkUsesPalettedNBTAndRetainsLegacyReads(t *testing.T) {
 	chunk := NewChunk(ChunkPos{})
 	chunk.SetBlock(1, 64, 2, 1)
 	chunk.SetBlock(3, 64, 2, 2)
+	chunk.SetBlock(5, 64, 2, inventory.FluidBlockState(false, 5))
+	chunk.SetBlock(7, 64, 2, inventory.FluidBlockState(true, 12))
 	chunk.SetBiome(1, 64, 2, 4)
 
 	root := chunk.ToNBT()
@@ -148,11 +150,17 @@ func TestChunkUsesPalettedNBTAndRetainsLegacyReads(t *testing.T) {
 	if got := reloaded.GetBlock(3, 64, 2); got != 2 {
 		t.Fatalf("second runtime block ID = %d, want 2", got)
 	}
+	if got := reloaded.GetBlock(5, 64, 2); got != inventory.FluidBlockState(false, 5) {
+		t.Fatalf("water level after NBT round trip = %d", got)
+	}
+	if got := reloaded.GetBlock(7, 64, 2); got != inventory.FluidBlockState(true, 12) {
+		t.Fatalf("lava level after NBT round trip = %d", got)
+	}
 	if got := reloaded.GetBiome(1, 64, 2); got != 4 {
 		t.Fatalf("biome ID = %d, want 4", got)
 	}
-	if got := reloaded.Sections[BlockPos{Y: 64}.ToSectionY()].NonAirCount; got != 2 {
-		t.Fatalf("decoded section non-air count = %d, want 2", got)
+	if got := reloaded.Sections[BlockPos{Y: 64}.ToSectionY()].NonAirCount; got != 4 {
+		t.Fatalf("decoded section non-air count = %d, want 4", got)
 	}
 
 	// Previously written project saves used PascalCase integer arrays. Keep

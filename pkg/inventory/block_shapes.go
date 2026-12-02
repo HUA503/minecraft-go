@@ -347,7 +347,10 @@ func PaneBoxesAt(x, y, z int32, getBlock func(int32, int32, int32) int32) []Bloc
 		return boxes
 	}
 	connects := func(id int32) bool {
-		if id == 0 || id == 8 || id == 9 || id == 10 || id == 11 || id == 31 || id == 32 || id == 37 || id == 38 || id == 50 || id == 65 || id == 83 || id == 10063 || id == 10100 {
+		if _, _, isFluid := FluidStateProperties(id); isFluid {
+			return false
+		}
+		if id == 0 || id == 31 || id == 32 || id == 37 || id == 38 || id == 50 || id == 65 || id == 83 || id == 10063 || id == 10100 {
 			return false
 		}
 		return true
@@ -499,6 +502,12 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if lava, _, ok := FluidStateProperties(blockID); ok {
+		if lava {
+			return 10
+		}
+		return 8
+	}
 	if IsCocoaPod(blockID) {
 		return ItemCocoaBeans
 	}

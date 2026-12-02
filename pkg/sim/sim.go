@@ -172,6 +172,7 @@ type Engine struct {
 	furnaces              map[FurnaceKey]*inventory.FurnaceBlockEntity
 	buttonReleaseAt       map[world.BlockPos]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
+	fluidTicks            [3]map[world.BlockPos]int64
 	pressurePlatePowered  map[world.BlockPos]struct{}
 	IsPaused              bool
 	Difficulty            int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
@@ -209,6 +210,7 @@ func NewEngine() *Engine {
 	eng.DimensionWorlds[2] = make(map[world.ChunkPos]*world.Chunk)
 	for dim := range eng.concretePowderTicks {
 		eng.concretePowderTicks[dim] = make(map[world.BlockPos]struct{})
+		eng.fluidTicks[dim] = make(map[world.BlockPos]int64)
 	}
 	return eng
 }
@@ -956,6 +958,7 @@ func (e *Engine) LoadChunkInDimension(dim int, cp world.ChunkPos, c *world.Chunk
 	if chunks[cp] == nil {
 		chunks[cp] = c
 		e.scheduleConcretePowderChunkLocked(dim, c)
+		e.scheduleFluidChunkLocked(dim, c)
 	}
 }
 
@@ -993,6 +996,7 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 		chunks[cp] = c
 	}
 	e.scheduleConcretePowderChunkLocked(dim, chunks[cp])
+	e.scheduleFluidChunkLocked(dim, chunks[cp])
 }
 
 func (e *Engine) GetChunk(cp world.ChunkPos) *world.Chunk {
@@ -1058,6 +1062,7 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 			chunks[cp] = loaded
 			chunk = loaded
 			e.scheduleConcretePowderChunkLocked(dim, loaded)
+			e.scheduleFluidChunkLocked(dim, loaded)
 		}
 	}
 	e.mu.Unlock()
@@ -1176,6 +1181,7 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	}
 	chunk.SetBlock(x, y, z, state)
 	pos := world.BlockPos{X: x, Y: y, Z: z}
+	e.scheduleFluidAtAndAroundLocked(e.CurrentDimension, pos)
 	if dim := e.CurrentDimension; dim >= 0 && dim < len(e.concretePowderTicks) {
 		delete(e.concretePowderTicks[dim], pos)
 		if inventory.IsConcretePowderBlock(state) {
@@ -1233,7 +1239,7 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 	if inventory.IsConcretePowderBlock(state) {
 		pos := world.BlockPos{X: x, Y: y, Z: z}
 		oldState := e.getBlockLocked(x, y, z)
-		if oldState == 8 || oldState == 9 {
+		if inventory.IsWaterBlock(oldState) {
 			effectiveState, _ = inventory.ConcretePowderHardenedBlock(state)
 		} else if concreteState, touchesWater := e.concretePowderWaterContactLocked(pos, state); touchesWater {
 			effectiveState = concreteState
@@ -1972,12 +1978,12 @@ func (e *Engine) removeUnsupportedCeilingPlantBelow(pos world.BlockPos) int32 {
 }
 
 func (e *Engine) hasWaterAtOrAdjacent(pos world.BlockPos, targetBlock int32) bool {
-	if targetBlock == 8 || targetBlock == 9 {
+	if inventory.IsWaterBlock(targetBlock) {
 		return true
 	}
 	for _, offset := range [6][3]int32{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}} {
 		neighbor := e.GetBlock(pos.X+offset[0], pos.Y+offset[1], pos.Z+offset[2])
-		if neighbor == 8 || neighbor == 9 {
+		if inventory.IsWaterBlock(neighbor) {
 			return true
 		}
 	}
@@ -2644,7 +2650,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	by := int32(math.Floor(resolvedPos.Y))
 	bz := int32(math.Floor(resolvedPos.Z))
 	bFeet := e.GetBlock(bx, by, bz)
-	inLiquid := bFeet == 8 || bFeet == 9 || bFeet == 10 || bFeet == 11
+	_, _, inLiquid := inventory.FluidStateProperties(bFeet)
 
 	e.mu.Lock()
 	if p, ok := e.Players[id]; ok && p.IsAlive {
@@ -2981,6 +2987,7 @@ func (e *Engine) Tick() {
 	}
 
 	// Random block ticks are applied only to already loaded chunks near players.
+	e.tickFluidBlocksLocked()
 	e.tickRandomBlocksLocked()
 	e.tickConcretePowderLocked()
 

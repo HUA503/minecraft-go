@@ -2524,7 +2524,7 @@ func (c *Client) checkWaterState() (inWater bool, atSurface bool) {
 	pz := c.player.Position.Z
 
 	isWater := func(b int32) bool {
-		return b == 8 || b == 9
+		return inventory.IsWaterBlock(b)
 	}
 
 	bx := int32(math.Floor(px))
@@ -2939,7 +2939,7 @@ func (c *Client) UpdateRaycastTarget() {
 
 	getTargetBlock := func(x, y, z int32) int32 {
 		b := c.engine.GetBlockIfLoaded(x, y, z)
-		if b == 8 || b == 9 || b == 10 || b == 11 {
+		if _, _, isFluid := inventory.FluidStateProperties(b); isFluid {
 			return 0
 		}
 		return b
@@ -3544,7 +3544,7 @@ func (c *Client) PlaceBlockInFront() bool {
 
 	getTargetBlock := func(x, y, z int32) int32 {
 		b := c.engine.GetBlockIfLoaded(x, y, z)
-		if b == 8 || b == 9 || b == 10 || b == 11 {
+		if _, _, isFluid := inventory.FluidStateProperties(b); isFluid {
 			return 0
 		}
 		return b
@@ -4401,7 +4401,7 @@ func (c *Client) RenderFrame() {
 		camEyeBlock := c.engine.GetBlockIfLoaded(bx, by, bz)
 		aboveEyeBlock := c.engine.GetBlockIfLoaded(bx, by+1, bz)
 		// Truly submerged: block at eye is water AND block above eye is water, or eye is deeply submerged (not skimming air surface)
-		if (camEyeBlock == 8 || camEyeBlock == 9) && (aboveEyeBlock == 8 || aboveEyeBlock == 9 || c.camera.Y-float64(by) < 0.75) {
+		if inventory.IsWaterBlock(camEyeBlock) && (inventory.IsWaterBlock(aboveEyeBlock) || c.camera.Y-float64(by) < 0.75) {
 			c.framebuf.DrawUnderwaterOverlay()
 		}
 	}

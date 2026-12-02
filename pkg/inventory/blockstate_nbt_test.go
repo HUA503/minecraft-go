@@ -25,6 +25,14 @@ func TestBlockStateNBTPropertyRoundTrip(t *testing.T) {
 		state int32
 	}{
 		{"farmland moisture", FarmlandBlockState(7)},
+		{"source water", FluidBlockState(false, 0)},
+		{"level-one water", FluidBlockState(false, 1)},
+		{"falling water", FluidBlockState(false, 8)},
+		{"maximum-level water", FluidBlockState(false, 15)},
+		{"source lava", FluidBlockState(true, 0)},
+		{"level-one lava", FluidBlockState(true, 1)},
+		{"falling lava", FluidBlockState(true, 8)},
+		{"maximum-level lava", FluidBlockState(true, 15)},
 		{"carrot age", CropBlockState(CropCarrot, 3)},
 		{"stair facing and half", stair},
 		{"slab half", slab},
@@ -48,6 +56,24 @@ func TestBlockStateNBTPropertyRoundTrip(t *testing.T) {
 				t.Fatalf("state round trip = (%d,%v), want (%d,true); name=%s properties=%v", got, ok, tc.state, registryName, properties)
 			}
 		})
+	}
+}
+
+func TestFluidRuntimeStatesRetainKindAndLevel(t *testing.T) {
+	for _, lava := range []bool{false, true} {
+		for level := 0; level <= 15; level++ {
+			state := FluidBlockState(lava, level)
+			gotLava, gotLevel, ok := FluidStateProperties(state)
+			if !ok || gotLava != lava || gotLevel != level {
+				t.Fatalf("fluid state %d = (%t,%d,%t), want (%t,%d,true)", state, gotLava, gotLevel, ok, lava, level)
+			}
+			if IsWaterBlock(state) == lava || IsLavaBlock(state) != lava {
+				t.Fatalf("fluid predicates mismatch for lava=%t level=%d state=%d", lava, level, state)
+			}
+		}
+	}
+	if FluidBlockState(false, 16) != 0 || FluidBlockState(true, -1) != 0 {
+		t.Fatal("invalid fluid levels must not produce runtime IDs")
 	}
 }
 

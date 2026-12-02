@@ -887,9 +887,10 @@ func TestWaterInternalFaceCullingAndDepthStability(t *testing.T) {
 	}
 
 	mesh := BuildSectionMesh(getBlock, 0, 0, 0)
-	// Two cubes with 1 shared culled face = 10 faces = 40 vertices
-	if len(mesh.Vertices) != 40 {
-		t.Fatalf("expected 40 vertices for two adjacent water blocks with internal face culled, got %d", len(mesh.Vertices))
+	// The level-one flowing block is lower than its source neighbor, so the
+	// mesh keeps only the exposed 1/9-high strip between their surfaces.
+	if len(mesh.Vertices) != 44 {
+		t.Fatalf("expected 44 vertices for two adjacent water blocks and one exposed level strip, got %d", len(mesh.Vertices))
 	}
 
 	// 2. Translucent water depth buffer test

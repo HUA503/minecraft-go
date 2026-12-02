@@ -30,7 +30,7 @@ func (e *Engine) tickConcretePowderLocked() {
 			continue
 		}
 		belowID := e.getBlockLocked(below.X, below.Y, below.Z)
-		if belowID == 8 || belowID == 9 {
+		if inventory.IsWaterBlock(belowID) {
 			concreteID, _ := inventory.ConcretePowderHardenedBlock(blockID)
 			e.setBlockLocked(pos.X, pos.Y, pos.Z, concreteID)
 			continue

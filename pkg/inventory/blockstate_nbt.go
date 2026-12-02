@@ -9,6 +9,13 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if lava, level, ok := FluidStateProperties(state); ok {
+		name := "minecraft:water"
+		if lava {
+			name = "minecraft:lava"
+		}
+		return name, map[string]string{"level": strconv.Itoa(level)}, true
+	}
 	itemID := BlockItemForState(state)
 	name, ok := ItemRegistryName(itemID)
 	if kind, _, exists := CropStateProperties(state); exists {
@@ -138,6 +145,20 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:water" || name == "minecraft:lava" {
+		level := 0
+		if text, exists := props["level"]; exists {
+			parsed, err := strconv.Atoi(text)
+			if err != nil {
+				return 0, false
+			}
+			level = parsed
+		}
+		if level < 0 || level > 15 || !onlyBlockStateProperties(props, "level") {
+			return 0, false
+		}
+		return FluidBlockState(name == "minecraft:lava", level), true
+	}
 	if name == "minecraft:cocoa" {
 		facingNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
 		facing, facingOK := facingNames[props["facing"]]

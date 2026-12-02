@@ -3,6 +3,7 @@ package fluid
 import (
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
 
@@ -18,8 +19,32 @@ func TestFluidDownwardFlow(t *testing.T) {
 	sim.SpreadStep(0, 10, 0, FluidWater)
 
 	// Block below (0, 9, 0) should become flowing water
-	if b := getter(0, 9, 0); b != gen.BlockFlowingWater {
+	if b := getter(0, 9, 0); b != inventory.FluidBlockState(false, 8) {
 		t.Fatalf("expected downward flowing water at (0, 9, 0), got %d", b)
+	}
+}
+
+func TestHorizontalFlowCarriesAndStopsAtVanillaLevel(t *testing.T) {
+	blocks := make(map[[3]int32]int32)
+	getter := func(x, y, z int32) int32 { return blocks[[3]int32{x, y, z}] }
+	setter := func(x, y, z int32, id int32) { blocks[[3]int32{x, y, z}] = id }
+	sim := NewSimulator(getter, setter)
+	for x := int32(-1); x <= 10; x++ {
+		setter(x, 9, 0, gen.BlockStone)
+	}
+	setter(0, 10, 0, gen.BlockWater)
+	sim.SpreadStep(0, 10, 0, FluidWater)
+	if got := getter(1, 10, 0); got != inventory.FluidBlockState(false, 1) {
+		t.Fatalf("first horizontal flow level = %d, want level 1", got)
+	}
+	sim.SpreadStep(1, 10, 0, FluidWater)
+	if got := getter(2, 10, 0); got != inventory.FluidBlockState(false, 2) {
+		t.Fatalf("second horizontal flow level = %d, want level 2", got)
+	}
+	setter(8, 10, 0, inventory.FluidBlockState(false, 7))
+	sim.SpreadStep(8, 10, 0, FluidWater)
+	if got := getter(9, 10, 0); got != 0 {
+		t.Fatalf("level 7 fluid spread horizontally to level %d, want no further flow", got)
 	}
 }
 

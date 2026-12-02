@@ -215,7 +215,7 @@ func (m *MobEntity) TickMob(engine *Engine) {
 				break
 			}
 		}
-		inLiquid := engine.GetBlock(footX, footY, footZ) == 8 || engine.GetBlock(footX, footY, footZ) == 9
+		inLiquid := inventory.IsWaterBlock(engine.GetBlock(footX, footY, footZ))
 		if underSky && !inLiquid {
 			m.BurningTicks = 20
 			if engine.TickCount%20 == 0 {
@@ -703,7 +703,7 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 	footY := int32(math.Floor(m.Position.Y))
 	footZ := int32(math.Floor(m.Position.Z))
 	b := engine.GetBlock(footX, footY, footZ)
-	if b == 8 || b == 9 {
+	if inventory.IsWaterBlock(b) {
 		m.Health -= 2.0
 		m.HurtTime = 10
 		m.LastHurtTime = time.Now()

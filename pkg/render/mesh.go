@@ -53,6 +53,9 @@ var NeighborOffsets = [6][3]int32{
 
 // IsOpaqueCube returns whether a block is a solid, fully opaque 1x1x1 cube that hides neighbor faces.
 func IsOpaqueCube(blockID int32) bool {
+	if _, _, isFluid := inventory.FluidStateProperties(blockID); isFluid {
+		return false
+	}
 	if inventory.IsCrop(blockID) || inventory.IsFarmland(blockID) {
 		return false
 	}
@@ -98,11 +101,14 @@ func IsOpaqueCube(blockID int32) bool {
 // IsTranslucentBlock identifies blocks that must be sorted and blended after
 // opaque terrain. Cutout textures such as leaves stay in the opaque pass.
 func IsTranslucentBlock(blockID int32) bool {
+	if inventory.IsWaterBlock(blockID) {
+		return true
+	}
 	if inventory.IsStainedGlassBlock(blockID) || inventory.IsTintedGlassBlock(blockID) || inventory.IsGlassPaneBlock(blockID) {
 		return true
 	}
 	switch blockID {
-	case 8, 9, 20, 90: // Water, still water, glass, nether portal
+	case 20, 90: // Glass, nether portal
 		return true
 	default:
 		return false
@@ -110,33 +116,54 @@ func IsTranslucentBlock(blockID int32) bool {
 }
 
 func isFluidBlock(blockID int32) bool {
-	return blockID >= 8 && blockID <= 11
+	_, _, ok := inventory.FluidStateProperties(blockID)
+	return ok
 }
 
 func sameFluid(blockA, blockB int32) bool {
-	return (blockA == 8 || blockA == 9) && (blockB == 8 || blockB == 9) ||
-		(blockA == 10 || blockA == 11) && (blockB == 10 || blockB == 11)
+	lavaA, _, okA := inventory.FluidStateProperties(blockA)
+	lavaB, _, okB := inventory.FluidStateProperties(blockB)
+	return okA && okB && lavaA == lavaB
 }
 
 func addFluidBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
-	const surface = float32(8.0 / 9.0)
 	fy := float32(y)
-	height := surface
-	if sameFluid(blockID, getBlock(x, y+1, z)) {
-		height = 1
-	}
+	height := fluidSurfaceHeight(blockID, getBlock(x, y+1, z))
 	for face, offset := range NeighborOffsets {
 		neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
-		if isOpaque(neighbor) || sameFluid(blockID, neighbor) {
+		if isOpaque(neighbor) {
 			continue
+		}
+		neighborFluid := sameFluid(blockID, neighbor)
+		if neighborFluid && (face == 2 || face == 3) {
+			continue
+		}
+		neighborHeight := float32(0)
+		if neighborFluid {
+			neighborHeight = fluidSurfaceHeight(neighbor, getBlock(x+offset[0], y+1, z+offset[2]))
+			if neighborHeight >= height {
+				continue
+			}
 		}
 		base := len(mesh.Vertices)
 		addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
 		for i := base; i < len(mesh.Vertices); i++ {
 			vertex := &mesh.Vertices[i]
-			vertex.Y = fy + (vertex.Y-fy)*height
+			if vertex.Y == fy+1 {
+				vertex.Y = fy + height
+			} else if neighborFluid {
+				vertex.Y = fy + neighborHeight
+			}
 		}
 	}
+}
+
+func fluidSurfaceHeight(state, above int32) float32 {
+	_, level, ok := inventory.FluidStateProperties(state)
+	if !ok || sameFluid(state, above) || level >= 8 {
+		return 1
+	}
+	return 1 - float32(level+1)/9
 }
 
 // IsFoliage returns true if the block is rendered as crossed diagonal quads.
@@ -287,8 +314,8 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 						continue
 					}
 					// Internal face culling between transparent/translucent blocks (both water blocks 8 and 9 cull mutually)
-					isWaterA := (blockID == 8 || blockID == 9)
-					isWaterB := (neighborID == 8 || neighborID == 9)
+					isWaterA := inventory.IsWaterBlock(blockID)
+					isWaterB := inventory.IsWaterBlock(neighborID)
 					if (isWaterA && isWaterB) || (blockID == neighborID && isCutoutCube(blockID)) {
 						continue
 					}

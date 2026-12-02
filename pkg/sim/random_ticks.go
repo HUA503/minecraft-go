@@ -81,7 +81,7 @@ func (e *Engine) tickCoralBlockLocked(x, y, z int32) bool {
 	hasWater, touchesAir := false, false
 	for _, offset := range neighbors {
 		neighbor := e.getBlockLocked(x+offset[0], y+offset[1], z+offset[2])
-		if neighbor == 8 || neighbor == 9 {
+		if inventory.IsWaterBlock(neighbor) {
 			hasWater = true
 		}
 		if neighbor == 0 {

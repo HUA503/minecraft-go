@@ -3,37 +3,48 @@ package render
 import (
 	"math"
 	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
 func TestFluidMeshUsesJavaSourceSurfaceHeight(t *testing.T) {
-	for _, blockID := range []int32{8, 10} {
+	for _, tc := range []struct {
+		blockID int32
+		height  float64
+	}{
+		{8, 8.0 / 9.0},
+		{inventory.FluidBlockState(false, 1), 7.0 / 9.0},
+		{inventory.FluidBlockState(false, 7), 1.0 / 9.0},
+		{inventory.FluidBlockState(false, 8), 1},
+		{10, 8.0 / 9.0},
+	} {
 		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
 			if x == 0 && y == 0 && z == 0 {
-				return blockID
+				return tc.blockID
 			}
 			return 0
 		}, 0, 0, 0)
 		if len(mesh.Vertices) != 24 {
-			t.Fatalf("isolated fluid %d produced %d vertices, want 24", blockID, len(mesh.Vertices))
+			t.Fatalf("isolated fluid %d produced %d vertices, want 24", tc.blockID, len(mesh.Vertices))
 		}
 		var topFound bool
 		for _, vertex := range mesh.Vertices {
 			if vertex.FaceIndex == 2 {
 				topFound = true
-				if math.Abs(float64(vertex.Y)-8.0/9.0) > 1e-6 {
-					t.Fatalf("fluid %d top vertex Y = %f, want 8/9", blockID, vertex.Y)
+				if math.Abs(float64(vertex.Y)-tc.height) > 1e-6 {
+					t.Fatalf("fluid %d top vertex Y = %f, want %f", tc.blockID, vertex.Y, tc.height)
 				}
 			}
 		}
 		if !topFound {
-			t.Fatalf("isolated fluid %d has no top face", blockID)
+			t.Fatalf("isolated fluid %d has no top face", tc.blockID)
 		}
 	}
 }
 
 func TestAdjacentAndStackedFluidsCullInternalFaces(t *testing.T) {
 	for _, blocks := range []map[[3]int32]int32{
-		{{0, 0, 0}: 8, {1, 0, 0}: 9},
+		{{0, 0, 0}: inventory.FluidBlockState(false, 4), {1, 0, 0}: inventory.FluidBlockState(false, 4)},
 		{{0, 0, 0}: 8, {0, 1, 0}: 9},
 	} {
 		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
@@ -47,6 +58,33 @@ func TestAdjacentAndStackedFluidsCullInternalFaces(t *testing.T) {
 				t.Fatal("stacked fluids emitted an internal horizontal face")
 			}
 		}
+	}
+}
+
+func TestFluidMeshShowsOnlyExposedStripBetweenDifferentLevels(t *testing.T) {
+	blocks := map[[3]int32]int32{
+		{0, 0, 0}: inventory.FluidBlockState(false, 0),
+		{1, 0, 0}: inventory.FluidBlockState(false, 1),
+	}
+	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		return blocks[[3]int32{x, y, z}]
+	}, 0, 0, 0)
+	var count int
+	minY, maxY := float32(2), float32(-1)
+	for _, vertex := range mesh.Vertices {
+		if vertex.BlockID != 8 || vertex.FaceIndex != 0 || vertex.X != 1 {
+			continue
+		}
+		count++
+		if vertex.Y < minY {
+			minY = vertex.Y
+		}
+		if vertex.Y > maxY {
+			maxY = vertex.Y
+		}
+	}
+	if count != 4 || math.Abs(float64(minY)-7.0/9.0) > 1e-6 || math.Abs(float64(maxY)-8.0/9.0) > 1e-6 {
+		t.Fatalf("source-to-flowing boundary has %d vertices spanning %f..%f, want 4 spanning 7/9..8/9", count, minY, maxY)
 	}
 }
 

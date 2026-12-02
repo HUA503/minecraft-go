@@ -122,7 +122,7 @@ func (e *Engine) farmlandMoistureLocked(pos world.BlockPos) int {
 		for dx := int32(-4); dx <= 4; dx++ {
 			for dz := int32(-4); dz <= 4; dz++ {
 				block := e.getBlockLocked(pos.X+dx, pos.Y+dy, pos.Z+dz)
-				if block == 8 || block == 9 {
+				if inventory.IsWaterBlock(block) {
 					return 7
 				}
 			}
