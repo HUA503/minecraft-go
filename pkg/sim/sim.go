@@ -1425,6 +1425,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
 	}
+	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
+		e.mu.Lock()
+		e.spawnItemDropLocked(inventory.ItemPointedDripstone, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
 	e.removeBambooAbove(pos)
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
@@ -1684,6 +1689,13 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0
+	}
+	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
+		e.mu.Lock()
+		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+			player.Inventory.AddItem(inventory.ItemPointedDripstone, count)
+		}
+		e.mu.Unlock()
 	}
 	e.removeBambooAbove(pos)
 	e.removeUnsupportedGlowLichen(pos)
@@ -2351,6 +2363,46 @@ func (e *Engine) removeUnsupportedCarpetAbove(pos world.BlockPos) int32 {
 		return carpet
 	}
 	return 0
+}
+
+// removeUnsupportedPointedDripstone removes vertical pointed-dripstone runs
+// whose solid anchor was just mined. Each falling segment drops as an item;
+// waterlogged segments leave their source water behind.
+func (e *Engine) removeUnsupportedPointedDripstone(support world.BlockPos) int {
+	removed := 0
+	for _, direction := range []bool{true, false} { // ceiling-hanging first, then floor-growing
+		yOffset := int32(1)
+		if direction {
+			yOffset = -1
+		}
+		pos := world.BlockPos{X: support.X, Y: support.Y + yOffset, Z: support.Z}
+		for world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) && pos.Y > world.MinWorldY && pos.Y < world.MaxWorldY {
+			state := e.GetBlock(pos.X, pos.Y, pos.Z)
+			down, _, waterlogged, ok := inventory.PointedDripstoneStateProperties(state)
+			if !ok || down != direction {
+				break
+			}
+			anchorY := pos.Y - 1
+			if direction {
+				anchorY = pos.Y + 1
+			}
+			anchor := e.GetBlock(pos.X, anchorY, pos.Z)
+			anchorDown, _, _, isPointedDripstone := inventory.PointedDripstoneStateProperties(anchor)
+			if IsSolidBlock(anchor) || isPointedDripstone && anchorDown == direction {
+				break
+			}
+			replacement := int32(0)
+			if waterlogged {
+				replacement = inventory.FluidBlockState(false, 0)
+			}
+			if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, replacement) {
+				break
+			}
+			removed++
+			pos.Y += yOffset
+		}
+	}
+	return removed
 }
 
 // removeUnsupportedSeaPickleAbove drops a waterlogged sea pickle back into its

@@ -31,3 +31,36 @@ func TestPointedDripstonePlacementUsesFloorOrCeilingSupport(t *testing.T) {
 		t.Fatal("unsupported pointed dripstone placement succeeded")
 	}
 }
+
+func TestBreakingPointedDripstoneSupportDropsWholeHangingRun(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 66, 8, inventory.ItemStone)
+	chunk.SetBlock(8, 65, 8, inventory.PointedDripstoneBlockState(true, inventory.DripstoneBase, false))
+	chunk.SetBlock(8, 64, 8, inventory.PointedDripstoneBlockState(true, inventory.DripstoneMiddle, true))
+	chunk.SetBlock(8, 63, 8, inventory.PointedDripstoneBlockState(true, inventory.DripstoneTip, false))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	if _, harvested := engine.BreakBlockWithTool(0, world.BlockPos{X: 8, Y: 66, Z: 8}, inventory.ItemDiamondPickaxe); !harvested {
+		t.Fatal("failed to mine the pointed-dripstone support")
+	}
+	for y := int32(63); y <= 65; y++ {
+		block := engine.GetBlock(8, y, 8)
+		if inventory.IsPointedDripstone(block) {
+			t.Fatalf("unsupported pointed dripstone remains at y=%d (state=%d)", y, block)
+		}
+	}
+	if !inventory.IsWaterBlock(engine.GetBlock(8, 64, 8)) {
+		t.Fatal("waterlogged pointed-dripstone segment did not leave water when it fell")
+	}
+	engine.mu.Lock()
+	dropped := 0
+	for _, drop := range engine.ItemDrops {
+		if drop != nil && drop.ItemID == inventory.ItemPointedDripstone {
+			dropped += drop.Count
+		}
+	}
+	engine.mu.Unlock()
+	if dropped != 3 {
+		t.Fatalf("support removal dropped %d pointed-dripstone items, want 3", dropped)
+	}
+}
