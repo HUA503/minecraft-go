@@ -6074,6 +6074,9 @@ func main() {
 			writeCrashLog(msg)
 		}
 	}()
+	if err := configureRuntimeCrashOutput(); err != nil {
+		log.Printf("[Client] Could not configure runtime crash output: %v", err)
+	}
 
 	singleplayer := flag.Bool("singleplayer", true, "Run singleplayer embedded server with procedural world")
 	serverAddr := flag.String("server", "", "Multiplayer server address (e.g. 127.0.0.1:25565)")
@@ -6128,6 +6131,35 @@ func main() {
 	}
 
 	runGraphicalWindow(client, *width, *height)
+}
+
+// configureRuntimeCrashOutput mirrors otherwise-unhandled runtime panics and
+// fatal errors to the same persistent log used by the client panic handlers.
+// A recover in main cannot observe a panic from a different goroutine, so this
+// keeps those process-ending stacks available after the client exits.
+func configureRuntimeCrashOutput() error {
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		return fmt.Errorf("locate user config directory: %w", err)
+	}
+	logDir := filepath.Join(configDir, "minecraft-go")
+	if err := os.MkdirAll(logDir, 0755); err != nil {
+		return fmt.Errorf("create crash log directory %q: %w", logDir, err)
+	}
+	logPath := filepath.Join(logDir, "crash.log")
+	file, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	if err != nil {
+		return fmt.Errorf("open crash log %q: %w", logPath, err)
+	}
+	if err := debug.SetCrashOutput(file, debug.CrashOptions{}); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("configure runtime crash output %q: %w", logPath, err)
+	}
+	if err := file.Close(); err != nil { // SetCrashOutput owns a duplicated descriptor after success.
+		log.Printf("[Client] Could not close crash log setup handle %q: %v", logPath, err)
+	}
+	log.Printf("[Client] Runtime crash output path: %s", logPath)
+	return nil
 }
 
 func runClientTaskWithPanicLog(taskName string, task func()) (taskErr error) {

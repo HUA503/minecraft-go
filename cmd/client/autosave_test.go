@@ -3,10 +3,37 @@ package main
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestRuntimeFatalCrashOutputIsPersisted(t *testing.T) {
+	if os.Getenv("MINECRAFT_GO_CRASH_OUTPUT_PROBE") == "1" {
+		if err := configureRuntimeCrashOutput(); err != nil {
+			t.Fatalf("configure runtime crash output: %v", err)
+		}
+		panic("runtime crash output probe")
+	}
+
+	configRoot := t.TempDir()
+	t.Setenv("APPDATA", configRoot)
+	t.Setenv("MINECRAFT_GO_CRASH_OUTPUT_PROBE", "1")
+	command := exec.Command(os.Args[0], "-test.run=^TestRuntimeFatalCrashOutputIsPersisted$")
+	output, runErr := command.CombinedOutput()
+	if runErr == nil {
+		t.Fatal("runtime panic probe subprocess unexpectedly succeeded")
+	}
+	logPath := filepath.Join(configRoot, "minecraft-go", "crash.log")
+	contents, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read persisted runtime crash output: %v; child output: %s", err, output)
+	}
+	if !strings.Contains(string(contents), "runtime crash output probe") {
+		t.Fatalf("crash log does not contain the unhandled runtime panic: %s; child output: %s", contents, output)
+	}
+}
 
 func TestAutosaveFailureIsVisibleAndRecorded(t *testing.T) {
 	configRoot := t.TempDir()
