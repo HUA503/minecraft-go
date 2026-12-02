@@ -58,6 +58,7 @@ func TestRootVegetableCropsUseOfficialStageAndSeedTextures(t *testing.T) {
 		{inventory.CropBeetroot, "beetroots_stage"},
 		{inventory.CropPumpkinStem, "pumpkin_stem"},
 		{inventory.CropMelonStem, "melon_stem"},
+		{inventory.CropTorchflower, "torchflower_crop_stage"},
 	} {
 		for age := 0; age <= inventory.CropMaxAge(crop.kind); age++ {
 			state := inventory.CropBlockState(crop.kind, age)

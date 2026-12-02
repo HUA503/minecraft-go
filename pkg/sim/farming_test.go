@@ -159,6 +159,39 @@ func TestPumpkinAndMelonSeedsGrowStemsAndFruit(t *testing.T) {
 	}
 }
 
+func TestTorchflowerSeedsGrowIntoHarvestableFlowers(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("gardener", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemTorchflowerSeeds, Count: 1}
+	soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+	crop := world.BlockPos{X: 8, Y: 64, Z: 8}
+	engine.SetBlock(soil.X, soil.Y, soil.Z, inventory.FarmlandBlockState(7))
+	if !engine.PlantCrop(player.ID, soil, inventory.CropTorchflower) {
+		t.Fatal("torchflower seeds did not plant on farmland")
+	}
+	if player.Inventory.Slots[0].Count != 0 {
+		t.Fatal("planting did not consume the torchflower seed")
+	}
+	engine.mu.Lock()
+	for i := 0; i < 500; i++ {
+		state := engine.getBlockLocked(crop.X, crop.Y, crop.Z)
+		if state == inventory.ItemTorchflower {
+			break
+		}
+		engine.randomTickCropLocked(crop, state)
+	}
+	flower := engine.getBlockLocked(crop.X, crop.Y, crop.Z)
+	engine.mu.Unlock()
+	if flower != inventory.ItemTorchflower {
+		t.Fatalf("torchflower crop matured into block %d, want torchflower %d", flower, inventory.ItemTorchflower)
+	}
+	if got, harvested := engine.BreakBlockWithTool(player.ID, crop, inventory.ItemAir); !harvested || got != inventory.ItemTorchflower {
+		t.Fatalf("mature torchflower harvest returned %d (harvested=%v)", got, harvested)
+	}
+}
+
 func TestPlantWheatRejectsInvalidSoilAndDoesNotConsumeSeed(t *testing.T) {
 	engine := NewEngine()
 	chunkPos := world.ChunkPos{}

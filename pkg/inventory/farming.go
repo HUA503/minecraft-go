@@ -3,14 +3,15 @@ package inventory
 // FarmlandStateBase and WheatCropStateBase allocate internal runtime state
 // ranges. They are not Mojang protocol registry IDs.
 const (
-	FarmlandStateBase     int32 = 54200
-	WheatCropStateBase    int32 = 54210
-	CarrotCropStateBase   int32 = 54220
-	PotatoCropStateBase   int32 = 54230
-	BeetrootCropStateBase int32 = 54240
-	PumpkinStemStateBase  int32 = 54250
-	MelonStemStateBase    int32 = 54260
-	ItemBeetrootSeeds     int32 = 435
+	FarmlandStateBase        int32 = 54200
+	WheatCropStateBase       int32 = 54210
+	CarrotCropStateBase      int32 = 54220
+	PotatoCropStateBase      int32 = 54230
+	BeetrootCropStateBase    int32 = 54240
+	PumpkinStemStateBase     int32 = 54250
+	MelonStemStateBase       int32 = 54260
+	TorchflowerCropStateBase int32 = 54270
+	ItemBeetrootSeeds        int32 = 435
 )
 
 type CropKind uint8
@@ -22,6 +23,7 @@ const (
 	CropBeetroot
 	CropPumpkinStem
 	CropMelonStem
+	CropTorchflower
 )
 
 func FarmlandBlockState(moisture int) int32 {
@@ -74,7 +76,7 @@ func CropBlockState(kind CropKind, age int) int32 {
 }
 
 func CropStateProperties(state int32) (CropKind, int, bool) {
-	for kind := CropWheat; kind <= CropMelonStem; kind++ {
+	for kind := CropWheat; kind <= CropTorchflower; kind++ {
 		base := cropStateBase(kind)
 		if state >= base && state <= base+int32(CropMaxAge(kind)) {
 			return kind, int(state - base), true
@@ -91,6 +93,9 @@ func IsCrop(state int32) bool {
 func CropMaxAge(kind CropKind) int {
 	if kind == CropWheat || kind == CropPumpkinStem || kind == CropMelonStem {
 		return 7
+	}
+	if kind == CropTorchflower {
+		return 1
 	}
 	return 3
 }
@@ -109,13 +114,15 @@ func CropPlantingItem(kind CropKind) int32 {
 		return ItemPumpkinSeeds
 	case CropMelonStem:
 		return ItemMelonSeeds
+	case CropTorchflower:
+		return ItemTorchflowerSeeds
 	default:
 		return ItemAir
 	}
 }
 
 func CropKindForPlantingItem(itemID int32) (CropKind, bool) {
-	for kind := CropWheat; kind <= CropMelonStem; kind++ {
+	for kind := CropWheat; kind <= CropTorchflower; kind++ {
 		if CropPlantingItem(kind) == itemID {
 			return kind, true
 		}
@@ -137,6 +144,8 @@ func CropProduceItem(kind CropKind) int32 {
 		return ItemPumpkin
 	case CropMelonStem:
 		return ItemMelon
+	case CropTorchflower:
+		return ItemTorchflower
 	default:
 		return ItemAir
 	}
@@ -156,6 +165,8 @@ func cropStateBase(kind CropKind) int32 {
 		return PumpkinStemStateBase
 	case CropMelonStem:
 		return MelonStemStateBase
+	case CropTorchflower:
+		return TorchflowerCropStateBase
 	default:
 		return WheatCropStateBase
 	}

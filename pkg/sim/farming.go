@@ -107,7 +107,7 @@ func (e *Engine) UseBoneMealOnCrop(playerID int32, pos world.BlockPos) (int32, b
 	if newAge > inventory.CropMaxAge(kind) {
 		newAge = inventory.CropMaxAge(kind)
 	}
-	state := inventory.CropBlockState(kind, newAge)
+	state := cropStateAfterGrowth(kind, newAge)
 	e.setBlockLocked(pos.X, pos.Y, pos.Z, state)
 	if player.GameMode != 1 {
 		selected.Count--
@@ -168,11 +168,18 @@ func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
 	bound := uint64(25/speed) + 1
 	if e.nextRandomTickValueLocked()%bound == 0 {
 		age++
-		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CropBlockState(kind, age))
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, cropStateAfterGrowth(kind, age))
 		if (kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem) && age == inventory.CropMaxAge(kind) {
 			e.tryGrowStemFruitLocked(pos, kind)
 		}
 	}
+}
+
+func cropStateAfterGrowth(kind inventory.CropKind, age int) int32 {
+	if kind == inventory.CropTorchflower && age >= inventory.CropMaxAge(kind) {
+		return inventory.ItemTorchflower
+	}
+	return inventory.CropBlockState(kind, age)
 }
 
 func (e *Engine) tryGrowStemFruitLocked(stemPos world.BlockPos, kind inventory.CropKind) bool {
@@ -303,6 +310,9 @@ func (e *Engine) rollCropDrops(kind inventory.CropKind, age int) []inventory.Ite
 	plantingItem := inventory.CropPlantingItem(kind)
 	if kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem {
 		return []inventory.ItemStack{{ItemID: plantingItem, Count: 1 + int(e.nextRandomTickValueLocked()%3)}}
+	}
+	if kind == inventory.CropTorchflower {
+		return []inventory.ItemStack{{ItemID: plantingItem, Count: 1}}
 	}
 	if age < inventory.CropMaxAge(kind) {
 		if kind == inventory.CropCarrot || kind == inventory.CropPotato {
