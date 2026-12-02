@@ -6470,6 +6470,7 @@ func main() {
 	if *serverAddr != "" {
 		isSP = false
 	}
+	writeCrashLog("CLIENT MODE: " + clientModeDescription(isSP, *cliMode, *benchmark))
 
 	client := NewClient(*serverAddr, *username, isSP, *width, *height)
 	if configDir, err := os.UserConfigDir(); err == nil {
@@ -6520,6 +6521,21 @@ func main() {
 
 func recordClientNormalExit() {
 	writeCrashLog("CLIENT SHUTDOWN (normal)")
+}
+
+func clientModeDescription(singleplayer, cliMode, benchmark bool) string {
+	if benchmark {
+		return "benchmark"
+	}
+	mode := "multiplayer"
+	if singleplayer {
+		mode = "singleplayer"
+	}
+	interfaceMode := "graphical"
+	if cliMode {
+		interfaceMode = "cli"
+	}
+	return interfaceMode + " " + mode
 }
 
 // configureRuntimeCrashOutput mirrors otherwise-unhandled runtime panics and

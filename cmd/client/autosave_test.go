@@ -91,6 +91,27 @@ func TestNormalClientExitWritesCrashLogMarker(t *testing.T) {
 	}
 }
 
+func TestClientModeDescriptionCoversStartupPaths(t *testing.T) {
+	tests := []struct {
+		name                         string
+		singleplayer, cli, benchmark bool
+		want                         string
+	}{
+		{name: "singleplayer gui", singleplayer: true, want: "graphical singleplayer"},
+		{name: "multiplayer gui", want: "graphical multiplayer"},
+		{name: "singleplayer cli", singleplayer: true, cli: true, want: "cli singleplayer"},
+		{name: "multiplayer cli", cli: true, want: "cli multiplayer"},
+		{name: "benchmark", singleplayer: true, benchmark: true, want: "benchmark"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := clientModeDescription(test.singleplayer, test.cli, test.benchmark); got != test.want {
+				t.Fatalf("clientModeDescription() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestBackgroundTaskPanicIsRecordedAndReturned(t *testing.T) {
 	configRoot := t.TempDir()
 	t.Setenv("APPDATA", configRoot)
