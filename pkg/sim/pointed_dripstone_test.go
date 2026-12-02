@@ -13,6 +13,8 @@ func TestPointedDripstonePlacementUsesFloorOrCeilingSupport(t *testing.T) {
 	chunk.SetBlock(8, 63, 8, inventory.ItemStone)
 	chunk.SetBlock(9, 66, 8, inventory.ItemStone)
 	chunk.SetBlock(9, 65, 8, inventory.PointedDripstoneBlockState(true, inventory.DripstoneTip, false))
+	chunk.SetBlock(11, 63, 8, inventory.ItemStone)
+	chunk.SetBlock(11, 64, 8, inventory.FluidBlockState(false, 0))
 	engine.LoadChunk(world.ChunkPos{}, chunk)
 	if !engine.PlaceBlock(0, world.BlockPos{X: 8, Y: 64, Z: 8}, inventory.ItemPointedDripstone) {
 		t.Fatal("floor-supported pointed dripstone placement failed")
@@ -39,6 +41,12 @@ func TestPointedDripstonePlacementUsesFloorOrCeilingSupport(t *testing.T) {
 	}
 	if engine.PlaceBlock(0, world.BlockPos{X: 10, Y: 64, Z: 8}, inventory.ItemPointedDripstone) {
 		t.Fatal("unsupported pointed dripstone placement succeeded")
+	}
+	if !engine.PlaceBlock(0, world.BlockPos{X: 11, Y: 64, Z: 8}, inventory.ItemPointedDripstone) {
+		t.Fatal("pointed dripstone could not replace water over solid support")
+	}
+	if _, _, waterlogged, ok := inventory.PointedDripstoneStateProperties(engine.GetBlock(11, 64, 8)); !ok || !waterlogged {
+		t.Fatal("pointed dripstone placed in water did not retain waterlogged state")
 	}
 }
 
