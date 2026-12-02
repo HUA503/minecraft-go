@@ -4269,6 +4269,13 @@ func (c *Client) renderFrameSafely() bool {
 	return true
 }
 
+func renderFailureError(consecutivePanics int) error {
+	if consecutivePanics < 3 {
+		return nil
+	}
+	return fmt.Errorf("renderer panicked for %d consecutive frames", consecutivePanics)
+}
+
 // RenderFrame renders Minecraft sky, perspective-correct textured voxels, block outline, animated hand, and HUD.
 func (c *Client) RenderFrame() {
 	c.processLocalWorldEvents()
@@ -8085,7 +8092,7 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 	}
 
 	log.Println("[Client] Game window closed.")
-	return nil
+	return renderFailureError(c.renderPanicCount)
 }
 
 func runInteractiveLoop(c *Client) {
