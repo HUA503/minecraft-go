@@ -1122,6 +1122,52 @@ func TestSaveChunkKeepsDirtyFlagWhenRegionCommitFails(t *testing.T) {
 	}
 }
 
+func TestPointedDripstoneStatesSurviveRegionSaveAndReload(t *testing.T) {
+	dir := t.TempDir()
+	manager, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatalf("create save manager: %v", err)
+	}
+	chunk := NewChunk(ChunkPos{})
+	expected := make(map[[3]int32]int32, 20)
+	x, z := int32(1), int32(1)
+	for _, down := range []bool{false, true} {
+		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
+			for _, waterlogged := range []bool{false, true} {
+				pos := [3]int32{x, 64, z}
+				state := inventory.PointedDripstoneBlockState(down, thickness, waterlogged)
+				chunk.SetBlock(pos[0], pos[1], pos[2], state)
+				expected[pos] = state
+				x++
+				if x == 16 {
+					x, z = 1, z+1
+				}
+			}
+		}
+	}
+	if err := manager.SaveChunk(chunk); err != nil {
+		t.Fatalf("save chunk: %v", err)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatalf("close initial save manager: %v", err)
+	}
+
+	reopened, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatalf("reopen save manager: %v", err)
+	}
+	defer reopened.Close()
+	loaded, err := reopened.LoadChunk(ChunkPos{})
+	if err != nil {
+		t.Fatalf("reload chunk: %v", err)
+	}
+	for pos, want := range expected {
+		if got := loaded.GetBlock(pos[0], pos[1], pos[2]); got != want {
+			t.Errorf("pointed dripstone at %v reloaded as %d, want %d", pos, got, want)
+		}
+	}
+}
+
 func TestRegionInPlaceOverwriteNoBloat(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "region_bloat_test")
 	if err != nil {
