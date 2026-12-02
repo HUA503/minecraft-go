@@ -293,6 +293,7 @@ func (m *MobEntity) TickMob(engine *Engine) {
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
 	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, 0.3, 1.8, engine.GetBlock)
+	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, 0.3, 1.8, engine.GetBlock)
 	resPos, ground, _ := ResolveMovementCollisionForBlocks(m.Position, m.Velocity, engine.GetBlock)
 	m.Position = resPos
 	if m.Type == MobBat && m.IsHanging {

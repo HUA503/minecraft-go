@@ -62,6 +62,7 @@ const (
 	ItemHangingRoots          int32 = 16509
 	ItemFireflyBush           int32 = 16510
 	ItemSeagrass              int32 = 16511
+	ItemHoneyBlock            int32 = 16512
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -198,6 +199,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, smallFlowerBlockDefinitions()...)
 	definitions = append(definitions, sporeBlossomBlockDefinition())
 	definitions = append(definitions, seagrassBlockDefinition())
+	definitions = append(definitions, honeyBlockDefinition())
 	definitions = append(definitions, groundCoverAndHangingPlantDefinitions()...)
 	definitions = append(definitions, coralPlantAndFanDefinitions()...)
 	definitions = append(definitions, mushroomPlantDefinitions()...)
@@ -356,6 +358,18 @@ func seagrassBlockDefinition() ExtendedBlockDefinition {
 		RuntimeID: ItemSeagrass, Name: name,
 		TextureTop: "seagrass", TextureBottom: "seagrass", TextureSide: "seagrass", TextureItem: "seagrass",
 		Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSeagrass,
+	}
+}
+
+func honeyBlockDefinition() ExtendedBlockDefinition {
+	name := "minecraft:honey_block"
+	extendedBlockDisplayNames[name] = "蜂蜜块"
+	return ExtendedBlockDefinition{
+		RuntimeID: ItemHoneyBlock, Name: name,
+		TextureTop: "honey_block_top", TextureBottom: "honey_block_bottom",
+		TextureSide: "honey_block_side", TextureItem: "honey_block_side",
+		Category: CreativeNatural, Hardness: 0,
+		DropRuntimeID: ItemHoneyBlock,
 	}
 }
 
@@ -595,6 +609,8 @@ func IsDecorativePlantBlock(blockID int32) bool {
 }
 
 func IsSeagrass(blockID int32) bool { return blockID == ItemSeagrass }
+
+func IsHoneyBlock(blockID int32) bool { return blockID == ItemHoneyBlock }
 
 func IsSporeBlossom(blockID int32) bool { return blockID == ItemSporeBlossom }
 

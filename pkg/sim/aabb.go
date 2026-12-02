@@ -86,6 +86,54 @@ func movementThroughCobweb(pos, delta Vec3, radius, height float64, getBlock fun
 	return delta, false
 }
 
+func movementOnHoneyBlock(pos, delta Vec3, radius, height float64, getBlock func(int32, int32, int32) int32) (Vec3, bool) {
+	if getBlock == nil {
+		return delta, false
+	}
+	feetY := int32(math.Floor(pos.Y - 1e-4))
+	if math.Abs(pos.Y-float64(feetY+1)) < 0.08 {
+		minX := int32(math.Floor(pos.X - radius + 1e-5))
+		maxX := int32(math.Floor(pos.X + radius - 1e-5))
+		minZ := int32(math.Floor(pos.Z - radius + 1e-5))
+		maxZ := int32(math.Floor(pos.Z + radius - 1e-5))
+		for z := minZ; z <= maxZ; z++ {
+			for x := minX; x <= maxX; x++ {
+				if inventory.IsHoneyBlock(getBlock(x, feetY, z)) {
+					return Vec3{X: delta.X * 0.4, Y: delta.Y, Z: delta.Z * 0.4}, false
+				}
+			}
+		}
+	}
+	if delta.Y >= 0 {
+		return delta, false
+	}
+	maxDelta := math.Max(math.Abs(delta.X), math.Max(math.Abs(delta.Y), math.Abs(delta.Z)))
+	steps := max(1, int(math.Ceil(maxDelta*4)))
+	for step := 0; step <= steps; step++ {
+		at := pos.Add(delta.Scale(float64(step) / float64(steps)))
+		bounds := AABB{Min: Vec3{X: at.X - radius, Y: at.Y, Z: at.Z - radius}, Max: Vec3{X: at.X + radius, Y: at.Y + height, Z: at.Z + radius}}
+		touchingBounds := AABB{Min: Vec3{X: bounds.Min.X - 0.05, Y: bounds.Min.Y, Z: bounds.Min.Z - 0.05}, Max: Vec3{X: bounds.Max.X + 0.05, Y: bounds.Max.Y, Z: bounds.Max.Z + 0.05}}
+		minX, maxX := int32(math.Floor(touchingBounds.Min.X)), int32(math.Floor(touchingBounds.Max.X))
+		minY, maxY := int32(math.Floor(bounds.Min.Y)), int32(math.Floor(bounds.Max.Y-1e-6))
+		minZ, maxZ := int32(math.Floor(touchingBounds.Min.Z)), int32(math.Floor(touchingBounds.Max.Z))
+		for y := minY; y <= maxY; y++ {
+			for z := minZ; z <= maxZ; z++ {
+				for x := minX; x <= maxX; x++ {
+					if !inventory.IsHoneyBlock(getBlock(x, y, z)) {
+						continue
+					}
+					block := NewBlockAABB(x, y, z)
+					if !block.Intersects(bounds) && block.Intersects(touchingBounds) {
+						slowedY := math.Max(delta.Y*0.05, -0.05)
+						return Vec3{X: delta.X * 0.4, Y: slowedY, Z: delta.Z * 0.4}, true
+					}
+				}
+			}
+		}
+	}
+	return delta, false
+}
+
 // BlockCollisionAABBs returns world-space collision boxes for a block state.
 func BlockCollisionAABBs(blockID int32, x, y, z int32) []AABB {
 	return BlockCollisionAABBsAt(blockID, x, y, z, nil)

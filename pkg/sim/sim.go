@@ -2593,6 +2593,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	e.mu.Unlock()
 
 	delta, inCobweb := movementThroughCobweb(oldPos, delta, 0.3, 1.8, e.GetBlock)
+	delta, slidingOnHoney := movementOnHoneyBlock(oldPos, delta, 0.3, 1.8, e.GetBlock)
 	resolvedPos, ground, hitCeiling := ResolveMovementCollisionForBlocks(oldPos, delta, e.GetBlock)
 	shelfBounce := ground && !sneaking && impactVelocityY < -0.5 &&
 		shelfMushroomLandingAt(resolvedPos, e.GetBlock)
@@ -2609,7 +2610,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 
 	e.mu.Lock()
 	if p, ok := e.Players[id]; ok && p.IsAlive {
-		if inLiquid || inCobweb {
+		if inLiquid || inCobweb || slidingOnHoney {
 			p.FallDistance = 0
 		} else if ground {
 			p.Velocity.Y = 0
