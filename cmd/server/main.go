@@ -38,6 +38,8 @@ type Server struct {
 	autosaveWG      sync.WaitGroup
 	autosaveStop    chan struct{}
 	autosaveStarted bool
+	stopReady       chan struct{}
+	stopSaveMu      sync.Mutex
 	sessions        map[int32]*ClientSession
 	nextSessID      int32
 	modifiedBlocks  map[world.BlockPos]int32
@@ -107,6 +109,7 @@ func NewServer(addr, worldDir string) *Server {
 		modifiedBlocks: make(map[world.BlockPos]int32),
 		stopDone:       make(chan struct{}),
 		autosaveStop:   make(chan struct{}),
+		stopReady:      make(chan struct{}),
 		running:        true,
 	}
 
@@ -186,7 +189,9 @@ func (s *Server) Start() error {
 		s.mu.Unlock()
 		if running {
 			log.Printf("[Server] Simulation tick loop exited unexpectedly; stopping server and saving world")
-			s.Stop()
+			if err := s.Stop(); err != nil {
+				log.Printf("[Server] Shutdown save failed; storage remains open for retry: %v", err)
+			}
 		}
 	}()
 
@@ -223,43 +228,57 @@ func (s *Server) Start() error {
 	return nil
 }
 
-func (s *Server) Stop() {
+func (s *Server) Stop() error {
 	s.mu.Lock()
-	if !s.running {
-		done := s.stopDone
-		s.mu.Unlock()
-		<-done
-		return
-	}
-	s.running = false
-	close(s.autosaveStop)
-	if s.listener != nil {
-		s.listener.Close()
-	}
-	sessions := make([]*ClientSession, 0, len(s.sessions))
-	for _, sess := range s.sessions {
-		sessions = append(sessions, sess)
+	startShutdown := s.running
+	var sessions []*ClientSession
+	if startShutdown {
+		s.running = false
+		close(s.autosaveStop)
+		if s.listener != nil {
+			_ = s.listener.Close()
+		}
+		sessions = make([]*ClientSession, 0, len(s.sessions))
+		for _, sess := range s.sessions {
+			sessions = append(sessions, sess)
+		}
 	}
 	s.mu.Unlock()
 
-	for _, sess := range sessions {
-		sess.Close()
-	}
-	s.sessionWG.Wait()
-	s.writeWG.Wait()
+	if startShutdown {
+		for _, sess := range sessions {
+			sess.Close()
+		}
+		s.sessionWG.Wait()
+		s.writeWG.Wait()
 
-	s.simEngine.Stop()
-	// Synchronize with a concurrent Start call so no WaitGroup.Add can race
-	// with the final Wait below after the stop channel has been closed.
-	s.autosaveMu.Lock()
-	s.autosaveMu.Unlock()
-	s.autosaveWG.Wait()
+		s.simEngine.Stop()
+		// Synchronize with a concurrent Start call so no WaitGroup.Add can race
+		// with the final Wait below after the stop channel has been closed.
+		s.autosaveMu.Lock()
+		s.autosaveMu.Unlock()
+		s.autosaveWG.Wait()
+		close(s.stopReady)
+	} else {
+		<-s.stopReady
+	}
+
+	// If a flush failed, keep storage open and leave stopDone unclosed. Start
+	// remains blocked, and a later Stop call retries the dirty chunks/metadata.
+	s.stopSaveMu.Lock()
+	defer s.stopSaveMu.Unlock()
+	select {
+	case <-s.stopDone:
+		return nil
+	default:
+	}
 	log.Printf("[Server] Flushing world state to storage...")
 	if err := s.saveWorldState(); err != nil {
-		log.Printf("[Server] Error saving world state: %v", err)
+		return fmt.Errorf("save world state during shutdown (storage left open for retry): %w", err)
 	}
-	if err := s.simEngine.CloseStorage(); err != nil {
-		log.Printf("[Server] Error closing world storage: %v", err)
+	closeErr := s.simEngine.CloseStorage()
+	if closeErr != nil {
+		log.Printf("[Server] Error closing world storage after successful save: %v", closeErr)
 	}
 	log.Printf("[Server] Server stopped successfully.")
 
@@ -270,6 +289,7 @@ func (s *Server) Stop() {
 		close(s.stopDone)
 	}
 	s.mu.Unlock()
+	return nil
 }
 
 func (s *Server) startAutosaveLoop(interval time.Duration) {
@@ -736,9 +756,14 @@ func main() {
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 
 	go func() {
-		<-sigChan
-		log.Println("[Server] Shutting down...")
-		srv.Stop()
+		for range sigChan {
+			log.Println("[Server] Shutting down...")
+			if err := srv.Stop(); err != nil {
+				log.Printf("[Server] Shutdown is waiting for a successful save; fix storage and retry with Ctrl+C or the stop command: %v", err)
+				continue
+			}
+			return
+		}
 	}()
 
 	go func() {
@@ -747,7 +772,10 @@ func main() {
 			cmd := strings.TrimSpace(scanner.Text())
 			if cmd == "stop" || cmd == "exit" || cmd == "quit" {
 				log.Println("[Server] Stop command received, shutting down...")
-				srv.Stop()
+				if err := srv.Stop(); err != nil {
+					log.Printf("[Server] Shutdown is waiting for a successful save; fix storage and retry with the stop command: %v", err)
+					continue
+				}
 				return
 			}
 		}

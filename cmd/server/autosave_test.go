@@ -97,6 +97,65 @@ func TestServerDoesNotOverwriteUnreadableLevelMetadata(t *testing.T) {
 	if string(after) != string(original) {
 		t.Fatalf("server overwrote unreadable level metadata: %q", after)
 	}
+	if err := server.simEngine.CloseStorage(); err != nil {
+		t.Fatalf("close rejected startup storage for test cleanup: %v", err)
+	}
+}
+
+func TestServerStopKeepsStorageOpenUntilSaveRetrySucceeds(t *testing.T) {
+	worldDir := t.TempDir()
+	levelPath := filepath.Join(worldDir, "level.dat")
+	original := []byte("preserve invalid metadata while shutdown save is blocked")
+	server := NewServer("127.0.0.1:0", worldDir)
+	if server.startupErr != nil || server.saveManager == nil {
+		t.Fatalf("test setup did not initialize valid storage: %v", server.startupErr)
+	}
+	defer func() {
+		if err := server.Stop(); err != nil {
+			_ = server.simEngine.CloseStorage()
+		}
+	}()
+	server.simEngine.SetBlock(1, 64, 1, inventory.ItemStone)
+	if err := os.WriteFile(levelPath, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := server.Stop(); err == nil {
+		t.Fatal("shutdown unexpectedly succeeded after level metadata became unreadable")
+	}
+	select {
+	case <-server.stopDone:
+		t.Fatal("server reported shutdown complete after a failed save")
+	default:
+	}
+	if server.simEngine.Storage == nil {
+		t.Fatal("storage was closed after a failed shutdown save")
+	}
+	afterFailure, err := os.ReadFile(levelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterFailure) != string(original) {
+		t.Fatal("failed shutdown save modified the unreadable level metadata")
+	}
+	persistedChunk, err := server.saveManager.LoadChunk(world.ChunkPos{X: 0, Z: 0})
+	if err != nil || persistedChunk.GetBlock(1, 64, 1) != inventory.ItemStone {
+		t.Fatalf("dirty chunk was not durably saved before metadata error: chunk=%v err=%v", persistedChunk, err)
+	}
+
+	// Simulate the user repairing the unreadable metadata file, then retry the
+	// same shutdown. The server must still have an open SaveManager at this point.
+	if err := os.Remove(levelPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Stop(); err != nil {
+		t.Fatalf("retry shutdown after fixing metadata: %v", err)
+	}
+	select {
+	case <-server.stopDone:
+	default:
+		t.Fatal("successful retry did not complete shutdown")
+	}
 }
 
 func TestServerRefusesToReplaceCorruptSpawnChunk(t *testing.T) {
@@ -120,7 +179,12 @@ func TestServerRefusesToReplaceCorruptSpawnChunk(t *testing.T) {
 	if err := server.Start(); err == nil {
 		t.Fatal("server started despite a corrupt persisted spawn chunk")
 	}
-	server.Stop()
+	if err := server.Stop(); err == nil {
+		t.Fatal("shutdown unexpectedly succeeded despite startup corruption")
+	}
+	if err := server.simEngine.CloseStorage(); err != nil {
+		t.Fatalf("close rejected startup storage for test cleanup: %v", err)
+	}
 
 	after, err := os.ReadFile(regionPath)
 	if err != nil {
