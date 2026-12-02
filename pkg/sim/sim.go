@@ -1988,11 +1988,22 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			return false
 		}
 		down := false
-		if IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
-			down = false
-		} else if IsSolidBlock(e.GetBlock(pos.X, pos.Y+1, pos.Z)) {
-			down = true
-		} else {
+		below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+		above := e.GetBlock(pos.X, pos.Y+1, pos.Z)
+		belowDown, _, _, belowIsDripstone := inventory.PointedDripstoneStateProperties(below)
+		aboveDown, _, _, aboveIsDripstone := inventory.PointedDripstoneStateProperties(above)
+		supported := false
+		switch {
+		case belowIsDripstone && !belowDown:
+			supported = true
+		case aboveIsDripstone && aboveDown:
+			down, supported = true, true
+		case IsSolidBlock(below):
+			supported = true
+		case IsSolidBlock(above):
+			down, supported = true, true
+		}
+		if !supported {
 			return false
 		}
 		state := inventory.PointedDripstoneBlockState(down, inventory.DripstoneTip, false)

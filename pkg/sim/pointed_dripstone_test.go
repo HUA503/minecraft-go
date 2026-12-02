@@ -11,7 +11,8 @@ func TestPointedDripstonePlacementUsesFloorOrCeilingSupport(t *testing.T) {
 	engine := NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})
 	chunk.SetBlock(8, 63, 8, inventory.ItemStone)
-	chunk.SetBlock(9, 65, 8, inventory.ItemStone)
+	chunk.SetBlock(9, 66, 8, inventory.ItemStone)
+	chunk.SetBlock(9, 65, 8, inventory.PointedDripstoneBlockState(true, inventory.DripstoneTip, false))
 	engine.LoadChunk(world.ChunkPos{}, chunk)
 	if !engine.PlaceBlock(0, world.BlockPos{X: 8, Y: 64, Z: 8}, inventory.ItemPointedDripstone) {
 		t.Fatal("floor-supported pointed dripstone placement failed")
@@ -19,6 +20,12 @@ func TestPointedDripstonePlacementUsesFloorOrCeilingSupport(t *testing.T) {
 	state := engine.GetBlock(8, 64, 8)
 	if down, thickness, wet, ok := inventory.PointedDripstoneStateProperties(state); !ok || down || thickness != inventory.DripstoneTip || wet {
 		t.Fatalf("floor placement state = (%t,%d,%t,%t)", down, thickness, wet, ok)
+	}
+	if !engine.PlaceBlock(0, world.BlockPos{X: 8, Y: 65, Z: 8}, inventory.ItemPointedDripstone) {
+		t.Fatal("floor-growing pointed dripstone could not continue from an existing segment")
+	}
+	if down, _, _, ok := inventory.PointedDripstoneStateProperties(engine.GetBlock(8, 65, 8)); !ok || down {
+		t.Fatal("continued floor-growing pointed dripstone changed direction")
 	}
 	if !engine.PlaceBlock(0, world.BlockPos{X: 9, Y: 64, Z: 8}, inventory.ItemPointedDripstone) {
 		t.Fatal("ceiling-supported pointed dripstone placement failed")
