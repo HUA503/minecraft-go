@@ -280,6 +280,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addCrossedQuads(mesh, originX+x, originY+y, originZ+z, leafTexture)
 					continue
 				}
+				if inventory.IsPointedDripstone(blockID) {
+					addPointedDripstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
+					continue
+				}
 				if boxes, ok := blockCollisionBoxes(blockID); ok && !isOpaque(blockID) {
 					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
@@ -341,6 +345,71 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 	}
 
 	return mesh
+}
+
+func addPointedDripstoneMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32) {
+	down, thickness, _, ok := inventory.PointedDripstoneStateProperties(state)
+	if !ok {
+		return
+	}
+	// Java's block models taper between square cross-sections. Keep the two
+	// widths explicit so each segment joins its neighbors without the stepped
+	// cube silhouette used by the generic partial-block path.
+	profiles := [...]struct{ bottom, top float32 }{
+		{6.0 / 16, 1.0 / 16},  // tip
+		{3.0 / 16, 3.0 / 16},  // two tips meet at a narrow waist
+		{8.0 / 16, 6.0 / 16},  // frustum
+		{6.0 / 16, 6.0 / 16},  // middle
+		{10.0 / 16, 8.0 / 16}, // base
+	}
+	profile := profiles[thickness]
+	lowY, highY := float32(0), float32(1)
+	if thickness == inventory.DripstoneTipMerge {
+		lowY, highY = 3.0/16, 13.0/16
+	}
+	if down {
+		lowY, highY = 1-highY, 1-lowY
+		profile.bottom, profile.top = profile.top, profile.bottom
+	}
+	center := float32(0.5)
+	ring := func(width float32, height float32) [4][3]float32 {
+		half := width / 2
+		return [4][3]float32{{center - half, height, center - half}, {center + half, height, center - half}, {center + half, height, center + half}, {center - half, height, center + half}}
+	}
+	bottom, top := ring(profile.bottom, lowY), ring(profile.top, highY)
+	faces := [...][4][3]float32{
+		{bottom[1], top[1], top[2], bottom[2]},
+		{bottom[3], top[3], top[0], bottom[0]},
+		{bottom[0], top[0], top[1], bottom[1]},
+		{bottom[2], top[2], top[3], bottom[3]},
+	}
+	for face := 0; face < 4; face++ {
+		appendPointedDripstoneFace(mesh, x, y, z, state, face, faces[face])
+	}
+	_, _, _, belowOK := inventory.PointedDripstoneStateProperties(getBlock(x, y-1, z))
+	belowDown, _, _, _ := inventory.PointedDripstoneStateProperties(getBlock(x, y-1, z))
+	_, _, _, aboveOK := inventory.PointedDripstoneStateProperties(getBlock(x, y+1, z))
+	aboveDown, _, _, _ := inventory.PointedDripstoneStateProperties(getBlock(x, y+1, z))
+	if !belowOK || belowDown != down {
+		appendPointedDripstoneFace(mesh, x, y, z, state, 3, bottom)
+	}
+	if !aboveOK || aboveDown != down {
+		appendPointedDripstoneFace(mesh, x, y, z, state, 2, [4][3]float32{top[0], top[3], top[2], top[1]})
+	}
+}
+
+func appendPointedDripstoneFace(mesh *Mesh, x, y, z, state int32, face int, points [4][3]float32) {
+	normal := FaceNormals[face]
+	uv := [4][2]float32{{0, 1}, {0, 0}, {1, 0}, {1, 1}}
+	base := uint32(len(mesh.Vertices))
+	for i, point := range points {
+		mesh.Vertices = append(mesh.Vertices, Vertex{
+			X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
+			U: uv[i][0], V: uv[i][1], NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
+			BlockID: inventory.BlockTextureForState(state), FaceIndex: face, LightingMult: FaceLighting[face],
+		})
+	}
+	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }
 
 func addVineMesh(mesh *Mesh, x, y, z int32, blockID int32) {

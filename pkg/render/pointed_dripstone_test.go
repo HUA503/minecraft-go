@@ -27,9 +27,31 @@ func TestPointedDripstoneOfficialTexturesAndStateMesh(t *testing.T) {
 	if len(mesh.Vertices) == 0 {
 		t.Fatal("pointed dripstone state produced no section mesh")
 	}
+	var baseMin, baseMax, tipMin, tipMax float32
+	baseMin, tipMin = 2, 2
+	baseMax, tipMax = -1, -1
 	for _, vertex := range mesh.Vertices {
 		if vertex.BlockID != state {
 			t.Fatalf("pointed dripstone vertex uses texture ID %d, want state texture %d", vertex.BlockID, state)
 		}
+		if vertex.Y == 64 {
+			if vertex.X < baseMin {
+				baseMin = vertex.X
+			}
+			if vertex.X > baseMax {
+				baseMax = vertex.X
+			}
+		}
+		if vertex.Y == 65 {
+			if vertex.X < tipMin {
+				tipMin = vertex.X
+			}
+			if vertex.X > tipMax {
+				tipMax = vertex.X
+			}
+		}
+	}
+	if baseMax-baseMin <= tipMax-tipMin {
+		t.Fatalf("upward tip does not narrow toward its point: base width=%f tip width=%f", baseMax-baseMin, tipMax-tipMin)
 	}
 }
