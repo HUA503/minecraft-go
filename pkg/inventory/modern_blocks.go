@@ -35,6 +35,11 @@ var modernOreDropRanges = map[string][2]int{
 var extendedBlockDefinitions = buildExtendedBlockDefinitions()
 
 const (
+	ItemStonecutter      int32 = 14500
+	ItemCartographyTable int32 = 14501
+	ItemFletchingTable   int32 = 14502
+	ItemSmithingTable    int32 = 14503
+
 	FirstCushionBlock         int32 = 16200
 	LastCushionBlock          int32 = FirstCushionBlock + 15
 	FirstSmallFlower          int32 = 16300
@@ -159,6 +164,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, carpetBlockDefinitions()...)
 	definitions = append(definitions, additionalFullCubeDefinitions()...)
 	definitions = append(definitions, additionalCommonCubeDefinitions()...)
+	definitions = append(definitions, functionalWorkstationDefinitions()...)
 	definitions = append(definitions, additionalSpecialCubeDefinitions()...)
 	definitions = append(definitions,
 		ExtendedBlockDefinition{
@@ -1030,6 +1036,30 @@ func additionalCommonCubeDefinitions() []ExtendedBlockDefinition {
 			RuntimeID: id, Name: name, TextureTop: block.top, TextureBottom: block.bottom, TextureSide: block.side,
 			Category: block.category, Hardness: block.hardness, HarvestTool: block.tool,
 			DropRuntimeID: id,
+		})
+		extendedBlockDisplayNames[name] = block.display
+	}
+	return definitions
+}
+
+func functionalWorkstationDefinitions() []ExtendedBlockDefinition {
+	blocks := [...]struct {
+		id                         int32
+		name, display, top, bottom string
+		side, item                 string
+	}{
+		{ItemStonecutter, "stonecutter", "切石机", "stonecutter_top", "stonecutter_bottom", "stonecutter_side", "stonecutter_top"},
+		{ItemCartographyTable, "cartography_table", "制图台", "cartography_table_top", "cartography_table_side1", "cartography_table_side2", "cartography_table_top"},
+		{ItemFletchingTable, "fletching_table", "制箭台", "fletching_table_top", "fletching_table_side", "fletching_table_side", "fletching_table_top"},
+		{ItemSmithingTable, "smithing_table", "锻造台", "smithing_table_top", "smithing_table_bottom", "smithing_table_side", "smithing_table_top"},
+	}
+	definitions := make([]ExtendedBlockDefinition, 0, len(blocks))
+	for _, block := range blocks {
+		name := "minecraft:" + block.name
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: block.id, Name: name,
+			TextureTop: block.top, TextureBottom: block.bottom, TextureSide: block.side, TextureItem: block.item,
+			Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolPickaxe, DropRuntimeID: block.id,
 		})
 		extendedBlockDisplayNames[name] = block.display
 	}
