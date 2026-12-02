@@ -55,6 +55,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 					e.randomTickBambooLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
 				}
+				if inventory.IsKelp(blockID) {
+					e.randomTickKelpLocked(world.BlockPos{X: x, Y: y, Z: z})
+					continue
+				}
 				if inventory.IsCrop(blockID) {
 					e.randomTickCropLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
@@ -74,6 +78,28 @@ func (e *Engine) tickRandomBlocksLocked() {
 			}
 		}
 	}
+}
+
+// randomTickKelpLocked grows the top segment by one waterlogged kelp block,
+// up to the vanilla 25-block stalk limit. The caller owns Engine.mu.
+func (e *Engine) randomTickKelpLocked(pos world.BlockPos) bool {
+	if e.CurrentDimension != 0 || !inventory.IsKelp(e.getBlockLocked(pos.X, pos.Y, pos.Z)) ||
+		pos.Y >= world.MaxWorldY || e.nextRandomTickValueLocked()%3 != 0 {
+		return false
+	}
+	above := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+	if !inventory.IsWaterBlock(e.getBlockLocked(above.X, above.Y, above.Z)) {
+		return false
+	}
+	height := 0
+	for y := pos.Y; y >= world.MinWorldY && inventory.IsKelp(e.getBlockLocked(pos.X, y, pos.Z)); y-- {
+		height++
+	}
+	if height >= 25 || e.World[above.ToChunkPos()] == nil {
+		return false
+	}
+	e.setBlockLocked(above.X, above.Y, above.Z, inventory.ItemKelp)
+	return true
 }
 
 // randomTickBambooLocked grows the top segment by one block. The caller owns Engine.mu.
