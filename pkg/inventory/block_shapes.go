@@ -221,6 +221,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if boxes, ok := CopperChainModelBoxes(blockID); ok {
 		return boxes, true
 	}
+	if boxes, ok := EndRodModelBoxes(blockID); ok {
+		return boxes, true
+	}
 	if boxes, ok := PressurePlateModelBoxes(blockID); ok {
 		return boxes, true
 	}
@@ -543,6 +546,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if _, ok := CopperChainStateProperties(blockID); ok {
 		return ItemCopperChain
+	}
+	if _, ok := EndRodStateProperties(blockID); ok {
+		return ItemEndRod
 	}
 	if itemID, _, ok := PressurePlateStateProperties(blockID); ok {
 		return itemID

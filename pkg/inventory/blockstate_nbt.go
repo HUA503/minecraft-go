@@ -80,6 +80,8 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("axis", [...]string{"y", "x", "z"}[axis])
 	} else if axis, exists := CopperChainStateProperties(state); exists && state != ItemCopperChain {
 		put("axis", [...]string{"y", "x", "z"}[axis])
+	} else if facing, exists := EndRodStateProperties(state); exists && state != ItemEndRod {
+		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
 	} else if item, facing, upsideDown, exists := StairStateProperties(state); exists && state != item {
 		name, ok = ItemRegistryName(item)
 		put("facing", face(int(facing)))
@@ -252,6 +254,12 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		axis, valid := axisNames[get("axis", "y")]
 		state, axisValid := CopperChainBlockState(axis)
 		return state, valid && axisValid && stateProps("axis")
+	}
+	if itemID == ItemEndRod {
+		facingNames := map[string]int{"down": 0, "up": 1, "north": 2, "south": 3, "west": 4, "east": 5}
+		facing, valid := facingNames[get("facing", "up")]
+		state, facingValid := EndRodBlockState(facing)
+		return state, valid && facingValid && stateProps("facing")
 	}
 
 	if itemID == 60 && name == "minecraft:farmland" {

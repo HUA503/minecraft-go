@@ -69,6 +69,7 @@ const (
 	ItemSoulLantern           int32 = 16518
 	ItemCopperLantern         int32 = 16519
 	ItemCopperChain           int32 = 16520
+	ItemEndRod                int32 = 16521
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -218,6 +219,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, ironTrapdoorDefinition())
 	definitions = append(definitions, ironChainDefinition())
 	definitions = append(definitions, copperChainDefinition())
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemEndRod, Name: "minecraft:end_rod", TextureTop: "end_rod", TextureBottom: "end_rod", TextureSide: "end_rod", TextureItem: "end_rod", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemEndRod})
+	extendedBlockDisplayNames["minecraft:end_rod"] = "末地烛"
 	definitions = append(definitions, ControlBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
@@ -1364,6 +1367,11 @@ func IsIronChainBlock(runtimeID int32) bool {
 
 func IsCopperChainBlock(runtimeID int32) bool {
 	_, ok := CopperChainStateProperties(runtimeID)
+	return ok
+}
+
+func IsEndRodBlock(runtimeID int32) bool {
+	_, ok := EndRodStateProperties(runtimeID)
 	return ok
 }
 

@@ -3593,6 +3593,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	if chainState, isChain := inventory.CopperChainPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ); isChain {
 		placedBlockID = chainState
 	}
+	if rodState, isEndRod := inventory.EndRodPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ); isEndRod {
+		placedBlockID = rodState
+	}
 	if inventory.IsPressurePlateItem(selected.ItemID) {
 		if res.FaceY != -1 {
 			return false
