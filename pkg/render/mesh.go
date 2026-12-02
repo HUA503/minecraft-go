@@ -109,6 +109,36 @@ func IsTranslucentBlock(blockID int32) bool {
 	}
 }
 
+func isFluidBlock(blockID int32) bool {
+	return blockID >= 8 && blockID <= 11
+}
+
+func sameFluid(blockA, blockB int32) bool {
+	return (blockA == 8 || blockA == 9) && (blockB == 8 || blockB == 9) ||
+		(blockA == 10 || blockA == 11) && (blockB == 10 || blockB == 11)
+}
+
+func addFluidBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	const surface = float32(8.0 / 9.0)
+	fy := float32(y)
+	height := surface
+	if sameFluid(blockID, getBlock(x, y+1, z)) {
+		height = 1
+	}
+	for face, offset := range NeighborOffsets {
+		neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
+		if isOpaque(neighbor) || sameFluid(blockID, neighbor) {
+			continue
+		}
+		base := len(mesh.Vertices)
+		addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
+		for i := base; i < len(mesh.Vertices); i++ {
+			vertex := &mesh.Vertices[i]
+			vertex.Y = fy + (vertex.Y-fy)*height
+		}
+	}
+}
+
 // IsFoliage returns true if the block is rendered as crossed diagonal quads.
 func IsFoliage(blockID int32) bool {
 	if inventory.IsCrop(blockID) {
@@ -170,6 +200,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 				blockID := getBlock(originX+x, originY+y, originZ+z)
 				if blockID == 0 {
 					continue // Air: no mesh
+				}
+				if isFluidBlock(blockID) {
+					addFluidBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
 				}
 				if blockID == 65 {
 					addLadderQuad(mesh, originX+x, originY+y, originZ+z, getBlock)
