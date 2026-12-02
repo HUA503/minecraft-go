@@ -215,6 +215,41 @@ func TestObtainArmorAdvancementCoversRegisteredArmor(t *testing.T) {
 	}
 }
 
+func TestDiamondArmorUnlocksShinyGearButOtherArmorDoesNot(t *testing.T) {
+	for _, itemID := range []int32{
+		inventory.ItemDiamondHelmet,
+		inventory.ItemDiamondChestplate,
+		inventory.ItemDiamondLeggings,
+		inventory.ItemDiamondBoots,
+	} {
+		client := &Client{advancements: make(map[string]bool)}
+		client.recordObtainedItem(itemID)
+		if !client.advancements["minecraft:story/obtain_armor"] || !client.advancements["minecraft:story/shiny_gear"] {
+			t.Errorf("diamond armor item %d did not unlock both armor advancements", itemID)
+		}
+	}
+	client := &Client{advancements: make(map[string]bool)}
+	client.recordObtainedItem(inventory.ItemIronHelmet)
+	if !client.advancements["minecraft:story/obtain_armor"] {
+		t.Fatal("iron armor did not unlock obtain_armor")
+	}
+	if client.advancements["minecraft:story/shiny_gear"] {
+		t.Fatal("iron armor incorrectly unlocked shiny_gear")
+	}
+	nodeFound := false
+	for _, node := range client.advancementNodes() {
+		if node.ID == "minecraft:story/shiny_gear" {
+			nodeFound = true
+			if node.Unlocked {
+				t.Fatal("shiny_gear node unlocked in client without diamond armor")
+			}
+		}
+	}
+	if !nodeFound {
+		t.Fatal("shiny_gear is missing from the story advancement tree")
+	}
+}
+
 func TestPickupAdvancementUsesLocalPlayerItemEvent(t *testing.T) {
 	engine := sim.NewEngine()
 	client := &Client{

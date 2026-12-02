@@ -3242,6 +3242,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/mine_stone", "minecraft", "Minecraft", 3, 3},
 		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 4},
 		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 3, 4},
+		{"minecraft:story/shiny_gear", "钻石护体", "minecraft:story/obtain_armor", "minecraft", "Minecraft", 3, 5},
 		{"minecraft-go:story/place_crafting_table", "搭建工作台", "minecraft:story/mine_wood", "minecraft", "Minecraft", 3, 1},
 		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 5},
 		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 4, 4},
@@ -4621,9 +4622,21 @@ func (c *Client) recordObtainedItem(itemID int32) {
 	default:
 		if _, isArmor := inventory.ArmorSlotForItem(itemID); isArmor {
 			c.UnlockAdvancement("minecraft:story/obtain_armor", "穿上盔甲")
+			if isDiamondArmorItem(itemID) {
+				c.UnlockAdvancement("minecraft:story/shiny_gear", "钻石护体")
+			}
 		} else if isLogItem(itemID) {
 			c.UnlockAdvancement("minecraft:story/mine_wood", "获取木头")
 		}
+	}
+}
+
+func isDiamondArmorItem(itemID int32) bool {
+	switch itemID {
+	case inventory.ItemDiamondHelmet, inventory.ItemDiamondChestplate, inventory.ItemDiamondLeggings, inventory.ItemDiamondBoots:
+		return true
+	default:
+		return false
 	}
 }
 
