@@ -53,6 +53,7 @@ const (
 	ItemClosedEyeblossom      int32 = 16325
 	ItemOpenEyeblossom        int32 = 16326
 	ItemSporeBlossom          int32 = 16342
+	ItemPitcherPlant          int32 = 16347
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -367,9 +368,10 @@ func tallFlowerBlockDefinitions() []ExtendedBlockDefinition {
 		{"peony", "牡丹", "peony_bottom", "peony_top", "peony_bottom"},
 		{"tall_grass", "高草", "tall_grass_bottom", "tall_grass_top", "tall_grass_bottom"},
 		{"large_fern", "大型蕨", "large_fern_bottom", "large_fern_top", "large_fern_bottom"},
+		{"pitcher_plant", "瓶子草", "pitcher_crop_bottom_stage_4", "pitcher_crop_top_stage_4", "pitcher_plant"},
 	}
 	definitions := make([]ExtendedBlockDefinition, 0, len(flowers))
-	ids := [...]int32{FirstTallFlower, FirstTallFlower + 1, FirstTallFlower + 2, FirstTallFlower + 3, ItemTallGrass, ItemLargeFern}
+	ids := [...]int32{FirstTallFlower, FirstTallFlower + 1, FirstTallFlower + 2, FirstTallFlower + 3, ItemTallGrass, ItemLargeFern, ItemPitcherPlant}
 	for index, flower := range flowers {
 		id := ids[index]
 		name := "minecraft:" + flower.name
@@ -1483,7 +1485,7 @@ func GroundPetalStemTextureID(runtimeID int32) int32 {
 }
 
 func IsTallFlowerItem(itemID int32) bool {
-	return itemID >= FirstTallFlower && itemID <= LastTallFlower || itemID == ItemTallGrass || itemID == ItemLargeFern
+	return itemID >= FirstTallFlower && itemID <= LastTallFlower || itemID == ItemTallGrass || itemID == ItemLargeFern || itemID == ItemPitcherPlant
 }
 
 func IsTallGrassOrLargeFern(itemID int32) bool {
@@ -1494,7 +1496,7 @@ func IsTallFlowerBlock(blockID int32) bool {
 	if IsTallFlowerItem(blockID) {
 		return true
 	}
-	return blockID >= TallFlowerStateBase && blockID < TallFlowerStateBase+6
+	return blockID >= TallFlowerStateBase && blockID < TallFlowerStateBase+7
 }
 
 // TallFlowerBlockState returns the lower item block or its paired upper-half state.
@@ -1510,6 +1512,8 @@ func TallFlowerBlockState(itemID int32, upper bool) (int32, bool) {
 		index = 4
 	} else if itemID == ItemLargeFern {
 		index = 5
+	} else if itemID == ItemPitcherPlant {
+		index = 6
 	}
 	return TallFlowerStateBase + index, true
 }
@@ -1519,7 +1523,7 @@ func TallFlowerStateProperties(blockID int32) (itemID int32, upper bool, ok bool
 	if IsTallFlowerItem(blockID) {
 		return blockID, false, true
 	}
-	if blockID < TallFlowerStateBase || blockID >= TallFlowerStateBase+6 {
+	if blockID < TallFlowerStateBase || blockID >= TallFlowerStateBase+7 {
 		return 0, false, false
 	}
 	index := blockID - TallFlowerStateBase
@@ -1529,7 +1533,10 @@ func TallFlowerStateProperties(blockID int32) (itemID int32, upper bool, ok bool
 	if index == 4 {
 		return ItemTallGrass, true, true
 	}
-	return ItemLargeFern, true, true
+	if index == 5 {
+		return ItemLargeFern, true, true
+	}
+	return ItemPitcherPlant, true, true
 }
 
 // TallFlowerOtherHalf returns the paired block position offset and state.

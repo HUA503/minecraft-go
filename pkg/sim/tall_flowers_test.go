@@ -34,6 +34,56 @@ func TestTallFlowerPlacementAndPairedBreaking(t *testing.T) {
 	}
 }
 
+func TestPitcherPodGrowsIntoTallPlantAndWaitsForHeadroom(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	player := engine.AddPlayer("pitcher-gardener", [16]byte{}, Vec3{X: 8, Y: 64, Z: 8})
+	soil := world.BlockPos{X: 8, Y: 63, Z: 8}
+	plant := world.BlockPos{X: 8, Y: 64, Z: 8}
+	upper := world.BlockPos{X: 8, Y: 65, Z: 8}
+	engine.SetBlock(soil.X, soil.Y, soil.Z, inventory.FarmlandBlockState(7))
+	engine.SetBlock(upper.X, upper.Y, upper.Z, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemPitcherPod, Count: 1}
+	if !engine.PlantCrop(player.ID, soil, inventory.CropPitcher) {
+		t.Fatal("pitcher pod did not plant on farmland")
+	}
+	engine.mu.Lock()
+	for i := 0; i < 10000; i++ {
+		state := engine.getBlockLocked(plant.X, plant.Y, plant.Z)
+		if _, age, ok := inventory.CropStateProperties(state); ok && age == inventory.CropMaxAge(inventory.CropPitcher) {
+			break
+		}
+		engine.randomTickCropLocked(plant, state)
+	}
+	state := engine.getBlockLocked(plant.X, plant.Y, plant.Z)
+	_, age, ok := inventory.CropStateProperties(state)
+	engine.mu.Unlock()
+	if !ok || age != inventory.CropMaxAge(inventory.CropPitcher) {
+		t.Fatalf("blocked pitcher crop state=%d age=%d valid=%v, want mature crop awaiting headroom", state, age, ok)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 0 {
+		t.Fatalf("planting retained pitcher pod count %d", got)
+	}
+
+	engine.SetBlock(upper.X, upper.Y, upper.Z, inventory.ItemAir)
+	engine.mu.Lock()
+	engine.randomTickCropLocked(plant, engine.getBlockLocked(plant.X, plant.Y, plant.Z))
+	upperState, _ := inventory.TallFlowerBlockState(inventory.ItemPitcherPlant, true)
+	lowerGot := engine.getBlockLocked(plant.X, plant.Y, plant.Z)
+	upperGot := engine.getBlockLocked(upper.X, upper.Y, upper.Z)
+	engine.mu.Unlock()
+	if lowerGot != inventory.ItemPitcherPlant || upperGot != upperState {
+		t.Fatalf("mature pitcher did not form paired plant: lower=%d upper=%d want=%d/%d", lowerGot, upperGot, inventory.ItemPitcherPlant, upperState)
+	}
+	if got := engine.BreakBlock(player.ID, upper); got != inventory.ItemPitcherPlant {
+		t.Fatalf("breaking pitcher upper half returned %d", got)
+	}
+	if engine.GetBlock(plant.X, plant.Y, plant.Z) != inventory.ItemAir || engine.GetBlock(upper.X, upper.Y, upper.Z) != inventory.ItemAir {
+		t.Fatal("breaking pitcher left one half behind")
+	}
+}
+
 func TestBreakingTallFlowerSupportRemovesBothHalves(t *testing.T) {
 	engine := NewEngine()
 	player := engine.AddPlayer("tall-flower-support-test", [16]byte{}, Vec3{X: 8.5, Y: 64, Z: 8.5})

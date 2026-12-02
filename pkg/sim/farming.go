@@ -107,8 +107,7 @@ func (e *Engine) UseBoneMealOnCrop(playerID int32, pos world.BlockPos) (int32, b
 	if newAge > inventory.CropMaxAge(kind) {
 		newAge = inventory.CropMaxAge(kind)
 	}
-	state := cropStateAfterGrowth(kind, newAge)
-	e.setBlockLocked(pos.X, pos.Y, pos.Z, state)
+	state := e.setCropAgeLocked(pos, kind, newAge)
 	if player.GameMode != 1 {
 		selected.Count--
 		if selected.Count == 0 {
@@ -161,6 +160,8 @@ func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
 	if age >= inventory.CropMaxAge(kind) {
 		if kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem {
 			e.tryGrowStemFruitLocked(pos, kind)
+		} else if kind == inventory.CropPitcher {
+			e.setCropAgeLocked(pos, kind, age)
 		}
 		return
 	}
@@ -168,18 +169,31 @@ func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
 	bound := uint64(25/speed) + 1
 	if e.nextRandomTickValueLocked()%bound == 0 {
 		age++
-		e.setBlockLocked(pos.X, pos.Y, pos.Z, cropStateAfterGrowth(kind, age))
+		e.setCropAgeLocked(pos, kind, age)
 		if (kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem) && age == inventory.CropMaxAge(kind) {
 			e.tryGrowStemFruitLocked(pos, kind)
 		}
 	}
 }
 
-func cropStateAfterGrowth(kind inventory.CropKind, age int) int32 {
+func (e *Engine) setCropAgeLocked(pos world.BlockPos, kind inventory.CropKind, age int) int32 {
 	if kind == inventory.CropTorchflower && age >= inventory.CropMaxAge(kind) {
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemTorchflower)
 		return inventory.ItemTorchflower
 	}
-	return inventory.CropBlockState(kind, age)
+	if kind == inventory.CropPitcher && age >= inventory.CropMaxAge(kind) {
+		upper := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+		if world.ValidBlockCoordinates(upper.X, upper.Y, upper.Z) && e.World[upper.ToChunkPos()] != nil &&
+			inventory.IsReplaceableBlock(e.getBlockLocked(upper.X, upper.Y, upper.Z)) {
+			upperState, _ := inventory.TallFlowerBlockState(inventory.ItemPitcherPlant, true)
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemPitcherPlant)
+			e.setBlockLocked(upper.X, upper.Y, upper.Z, upperState)
+			return inventory.ItemPitcherPlant
+		}
+	}
+	state := inventory.CropBlockState(kind, age)
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, state)
+	return state
 }
 
 func (e *Engine) tryGrowStemFruitLocked(stemPos world.BlockPos, kind inventory.CropKind) bool {

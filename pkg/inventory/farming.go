@@ -11,6 +11,7 @@ const (
 	PumpkinStemStateBase     int32 = 54250
 	MelonStemStateBase       int32 = 54260
 	TorchflowerCropStateBase int32 = 54270
+	PitcherCropStateBase     int32 = 54280
 	ItemBeetrootSeeds        int32 = 435
 )
 
@@ -24,6 +25,7 @@ const (
 	CropPumpkinStem
 	CropMelonStem
 	CropTorchflower
+	CropPitcher
 )
 
 func FarmlandBlockState(moisture int) int32 {
@@ -76,7 +78,7 @@ func CropBlockState(kind CropKind, age int) int32 {
 }
 
 func CropStateProperties(state int32) (CropKind, int, bool) {
-	for kind := CropWheat; kind <= CropTorchflower; kind++ {
+	for kind := CropWheat; kind <= CropPitcher; kind++ {
 		base := cropStateBase(kind)
 		if state >= base && state <= base+int32(CropMaxAge(kind)) {
 			return kind, int(state - base), true
@@ -97,6 +99,9 @@ func CropMaxAge(kind CropKind) int {
 	if kind == CropTorchflower {
 		return 1
 	}
+	if kind == CropPitcher {
+		return 4
+	}
 	return 3
 }
 
@@ -116,13 +121,15 @@ func CropPlantingItem(kind CropKind) int32 {
 		return ItemMelonSeeds
 	case CropTorchflower:
 		return ItemTorchflowerSeeds
+	case CropPitcher:
+		return ItemPitcherPod
 	default:
 		return ItemAir
 	}
 }
 
 func CropKindForPlantingItem(itemID int32) (CropKind, bool) {
-	for kind := CropWheat; kind <= CropTorchflower; kind++ {
+	for kind := CropWheat; kind <= CropPitcher; kind++ {
 		if CropPlantingItem(kind) == itemID {
 			return kind, true
 		}
@@ -146,6 +153,8 @@ func CropProduceItem(kind CropKind) int32 {
 		return ItemMelon
 	case CropTorchflower:
 		return ItemTorchflower
+	case CropPitcher:
+		return ItemPitcherPlant
 	default:
 		return ItemAir
 	}
@@ -167,6 +176,8 @@ func cropStateBase(kind CropKind) int32 {
 		return MelonStemStateBase
 	case CropTorchflower:
 		return TorchflowerCropStateBase
+	case CropPitcher:
+		return PitcherCropStateBase
 	default:
 		return WheatCropStateBase
 	}

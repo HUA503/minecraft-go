@@ -3,7 +3,7 @@ package inventory
 import "testing"
 
 func TestTallFlowerRegistryAndPairedStates(t *testing.T) {
-	names := []string{"sunflower", "lilac", "rose_bush", "peony", "tall_grass", "large_fern"}
+	names := []string{"sunflower", "lilac", "rose_bush", "peony", "tall_grass", "large_fern", "pitcher_plant"}
 	for index, name := range names {
 		definition, ok := ExtendedBlockByName("minecraft:" + name)
 		id := definition.RuntimeID

@@ -9,7 +9,7 @@ import (
 func TestTallFlowerIconsMeshesAndUpperTextures(t *testing.T) {
 	ids := []int32{
 		inventory.FirstTallFlower, inventory.FirstTallFlower + 1, inventory.FirstTallFlower + 2,
-		inventory.FirstTallFlower + 3, inventory.ItemTallGrass, inventory.ItemLargeFern,
+		inventory.FirstTallFlower + 3, inventory.ItemTallGrass, inventory.ItemLargeFern, inventory.ItemPitcherPlant,
 	}
 	for _, id := range ids {
 		if _, ok := GetOfficialItemSprite(id); !ok {
