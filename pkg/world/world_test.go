@@ -43,6 +43,28 @@ func TestChunkBlockAccess(t *testing.T) {
 	}
 }
 
+func TestChunkToNBTDoesNotMutateMissingSections(t *testing.T) {
+	chunk := NewChunk(ChunkPos{X: 3, Z: -2})
+	chunk.Sections[7] = nil
+	chunk.IsDirty = false
+	chunk.Revision = 19
+
+	serialized := chunk.ToNBT()
+	if chunk.Sections[7] != nil {
+		t.Fatal("serialization installed an empty section into the live chunk")
+	}
+	if chunk.IsDirty || chunk.Revision != 19 {
+		t.Fatalf("serialization changed chunk bookkeeping: dirty=%v revision=%d", chunk.IsDirty, chunk.Revision)
+	}
+	reloaded, err := ChunkFromNBT(serialized)
+	if err != nil {
+		t.Fatalf("deserialize serialized chunk: %v", err)
+	}
+	if got := reloaded.GetBlock(3*16, 7*16, -2*16); got != 0 {
+		t.Fatalf("missing section serialized as block state %d, want air", got)
+	}
+}
+
 func TestSectionNonAirCountTracksMutationAndChunkRoundTrip(t *testing.T) {
 	chunk := NewChunk(ChunkPos{})
 	sectionIndex := BlockPos{Y: 64}.ToSectionY()

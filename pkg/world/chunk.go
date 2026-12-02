@@ -488,7 +488,6 @@ func (c *Chunk) ToNBT() *nbt.CompoundTag {
 		sec := c.Sections[i]
 		if sec == nil {
 			sec = NewSection(i)
-			c.Sections[i] = sec
 		}
 		secTag := nbt.NewCompound()
 		sectionExtras, err := cloneChunkExtraNBT(sec.extraNBT)
