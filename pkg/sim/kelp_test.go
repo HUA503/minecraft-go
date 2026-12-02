@@ -99,3 +99,31 @@ func TestKelpRandomTickNeedsWaterAndOverworld(t *testing.T) {
 		t.Fatal("kelp grew outside the overworld")
 	}
 }
+
+func TestBreakingKelpRemovesUpperStalkAndCollectsDrops(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("kelp-break-test", [16]byte{}, Vec3{X: 8.5, Y: 70, Z: 8.5})
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemDirt)
+	for y := int32(64); y <= 66; y++ {
+		chunk.SetBlock(8, y, 8, inventory.ItemKelp)
+	}
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	if got := engine.BreakBlock(player.ID, world.BlockPos{X: 8, Y: 64, Z: 8}); got != inventory.ItemKelp {
+		t.Fatalf("breaking lower kelp segment returned item %d, want kelp", got)
+	}
+	for y := int32(64); y <= 66; y++ {
+		if got := engine.GetBlock(8, y, 8); !inventory.IsWaterBlock(got) {
+			t.Fatalf("kelp stalk break left state %d at y=%d, want source water", got, y)
+		}
+	}
+	count := 0
+	for _, stack := range player.Inventory.Slots {
+		if stack.ItemID == inventory.ItemKelp {
+			count += stack.Count
+		}
+	}
+	if count != 3 {
+		t.Fatalf("breaking three-segment kelp stalk yielded %d kelp, want 3", count)
+	}
+}

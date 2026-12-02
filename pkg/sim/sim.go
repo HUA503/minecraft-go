@@ -1451,6 +1451,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.mu.Unlock()
 	}
 	e.removeBambooAbove(pos)
+	e.removeKelpAbove(playerID, pos, false)
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
@@ -1682,6 +1683,30 @@ func (e *Engine) removeBambooAbove(pos world.BlockPos) {
 	}
 }
 
+// removeKelpAbove removes the rest of a kelp stalk when a segment is mined.
+// Kelp occupies source water, so each removed segment restores that water.
+// The caller selects whether the dropped kelp goes directly to the player or
+// enters the world as a physical item entity.
+func (e *Engine) removeKelpAbove(playerID int32, pos world.BlockPos, collect bool) {
+	for y := pos.Y + 1; y <= world.MaxWorldY; y++ {
+		if !inventory.IsKelp(e.GetBlock(pos.X, y, pos.Z)) {
+			return
+		}
+		above := world.BlockPos{X: pos.X, Y: y, Z: pos.Z}
+		if !e.SetBlockChecked(pos.X, y, pos.Z, inventory.FluidBlockState(false, 0)) {
+			return
+		}
+		e.mu.Lock()
+		if collect {
+			e.giveItemOrDropLocked(playerID, inventory.ItemKelp, 1, above)
+		} else {
+			e.spawnItemDropLocked(inventory.ItemKelp, 1,
+				Vec3{X: float64(pos.X) + 0.5, Y: float64(y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		}
+		e.mu.Unlock()
+	}
+}
+
 // BreakBlock processes player mining, updates block to Air, and adds dropped item to inventory.
 func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
@@ -1719,6 +1744,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		e.mu.Unlock()
 	}
 	e.removeBambooAbove(pos)
+	e.removeKelpAbove(playerID, pos, true)
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
