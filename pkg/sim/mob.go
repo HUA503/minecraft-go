@@ -292,8 +292,9 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	}
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
-	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, 0.3, 1.8, engine.GetBlock)
-	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, 0.3, 1.8, engine.GetBlock)
+	radius, height := mobMovementDimensions(m.Type)
+	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, radius, height, engine.GetBlock)
+	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, radius, height, engine.GetBlock)
 	resPos, ground, _ := ResolveMovementCollisionForBlocks(m.Position, m.Velocity, engine.GetBlock)
 	m.Position = resPos
 	if m.Type == MobBat && m.IsHanging {
@@ -311,20 +312,7 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity) bool {
 	if engine == nil || mob == nil {
 		return false
 	}
-	radius, height := 0.3, 1.8
-	if mob.Type == MobCow || mob.Type == MobPig || mob.Type == MobSheep {
-		radius, height = 0.45, 1.4
-	} else if mob.Type == MobChicken {
-		radius, height = 0.2, 0.7
-	} else if mob.Type == MobRabbit {
-		radius, height = 0.25, 0.5
-	} else if mob.Type == MobBat {
-		radius, height = 0.25, 0.9
-	} else if mob.Type == MobSpider {
-		radius, height = 0.7, 0.9
-	} else if mob.Type == MobEnderman {
-		radius, height = 0.3, 2.9
-	}
+	radius, height := mobMovementDimensions(mob.Type)
 	minX, minY, minZ := int32(math.Floor(mob.Position.X-radius)), int32(math.Floor(mob.Position.Y)), int32(math.Floor(mob.Position.Z-radius))
 	maxX, maxY, maxZ := int32(math.Ceil(mob.Position.X+radius)), int32(math.Ceil(mob.Position.Y+height)), int32(math.Ceil(mob.Position.Z+radius))
 	for y := minY; y < maxY; y++ {
@@ -337,6 +325,25 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity) bool {
 		}
 	}
 	return false
+}
+
+func mobMovementDimensions(mobType MobType) (radius, height float64) {
+	switch mobType {
+	case MobCow, MobPig, MobSheep:
+		return 0.45, 1.4
+	case MobChicken:
+		return 0.2, 0.7
+	case MobRabbit:
+		return 0.25, 0.5
+	case MobBat:
+		return 0.25, 0.9
+	case MobSpider:
+		return 0.7, 0.9
+	case MobEnderman:
+		return 0.3, 2.9
+	default:
+		return 0.3, 1.8
+	}
 }
 
 // hasLineOfSight tests if an unobstructed direct ray exists between two 3D points.

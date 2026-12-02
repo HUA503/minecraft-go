@@ -44,3 +44,46 @@ func TestHoneyBlockSlowsWalkingAndWallSliding(t *testing.T) {
 		}
 	})
 }
+
+func TestHoneyWallSlidingUsesMobDimensions(t *testing.T) {
+	getBlock := func(x, y, z int32) int32 {
+		if x == 9 && y == 67 && z == 8 {
+			return inventory.ItemHoneyBlock
+		}
+		return 0
+	}
+	position := Vec3{X: 8.66, Y: 65, Z: 8.5}
+
+	radius, height := mobMovementDimensions(MobEnderman)
+	endermanDelta, endermanSliding := movementOnHoneyBlock(position, Vec3{Y: -1}, radius, height, getBlock)
+	if !endermanSliding || endermanDelta.Y != -0.05 {
+		t.Fatalf("tall mob honey-wall movement = %+v, sliding=%v; want capped slide", endermanDelta, endermanSliding)
+	}
+
+	radius, height = mobMovementDimensions(MobRabbit)
+	rabbitDelta, rabbitSliding := movementOnHoneyBlock(position, Vec3{Y: -1}, radius, height, getBlock)
+	if rabbitSliding || rabbitDelta.Y != -1 {
+		t.Fatalf("short mob honey-wall movement = %+v, sliding=%v; want no contact", rabbitDelta, rabbitSliding)
+	}
+}
+
+func TestMobMovementDimensions(t *testing.T) {
+	for _, test := range []struct {
+		mobType MobType
+		radius  float64
+		height  float64
+	}{
+		{MobCow, 0.45, 1.4},
+		{MobChicken, 0.2, 0.7},
+		{MobRabbit, 0.25, 0.5},
+		{MobBat, 0.25, 0.9},
+		{MobSpider, 0.7, 0.9},
+		{MobEnderman, 0.3, 2.9},
+		{MobZombie, 0.3, 1.8},
+	} {
+		radius, height := mobMovementDimensions(test.mobType)
+		if radius != test.radius || height != test.height {
+			t.Errorf("%s movement dimensions = %.2fx%.2f, want %.2fx%.2f", test.mobType, radius, height, test.radius, test.height)
+		}
+	}
+}
