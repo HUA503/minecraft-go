@@ -3560,6 +3560,7 @@ func (c *Client) PlaceBlockInFront() bool {
 	localHitY := res.HitPos.Y - math.Floor(res.HitPos.Y)
 	mergeSlab := false
 	stackCandle := false
+	stackSnow := false
 	if itemID, count, _, isCandle := inventory.CandleStateProperties(hitBlockID); isCandle && itemID == selected.ItemID && count < 4 {
 		targetPos = world.BlockPos{X: res.BlockX, Y: res.BlockY, Z: res.BlockZ}
 		stackCandle = true
@@ -3601,6 +3602,13 @@ func (c *Client) PlaceBlockInFront() bool {
 			placedBlockID = inventory.GlowLichenBlockState(face, false)
 		}
 	}
+	if selected.ItemID == inventory.ItemSnowLayer {
+		placedBlockID = inventory.SnowLayerBlockState(1)
+		if inventory.IsSnowLayerBlock(hitBlockID) && res.FaceY > 0 {
+			targetPos = world.BlockPos{X: res.BlockX, Y: res.BlockY, Z: res.BlockZ}
+			stackSnow = true
+		}
+	}
 	if inventory.IsPressurePlateItem(selected.ItemID) {
 		if res.FaceY != -1 {
 			return false
@@ -3618,6 +3626,8 @@ func (c *Client) PlaceBlockInFront() bool {
 	}
 	if stackCandle {
 		// The engine adds one matching candle to the clicked cluster.
+	} else if stackSnow {
+		// The engine adds one snow layer to the clicked top surface.
 	} else if mergeSlab {
 		// The engine replaces the clicked half slab with a matching double slab.
 	} else if inventory.IsReplaceableBlock(hitBlockID) {

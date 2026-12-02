@@ -1319,6 +1319,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		return 0, false
 	}
 	e.removeUnsupportedGlowLichen(pos)
+	e.removeUnsupportedSnowLayer(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(lantern, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -1457,6 +1458,12 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				dropItem = inventory.ItemGlowLichen
 			}
 		}
+		if inventory.IsSnowLayerBlock(origBlock) {
+			dropItem = inventory.ItemAir
+			if tool, isTool := inventory.GetToolProperties(toolID); isTool && tool.Type == inventory.ToolShovel {
+				dropItem = inventory.ItemSnowball
+			}
+		}
 		if inventory.IsGiantMushroomCapBlock(origBlock) && toolID == inventory.ItemShears {
 			dropItem = origBlock
 		}
@@ -1486,6 +1493,10 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			}
 			if inventory.IsGlowLichenBlock(origBlock) && toolID == inventory.ItemShears {
 				dropCount = 1
+			}
+			if inventory.IsSnowLayerBlock(origBlock) {
+				layers, _ := inventory.SnowLayerStateProperties(origBlock)
+				dropCount = layers
 			}
 			if dropCount > 0 {
 				e.mu.Lock()
@@ -1548,6 +1559,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		return 0
 	}
 	e.removeUnsupportedGlowLichen(pos)
+	e.removeUnsupportedSnowLayer(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
@@ -1700,6 +1712,19 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 			}
 		}
 	}
+	if inventory.IsSnowLayerBlock(origBlock) {
+		toolID := inventory.ItemAir
+		e.mu.RLock()
+		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+			toolID = player.Inventory.GetSelectedItem().ItemID
+		}
+		e.mu.RUnlock()
+		if tool, isTool := inventory.GetToolProperties(toolID); isTool && tool.Type == inventory.ToolShovel {
+			dropItem = inventory.ItemSnowball
+		} else {
+			dropItem = inventory.ItemAir
+		}
+	}
 	if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 		dropItem = e.tallGrassDrop(inventory.BlockItemForState(origBlock), inventory.ItemAir)
 	}
@@ -1719,6 +1744,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	dropCount := 0
 	if dropItem != inventory.ItemAir {
 		dropCount = e.rollBlockDropCount(origBlock)
+		if inventory.IsSnowLayerBlock(origBlock) {
+			dropCount, _ = inventory.SnowLayerStateProperties(origBlock)
+		}
 		if definition, ok := inventory.ExtendedBlockByID(inventory.BlockItemForState(origBlock)); ok && definition.DropsOnlyWithShears && dropCount == 0 {
 			dropCount = 1
 		}
@@ -1733,6 +1761,16 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	e.mu.Unlock()
 
 	return dropItem
+}
+
+func (e *Engine) removeUnsupportedSnowLayer(support world.BlockPos) {
+	if support.Y >= world.MaxWorldY {
+		return
+	}
+	above := world.BlockPos{X: support.X, Y: support.Y + 1, Z: support.Z}
+	if inventory.IsSnowLayerBlock(e.GetBlock(above.X, above.Y, above.Z)) && !IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+		_ = e.SetBlockChecked(above.X, above.Y, above.Z, inventory.ItemAir)
+	}
 }
 
 type unsupportedShelfMushroomDrop struct {
@@ -1783,6 +1821,31 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsSnowLayerBlock(blockID) {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		layers, ok := inventory.SnowLayerStateProperties(existing)
+		if ok {
+			if layers == 8 {
+				return false
+			}
+			layers++
+		} else if !inventory.IsReplaceableBlock(existing) {
+			return false
+		} else {
+			layers = 1
+		}
+		if !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.SnowLayerBlockState(layers)) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemSnowLayer)
+		return true
+	}
 	if requestedFaces, requestedWaterlogged, isLichen := inventory.GlowLichenStateProperties(blockID); isLichen {
 		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {

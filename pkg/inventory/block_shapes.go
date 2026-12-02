@@ -227,6 +227,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if boxes, ok := GlowLichenModelBoxes(blockID); ok {
 		return boxes, true
 	}
+	if boxes, ok := SnowLayerModelBoxes(blockID); ok {
+		return boxes, true
+	}
 	if boxes, ok := PressurePlateModelBoxes(blockID); ok {
 		return boxes, true
 	}
@@ -555,6 +558,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if IsGlowLichenBlock(blockID) {
 		return ItemGlowLichen
+	}
+	if IsSnowLayerBlock(blockID) {
+		return ItemSnowLayer
 	}
 	if itemID, _, ok := PressurePlateStateProperties(blockID); ok {
 		return itemID

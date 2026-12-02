@@ -90,6 +90,8 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("west", boolString(faces&LichenFaceWest != 0))
 		put("east", boolString(faces&LichenFaceEast != 0))
 		put("waterlogged", boolString(waterlogged))
+	} else if layers, exists := SnowLayerStateProperties(state); exists {
+		put("layers", strconv.Itoa(layers))
 	} else if item, facing, upsideDown, exists := StairStateProperties(state); exists && state != item {
 		name, ok = ItemRegistryName(item)
 		put("facing", face(int(facing)))
@@ -285,6 +287,10 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		}
 		waterlogged, wetOK := parseBool("waterlogged")
 		return GlowLichenBlockState(faces, waterlogged), valid && wetOK && faces != 0
+	}
+	if itemID == ItemSnowLayer {
+		layers, valid := parseInt("layers", 1)
+		return SnowLayerBlockState(layers), valid && layers >= 1 && layers <= 8 && stateProps("layers")
 	}
 
 	if itemID == 60 && name == "minecraft:farmland" {
