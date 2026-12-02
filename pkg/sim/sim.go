@@ -2010,6 +2010,7 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
 			return false
 		}
+		e.updatePointedDripstoneColumn(pos, down)
 		e.consumePlacedBlockItem(playerID, inventory.ItemPointedDripstone)
 		return true
 	}
@@ -2414,6 +2415,98 @@ func (e *Engine) removeUnsupportedPointedDripstone(support world.BlockPos) int {
 		}
 	}
 	return removed
+}
+
+// updatePointedDripstoneColumn assigns the segment shape from its supported
+// end toward the pointed end, and merges two opposing tips that meet.
+func (e *Engine) updatePointedDripstoneColumn(placed world.BlockPos, down bool) {
+	if down {
+		for placed.Y < world.MaxWorldY {
+			next := e.GetBlock(placed.X, placed.Y+1, placed.Z)
+			nextDown, _, _, ok := inventory.PointedDripstoneStateProperties(next)
+			if !ok || !nextDown {
+				break
+			}
+			placed.Y++
+		}
+	} else {
+		for placed.Y > world.MinWorldY {
+			next := e.GetBlock(placed.X, placed.Y-1, placed.Z)
+			nextDown, _, _, ok := inventory.PointedDripstoneStateProperties(next)
+			if !ok || nextDown {
+				break
+			}
+			placed.Y--
+		}
+	}
+	minY, maxY := placed.Y, placed.Y
+	for minY > world.MinWorldY {
+		state := e.GetBlock(placed.X, minY-1, placed.Z)
+		nextDown, _, _, ok := inventory.PointedDripstoneStateProperties(state)
+		if !ok || nextDown != down {
+			break
+		}
+		minY--
+	}
+	for maxY < world.MaxWorldY {
+		state := e.GetBlock(placed.X, maxY+1, placed.Z)
+		nextDown, _, _, ok := inventory.PointedDripstoneStateProperties(state)
+		if !ok || nextDown != down {
+			break
+		}
+		maxY++
+	}
+	anchorY := maxY + 1
+	if !down {
+		anchorY = minY - 1
+	}
+	if !IsSolidBlock(e.GetBlock(placed.X, anchorY, placed.Z)) {
+		return
+	}
+
+	length := int(maxY - minY + 1)
+	for index := 0; index < length; index++ {
+		y := minY + int32(index)
+		if down {
+			y = maxY - int32(index)
+		}
+		thickness := inventory.DripstoneTip
+		if length > 1 {
+			switch {
+			case index == 0:
+				thickness = inventory.DripstoneBase
+			case index == length-1:
+				thickness = inventory.DripstoneTip
+			case index == 1:
+				thickness = inventory.DripstoneFrustum
+			default:
+				thickness = inventory.DripstoneMiddle
+			}
+		}
+		state := e.GetBlock(placed.X, y, placed.Z)
+		_, _, waterlogged, _ := inventory.PointedDripstoneStateProperties(state)
+		_ = e.SetBlockChecked(placed.X, y, placed.Z, inventory.PointedDripstoneBlockState(down, thickness, waterlogged))
+	}
+
+	tipY := maxY
+	if down {
+		tipY = minY
+	}
+	opposingY := tipY + 1
+	if down {
+		opposingY = tipY - 1
+	}
+	opposing := e.GetBlock(placed.X, opposingY, placed.Z)
+	opposingDown, _, opposingWet, opposingOK := inventory.PointedDripstoneStateProperties(opposing)
+	if !opposingOK || opposingDown == down {
+		return
+	}
+	currentTip := e.GetBlock(placed.X, tipY, placed.Z)
+	_, _, currentWet, currentOK := inventory.PointedDripstoneStateProperties(currentTip)
+	if currentOK {
+		_ = e.SetBlockChecked(placed.X, tipY, placed.Z, inventory.PointedDripstoneBlockState(down, inventory.DripstoneTipMerge, currentWet))
+		_ = e.SetBlockChecked(placed.X, opposingY, placed.Z, inventory.PointedDripstoneBlockState(opposingDown, inventory.DripstoneTipMerge, opposingWet))
+	}
 }
 
 // removeUnsupportedSeaPickleAbove drops a waterlogged sea pickle back into its
