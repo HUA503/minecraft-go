@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
@@ -40,6 +41,32 @@ func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 	}
 	if isLogItem(inventory.ItemOakPlanks) {
 		t.Fatal("planks incorrectly satisfy the logs advancement criterion")
+	}
+}
+
+func TestObsidianAndLavaBucketAdvancementsFollowObtainedItems(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	client.recordObtainedItem(inventory.ItemObsidian)
+	client.recordObtainedItem(inventory.ItemLavaBucket)
+
+	want := map[string]bool{
+		"minecraft:story/form_obsidian": true,
+		"minecraft:story/lava_bucket":   true,
+	}
+	for id := range want {
+		if !client.advancements[id] {
+			t.Errorf("obtaining the required item did not unlock %s", id)
+		}
+	}
+	nodes := make(map[string]render.AdvancementNode)
+	for _, node := range client.advancementNodes() {
+		nodes[node.ID] = node
+	}
+	for id := range want {
+		node, exists := nodes[id]
+		if !exists || !node.Unlocked {
+			t.Errorf("advancement screen node %s missing or locked: %+v", id, node)
+		}
 	}
 }
 

@@ -3235,6 +3235,8 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/mine_stone", "石器时代", "minecraft:story/mine_wood", "minecraft", "Minecraft", 2, 2},
 		{"minecraft:story/upgrade_tools", "装配升级", "minecraft:story/mine_stone", "minecraft", "Minecraft", 2, 3},
 		{"minecraft:story/mine_diamond", "钻石！", "minecraft:story/mine_stone", "minecraft", "Minecraft", 1, 3},
+		{"minecraft:story/form_obsidian", "冰桶挑战", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 1, 4},
+		{"minecraft:story/lava_bucket", "热腾腾的膏药", "minecraft:story/root", "minecraft", "Minecraft", 4, 2},
 		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/mine_stone", "minecraft", "Minecraft", 3, 3},
 		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 4},
 		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 3, 4},
@@ -4604,6 +4606,10 @@ func (c *Client) recordObtainedItem(itemID int32) {
 		c.UnlockAdvancement("minecraft:story/iron_tools", "不再是木镐")
 	case inventory.ItemDiamond:
 		c.UnlockAdvancement("minecraft:story/mine_diamond", "钻石！")
+	case inventory.ItemObsidian:
+		c.UnlockAdvancement("minecraft:story/form_obsidian", "冰桶挑战")
+	case inventory.ItemLavaBucket:
+		c.UnlockAdvancement("minecraft:story/lava_bucket", "热腾腾的膏药")
 	case inventory.ItemIronIngot:
 		c.UnlockAdvancement("minecraft:story/smelt_iron", "来硬的")
 	default:

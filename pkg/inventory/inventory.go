@@ -165,6 +165,7 @@ const (
 	ItemStoneSlab     int32 = 44
 	ItemLadder        int32 = 65
 	ItemCobweb        int32 = 30
+	ItemObsidian      int32 = 49
 	ItemSnowball      int32 = 332
 	ItemBrick         int32 = 336
 	ItemClayBall      int32 = 337
