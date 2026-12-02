@@ -244,8 +244,20 @@ func TestSaveAllPersistsItemFrameEntityAndRestoresIt(t *testing.T) {
 		t.Fatalf("load chunk after removing frame: %v", err)
 	}
 	remaining, err := withoutFrame.Entities()
-	if err != nil || len(remaining) != 1 || remaining[0].GetString("id") != "minecraft:marker" {
+	if err != nil || len(remaining) != 3 {
 		t.Fatalf("entity list after frame removal = %#v, err=%v", remaining, err)
+	}
+	markerCount, itemCount := 0, 0
+	for _, entity := range remaining {
+		switch entity.GetString("id") {
+		case "minecraft:marker":
+			markerCount++
+		case "minecraft:item":
+			itemCount++
+		}
+	}
+	if markerCount != 1 || itemCount != 2 {
+		t.Fatalf("entities after support removal: marker=%d item drops=%d; want 1/2", markerCount, itemCount)
 	}
 }
 

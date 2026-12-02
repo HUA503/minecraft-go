@@ -65,6 +65,11 @@ type ItemFrameKey struct {
 	Facing    uint8
 }
 
+type chunkRuntimeKey struct {
+	Dimension int
+	Position  world.ChunkPos
+}
+
 // AddExp adds canonical Minecraft experience points and levels up accordingly.
 func (p *PlayerEntity) AddExp(amount int) {
 	if amount <= 0 {
@@ -121,14 +126,17 @@ type EnderDragon struct {
 
 // ItemDrop represents a 3D physical item entity in the world dropped from mined blocks or mobs.
 type ItemDrop struct {
-	ID          int32
-	ItemID      int32
-	Count       int
-	Damage      int
-	Position    Vec3
-	Velocity    Vec3
-	Age         float64
-	PickupDelay float64
+	ID                 int32
+	Dimension          int
+	ItemID             int32
+	Count              int
+	Damage             int
+	BundleContents     [inventory.BundleCapacity]inventory.BundleContentStack
+	BundleContentCount uint8
+	Position           Vec3
+	Velocity           Vec3
+	Age                float64
+	PickupDelay        float64
 }
 
 // WorldEvent represents a simulation event to broadcast to connected clients.
@@ -179,6 +187,7 @@ type Engine struct {
 	DimensionStorage      [3]*world.SaveManager
 	furnaces              map[FurnaceKey]*inventory.FurnaceBlockEntity
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
+	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
 	fluidTicks            [3]map[world.BlockPos]int64
@@ -212,6 +221,7 @@ func NewEngine() *Engine {
 		tickDone:              make(chan struct{}),
 		furnaces:              make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
+		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
 	}
@@ -283,14 +293,27 @@ func (e *Engine) SetWorldClock(ticks, dayTime int64) {
 }
 
 func validItemDropInput(itemID int32, count int, pos, vel Vec3, delay float64) bool {
-	return itemID > 0 && count > 0 && count <= inventory.GetMaxStackSize(itemID) &&
+	_, itemExists := inventory.ItemRegistryName(itemID)
+	return itemExists && count > 0 && count <= inventory.GetMaxStackSize(itemID) &&
 		validPlayerKinematics(pos, 0, 0) && finiteMovementDelta(vel) && vel.Length() <= 128 &&
 		!math.IsNaN(delay) && !math.IsInf(delay, 0) && delay >= 0
 }
 
 func validItemDropState(drop *ItemDrop) bool {
-	return drop != nil && drop.ItemID > 0 && drop.Count > 0 && drop.Count <= inventory.GetMaxStackSize(drop.ItemID) &&
-		drop.Damage >= 0 && validPlayerKinematics(drop.Position, 0, 0) && finiteMovementDelta(drop.Velocity) &&
+	if drop == nil || drop.Dimension < 0 || drop.Dimension >= 3 || drop.ItemID <= 0 || drop.Count <= 0 || drop.Count > inventory.GetMaxStackSize(drop.ItemID) {
+		return false
+	}
+	if _, ok := inventory.ItemRegistryName(drop.ItemID); !ok {
+		return false
+	}
+	if inventory.IsBundleItem(drop.ItemID) {
+		if drop.Count != 1 || !inventory.ValidateBundleContents(drop.ItemID, drop.Count, drop.BundleContents, drop.BundleContentCount) {
+			return false
+		}
+	} else if drop.BundleContentCount != 0 || drop.BundleContents != ([inventory.BundleCapacity]inventory.BundleContentStack{}) {
+		return false
+	}
+	return drop.Damage >= 0 && validPlayerKinematics(drop.Position, 0, 0) && finiteMovementDelta(drop.Velocity) &&
 		drop.Velocity.Length() <= 128 && !math.IsNaN(drop.Age) && !math.IsInf(drop.Age, 0) && drop.Age >= 0 &&
 		!math.IsNaN(drop.PickupDelay) && !math.IsInf(drop.PickupDelay, 0)
 }
@@ -302,15 +325,11 @@ func (e *Engine) spawnItemDropLocked(itemID int32, count int, pos Vec3, vel Vec3
 	id := e.nextItemDropID
 	e.nextItemDropID++
 	drop := &ItemDrop{
-		ID:          id,
-		ItemID:      itemID,
-		Count:       count,
-		Position:    pos,
-		Velocity:    vel,
-		Age:         0,
-		PickupDelay: delay,
+		ID: id, Dimension: e.CurrentDimension, ItemID: itemID, Count: count,
+		Position: pos, Velocity: vel, Age: 0, PickupDelay: delay,
 	}
 	e.ItemDrops[id] = drop
+	e.markItemDropChunkDirtyLocked(drop.Dimension, drop.Position)
 	return drop
 }
 
@@ -325,9 +344,15 @@ func (e *Engine) SpawnItemDropWithDelay(itemID int32, count int, pos Vec3, vel V
 }
 
 func (e *Engine) spawnItemDropStackLocked(stack inventory.ItemStack, pos, vel Vec3, delay float64) *ItemDrop {
+	if stack.Damage < 0 || (inventory.IsBundleItem(stack.ItemID) && !inventory.ValidateBundleContents(stack.ItemID, stack.Count, stack.BundleContents, stack.BundleContentCount)) ||
+		(!inventory.IsBundleItem(stack.ItemID) && (stack.BundleContentCount != 0 || stack.BundleContents != ([inventory.BundleCapacity]inventory.BundleContentStack{}))) {
+		return nil
+	}
 	drop := e.spawnItemDropLocked(stack.ItemID, stack.Count, pos, vel, delay)
 	if drop != nil {
 		drop.Damage = stack.Damage
+		drop.BundleContents = stack.BundleContents
+		drop.BundleContentCount = stack.BundleContentCount
 	}
 	return drop
 }
@@ -347,7 +372,9 @@ func (e *Engine) GetItemDrops() []ItemDrop {
 	defer e.mu.RUnlock()
 	drops := make([]ItemDrop, 0, len(e.ItemDrops))
 	for _, d := range e.ItemDrops {
-		drops = append(drops, *d)
+		if d != nil && d.Dimension == e.CurrentDimension {
+			drops = append(drops, *d)
+		}
 	}
 	return drops
 }
@@ -510,15 +537,7 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 		mob.IsAlive = false
 		drops = e.mobDeathDropsLocked(mob)
 		for _, stack := range drops {
-			e.nextItemDropID++
-			e.ItemDrops[e.nextItemDropID] = &ItemDrop{
-				ID:          e.nextItemDropID,
-				ItemID:      stack.ItemID,
-				Count:       stack.Count,
-				Position:    mob.Position.Add(Vec3{X: 0, Y: 0.5, Z: 0}),
-				Velocity:    Vec3{X: 0, Y: 0.15, Z: 0},
-				PickupDelay: 0.2,
-			}
+			e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{X: 0, Y: 0.5, Z: 0}), Vec3{X: 0, Y: 0.15, Z: 0}, 0.2)
 		}
 		delete(e.Mobs, mobID)
 		return drops, true
@@ -630,15 +649,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 		killed = true
 		drops := e.mobDeathDropsLocked(closestMob)
 		for _, stack := range drops {
-			e.nextItemDropID++
-			e.ItemDrops[e.nextItemDropID] = &ItemDrop{
-				ID:          e.nextItemDropID,
-				ItemID:      stack.ItemID,
-				Count:       stack.Count,
-				Position:    closestMob.Position.Add(Vec3{X: 0, Y: 0.5, Z: 0}),
-				Velocity:    Vec3{X: 0, Y: 0.15, Z: 0},
-				PickupDelay: 0.2,
-			}
+			e.spawnItemDropStackLocked(stack, closestMob.Position.Add(Vec3{X: 0, Y: 0.5, Z: 0}), Vec3{X: 0, Y: 0.15, Z: 0}, 0.2)
 		}
 		delete(e.Mobs, closestMob.ID)
 	}
@@ -767,12 +778,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 			mob.Health = 0
 			mob.IsAlive = false
 			for _, stack := range e.mobDeathDropsLocked(mob) {
-				e.nextItemDropID++
-				e.ItemDrops[e.nextItemDropID] = &ItemDrop{
-					ID: e.nextItemDropID, ItemID: stack.ItemID, Count: stack.Count,
-					Position: mob.Position.Add(Vec3{Y: 0.5}),
-					Velocity: Vec3{Y: 0.15}, PickupDelay: 0.2,
-				}
+				e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{Y: 0.5}), Vec3{Y: 0.15}, 0.2)
 			}
 			delete(e.Mobs, mob.ID)
 		}
@@ -886,6 +892,13 @@ func (e *Engine) SaveAll() error {
 			e.mu.RUnlock()
 			if firstErr == nil {
 				firstErr = fmt.Errorf("snapshot item frame entities for chunk %v: %w", item.position, err)
+			}
+			continue
+		}
+		if err := e.syncItemDropEntitiesLocked(item.dimension, snapshot); err != nil {
+			e.mu.RUnlock()
+			if firstErr == nil {
+				firstErr = fmt.Errorf("snapshot item entities for chunk %v: %w", item.position, err)
 			}
 			continue
 		}
@@ -1079,6 +1092,10 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 			if err := e.restoreItemFramesFromChunkLocked(dim, loaded); err != nil {
 				e.mu.Unlock()
 				return nil, fmt.Errorf("load item frame entities for chunk %v: %w", cp, err)
+			}
+			if err := e.restoreItemDropsFromChunkLocked(dim, loaded); err != nil {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("load item entities for chunk %v: %w", cp, err)
 			}
 			chunks[cp] = loaded
 			chunk = loaded
@@ -1338,9 +1355,26 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 				e.mu.Unlock()
 				return fmt.Errorf("snapshot item frame entities for chunk %v: %w", pos, err)
 			}
+			if err := e.syncItemDropEntitiesLocked(dim, snapshot); err != nil {
+				e.mu.Unlock()
+				return fmt.Errorf("snapshot item entities for chunk %v: %w", pos, err)
+			}
+			unloadingKey := chunkRuntimeKey{Dimension: dim, Position: pos}
+			if e.unloadingChunks == nil {
+				e.unloadingChunks = make(map[chunkRuntimeKey]struct{})
+			}
+			e.unloadingChunks[unloadingKey] = struct{}{}
 			e.mu.Unlock()
-			if err := storage.SaveChunk(snapshot); err != nil {
-				return err
+			saveErr := func() error {
+				defer func() {
+					e.mu.Lock()
+					delete(e.unloadingChunks, unloadingKey)
+					e.mu.Unlock()
+				}()
+				return storage.SaveChunk(snapshot)
+			}()
+			if saveErr != nil {
+				return saveErr
 			}
 			e.mu.Lock()
 			if chunks[pos] != chunk || chunk.Revision != revision {
@@ -1348,6 +1382,11 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 				return fmt.Errorf("chunk %v changed while being saved; keeping it loaded", pos)
 			}
 			chunk.IsDirty = false
+		}
+		for id, drop := range e.ItemDrops {
+			if drop != nil && drop.Dimension == dim && itemDropBlockPos(drop.Position).ToChunkPos() == pos {
+				delete(e.ItemDrops, id)
+			}
 		}
 		delete(chunks, pos)
 		for key := range e.itemFrames {
@@ -1579,15 +1618,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			}
 			if dropCount > 0 {
 				e.mu.Lock()
-				e.nextItemDropID++
-				e.ItemDrops[e.nextItemDropID] = &ItemDrop{
-					ID:          e.nextItemDropID,
-					ItemID:      dropItem,
-					Count:       dropCount,
-					Position:    dropPos,
-					Velocity:    Vec3{X: 0, Y: 0.18, Z: 0},
-					PickupDelay: 0.4,
-				}
+				e.spawnItemDropLocked(dropItem, dropCount, dropPos, Vec3{X: 0, Y: 0.18, Z: 0}, 0.4)
 				e.mu.Unlock()
 			}
 		}
@@ -3349,9 +3380,24 @@ func (e *Engine) Tick() {
 	// Update physical floating item drops
 	for id, drop := range e.ItemDrops {
 		if !validItemDropState(drop) {
+			if drop != nil {
+				e.markItemDropChunkDirtyLocked(drop.Dimension, drop.Position)
+			}
 			delete(e.ItemDrops, id)
 			continue
 		}
+		if drop.Dimension != e.CurrentDimension {
+			continue
+		}
+		loadedDimension := e.DimensionWorlds[drop.Dimension]
+		currentChunkPos := itemDropBlockPos(drop.Position).ToChunkPos()
+		if _, unloading := e.unloadingChunks[chunkRuntimeKey{Dimension: drop.Dimension, Position: currentChunkPos}]; unloading {
+			continue
+		}
+		if len(loadedDimension) > 0 && loadedDimension[currentChunkPos] == nil {
+			continue
+		}
+		previousPosition := drop.Position
 		drop.Age += 0.05
 		if drop.PickupDelay > 0 {
 			drop.PickupDelay -= 0.05
@@ -3361,6 +3407,12 @@ func (e *Engine) Tick() {
 		drop.Position.X += drop.Velocity.X
 		drop.Position.Y += drop.Velocity.Y
 		drop.Position.Z += drop.Velocity.Z
+		destinationChunkPos := itemDropBlockPos(drop.Position).ToChunkPos()
+		_, destinationUnloading := e.unloadingChunks[chunkRuntimeKey{Dimension: drop.Dimension, Position: destinationChunkPos}]
+		if destinationUnloading || (len(loadedDimension) > 0 && loadedDimension[destinationChunkPos] == nil) {
+			drop.Position = previousPosition
+			drop.Velocity = Vec3{}
+		}
 
 		// Ground rest collision
 		bx := int32(math.Floor(drop.Position.X))
@@ -3388,7 +3440,10 @@ func (e *Engine) Tick() {
 					drop.Position.Z += dz * 0.2
 				}
 				if dist < 1.8 {
-					rem := p.Inventory.AddItemStack(inventory.ItemStack{ItemID: drop.ItemID, Count: drop.Count, Damage: drop.Damage})
+					rem := p.Inventory.AddItemStack(inventory.ItemStack{
+						ItemID: drop.ItemID, Count: drop.Count, Damage: drop.Damage,
+						BundleContents: drop.BundleContents, BundleContentCount: drop.BundleContentCount,
+					})
 					pickedUp := drop.Count - rem
 					if pickedUp > 0 {
 						select {
@@ -3412,8 +3467,12 @@ func (e *Engine) Tick() {
 
 		// Despawn ancient item drops after 5 minutes
 		if drop.Age > 300.0 {
+			e.markItemDropChunkDirtyLocked(drop.Dimension, previousPosition)
 			delete(e.ItemDrops, id)
+			continue
 		}
+		e.markItemDropChunkDirtyLocked(drop.Dimension, previousPosition)
+		e.markItemDropChunkDirtyLocked(drop.Dimension, drop.Position)
 	}
 	e.tickTridentProjectilesLocked(getBlock)
 	e.tickWindChargeProjectilesLocked(getBlock)
@@ -3598,11 +3657,7 @@ func (e *Engine) damageMobDuringTick(mob *MobEntity, damage float32) bool {
 	mob.Health = 0
 	mob.IsAlive = false
 	for _, stack := range e.mobDeathDropsLocked(mob) {
-		e.nextItemDropID++
-		e.ItemDrops[e.nextItemDropID] = &ItemDrop{
-			ID: e.nextItemDropID, ItemID: stack.ItemID, Count: stack.Count,
-			Position: mob.Position.Add(Vec3{Y: 0.5}), Velocity: Vec3{Y: 0.15}, PickupDelay: 0.2,
-		}
+		e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{Y: 0.5}), Vec3{Y: 0.15}, 0.2)
 	}
 	delete(e.Mobs, mob.ID)
 	return true
@@ -3659,7 +3714,7 @@ func (e *Engine) updatePressurePlatesLocked() {
 		}
 	}
 	for _, drop := range e.ItemDrops {
-		if drop != nil {
+		if drop != nil && drop.Dimension == e.CurrentDimension {
 			countEntity(drop.Position, .125, true)
 		}
 	}

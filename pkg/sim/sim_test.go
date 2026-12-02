@@ -361,8 +361,15 @@ func TestCandlesRequireSupportAndDropTheirItem(t *testing.T) {
 	if !harvested || drop != candleID {
 		t.Fatalf("breaking candle = (drop %d, harvested %t), want candle item %d", drop, harvested, candleID)
 	}
-	if drop := eng.ItemDrops[eng.nextItemDropID]; drop == nil || drop.ItemID != candleID || drop.Count != 2 {
-		t.Fatalf("breaking two-candle cluster spawned %+v, want two candle items", drop)
+	var candleDrop *ItemDrop
+	for _, drop := range eng.GetItemDrops() {
+		if drop.ItemID == candleID && drop.Count == 2 {
+			candleDrop = &drop
+			break
+		}
+	}
+	if candleDrop == nil {
+		t.Fatalf("breaking two-candle cluster did not spawn two candle items: %+v", eng.GetItemDrops())
 	}
 }
 
