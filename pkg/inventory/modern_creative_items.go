@@ -12,6 +12,8 @@ type ModernCreativeItemDefinition struct {
 }
 
 const (
+	ItemFrame                  int32 = 16600
+	ItemGlowItemFrame          int32 = 16601
 	ItemAmethystShard          int32 = 16000
 	ItemBlazePowder            int32 = 16001
 	ItemBlazeRod               int32 = 16002
@@ -195,6 +197,8 @@ const (
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemBamboo, "minecraft:bamboo", "竹子", "bamboo", CreativeNatural, 64},
+	{ItemFrame, "minecraft:item_frame", "物品展示框", "item_frame", CreativeFunctional, 64},
+	{ItemGlowItemFrame, "minecraft:glow_item_frame", "荧光物品展示框", "glow_item_frame", CreativeFunctional, 64},
 	{ItemPumpkinSeeds, "minecraft:pumpkin_seeds", "南瓜种子", "pumpkin_seeds", CreativeNatural, 64},
 	{ItemMelonSeeds, "minecraft:melon_seeds", "西瓜种子", "melon_seeds", CreativeNatural, 64},
 	{ItemTorchflowerSeeds, "minecraft:torchflower_seeds", "火把花种子", "torchflower_seeds", CreativeNatural, 64},
