@@ -68,6 +68,7 @@ type Section struct {
 
 const maxChunkExtraNBTNodes = 600_000
 const maxChunkBlockEntities = 1 << 16
+const maxChunkEntities = 1 << 16
 
 func cloneChunkNBTTag(tag nbt.Tag, depth int, budget *int) (nbt.Tag, error) {
 	if tag == nil {
@@ -418,6 +419,106 @@ func (c *Chunk) SetBlockEntities(entities []*nbt.CompoundTag) error {
 	return nil
 }
 
+// Entities returns detached copies of the chunk's standard entities list.
+// Entity payloads are retained verbatim so callers can preserve fields they do
+// not model, including passengers, equipment and item data.
+func (c *Chunk) Entities() ([]*nbt.CompoundTag, error) {
+	if c == nil || c.extraNBT == nil {
+		return nil, nil
+	}
+	raw := c.extraNBT["entities"]
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok || (len(list.Elements) > 0 && list.ElementType != nbt.TagCompound) {
+		return nil, errors.New("invalid chunk entities list")
+	}
+	if len(list.Elements) > maxChunkEntities {
+		return nil, fmt.Errorf("chunk entities count %d exceeds limit", len(list.Elements))
+	}
+	result := make([]*nbt.CompoundTag, 0, len(list.Elements))
+	budget := maxChunkExtraNBTNodes
+	for index, element := range list.Elements {
+		compound, ok := element.(*nbt.CompoundTag)
+		if !ok || compound == nil {
+			return nil, fmt.Errorf("invalid chunk entity entry %d", index)
+		}
+		if err := validateChunkEntityIdentity(compound, c.Pos); err != nil {
+			return nil, fmt.Errorf("invalid chunk entity entry %d: %w", index, err)
+		}
+		copyTag, err := cloneChunkNBTTag(compound, 0, &budget)
+		if err != nil {
+			return nil, fmt.Errorf("clone chunk entity entry %d: %w", index, err)
+		}
+		result = append(result, copyTag.(*nbt.CompoundTag))
+	}
+	return result, nil
+}
+
+// SetEntities replaces the standard entities list with detached copies and
+// marks the chunk dirty. Multiple entities may share a block position.
+func (c *Chunk) SetEntities(entities []*nbt.CompoundTag) error {
+	if c == nil {
+		return errors.New("cannot set entities on a nil chunk")
+	}
+	if len(entities) > maxChunkEntities {
+		return fmt.Errorf("chunk entities count %d exceeds limit", len(entities))
+	}
+	list := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, len(entities))}
+	budget := maxChunkExtraNBTNodes
+	for index, entity := range entities {
+		if entity == nil {
+			return fmt.Errorf("nil chunk entity entry %d", index)
+		}
+		if err := validateChunkEntityIdentity(entity, c.Pos); err != nil {
+			return fmt.Errorf("invalid chunk entity entry %d: %w", index, err)
+		}
+		copyTag, err := cloneChunkNBTTag(entity, 0, &budget)
+		if err != nil {
+			return fmt.Errorf("clone chunk entity entry %d: %w", index, err)
+		}
+		list.Elements = append(list.Elements, copyTag)
+	}
+	if c.extraNBT == nil {
+		c.extraNBT = make(map[string]nbt.Tag)
+	}
+	if len(list.Elements) == 0 {
+		delete(c.extraNBT, "entities")
+	} else {
+		c.extraNBT["entities"] = list
+	}
+	c.IsDirty = true
+	c.Revision++
+	return nil
+}
+
+func validateChunkEntityIdentity(entity *nbt.CompoundTag, chunkPos ChunkPos) error {
+	id, idOK := entity.Get("id").(*nbt.StringTag)
+	position, positionOK := entity.Get("Pos").(*nbt.ListTag)
+	if !idOK || id == nil || id.Value == "" || !positionOK || position == nil ||
+		position.ElementType != nbt.TagDouble || len(position.Elements) != 3 {
+		return errors.New("expected nonempty string id and three-double Pos")
+	}
+	coordinates := [3]int32{}
+	for index, tag := range position.Elements {
+		double, ok := tag.(*nbt.DoubleTag)
+		if !ok || double == nil || math.IsNaN(double.Value) || math.IsInf(double.Value, 0) {
+			return fmt.Errorf("invalid Pos coordinate %d", index)
+		}
+		blockCoordinate := math.Floor(double.Value)
+		if blockCoordinate < -WorldBorderLimit || blockCoordinate > WorldBorderLimit ||
+			(index == 1 && (blockCoordinate < MinWorldY || blockCoordinate > MaxWorldY)) {
+			return fmt.Errorf("Pos coordinate %d is outside supported world bounds", index)
+		}
+		coordinates[index] = int32(blockCoordinate)
+	}
+	if (BlockPos{X: coordinates[0], Z: coordinates[2]}).ToChunkPos() != chunkPos {
+		return errors.New("Pos is outside owning chunk")
+	}
+	return nil
+}
+
 // SetBiome sets the biome ID for the 4x4 vertical column containing (x, z) at section y.
 func (c *Chunk) SetBiome(x, y, z int32, biomeID int32) {
 	if c == nil || !ValidBlockCoordinates(x, y, z) || (BlockPos{X: x, Y: y, Z: z}).ToChunkPos() != c.Pos || biomeID < 0 {
@@ -548,6 +649,9 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 		return nil, err
 	}
 	if _, err := c.BlockEntities(); err != nil {
+		return nil, err
+	}
+	if _, err := c.Entities(); err != nil {
 		return nil, err
 	}
 

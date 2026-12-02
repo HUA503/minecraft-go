@@ -321,7 +321,7 @@ func TestChunkFromNBTRejectsMalformedBlockEntities(t *testing.T) {
 		list nbt.Tag
 	}{
 		{name: "wrong list tag", list: &nbt.StringTag{Value: "not a list"}},
-		{name: "wrong element type", list: &nbt.ListTag{ElementType: nbt.TagString}},
+		{name: "wrong element type", list: &nbt.ListTag{ElementType: nbt.TagString, Elements: []nbt.Tag{&nbt.StringTag{Value: "bad"}}}},
 		{name: "duplicate position", list: &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{validEntity(), validEntity()}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -329,6 +329,90 @@ func TestChunkFromNBTRejectsMalformedBlockEntities(t *testing.T) {
 			root.Put("block_entities", tc.list)
 			if _, err := ChunkFromNBT(root); err == nil {
 				t.Fatal("accepted malformed block_entities")
+			}
+		})
+	}
+}
+
+func TestChunkEntitiesUseStandardRootListAndStayDetached(t *testing.T) {
+	chunk := NewChunk(ChunkPos{X: -2, Z: 3})
+	if err := chunk.SetEntities(nil); err != nil {
+		t.Fatalf("set empty entities: %v", err)
+	}
+	emptyRoot := chunk.ToNBT()
+	emptyRoot.Put("entities", &nbt.ListTag{ElementType: nbt.TagEnd})
+	if _, err := ChunkFromNBT(emptyRoot); err != nil {
+		t.Fatalf("load an empty TAG_End entity list: %v", err)
+	}
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:item_frame"})
+	entity.Put("Pos", &nbt.ListTag{ElementType: nbt.TagDouble, Elements: []nbt.Tag{
+		&nbt.DoubleTag{Value: -17.5}, &nbt.DoubleTag{Value: 65.0}, &nbt.DoubleTag{Value: 49.5},
+	}})
+	entity.Put("Rotation", &nbt.ByteTag{Value: 2})
+	entity.Put("Item", nbt.NewCompound())
+	entity.Put("CustomPayload", &nbt.StringTag{Value: "preserve me"})
+	if err := chunk.SetEntities([]*nbt.CompoundTag{entity, entity}); err != nil {
+		t.Fatalf("set entities sharing a block position: %v", err)
+	}
+	entity.Put("CustomPayload", &nbt.StringTag{Value: "caller mutation"})
+
+	reloaded, err := ChunkFromNBT(chunk.ToNBT())
+	if err != nil {
+		t.Fatalf("chunk NBT round trip: %v", err)
+	}
+	entities, err := reloaded.Entities()
+	if err != nil {
+		t.Fatalf("read entities: %v", err)
+	}
+	if len(entities) != 2 || entities[0].GetString("CustomPayload") != "preserve me" {
+		t.Fatalf("entities after round trip = %#v", entities)
+	}
+	list, ok := reloaded.ToNBT().Get("entities").(*nbt.ListTag)
+	if !ok || list.ElementType != nbt.TagCompound || len(list.Elements) != 2 {
+		t.Fatalf("serialized entities list = %#v", list)
+	}
+	entities[0].Put("CustomPayload", &nbt.StringTag{Value: "returned mutation"})
+	again, err := reloaded.Entities()
+	if err != nil || again[0].GetString("CustomPayload") != "preserve me" {
+		t.Fatalf("mutating returned entity changed chunk state: %#v, err=%v", again, err)
+	}
+}
+
+func TestChunkFromNBTRejectsMalformedEntities(t *testing.T) {
+	validEntity := func() *nbt.CompoundTag {
+		entity := nbt.NewCompound()
+		entity.Put("id", &nbt.StringTag{Value: "minecraft:item_frame"})
+		entity.Put("Pos", &nbt.ListTag{ElementType: nbt.TagDouble, Elements: []nbt.Tag{
+			&nbt.DoubleTag{Value: 1.5}, &nbt.DoubleTag{Value: 64.0}, &nbt.DoubleTag{Value: 2.5},
+		}})
+		return entity
+	}
+	wrongPosition := validEntity()
+	wrongPosition.Put("Pos", &nbt.StringTag{Value: "bad"})
+	outsideChunk := validEntity()
+	outsideChunk.Put("Pos", &nbt.ListTag{ElementType: nbt.TagDouble, Elements: []nbt.Tag{
+		&nbt.DoubleTag{Value: 16.5}, &nbt.DoubleTag{Value: 64.0}, &nbt.DoubleTag{Value: 2.5},
+	}})
+	nonFinite := validEntity()
+	nonFinite.Put("Pos", &nbt.ListTag{ElementType: nbt.TagDouble, Elements: []nbt.Tag{
+		&nbt.DoubleTag{Value: 1.5}, &nbt.DoubleTag{Value: math.NaN()}, &nbt.DoubleTag{Value: 2.5},
+	}})
+	for _, tc := range []struct {
+		name string
+		list nbt.Tag
+	}{
+		{name: "wrong list tag", list: &nbt.StringTag{Value: "not a list"}},
+		{name: "wrong element type", list: &nbt.ListTag{ElementType: nbt.TagString, Elements: []nbt.Tag{&nbt.StringTag{Value: "bad"}}}},
+		{name: "wrong position", list: &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{wrongPosition}}},
+		{name: "outside owning chunk", list: &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{outsideChunk}}},
+		{name: "non-finite position", list: &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{nonFinite}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := NewChunk(ChunkPos{}).ToNBT()
+			root.Put("entities", tc.list)
+			if _, err := ChunkFromNBT(root); err == nil {
+				t.Fatal("accepted malformed entities")
 			}
 		})
 	}
