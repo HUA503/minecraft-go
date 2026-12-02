@@ -272,9 +272,9 @@ func buildSectionMeshSafely(engine *sim.Engine, key [3]int32) (mesh *render.Mesh
 			mesh = &render.Mesh{}
 		}
 	}()
-	return render.BuildSectionMesh(func(x, y, z int32) int32 {
-		return engine.GetBlockIfLoaded(x, y, z)
-	}, key[0]*16, key[1]*16, key[2]*16)
+	originX, originY, originZ := key[0]*16, key[1]*16, key[2]*16
+	blocks := engine.SnapshotSectionBlocks(originX, originY, originZ)
+	return render.BuildSectionMesh(blocks.GetBlock, originX, originY, originZ)
 }
 
 func meshTriangle(mesh *render.Mesh, index int) (render.Vertex, render.Vertex, render.Vertex, bool) {

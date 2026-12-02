@@ -1,0 +1,46 @@
+package sim
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func TestSnapshotSectionBlocksIncludesBorderAndStaysStable(t *testing.T) {
+	engine := NewEngine()
+	leftPos := world.ChunkPos{X: -1, Z: 0}
+	left := world.NewChunk(leftPos)
+	left.SetBlock(-1, 0, 0, 2)
+	centerPos := world.ChunkPos{X: 0, Z: 0}
+	center := world.NewChunk(centerPos)
+	center.SetBlock(0, 0, 0, 3)
+	engine.LoadGeneratedChunkInDimension(0, leftPos, left)
+	engine.LoadGeneratedChunkInDimension(0, centerPos, center)
+
+	snapshot := engine.SnapshotSectionBlocks(0, 0, 0)
+	if got := snapshot.GetBlock(-1, 0, 0); got != 2 {
+		t.Fatalf("snapshot missed west neighbor chunk: block=%d, want 2", got)
+	}
+	if got := snapshot.GetBlock(0, 0, 0); got != 3 {
+		t.Fatalf("snapshot center block=%d, want 3", got)
+	}
+	if got := snapshot.GetBlock(-2, 0, 0); got != 0 {
+		t.Fatalf("snapshot returned out-of-window block %d, want air", got)
+	}
+
+	engine.SetBlock(0, 0, 0, 4)
+	if got := snapshot.GetBlock(0, 0, 0); got != 3 {
+		t.Fatalf("snapshot changed after world mutation: block=%d, want captured value 3", got)
+	}
+	if got := engine.GetBlockIfLoaded(0, 0, 0); got != 4 {
+		t.Fatalf("live world block=%d, want updated value 4", got)
+	}
+}
+
+func TestSnapshotSectionBlocksTreatsWorldBoundsAsAir(t *testing.T) {
+	engine := NewEngine()
+	snapshot := engine.SnapshotSectionBlocks(0, world.MinWorldY, 0)
+	if got := snapshot.GetBlock(0, world.MinWorldY-1, 0); got != 0 {
+		t.Fatalf("block below world minimum=%d, want air", got)
+	}
+}

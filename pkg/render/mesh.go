@@ -141,6 +141,28 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 		Vertices: make([]Vertex, 0, 1024),
 		Indices:  make([]uint32, 0, 1536),
 	}
+	opaqueCache := make(map[int32]bool, 16)
+	type collisionLookup struct {
+		boxes []inventory.BlockBox
+		ok    bool
+	}
+	collisionCache := make(map[int32]collisionLookup, 16)
+	isOpaque := func(blockID int32) bool {
+		if opaque, known := opaqueCache[blockID]; known {
+			return opaque
+		}
+		opaque := IsOpaqueCube(blockID)
+		opaqueCache[blockID] = opaque
+		return opaque
+	}
+	blockCollisionBoxes := func(blockID int32) ([]inventory.BlockBox, bool) {
+		if cached, known := collisionCache[blockID]; known {
+			return cached.boxes, cached.ok
+		}
+		boxes, ok := inventory.BlockCollisionBoxes(blockID)
+		collisionCache[blockID] = collisionLookup{boxes: boxes, ok: ok}
+		return boxes, ok
+	}
 
 	for y := int32(0); y < 16; y++ {
 		for z := int32(0); z < 16; z++ {
@@ -154,36 +176,36 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					continue
 				}
 				if _, _, _, isStair := inventory.StairStateProperties(blockID); isStair {
-					addStairBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
+					addStairBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
 				if mattress, legs, isBed := inventory.BedModelBoxes(blockID); isBed {
-					addBedHalfMesh(mesh, originX+x, originY+y, originZ+z, blockID, mattress, getBlock)
-					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, legs, getBlock)
+					addBedHalfMesh(mesh, originX+x, originY+y, originZ+z, blockID, mattress, getBlock, isOpaque)
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, legs, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsFenceBlock(blockID) {
 					boxes, _ := inventory.FenceCollisionBoxesAt(blockID, originX+x, originY+y, originZ+z, getBlock)
-					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock)
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsWoodFenceGateBlock(blockID) {
 					boxes, _ := inventory.FenceGateModelBoxes(blockID)
-					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock)
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsMasonryWallBlock(blockID) {
 					boxes, _ := inventory.MasonryWallCollisionBoxesAt(blockID, originX+x, originY+y, originZ+z, getBlock)
-					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock)
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsPaneBlock(blockID) {
 					boxes := inventory.PaneBoxesAt(originX+x, originY+y, originZ+z, getBlock)
-					addPaneMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock)
+					addPaneMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
-				if boxes, ok := inventory.BlockCollisionBoxes(blockID); ok && !IsOpaqueCube(blockID) {
-					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock)
+				if boxes, ok := blockCollisionBoxes(blockID); ok && !isOpaque(blockID) {
+					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsSporeBlossom(blockID) {
@@ -227,7 +249,7 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					neighborID := getBlock(originX+x+off[0], originY+y+off[1], originZ+z+off[2])
 
 					// If neighbor is an opaque full cube, this face is hidden
-					if IsOpaqueCube(neighborID) {
+					if isOpaque(neighborID) {
 						continue
 					}
 					// Internal face culling between transparent/translucent blocks (both water blocks 8 and 9 cull mutually)
@@ -236,7 +258,7 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					if (isWaterA && isWaterB) || (blockID == neighborID && isCutoutCube(blockID)) {
 						continue
 					}
-					addFaceQuad(mesh, originX+x, originY+y, originZ+z, face, blockID, getBlock)
+					addFaceQuad(mesh, originX+x, originY+y, originZ+z, face, blockID, getBlock, isOpaque)
 				}
 			}
 		}
@@ -356,7 +378,7 @@ func addCoralFanMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }
 
-func addPaneMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox, getBlock func(int32, int32, int32) int32) {
+func addPaneMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
 	for boxIndex, box := range boxes {
 		for face, offset := range NeighborOffsets {
 			if glassPaneBoxesShareFace(boxIndex, face, boxes) {
@@ -378,11 +400,11 @@ func addPaneMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox,
 			case 5:
 				touchesBoundary = box.MinZ <= 0
 			}
-			if touchesBoundary && (IsOpaqueCube(neighbor) || inventory.IsPaneBlock(neighbor)) {
+			if touchesBoundary && (isOpaque(neighbor) || inventory.IsPaneBlock(neighbor)) {
 				continue
 			}
 			base := len(mesh.Vertices)
-			addFaceQuad(mesh, x, y, z, face, blockID, getBlock)
+			addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
 			for i := base; i < len(mesh.Vertices); i++ {
 				vertex := &mesh.Vertices[i]
 				vertex.X = float32(x) + box.MinX + (vertex.X-float32(x))*(box.MaxX-box.MinX)
@@ -430,18 +452,18 @@ func glassPaneBoxesShareFace(boxIndex, face int, boxes []inventory.BlockBox) boo
 	return false
 }
 
-func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32) {
+func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
 	for _, box := range boxes {
 		for face, offset := range NeighborOffsets {
 			neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
-			if IsOpaqueCube(neighbor) {
+			if isOpaque(neighbor) {
 				continue
 			}
 			if inventory.IsFenceBlock(neighbor) && (face == 0 || face == 1 || face == 4 || face == 5) {
 				continue
 			}
 			base := len(mesh.Vertices)
-			addFaceQuad(mesh, x, y, z, face, blockID, getBlock)
+			addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
 			for i := base; i < len(mesh.Vertices); i++ {
 				vertex := &mesh.Vertices[i]
 				vertex.X = float32(x) + box.MinX + (vertex.X-float32(x))*(box.MaxX-box.MinX)
@@ -453,7 +475,7 @@ func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.Blo
 	}
 }
 
-func addStairBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(x, y, z int32) int32) {
+func addStairBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
 	shape := inventory.StairShapeAt(blockID, x, y, z, getBlock)
 	for cy := 0; cy < 2; cy++ {
 		for cz := 0; cz < 2; cz++ {
@@ -469,13 +491,13 @@ func addStairBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(x, y, z
 						}
 					} else {
 						neighbor := getBlock(x+int32(offset[0]), y+int32(offset[1]), z+int32(offset[2]))
-						if IsOpaqueCube(neighbor) {
+						if isOpaque(neighbor) {
 							continue
 						}
 					}
 
 					base := len(mesh.Vertices)
-					addFaceQuad(mesh, x, y, z, face, blockID, getBlock)
+					addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
 					for i := base; i < len(mesh.Vertices); i++ {
 						vertex := &mesh.Vertices[i]
 						vertex.X = float32(x) + float32(cx)*.5 + (vertex.X-float32(x))*.5
@@ -500,11 +522,11 @@ func addStairBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(x, y, z
 	}
 }
 
-func addPartialBlockMesh(mesh *Mesh, x, y, z int32, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32) {
-	addPartialBlockMeshFiltered(mesh, x, y, z, blockID, boxes, getBlock, nil)
+func addPartialBlockMesh(mesh *Mesh, x, y, z int32, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
+	addPartialBlockMeshFiltered(mesh, x, y, z, blockID, boxes, getBlock, nil, isOpaque)
 }
 
-func addBedHalfMesh(mesh *Mesh, x, y, z, blockID int32, mattress inventory.BlockBox, getBlock func(x, y, z int32) int32) {
+func addBedHalfMesh(mesh *Mesh, x, y, z, blockID int32, mattress inventory.BlockBox, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
 	dx, dz, otherState, ok := inventory.BedOtherHalf(blockID)
 	var seamFace = -1
 	if ok {
@@ -517,10 +539,10 @@ func addBedHalfMesh(mesh *Mesh, x, y, z, blockID int32, mattress inventory.Block
 	}
 	addPartialBlockMeshFiltered(mesh, x, y, z, blockID, []inventory.BlockBox{mattress}, getBlock, func(face int, neighborID int32) bool {
 		return ok && face == seamFace && neighborID == otherState
-	})
+	}, isOpaque)
 }
 
-func addPartialBlockMeshFiltered(mesh *Mesh, x, y, z int32, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32, hideFace func(face int, neighborID int32) bool) {
+func addPartialBlockMeshFiltered(mesh *Mesh, x, y, z int32, blockID int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32, hideFace func(face int, neighborID int32) bool, isOpaque func(int32) bool) {
 	for _, box := range boxes {
 		for face, offset := range NeighborOffsets {
 			neighborID := getBlock(x+offset[0], y+offset[1], z+offset[2])
@@ -542,7 +564,7 @@ func addPartialBlockMeshFiltered(mesh *Mesh, x, y, z int32, blockID int32, boxes
 			case 5:
 				touchesBoundary = box.MinZ <= 0
 			}
-			if touchesBoundary && IsOpaqueCube(neighborID) {
+			if touchesBoundary && isOpaque(neighborID) {
 				continue
 			}
 			if touchesBoundary && neighborID == blockID {
@@ -550,7 +572,7 @@ func addPartialBlockMeshFiltered(mesh *Mesh, x, y, z int32, blockID int32, boxes
 			}
 
 			baseVertex := len(mesh.Vertices)
-			addFaceQuad(mesh, x, y, z, face, blockID, getBlock)
+			addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
 			fy := float32(y)
 			for i := baseVertex; i < len(mesh.Vertices); i++ {
 				vertex := &mesh.Vertices[i]
@@ -590,13 +612,13 @@ func calcAO(s1, s2, c bool) float32 {
 	}
 }
 
-func addFaceQuad(mesh *Mesh, x, y, z int32, face int, blockID int32, getBlock func(x, y, z int32) int32) {
+func addFaceQuad(mesh *Mesh, x, y, z int32, face int, blockID int32, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
 	fx, fy, fz := float32(x), float32(y), float32(z)
 	norm := FaceNormals[face]
 	baseIdx := uint32(len(mesh.Vertices))
 
 	isSolid := func(bx, by, bz int32) bool {
-		return IsOpaqueCube(getBlock(bx, by, bz))
+		return isOpaque(getBlock(bx, by, bz))
 	}
 
 	var corners [4][3]float32
