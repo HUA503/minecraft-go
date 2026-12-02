@@ -503,8 +503,8 @@ func validateLevelDataForSave(data *LevelData) error {
 			return fmt.Errorf("invalid non-finite player %s", name)
 		}
 	}
-	if p.Hunger < 0 || p.Hunger > 127 {
-		return fmt.Errorf("player hunger %d does not fit the saved byte field", p.Hunger)
+	if p.Hunger < 0 || p.Hunger > 20 {
+		return fmt.Errorf("player hunger %d is outside the vanilla range 0..20", p.Hunger)
 	}
 	for _, effect := range p.Effects {
 		if effect.ID == "" || len(effect.ID) > 128 || effect.DurationTicks <= 0 || int64(effect.DurationTicks) > 1<<31-1 || effect.Amplifier < 0 || effect.Amplifier > 255 {

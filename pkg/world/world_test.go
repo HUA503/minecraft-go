@@ -1420,6 +1420,7 @@ func TestSaveLevelRejectsNarrowingAndNonFiniteValuesWithoutReplacingSave(t *test
 		{"count exceeds item stack limit", func(data *LevelData) {
 			data.Player.Inventory[0].Count = inventory.GetMaxStackSize(data.Player.Inventory[0].ItemID) + 1
 		}},
+		{"hunger exceeds vanilla limit", func(data *LevelData) { data.Player.Hunger = 21 }},
 		{"slot exceeds signed byte", func(data *LevelData) { data.Player.Inventory[0].Slot = 128 }},
 		{"damage exceeds signed short", func(data *LevelData) { data.Player.Inventory[0].Damage = 32768 }},
 		{"non-finite player position", func(data *LevelData) { data.Player.X = math.NaN() }},
@@ -1484,6 +1485,12 @@ func TestLoadLevelRejectsMalformedInventoryWithoutReplacingSave(t *testing.T) {
 				list := player.Get("Inventory").(*nbt.ListTag)
 				item := list.Elements[0].(*nbt.CompoundTag)
 				item.Put("Count", &nbt.ByteTag{Value: int8(inventory.GetMaxStackSize(inventory.ItemStone) + 1)})
+			},
+		},
+		{
+			name: "player hunger exceeds vanilla limit",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("foodLevel", &nbt.IntTag{Value: 21})
 			},
 		},
 		{
