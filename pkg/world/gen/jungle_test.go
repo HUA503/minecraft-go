@@ -30,8 +30,9 @@ func TestJungleBiomeAndNaturalCocoaGeneration(t *testing.T) {
 	}
 	chunkPos := tree.ToChunkPos()
 	chunk := generator.GenerateChunk(chunkPos)
-	foundCocoa, foundJungleLog := false, false
+	foundCocoa, foundJungleLog, foundVine := false, false, false
 	cocoaStates := make(map[world.BlockPos]int32)
+	vineStates := make(map[world.BlockPos]int32)
 	for x := chunkPos.X * 16; x < (chunkPos.X+1)*16; x++ {
 		for z := chunkPos.Z * 16; z < (chunkPos.Z+1)*16; z++ {
 			for y := tree.Y; y < tree.Y+16 && y <= world.MaxWorldY; y++ {
@@ -40,12 +41,16 @@ func TestJungleBiomeAndNaturalCocoaGeneration(t *testing.T) {
 					foundCocoa = true
 					cocoaStates[world.BlockPos{X: x, Y: y, Z: z}] = block
 				}
+				if inventory.IsVineBlock(block) {
+					foundVine = true
+					vineStates[world.BlockPos{X: x, Y: y, Z: z}] = block
+				}
 				foundJungleLog = foundJungleLog || inventory.IsCocoaSupportBlock(block)
 			}
 		}
 	}
-	if !foundJungleLog || !foundCocoa {
-		t.Fatalf("generated jungle chunk has jungle log=%v cocoa pod=%v around tree site %+v", foundJungleLog, foundCocoa, tree)
+	if !foundJungleLog || !foundCocoa || !foundVine {
+		t.Fatalf("generated jungle chunk has jungle log=%v cocoa pod=%v vine=%v around tree site %+v", foundJungleLog, foundCocoa, foundVine, tree)
 	}
 	biomeID := chunk.GetBiome(tree.X, tree.Y, tree.Z)
 	if biomeID != int32(BiomeJungle) {
@@ -59,6 +64,11 @@ func TestJungleBiomeAndNaturalCocoaGeneration(t *testing.T) {
 	for pos, state := range cocoaStates {
 		if got := restored.GetBlock(pos.X, pos.Y, pos.Z); got != state {
 			t.Fatalf("natural cocoa pod at %+v restored as %d, want %d", pos, got, state)
+		}
+	}
+	for pos, state := range vineStates {
+		if got := restored.GetBlock(pos.X, pos.Y, pos.Z); got != state {
+			t.Fatalf("natural vine at %+v restored as %d, want %d", pos, got, state)
 		}
 	}
 	if got := restored.GetBiome(tree.X, tree.Y, tree.Z); got != int32(BiomeJungle) {

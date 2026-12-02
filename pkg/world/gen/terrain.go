@@ -531,6 +531,20 @@ func (g *Generator) growJungleTree(c *world.Chunk, x, baseY, z int32) {
 		offset := offsets[facing]
 		c.SetBlock(x+offset.X, y, z+offset.Z, inventory.CocoaPodBlockState(facing, 0))
 	}
+
+	// Jungle vines grow on exposed trunk faces. Use deterministic face selection
+	// per height so a given world seed always produces identical vegetation.
+	vineOffsets := [...]world.BlockPos{{Z: -1}, {X: 1}, {Z: 1}, {X: -1}}
+	vineFaces := [...]uint8{inventory.VineFaceSouth, inventory.VineFaceWest, inventory.VineFaceNorth, inventory.VineFaceEast}
+	for dy := int32(1); dy < trunkHeight-1; dy++ {
+		noise := g.noise.Noise2D(float64(x)*0.83+float64(dy)*3.7, float64(z)*0.83-float64(dy)*5.1)
+		facing := (int(math.Abs(noise)*1000) + int(dy)) % len(vineOffsets)
+		offset := vineOffsets[facing]
+		vinePos := world.BlockPos{X: x + offset.X, Y: baseY + dy, Z: z + offset.Z}
+		if c.GetBlock(vinePos.X, vinePos.Y, vinePos.Z) == BlockAir {
+			c.SetBlock(vinePos.X, vinePos.Y, vinePos.Z, inventory.VineBlockState(vineFaces[facing]))
+		}
+	}
 }
 
 func (g *Generator) generateStructures(c *world.Chunk, cp world.ChunkPos, cols [16][16]ColInfo) {
