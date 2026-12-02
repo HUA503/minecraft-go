@@ -385,21 +385,7 @@ func addPaneMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox,
 				continue
 			}
 			neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
-			touchesBoundary := false
-			switch face {
-			case 0:
-				touchesBoundary = box.MaxX >= 1
-			case 1:
-				touchesBoundary = box.MinX <= 0
-			case 2:
-				touchesBoundary = box.MaxY >= 1
-			case 3:
-				touchesBoundary = box.MinY <= 0
-			case 4:
-				touchesBoundary = box.MaxZ >= 1
-			case 5:
-				touchesBoundary = box.MinZ <= 0
-			}
+			touchesBoundary := blockBoxTouchesCellBoundary(box, face)
 			if touchesBoundary && (isOpaque(neighbor) || inventory.IsPaneBlock(neighbor)) {
 				continue
 			}
@@ -456,10 +442,11 @@ func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.Blo
 	for _, box := range boxes {
 		for face, offset := range NeighborOffsets {
 			neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
-			if isOpaque(neighbor) {
+			touchesBoundary := blockBoxTouchesCellBoundary(box, face)
+			if touchesBoundary && isOpaque(neighbor) {
 				continue
 			}
-			if inventory.IsFenceBlock(neighbor) && (face == 0 || face == 1 || face == 4 || face == 5) {
+			if touchesBoundary && inventory.IsFenceBlock(neighbor) && (face == 0 || face == 1 || face == 4 || face == 5) {
 				continue
 			}
 			base := len(mesh.Vertices)
@@ -472,6 +459,25 @@ func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.Blo
 				vertex.BlockID = inventory.BlockTextureForState(blockID)
 			}
 		}
+	}
+}
+
+func blockBoxTouchesCellBoundary(box inventory.BlockBox, face int) bool {
+	switch face {
+	case 0:
+		return box.MaxX == 1
+	case 1:
+		return box.MinX == 0
+	case 2:
+		return box.MaxY == 1
+	case 3:
+		return box.MinY == 0
+	case 4:
+		return box.MaxZ == 1
+	case 5:
+		return box.MinZ == 0
+	default:
+		return false
 	}
 }
 
@@ -549,21 +555,7 @@ func addPartialBlockMeshFiltered(mesh *Mesh, x, y, z int32, blockID int32, boxes
 			if hideFace != nil && hideFace(face, neighborID) {
 				continue
 			}
-			touchesBoundary := false
-			switch face {
-			case 0:
-				touchesBoundary = box.MaxX >= 1
-			case 1:
-				touchesBoundary = box.MinX <= 0
-			case 2:
-				touchesBoundary = box.MaxY >= 1
-			case 3:
-				touchesBoundary = box.MinY <= 0
-			case 4:
-				touchesBoundary = box.MaxZ >= 1
-			case 5:
-				touchesBoundary = box.MinZ <= 0
-			}
+			touchesBoundary := blockBoxTouchesCellBoundary(box, face)
 			if touchesBoundary && isOpaque(neighborID) {
 				continue
 			}
