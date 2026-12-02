@@ -501,26 +501,8 @@ func (c *Chunk) ToNBT() *nbt.CompoundTag {
 		secY := int32(i + MinSectionY) // -4 to 19
 		secTag.Put("Y", &nbt.ByteTag{Value: int8(secY)})
 
-		// BlockStates
-		blockData := make([]int32, 4096)
-		hasBlock := false
-		for idx := 0; idx < 4096; idx++ {
-			b := sec.BlockStates.Get(idx)
-			blockData[idx] = b
-			if b != 0 {
-				hasBlock = true
-			}
-		}
-		if hasBlock {
-			secTag.Put("BlockStates", &nbt.IntArrayTag{Value: blockData})
-		}
-
-		// Biomes
-		biomeData := make([]int32, 64)
-		for idx := 0; idx < 64; idx++ {
-			biomeData[idx] = sec.Biomes.Get(idx)
-		}
-		secTag.Put("Biomes", &nbt.IntArrayTag{Value: biomeData})
+		secTag.Put("block_states", encodePalettedContainer(sec.BlockStates, true))
+		secTag.Put("biomes", encodePalettedContainer(sec.Biomes, false))
 
 		sectionsList.Elements = append(sectionsList.Elements, secTag)
 	}
@@ -600,7 +582,7 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 			sec := c.Sections[secIdx]
 			sectionExtraTags := make(map[string]nbt.Tag)
 			for name, value := range secTag.Value {
-				if name != "Y" && name != "BlockStates" && name != "Biomes" {
+				if name != "Y" && name != "BlockStates" && name != "Biomes" && name != "block_states" && name != "biomes" {
 					sectionExtraTags[name] = value
 				}
 			}
@@ -624,6 +606,17 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 					sec.SetBlock(localX, localY, localZ, val)
 				}
 			}
+			if statesValue := secTag.Get("block_states"); statesValue != nil {
+				if err := decodePalettedContainer(statesValue, sec.BlockStates, true); err != nil {
+					return nil, fmt.Errorf("chunk section Y %d block_states: %w", secY, err)
+				}
+				sec.NonAirCount = 0
+				for _, state := range sec.BlockStates.Data[:4096] {
+					if state != 0 {
+						sec.NonAirCount++
+					}
+				}
+			}
 			if biomesValue := secTag.Get("Biomes"); biomesValue != nil {
 				bArr, ok := biomesValue.(*nbt.IntArrayTag)
 				if !ok || len(bArr.Value) != 64 {
@@ -634,6 +627,11 @@ func ChunkFromNBT(tag *nbt.CompoundTag) (*Chunk, error) {
 						return nil, fmt.Errorf("chunk section Y %d has negative biome ID", secY)
 					}
 					sec.Biomes.Set(idx, val)
+				}
+			}
+			if biomesValue := secTag.Get("biomes"); biomesValue != nil {
+				if err := decodePalettedContainer(biomesValue, sec.Biomes, false); err != nil {
+					return nil, fmt.Errorf("chunk section Y %d biomes: %w", secY, err)
 				}
 			}
 		}

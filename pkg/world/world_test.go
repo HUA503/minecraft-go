@@ -90,6 +90,73 @@ func Test26xRedShrubRuntimeIDSurvivesChunkNBT(t *testing.T) {
 	}
 }
 
+func TestChunkUsesPalettedNBTAndRetainsLegacyReads(t *testing.T) {
+	chunk := NewChunk(ChunkPos{})
+	chunk.SetBlock(1, 64, 2, 1)
+	chunk.SetBlock(3, 64, 2, 2)
+	chunk.SetBiome(1, 64, 2, 4)
+
+	root := chunk.ToNBT()
+	sections := root.Get("sections").(*nbt.ListTag)
+	section := sections.Elements[BlockPos{Y: 64}.ToSectionY()].(*nbt.CompoundTag)
+	blocks, ok := section.Get("block_states").(*nbt.CompoundTag)
+	if !ok || section.Get("BlockStates") != nil {
+		t.Fatalf("block_states container missing or legacy field still emitted: %#v", section.Value)
+	}
+	blockPalette := blocks.Get("palette").(*nbt.ListTag)
+	if blockPalette.ElementType != nbt.TagCompound || len(blockPalette.Elements) < 2 {
+		t.Fatalf("block palette = %#v, want compound palette with air and used states", blockPalette)
+	}
+	biomes, ok := section.Get("biomes").(*nbt.CompoundTag)
+	if !ok || section.Get("Biomes") != nil {
+		t.Fatalf("biomes container missing or legacy field still emitted: %#v", section.Value)
+	}
+	if got := biomes.Get("palette").(*nbt.ListTag).ElementType; got != nbt.TagString {
+		t.Fatalf("biome palette element type = %v, want strings", got)
+	}
+
+	reloaded, err := ChunkFromNBT(root)
+	if err != nil {
+		t.Fatalf("read modern chunk palette: %v", err)
+	}
+	if got := reloaded.GetBlock(1, 64, 2); got != 1 {
+		t.Fatalf("first runtime block ID = %d, want 1", got)
+	}
+	if got := reloaded.GetBlock(3, 64, 2); got != 2 {
+		t.Fatalf("second runtime block ID = %d, want 2", got)
+	}
+	if got := reloaded.GetBiome(1, 64, 2); got != 4 {
+		t.Fatalf("biome ID = %d, want 4", got)
+	}
+	if got := reloaded.Sections[BlockPos{Y: 64}.ToSectionY()].NonAirCount; got != 2 {
+		t.Fatalf("decoded section non-air count = %d, want 2", got)
+	}
+
+	// Previously written project saves used PascalCase integer arrays. Keep
+	// accepting those files so upgrading the save code does not lose worlds.
+	legacy := NewChunk(ChunkPos{}).ToNBT()
+	legacySections := legacy.Get("sections").(*nbt.ListTag)
+	legacySection := legacySections.Elements[BlockPos{Y: 64}.ToSectionY()].(*nbt.CompoundTag)
+	delete(legacySection.Value, "block_states")
+	delete(legacySection.Value, "biomes")
+	blockIDs := make([]int32, 4096)
+	blockIDs[(2<<4)|1] = 1
+	legacySection.Put("BlockStates", &nbt.IntArrayTag{Value: blockIDs})
+	biomeIDs := make([]int32, 64)
+	biomeIDs[0] = 4
+	legacySection.Put("Biomes", &nbt.IntArrayTag{Value: biomeIDs})
+	legacyReloaded, err := ChunkFromNBT(legacy)
+	if err != nil {
+		t.Fatalf("read legacy chunk arrays: %v", err)
+	}
+	if got := legacyReloaded.GetBlock(1, 64, 2); got != 1 {
+		t.Fatalf("legacy block ID = %d, want 1", got)
+	}
+	if got := legacyReloaded.GetBiome(1, 64, 2); got != 4 {
+		t.Fatalf("legacy biome ID = %d, want 4", got)
+	}
+}
+
 func TestChunkNBTPreservesUnknownRootAndSectionTags(t *testing.T) {
 	chunk := NewChunk(ChunkPos{X: 2, Z: -3})
 	root := chunk.ToNBT()
