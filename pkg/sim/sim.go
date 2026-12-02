@@ -333,6 +333,23 @@ func (e *Engine) spawnItemDropLocked(itemID int32, count int, pos Vec3, vel Vec3
 	return drop
 }
 
+// giveItemOrDropLocked inserts a mined item into the player's inventory and
+// spawns any overflow at the block position. The caller must hold e.mu.
+func (e *Engine) giveItemOrDropLocked(playerID int32, itemID int32, count int, pos world.BlockPos) {
+	if itemID == inventory.ItemAir || count <= 0 {
+		return
+	}
+	remaining := count
+	if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+		remaining = player.Inventory.AddItem(itemID, count)
+	}
+	if remaining > 0 {
+		e.spawnItemDropLocked(itemID, remaining,
+			Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5},
+			Vec3{Y: 0.1}, 0.2)
+	}
+}
+
 func (e *Engine) SpawnItemDrop(itemID int32, count int, pos Vec3, vel Vec3) *ItemDrop {
 	return e.SpawnItemDropWithDelay(itemID, count, pos, vel, 0.3)
 }
@@ -1692,9 +1709,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
-		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(inventory.ItemPointedDripstone, count)
-		}
+		e.giveItemOrDropLocked(playerID, inventory.ItemPointedDripstone, count, pos)
 		e.mu.Unlock()
 	}
 	e.removeBambooAbove(pos)
@@ -1703,23 +1718,17 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	e.removeUnsupportedVine(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
-		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(lantern, 1)
-		}
+		e.giveItemOrDropLocked(playerID, lantern, 1, pos)
 		e.mu.Unlock()
 	}
 	if pickle, count := e.removeUnsupportedSeaPickleAbove(pos); count > 0 {
 		e.mu.Lock()
-		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(pickle, count)
-		}
+		e.giveItemOrDropLocked(playerID, pickle, count, pos)
 		e.mu.Unlock()
 	}
 	if plant := e.removeUnsupportedCeilingPlantBelow(pos); plant != 0 {
 		e.mu.Lock()
-		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(plant, 1)
-		}
+		e.giveItemOrDropLocked(playerID, plant, 1, pos)
 		e.mu.Unlock()
 	}
 	e.removeUnsupportedCocoaPods(playerID, pos, true)
@@ -1727,23 +1736,17 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	e.removeWoodDoorOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {
 		e.mu.Lock()
-		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(drop.itemID, drop.count)
-		}
+		e.giveItemOrDropLocked(playerID, drop.itemID, drop.count, drop.pos)
 		e.mu.Unlock()
 	}
 	if carpet := e.removeUnsupportedCarpetAbove(pos); carpet != 0 {
 		e.mu.Lock()
-		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(carpet, 1)
-		}
+		e.giveItemOrDropLocked(playerID, carpet, 1, pos)
 		e.mu.Unlock()
 	}
 	if flower := e.removeUnsupportedFlowerAbove(pos); flower != 0 {
 		e.mu.Lock()
-		if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-			player.Inventory.AddItem(flower, 1)
-		}
+		e.giveItemOrDropLocked(playerID, flower, 1, pos)
 		e.mu.Unlock()
 	}
 	e.removeUnsupportedFarmlandAbove(playerID, pos, true)
@@ -1757,9 +1760,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		if inventory.IsCushionBlock(unsupported) && !IsSolidBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
 			if e.SetBlockChecked(above.X, above.Y, above.Z, 0) {
 				e.mu.Lock()
-				if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
-					player.Inventory.AddItem(unsupported, 1)
-				}
+				e.giveItemOrDropLocked(playerID, unsupported, 1, above)
 				e.mu.Unlock()
 			}
 		}
@@ -1896,9 +1897,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		}
 	}
 	e.mu.Lock()
-	if p, ok := e.Players[playerID]; ok && p.Inventory != nil && dropItem != inventory.ItemAir {
-		p.Inventory.AddItem(dropItem, dropCount)
-	}
+	e.giveItemOrDropLocked(playerID, dropItem, dropCount, pos)
 	e.mu.Unlock()
 
 	return dropItem
