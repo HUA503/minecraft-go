@@ -61,6 +61,7 @@ const (
 	ItemMangroveRoots         int32 = 16508
 	ItemHangingRoots          int32 = 16509
 	ItemFireflyBush           int32 = 16510
+	ItemSeagrass              int32 = 16511
 	SporeBlossomStemTextureID int32 = 54120
 	ItemPinkPetals            int32 = 16343
 	PinkPetalsStemTextureID   int32 = 54130
@@ -196,6 +197,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, cushionBlockDefinitions()...)
 	definitions = append(definitions, smallFlowerBlockDefinitions()...)
 	definitions = append(definitions, sporeBlossomBlockDefinition())
+	definitions = append(definitions, seagrassBlockDefinition())
 	definitions = append(definitions, groundCoverAndHangingPlantDefinitions()...)
 	definitions = append(definitions, coralPlantAndFanDefinitions()...)
 	definitions = append(definitions, mushroomPlantDefinitions()...)
@@ -344,6 +346,16 @@ func sporeBlossomBlockDefinition() ExtendedBlockDefinition {
 		RuntimeID: ItemSporeBlossom, Name: name,
 		TextureTop: "spore_blossom_base", TextureBottom: "spore_blossom_base", TextureSide: "spore_blossom",
 		TextureItem: "spore_blossom", Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSporeBlossom,
+	}
+}
+
+func seagrassBlockDefinition() ExtendedBlockDefinition {
+	name := "minecraft:seagrass"
+	extendedBlockDisplayNames[name] = "海草"
+	return ExtendedBlockDefinition{
+		RuntimeID: ItemSeagrass, Name: name,
+		TextureTop: "seagrass", TextureBottom: "seagrass", TextureSide: "seagrass", TextureItem: "seagrass",
+		Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSeagrass,
 	}
 }
 
@@ -579,8 +591,10 @@ func IsBush(blockID int32) bool { return blockID == ItemBush }
 func IsCactusFlower(blockID int32) bool { return blockID == ItemCactusFlower }
 
 func IsDecorativePlantBlock(blockID int32) bool {
-	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsHangingRoots(blockID) || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
+	return IsFlowerPlantBlock(blockID) || IsSporeBlossom(blockID) || IsSeagrass(blockID) || IsLeafLitter(blockID) || IsPaleHangingMoss(blockID) || IsHangingRoots(blockID) || IsCoralPlantBlock(blockID) || IsCoralFanBlock(blockID) || IsBush(blockID) || IsCactusFlower(blockID) || IsDryGrass(blockID) || IsShelfMushroom(blockID) || IsAdditionalTreeSapling(blockID)
 }
+
+func IsSeagrass(blockID int32) bool { return blockID == ItemSeagrass }
 
 func IsSporeBlossom(blockID int32) bool { return blockID == ItemSporeBlossom }
 
@@ -1511,7 +1525,7 @@ func LeafSaplingDropID(blockID int32) int32 {
 }
 
 func IsExtendedFoliage(runtimeID int32) bool {
-	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
+	return runtimeID == ItemCobweb || IsCeilingPlant(runtimeID) || IsSeagrass(runtimeID) || IsLeafLitter(runtimeID) || IsCoralPlantBlock(runtimeID) || IsCoralFanBlock(runtimeID) || runtimeID == 10063 || runtimeID == 10100 || IsSmallFlower(runtimeID) || IsTallFlowerBlock(runtimeID) || IsBush(runtimeID) || IsCactusFlower(runtimeID) || IsDryGrass(runtimeID) || IsAdditionalTreeSapling(runtimeID)
 }
 
 func IsFlowerPlantBlock(blockID int32) bool {

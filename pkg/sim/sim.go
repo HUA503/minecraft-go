@@ -1678,6 +1678,17 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsSeagrass(blockID) {
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || (existing != 8 && existing != 9) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, blockID)
+		return true
+	}
 	if inventory.IsCeilingPlant(blockID) {
 		above := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
 		if pos.Y >= world.MaxWorldY || !world.ValidBlockCoordinates(above.X, above.Y, above.Z) ||
