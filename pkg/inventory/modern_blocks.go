@@ -100,6 +100,9 @@ const (
 	FirstConcretePowder       int32 = 10420
 )
 
+const BambooSmallLeavesTextureID int32 = 54150
+const BambooLargeLeavesTextureID int32 = 54151
+
 var cushionColors = [...]struct {
 	name, display string
 }{

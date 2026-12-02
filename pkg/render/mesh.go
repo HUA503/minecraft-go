@@ -269,6 +269,17 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addVineMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
 				}
+				if inventory.IsBambooBlock(blockID) {
+					if boxes, ok := inventory.BlockCollisionBoxes(blockID); ok {
+						addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
+					}
+					leafTexture := inventory.BambooSmallLeavesTextureID
+					if inventory.IsBambooBlock(getBlock(originX+x, originY+y+1, originZ+z)) {
+						leafTexture = inventory.BambooLargeLeavesTextureID
+					}
+					addCrossedQuads(mesh, originX+x, originY+y, originZ+z, leafTexture)
+					continue
+				}
 				if boxes, ok := blockCollisionBoxes(blockID); ok && !isOpaque(blockID) {
 					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
