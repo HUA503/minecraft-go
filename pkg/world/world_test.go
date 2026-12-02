@@ -1421,6 +1421,17 @@ func TestSaveLevelRejectsNarrowingAndNonFiniteValuesWithoutReplacingSave(t *test
 			data.Player.Inventory[0].Count = inventory.GetMaxStackSize(data.Player.Inventory[0].ItemID) + 1
 		}},
 		{"hunger exceeds vanilla limit", func(data *LevelData) { data.Player.Hunger = 21 }},
+		{"health exceeds supported limit", func(data *LevelData) { data.Player.Health = 21 }},
+		{"saturation exceeds hunger", func(data *LevelData) { data.Player.Saturation = 21 }},
+		{"absorption exceeds supported limit", func(data *LevelData) { data.Player.Absorption = 21 }},
+		{"position exceeds world border", func(data *LevelData) { data.Player.X = WorldBorderLimit + 1 }},
+		{"pitch exceeds supported limit", func(data *LevelData) { data.Player.Pitch = 91 }},
+		{"active effects exceed client capacity", func(data *LevelData) {
+			data.Player.Effects = make([]PlayerStatusEffect, 17)
+			for i := range data.Player.Effects {
+				data.Player.Effects[i] = PlayerStatusEffect{ID: "minecraft:speed", DurationTicks: 100, Amplifier: 0}
+			}
+		}},
 		{"slot exceeds signed byte", func(data *LevelData) { data.Player.Inventory[0].Slot = 128 }},
 		{"damage exceeds signed short", func(data *LevelData) { data.Player.Inventory[0].Damage = 32768 }},
 		{"non-finite player position", func(data *LevelData) { data.Player.X = math.NaN() }},
@@ -1449,7 +1460,7 @@ func TestSaveLevelRejectsNarrowingAndNonFiniteValuesWithoutReplacingSave(t *test
 	}
 }
 
-func TestLoadLevelRejectsMalformedInventoryWithoutReplacingSave(t *testing.T) {
+func TestLoadLevelRejectsMalformedPlayerDataWithoutReplacingSave(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(*testing.T, *nbt.CompoundTag)
@@ -1491,6 +1502,58 @@ func TestLoadLevelRejectsMalformedInventoryWithoutReplacingSave(t *testing.T) {
 			name: "player hunger exceeds vanilla limit",
 			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
 				player.Put("foodLevel", &nbt.IntTag{Value: 21})
+			},
+		},
+		{
+			name: "player health exceeds supported limit",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("Health", &nbt.FloatTag{Value: 21})
+			},
+		},
+		{
+			name: "player saturation exceeds hunger",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("foodSaturationLevel", &nbt.FloatTag{Value: 21})
+			},
+		},
+		{
+			name: "player absorption exceeds supported limit",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("AbsorptionAmount", &nbt.FloatTag{Value: 21})
+			},
+		},
+		{
+			name: "player position exceeds world border",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list, ok := player.Get("Pos").(*nbt.ListTag)
+				if !ok || len(list.Elements) != 3 {
+					t.Fatal("saved Pos list missing")
+				}
+				list.Elements[0] = &nbt.DoubleTag{Value: float64(WorldBorderLimit + 1)}
+			},
+		},
+		{
+			name: "player pitch exceeds supported limit",
+			mutate: func(t *testing.T, player *nbt.CompoundTag) {
+				list, ok := player.Get("Rotation").(*nbt.ListTag)
+				if !ok || len(list.Elements) != 2 {
+					t.Fatal("saved Rotation list missing")
+				}
+				list.Elements[1] = &nbt.FloatTag{Value: 91}
+			},
+		},
+		{
+			name: "active effects exceed client capacity",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				effects := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 17)}
+				for i := range effects.Elements {
+					effect := nbt.NewCompound()
+					effect.Put("id", &nbt.StringTag{Value: "minecraft:speed"})
+					effect.Put("duration", &nbt.IntTag{Value: 100})
+					effect.Put("amplifier", &nbt.ByteTag{Value: 0})
+					effects.Elements[i] = effect
+				}
+				player.Put("ActiveEffects", effects)
 			},
 		},
 		{
@@ -1561,7 +1624,7 @@ func TestLoadLevelRejectsMalformedInventoryWithoutReplacingSave(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := manager.LoadLevel(); err == nil {
-				t.Fatal("LoadLevel accepted malformed inventory instead of refusing a lossy load")
+				t.Fatal("LoadLevel accepted malformed player data instead of refusing a lossy load")
 			}
 			after, err := os.ReadFile(path)
 			if err != nil {
@@ -1709,6 +1772,53 @@ func TestSaveLevelPreservesUnknownTagsAndRefusesUnreadableExistingFile(t *testin
 			t.Fatal("refusing to save modified malformed player inventory")
 		}
 	})
+}
+
+func TestSaveLevelPreservesExistingPlayerStateThatWouldBeClamped(t *testing.T) {
+	dir := t.TempDir()
+	manager, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	level := &LevelData{Seed: 42, LevelName: "keep invalid player state", GameMode: 0,
+		Player: &PlayerSaveData{X: 1, Y: 64, Z: 2, Health: 20, Hunger: 20, Saturation: 5}}
+	if err := manager.SaveLevel(level); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "level.dat")
+	encoded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, root, err := nbt.ReadGzipped(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	player := root.Get("Data").(*nbt.CompoundTag).Get("Player").(*nbt.CompoundTag)
+	player.Put("Health", &nbt.FloatTag{Value: 25})
+	var malformed bytes.Buffer
+	if err := nbt.WriteGzipped(&malformed, "", root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, malformed.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	preserved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level.Time++
+	if err := manager.SaveLevel(level); err == nil {
+		t.Fatal("SaveLevel overwrote a player health value that the client would clamp")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, preserved) {
+		t.Fatal("refusing to save modified the existing invalid player state")
+	}
 }
 
 func TestSaveLevelRotatesLastGoodBackup(t *testing.T) {

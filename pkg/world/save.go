@@ -267,6 +267,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 			if !ok || playerTag == nil {
 				return fmt.Errorf("refuse to replace invalid level.dat: Player is not a compound")
 			}
+			if err := validateExistingPlayerFields(playerTag); err != nil {
+				return fmt.Errorf("refuse to replace invalid level.dat player data: %w", err)
+			}
 			if data.Player != nil {
 				for _, validate := range []struct {
 					name string
@@ -493,18 +496,8 @@ func validateLevelDataForSave(data *LevelData) error {
 	if p.GameMode < 0 || p.GameMode > 3 {
 		return fmt.Errorf("invalid player game mode %d", p.GameMode)
 	}
-	for name, value := range map[string]float64{
-		"X": float64(p.X), "Y": float64(p.Y), "Z": float64(p.Z),
-		"Yaw": float64(p.Yaw), "Pitch": float64(p.Pitch),
-		"Health": float64(p.Health), "Saturation": float64(p.Saturation),
-		"Absorption": float64(p.Absorption),
-	} {
-		if math.IsNaN(value) || math.IsInf(value, 0) {
-			return fmt.Errorf("invalid non-finite player %s", name)
-		}
-	}
-	if p.Hunger < 0 || p.Hunger > 20 {
-		return fmt.Errorf("player hunger %d is outside the vanilla range 0..20", p.Hunger)
+	if err := validateSavedPlayerFields(p); err != nil {
+		return err
 	}
 	for _, effect := range p.Effects {
 		if effect.ID == "" || len(effect.ID) > 128 || effect.DurationTicks <= 0 || int64(effect.DurationTicks) > 1<<31-1 || effect.Amplifier < 0 || effect.Amplifier > 255 {
@@ -551,6 +544,111 @@ func validateLevelDataForSave(data *LevelData) error {
 	}
 	if err := validateStacks("armor", p.Armor, true); err != nil {
 		return err
+	}
+	return nil
+}
+
+// validateExistingPlayerFields rejects values that the client would otherwise
+// clamp or discard when loading the existing level.dat player compound.
+func validateExistingPlayerFields(tag *nbt.CompoundTag) error {
+	player := PlayerSaveData{Health: 20, Hunger: 20, Saturation: 5}
+	if raw := tag.Get("Health"); raw != nil {
+		value, ok := raw.(*nbt.FloatTag)
+		if !ok {
+			return fmt.Errorf("Health must be TAG_Float")
+		}
+		player.Health = value.Value
+	}
+	if raw := tag.Get("foodLevel"); raw != nil {
+		value, ok := raw.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("foodLevel must be TAG_Int")
+		}
+		player.Hunger = int(value.Value)
+	}
+	if raw := tag.Get("foodSaturationLevel"); raw != nil {
+		value, ok := raw.(*nbt.FloatTag)
+		if !ok {
+			return fmt.Errorf("foodSaturationLevel must be TAG_Float")
+		}
+		player.Saturation = value.Value
+	}
+	if raw := tag.Get("AbsorptionAmount"); raw != nil {
+		value, ok := raw.(*nbt.FloatTag)
+		if !ok {
+			return fmt.Errorf("AbsorptionAmount must be TAG_Float")
+		}
+		player.Absorption = value.Value
+	}
+	if raw := tag.Get("Pos"); raw != nil {
+		if err := validateOptionalPlayerList(tag, "Pos", nbt.TagDouble, 3); err != nil {
+			return err
+		}
+		list := raw.(*nbt.ListTag)
+		player.X = list.Elements[0].(*nbt.DoubleTag).Value
+		player.Y = list.Elements[1].(*nbt.DoubleTag).Value
+		player.Z = list.Elements[2].(*nbt.DoubleTag).Value
+	}
+	if raw := tag.Get("Rotation"); raw != nil {
+		if err := validateOptionalPlayerList(tag, "Rotation", nbt.TagFloat, 2); err != nil {
+			return err
+		}
+		list := raw.(*nbt.ListTag)
+		player.Yaw = list.Elements[0].(*nbt.FloatTag).Value
+		player.Pitch = list.Elements[1].(*nbt.FloatTag).Value
+	}
+	if raw := tag.Get("playerGameType"); raw != nil {
+		value, ok := raw.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("playerGameType must be TAG_Int")
+		}
+		player.GameMode = int(value.Value)
+	}
+	effects, err := loadSavedEffects(tag)
+	if err != nil {
+		return err
+	}
+	player.Effects = effects
+	if player.GameMode < 0 || player.GameMode > 3 {
+		return fmt.Errorf("player game mode %d is outside 0..3", player.GameMode)
+	}
+	return validateSavedPlayerFields(&player)
+}
+
+func validateSavedPlayerFields(player *PlayerSaveData) error {
+	if player == nil {
+		return nil
+	}
+	for name, value := range map[string]float64{
+		"X": player.X, "Y": player.Y, "Z": player.Z,
+		"Yaw": float64(player.Yaw), "Pitch": float64(player.Pitch),
+		"Health": float64(player.Health), "Saturation": float64(player.Saturation),
+		"Absorption": float64(player.Absorption),
+	} {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return fmt.Errorf("invalid non-finite player %s", name)
+		}
+	}
+	if player.Health < 0 || player.Health > 20 {
+		return fmt.Errorf("player health %g is outside the supported range 0..20", player.Health)
+	}
+	if player.Hunger < 0 || player.Hunger > 20 {
+		return fmt.Errorf("player hunger %d is outside the vanilla range 0..20", player.Hunger)
+	}
+	if player.Saturation < 0 || player.Saturation > 20 || player.Saturation > float32(player.Hunger) {
+		return fmt.Errorf("player saturation %g is outside the supported range 0..min(20, hunger)", player.Saturation)
+	}
+	if player.Absorption < 0 || player.Absorption > 20 {
+		return fmt.Errorf("player absorption %g is outside the supported range 0..20", player.Absorption)
+	}
+	if math.Abs(player.X) > WorldBorderLimit || math.Abs(player.Z) > WorldBorderLimit || player.Y < -2048 || player.Y > 2048 {
+		return fmt.Errorf("player position (%g, %g, %g) is outside the supported world bounds", player.X, player.Y, player.Z)
+	}
+	if player.Pitch < -90 || player.Pitch > 90 {
+		return fmt.Errorf("player pitch %g is outside the supported range -90..90", player.Pitch)
+	}
+	if len(player.Effects) > 16 {
+		return fmt.Errorf("player has %d active effects; the supported limit is 16", len(player.Effects))
 	}
 	return nil
 }
