@@ -68,6 +68,7 @@ const (
 	ItemFireflyBush           int32 = 16510
 	ItemSeagrass              int32 = 16511
 	ItemHoneyBlock            int32 = 16512
+	ItemBuddingAmethyst       int32 = 16540
 	ItemSoulTorch             int32 = 16513
 	ItemCopperTorch           int32 = 16514
 	ItemLantern               int32 = 16517
@@ -169,6 +170,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, carpetBlockDefinitions()...)
 	definitions = append(definitions, additionalFullCubeDefinitions()...)
 	definitions = append(definitions, additionalCommonCubeDefinitions()...)
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemBuddingAmethyst, Name: "minecraft:budding_amethyst",
+		TextureTop: "budding_amethyst", TextureBottom: "budding_amethyst", TextureSide: "budding_amethyst", TextureItem: "budding_amethyst",
+		Category: CreativeNatural, Hardness: 1.5, HarvestTool: ToolPickaxe, RequiresHarvestTool: true, DropsNothing: true,
+	})
+	extendedBlockDisplayNames["minecraft:budding_amethyst"] = "紫水晶母岩"
 	definitions = append(definitions, functionalWorkstationDefinitions()...)
 	definitions = append(definitions, additionalSpecialCubeDefinitions()...)
 	definitions = append(definitions,
