@@ -2,6 +2,19 @@ package inventory
 
 import "testing"
 
+func TestPressurePlateItemLookupDoesNotAllocate(t *testing.T) {
+	for _, itemID := range []int32{ItemStonePressurePlate, ItemLightWeightedPressurePlate, ItemHeavyWeightedPressurePlate} {
+		allocations := testing.AllocsPerRun(100, func() {
+			if !IsPressurePlateItem(itemID) {
+				panic("known pressure plate was not recognized")
+			}
+		})
+		if allocations != 0 {
+			t.Errorf("IsPressurePlateItem(%d) allocated %.1f objects per lookup, want zero", itemID, allocations)
+		}
+	}
+}
+
 func TestRedstoneControlItemsStatesAndRecipes(t *testing.T) {
 	if len(pressurePlateDefinitions) != 15 || len(weightedPressurePlateDefinitions) != 2 || len(buttonDefinitions) != 15 {
 		t.Fatalf("control family sizes = (%d,%d,%d), want 15 regular plates, 2 weighted plates, 15 buttons", len(pressurePlateDefinitions), len(weightedPressurePlateDefinitions), len(buttonDefinitions))

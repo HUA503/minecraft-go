@@ -36,6 +36,13 @@ var weightedPressurePlateDefinitions = []controlBlockDefinition{
 	{itemID: ItemHeavyWeightedPressurePlate, name: "minecraft:heavy_weighted_pressure_plate", display: "重质测重压力板", texture: "iron_block", source: "minecraft:iron_ingot", kind: "pressure_plate", weighted: true},
 }
 var buttonDefinitions = buildControlBlockDefinitions("button")
+var pressurePlateDefinitionsAll = combinePressurePlateDefinitions()
+
+func combinePressurePlateDefinitions() []controlBlockDefinition {
+	definitions := make([]controlBlockDefinition, 0, len(pressurePlateDefinitions)+len(weightedPressurePlateDefinitions))
+	definitions = append(definitions, pressurePlateDefinitions...)
+	return append(definitions, weightedPressurePlateDefinitions...)
+}
 
 func buildControlBlockDefinitions(kind string) []controlBlockDefinition {
 	woods := []struct{ name, display string }{
@@ -106,7 +113,7 @@ func controlBlockExtendedDefinitions(definitions []controlBlockDefinition) []Ext
 }
 
 func allPressurePlateDefinitions() []controlBlockDefinition {
-	return append(append([]controlBlockDefinition(nil), pressurePlateDefinitions...), weightedPressurePlateDefinitions...)
+	return pressurePlateDefinitionsAll
 }
 
 func IsPressurePlateItem(id int32) bool {
