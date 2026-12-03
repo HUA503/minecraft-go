@@ -826,6 +826,7 @@ func (g *Generator) generateNether(c *world.Chunk, cp world.ChunkPos) {
 			}
 		}
 	}
+	g.generateNetherHugeFungi(c, cp)
 	g.generateNetherVegetation(c, cp)
 
 	// Ready-to-use Nether Return Portal at spawn chunk (0, 0)
@@ -873,7 +874,7 @@ func (g *Generator) generateNetherVegetation(c *world.Chunk, cp world.ChunkPos) 
 			// Find the first exposed solid floor in the cavern band.
 			floorY := int32(0)
 			for y := int32(33); y < 108; y++ {
-				if c.GetBlock(x, y, z) == BlockAir && netherPlantSoil(c.GetBlock(x, y-1, z), netherWartBlock) {
+				if c.GetBlock(x, y, z) == BlockAir && netherFloorSoil(c.GetBlock(x, y-1, z)) {
 					floorY = y - 1
 					break
 				}
@@ -905,7 +906,7 @@ func (g *Generator) generateNetherVegetation(c *world.Chunk, cp world.ChunkPos) 
 					c.SetBlock(x, plantPos, z, inventory.ItemNetherSprouts)
 				}
 				if local < -0.86 {
-					if netherPlantSoil(c.GetBlock(x, floorY, z), netherWartBlock) {
+					if netherFloorSoil(c.GetBlock(x, floorY, z)) {
 						c.SetBlock(x, floorY, z, BlockWarpedNylium)
 					}
 					g.generateNetherVineColumn(c, x, floorY+1, z, inventory.ItemTwistingVines, 2+int(math.Abs(local)*5))
@@ -928,7 +929,11 @@ func (g *Generator) generateNetherVegetation(c *world.Chunk, cp world.ChunkPos) 
 }
 
 func netherPlantSoil(block, netherWartBlock int32) bool {
-	return block == BlockNetherrack || block == BlockSoulSand || block == BlockCrimsonNylium || block == BlockWarpedNylium || (netherWartBlock != 0 && block == netherWartBlock)
+	return netherFloorSoil(block) || (netherWartBlock != 0 && block == netherWartBlock)
+}
+
+func netherFloorSoil(block int32) bool {
+	return block == BlockNetherrack || block == BlockSoulSand || block == BlockCrimsonNylium || block == BlockWarpedNylium
 }
 
 func (g *Generator) generateNetherVineColumn(c *world.Chunk, x, startY, z, itemID int32, height int) {
@@ -950,6 +955,101 @@ func (g *Generator) generateNetherVineColumn(c *world.Chunk, x, startY, z, itemI
 	for i, y := range positions {
 		head := i == len(positions)-1
 		c.SetBlock(x, y, z, inventory.NetherVineState(itemID, head))
+	}
+}
+
+func (g *Generator) generateNetherHugeFungi(c *world.Chunk, cp world.ChunkPos) {
+	blockID := func(name string) int32 {
+		definition, ok := inventory.ExtendedBlockByName("minecraft:" + name)
+		if !ok {
+			return 0
+		}
+		return definition.RuntimeID
+	}
+	crimsonStem := blockID("crimson_stem")
+	warpedStem := blockID("warped_stem")
+	crimsonCap := blockID("nether_wart_block")
+	warpedCap := blockID("warped_wart_block")
+	shroomlight := blockID("shroomlight")
+	if crimsonStem == 0 || warpedStem == 0 || crimsonCap == 0 || warpedCap == 0 {
+		return
+	}
+	startX, startZ := cp.X*16, cp.Z*16
+	for _, xOffset := range []int32{5, 11} {
+		for _, zOffset := range []int32{5, 11} {
+			x, z := startX+xOffset, startZ+zOffset
+			biome := g.SampleNetherBiome(float64(x), float64(z))
+			if biome == BiomeNetherWastes || g.noise.Noise2D(float64(x)*0.067+19, float64(z)*0.067-31) < -0.05 {
+				continue
+			}
+			floorY := int32(0)
+			for y := int32(33); y < 108; y++ {
+				if c.GetBlock(x, y, z) == BlockAir && netherPlantSoil(c.GetBlock(x, y-1, z), crimsonCap) {
+					floorY = y - 1
+					break
+				}
+			}
+			if floorY == 0 {
+				continue
+			}
+			stem, cap := crimsonStem, crimsonCap
+			soil := BlockCrimsonNylium
+			if biome == BiomeWarpedForest {
+				stem, cap, soil = warpedStem, warpedCap, BlockWarpedNylium
+			}
+			height := 6 + int(math.Abs(g.noise.Noise2D(float64(x)*0.13+3, float64(z)*0.13-5))*5)
+			capBase := floorY + int32(height)
+			capTop := capBase + 2
+			if capTop >= 120 {
+				continue
+			}
+			clear := true
+			for dy := int32(1); dy <= capTop-floorY; dy++ {
+				for dx := int32(-2); dx <= 2; dx++ {
+					for dz := int32(-2); dz <= 2; dz++ {
+						if c.GetBlock(x+dx, floorY+dy, z+dz) != BlockAir {
+							clear = false
+							break
+						}
+					}
+					if !clear {
+						break
+					}
+				}
+				if !clear {
+					break
+				}
+			}
+			if !clear {
+				continue
+			}
+			c.SetBlock(x, floorY, z, soil)
+			for y := floorY + 1; y <= capBase; y++ {
+				c.SetBlock(x, y, z, stem)
+			}
+			for layer := int32(0); layer < 3; layer++ {
+				radius := int32(2)
+				if layer == 2 {
+					radius = 1
+				}
+				for dx := -radius; dx <= radius; dx++ {
+					for dz := -radius; dz <= radius; dz++ {
+						if layer == 0 && dx*dx+dz*dz > 5 {
+							continue
+						}
+						if layer == 1 && dx*dx+dz*dz > 6 {
+							continue
+						}
+						block := cap
+						if shroomlight != 0 && layer == 0 && (dx == 0 || dz == 0) && (dx != 0 || dz != 0) &&
+							g.noise.Noise2D(float64(x+dx)*0.43+float64(z+dz), float64(z-dz)*0.31) > 0.72 {
+							block = shroomlight
+						}
+						c.SetBlock(x+dx, capBase+layer, z+dz, block)
+					}
+				}
+			}
+		}
 	}
 }
 

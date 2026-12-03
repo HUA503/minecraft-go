@@ -12,8 +12,12 @@ func TestNetherBiomesAndVegetationAreSeededAndPersisted(t *testing.T) {
 	foundCrimson, foundWarped := false, false
 	foundWeeping, foundTwisting := false, false
 	wartBlock, _ := inventory.ItemIDByRegistryName("minecraft:nether_wart_block")
-	for cx := int32(-8); cx <= 8 && !(foundWeeping && foundTwisting); cx++ {
-		for cz := int32(-8); cz <= 8 && !(foundWeeping && foundTwisting); cz++ {
+	crimsonStem, _ := inventory.ItemIDByRegistryName("minecraft:crimson_stem")
+	warpedStem, _ := inventory.ItemIDByRegistryName("minecraft:warped_stem")
+	warpedCap, _ := inventory.ItemIDByRegistryName("minecraft:warped_wart_block")
+	foundCrimsonStem, foundWarpedStem, foundCrimsonCap, foundWarpedCap := false, false, false, false
+	for cx := int32(-8); cx <= 8 && !(foundWeeping && foundTwisting && foundCrimsonStem && foundWarpedStem && foundCrimsonCap && foundWarpedCap); cx++ {
+		for cz := int32(-8); cz <= 8 && !(foundWeeping && foundTwisting && foundCrimsonStem && foundWarpedStem && foundCrimsonCap && foundWarpedCap); cz++ {
 			chunkPos := world.ChunkPos{X: cx, Z: cz}
 			chunk := generator.GenerateChunk(chunkPos)
 			for lx := int32(0); lx < 16; lx++ {
@@ -28,6 +32,46 @@ func TestNetherBiomesAndVegetationAreSeededAndPersisted(t *testing.T) {
 					}
 					for y := int32(32); y < 112; y++ {
 						state := chunk.GetBlock(x, y, z)
+						if state == crimsonStem && biome == BiomeCrimsonForest {
+							foundCrimsonStem = true
+							baseY := y
+							for baseY > 32 && chunk.GetBlock(x, baseY-1, z) == crimsonStem {
+								baseY--
+							}
+							if chunk.GetBlock(x, baseY-1, z) != BlockCrimsonNylium {
+								t.Fatalf("crimson stem at (%d,%d,%d) has no crimson nylium base", x, y, z)
+							}
+							capAbove := false
+							for capY := y + 1; capY <= y+12 && capY < 112; capY++ {
+								capAbove = capAbove || chunk.GetBlock(x, capY, z) == wartBlock
+							}
+							if !capAbove {
+								t.Fatalf("crimson stem at (%d,%d,%d) has no cap above", x, y, z)
+							}
+						}
+						if state == warpedStem && biome == BiomeWarpedForest {
+							foundWarpedStem = true
+							baseY := y
+							for baseY > 32 && chunk.GetBlock(x, baseY-1, z) == warpedStem {
+								baseY--
+							}
+							if chunk.GetBlock(x, baseY-1, z) != BlockWarpedNylium {
+								t.Fatalf("warped stem at (%d,%d,%d) has no warped nylium base", x, y, z)
+							}
+							capAbove := false
+							for capY := y + 1; capY <= y+12 && capY < 112; capY++ {
+								capAbove = capAbove || chunk.GetBlock(x, capY, z) == warpedCap
+							}
+							if !capAbove {
+								t.Fatalf("warped stem at (%d,%d,%d) has no cap above", x, y, z)
+							}
+						}
+						if state == wartBlock && biome == BiomeCrimsonForest {
+							foundCrimsonCap = true
+						}
+						if state == warpedCap && biome == BiomeWarpedForest {
+							foundWarpedCap = true
+						}
 						item, _, isVine := inventory.NetherVineItem(state)
 						if !isVine {
 							continue
@@ -51,8 +95,8 @@ func TestNetherBiomesAndVegetationAreSeededAndPersisted(t *testing.T) {
 			}
 		}
 	}
-	if !foundCrimson || !foundWarped || !foundWeeping || !foundTwisting {
-		t.Fatalf("generated Nether has crimson=%v warped=%v weeping=%v twisting=%v", foundCrimson, foundWarped, foundWeeping, foundTwisting)
+	if !foundCrimson || !foundWarped || !foundWeeping || !foundTwisting || !foundCrimsonStem || !foundWarpedStem || !foundCrimsonCap || !foundWarpedCap {
+		t.Fatalf("generated Nether has crimson=%v warped=%v weeping=%v twisting=%v crimson fungus=%v/%v warped fungus=%v/%v", foundCrimson, foundWarped, foundWeeping, foundTwisting, foundCrimsonStem, foundCrimsonCap, foundWarpedStem, foundWarpedCap)
 	}
 
 	chunk := generator.GenerateChunk(world.ChunkPos{X: -2, Z: 3})
