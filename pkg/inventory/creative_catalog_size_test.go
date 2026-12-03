@@ -70,6 +70,7 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 				}
 			}
 		}
+		t.Logf("creative category %d: references=%d, unmapped=%d, family selectors=%d", category, len(vanillaCreativeTabOrder[category]), categoryMissing, categoryFamilies)
 		missing += categoryMissing
 		familySelectors += categoryFamilies
 		if categoryMissing != wantUnmatched[category] {

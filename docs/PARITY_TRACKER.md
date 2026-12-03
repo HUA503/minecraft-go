@@ -109,17 +109,20 @@ Last checked: 2026-12-03 against the project's `vanillaCreativeTabOrder` and the
 
 ## Direct creative-tab mapping gaps
 
-The table counts concrete entries after expanding dyed bundles into their 16 creative variants; items present in more than one tab count more than once. Other unmatched names still include family selectors (for example wool, carpet, beds and banners), so the 178 unmapped references are not necessarily 178 missing item variants. This measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
+The table counts Java 26.3 tab references; entries that appear in more than one tab count more than once. The 154 unmapped references consist of 16 dynamic family selectors and 138 concrete names absent from those tabs. The selector count is not a count of missing concrete item variants. This measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
 
 | Category | Java 26.3 entries | Unmapped references |
 |---|---:|---:|
 | Building Blocks | 387 | 0 |
 | Colored Blocks | 177 | 11 |
-| Natural | 259 | 29 |
-| Functional | 164 | 105 |
+| Natural | 254 | 19 |
+| Functional | 164 | 91 |
 | Redstone | 67 | 30 |
 | Tools & Utilities | 133 | 0 |
 | Combat | 78 | 0 |
+| Food & Drinks | 45 | 3 |
+| Ingredients | 151 | 0 |
+| Spawn Eggs | 89 | 0 |
 | Food & Drinks | 45 | 3 |
 | Ingredients | 151 | 0 |
 | Spawn Eggs | 89 | 0 |
