@@ -35,6 +35,10 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	}
 	props := map[string]string{}
 	put := func(key, value string) { props[key] = value }
+	if item, head, exists := NetherVineItem(state); exists {
+		name, _ = ItemRegistryName(item)
+		put("age", map[bool]string{true: "0", false: "1"}[head])
+	}
 	boolString := func(value bool) string { return strconv.FormatBool(value) }
 	horizontal := [...]string{"north", "east", "south", "west"}
 	face := func(value int) string {
@@ -225,6 +229,18 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 	itemID, ok := ItemIDByRegistryName(name)
 	if !ok {
 		return 0, false
+	}
+	if IsNetherVineItem(itemID) {
+		age, ageOK := 0, true
+		if value, exists := props["age"]; exists {
+			parsed, err := strconv.Atoi(value)
+			age = parsed
+			ageOK = err == nil
+		}
+		if !onlyBlockStateProperties(props, "age") || !ageOK || age < 0 || age > 25 {
+			return 0, false
+		}
+		return NetherVineState(itemID, age == 0), true
 	}
 	get := func(key, fallback string) string {
 		if value, exists := props[key]; exists {

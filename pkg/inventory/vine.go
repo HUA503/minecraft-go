@@ -32,8 +32,6 @@ func IsVineBlock(state int32) bool {
 	return ok
 }
 
-func IsClimbableBlock(state int32) bool { return state == 65 || IsVineBlock(state) }
-
 // VinePlacementFace describes the supporting face adjacent to the target cell.
 func VinePlacementFace(faceX, faceY, faceZ int32) (uint8, bool) {
 	switch {

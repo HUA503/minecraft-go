@@ -1455,6 +1455,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
+	e.removeUnsupportedNetherVines(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(lantern, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -1748,6 +1749,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
+	e.removeUnsupportedNetherVines(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		e.giveItemOrDropLocked(playerID, lantern, 1, pos)
@@ -1965,6 +1967,25 @@ func (e *Engine) removeUnsupportedVine(support world.BlockPos) {
 	}
 }
 
+// removeUnsupportedNetherVines removes a vertical stalk whose ceiling/floor
+// support was removed. It also clears the unsupported continuation after a
+// segment is mined. The caller must not hold Engine.mu.
+func (e *Engine) removeUnsupportedNetherVines(support world.BlockPos) {
+	for _, direction := range []struct {
+		item  int32
+		delta int32
+	}{{inventory.ItemWeepingVines, -1}, {inventory.ItemTwistingVines, 1}} {
+		for y := support.Y + direction.delta; y >= world.MinWorldY && y <= world.MaxWorldY; y += direction.delta {
+			state := e.GetBlock(support.X, y, support.Z)
+			itemID, _, ok := inventory.NetherVineItem(state)
+			if !ok || itemID != direction.item {
+				break
+			}
+			_ = e.SetBlockChecked(support.X, y, support.Z, inventory.ItemAir)
+		}
+	}
+}
+
 type unsupportedShelfMushroomDrop struct {
 	pos    world.BlockPos
 	itemID int32
@@ -2086,6 +2107,29 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			return false
 		}
 		e.consumePlacedBlockItem(playerID, inventory.ItemVines)
+		return true
+	}
+	if inventory.IsNetherVineItem(blockID) {
+		if e.CurrentDimension != 1 || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		if !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		itemID := blockID
+		validSupport := false
+		if itemID == inventory.ItemWeepingVines {
+			validSupport = IsSolidBlock(e.GetBlock(pos.X, pos.Y+1, pos.Z))
+		} else {
+			validSupport = IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z))
+		}
+		if !validSupport {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.NetherVineState(itemID, true)) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, itemID)
 		return true
 	}
 	if blockID == inventory.ItemVines {

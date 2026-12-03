@@ -78,6 +78,8 @@ const (
 	ItemGlowLichen            int32 = 16522
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
+	ItemWeepingVines          int32 = 16528
+	ItemTwistingVines         int32 = 16529
 	ItemBamboo                int32 = 16525
 	ItemPointedDripstone      int32 = 16526
 	ItemKelp                  int32 = 16527
@@ -109,6 +111,8 @@ const (
 
 const BambooSmallLeavesTextureID int32 = 54150
 const BambooLargeLeavesTextureID int32 = 54151
+const WeepingVinesPlantTextureID int32 = 54160
+const TwistingVinesPlantTextureID int32 = 54161
 
 var cushionColors = [...]struct {
 	name, display string
@@ -242,6 +246,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:snow"] = "雪"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemVines, Name: "minecraft:vine", TextureTop: "vine", TextureBottom: "vine", TextureSide: "vine", TextureItem: "vine", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true, DropsOnlyWithShears: true})
 	extendedBlockDisplayNames["minecraft:vine"] = "藤蔓"
+	definitions = append(definitions,
+		ExtendedBlockDefinition{RuntimeID: ItemWeepingVines, Name: "minecraft:weeping_vines", TextureTop: "weeping_vines", TextureBottom: "weeping_vines", TextureSide: "weeping_vines", TextureItem: "weeping_vines", Category: CreativeNatural, Hardness: 0.2, DropsOnlyWithShears: true},
+		ExtendedBlockDefinition{RuntimeID: ItemTwistingVines, Name: "minecraft:twisting_vines", TextureTop: "twisting_vines", TextureBottom: "twisting_vines", TextureSide: "twisting_vines", TextureItem: "twisting_vines", Category: CreativeNatural, Hardness: 0.2, DropsOnlyWithShears: true},
+	)
+	extendedBlockDisplayNames["minecraft:weeping_vines"] = "垂泪藤"
+	extendedBlockDisplayNames["minecraft:twisting_vines"] = "缠怨藤"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemBamboo, Name: "minecraft:bamboo", TextureTop: "bamboo_stage0", TextureBottom: "bamboo_stage0", TextureSide: "bamboo_stalk", TextureItem: "bamboo", Category: CreativeNatural, Hardness: 1.0, DropRuntimeID: ItemBamboo})
 	extendedBlockDisplayNames["minecraft:bamboo"] = "竹子"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemPointedDripstone, Name: "minecraft:pointed_dripstone", TextureTop: "pointed_dripstone_up_tip", TextureBottom: "pointed_dripstone_down_tip", TextureSide: "pointed_dripstone_up_middle", TextureItem: "pointed_dripstone", Category: CreativeNatural, Hardness: 1.5, DropRuntimeID: ItemPointedDripstone})
@@ -1501,6 +1511,15 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if itemID, head, ok := NetherVineItem(blockID); ok {
+		if head {
+			return itemID
+		}
+		if itemID == ItemWeepingVines {
+			return WeepingVinesPlantTextureID
+		}
+		return TwistingVinesPlantTextureID
+	}
 	if IsPointedDripstone(blockID) {
 		return blockID
 	}

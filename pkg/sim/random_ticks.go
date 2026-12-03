@@ -51,6 +51,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 					e.randomTickVineLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
 				}
+				if inventory.IsNetherVine(blockID) {
+					e.randomTickNetherVineLocked(world.BlockPos{X: x, Y: y, Z: z})
+					continue
+				}
 				if inventory.IsBambooBlock(blockID) {
 					e.randomTickBambooLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
@@ -152,6 +156,37 @@ func (e *Engine) randomTickVineLocked(pos world.BlockPos) bool {
 		return false
 	}
 	e.setBlockLocked(pos.X, pos.Y-1, pos.Z, child)
+	return true
+}
+
+// randomTickNetherVineLocked grows one segment from the exposed end of a
+// Nether vine stalk. The caller owns Engine.mu.
+func (e *Engine) randomTickNetherVineLocked(pos world.BlockPos) bool {
+	itemID, head, ok := inventory.NetherVineItem(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !ok || !head || e.CurrentDimension != 1 || e.nextRandomTickValueLocked()%4 != 0 {
+		return false
+	}
+	direction := int32(-1)
+	if itemID == inventory.ItemTwistingVines {
+		direction = 1
+	}
+	nextY := pos.Y + direction
+	if nextY < world.MinWorldY || nextY > world.MaxWorldY || e.getBlockLocked(pos.X, nextY, pos.Z) != inventory.ItemAir || e.World[(world.BlockPos{X: pos.X, Y: nextY, Z: pos.Z}).ToChunkPos()] == nil {
+		return false
+	}
+	length := 0
+	for y := pos.Y; y >= world.MinWorldY && y <= world.MaxWorldY; y -= direction {
+		segmentItem, _, segment := inventory.NetherVineItem(e.getBlockLocked(pos.X, y, pos.Z))
+		if !segment || segmentItem != itemID {
+			break
+		}
+		length++
+	}
+	if length >= 25 {
+		return false
+	}
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.NetherVineState(itemID, false))
+	e.setBlockLocked(pos.X, nextY, pos.Z, inventory.NetherVineState(itemID, true))
 	return true
 }
 

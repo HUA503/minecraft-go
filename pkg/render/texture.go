@@ -1070,6 +1070,8 @@ func initOfficialBlockTextures() {
 	loadSingle(inventory.WildflowersStemTextureID, "wildflowers_stem")
 	loadSingle(inventory.BambooSmallLeavesTextureID, "bamboo_small_leaves")
 	loadSingle(inventory.BambooLargeLeavesTextureID, "bamboo_large_leaves")
+	loadSingle(inventory.WeepingVinesPlantTextureID, "weeping_vines_plant")
+	loadSingle(inventory.TwistingVinesPlantTextureID, "twisting_vines_plant")
 	for _, block := range inventory.ExtendedBlockDefinitions() {
 		if !inventory.IsTallFlowerItem(block.RuntimeID) {
 			continue

@@ -194,6 +194,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if IsNetherVine(blockID) {
+		return nil, true
+	}
 	if box, ok := PointedDripstoneModelBox(blockID); ok {
 		return []BlockBox{box}, true
 	}
@@ -576,6 +579,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if IsVineBlock(blockID) {
 		return ItemVines
+	}
+	if itemID, _, ok := NetherVineItem(blockID); ok {
+		return itemID
 	}
 	if itemID, _, ok := PressurePlateStateProperties(blockID); ok {
 		return itemID
