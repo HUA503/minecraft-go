@@ -3212,8 +3212,17 @@ func (c *Client) UnlockAdvancement(id, title string) {
 func (c *Client) recordKilledMob(mobType sim.MobType) {
 	switch mobType {
 	case sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman, sim.MobSpider:
+		c.UnlockAdvancement("minecraft:adventure/root", "冒险")
 		c.UnlockAdvancement("minecraft:adventure/kill_a_mob", "怪物猎人")
 	}
+}
+
+func (c *Client) recordBedSleep(itemID int32) {
+	if !inventory.IsColoredBedItem(itemID) {
+		return
+	}
+	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
+	c.UnlockAdvancement("minecraft:adventure/sleep_in_bed", "甜蜜的梦")
 }
 
 func (c *Client) recordCropPlanted() {
@@ -3308,7 +3317,9 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 4, 4},
 		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
 		{"minecraft:end/kill_dragon", "解放末地", "", "end", "末地", 2, 0},
-		{"minecraft:adventure/kill_a_mob", "怪物猎人", "", "adventure", "冒险", 2, 0},
+		{"minecraft:adventure/root", "冒险", "", "adventure", "冒险", 2, 0},
+		{"minecraft:adventure/kill_a_mob", "怪物猎人", "minecraft:adventure/root", "adventure", "冒险", 2, 1},
+		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},
 		{"minecraft:husbandry/plant_seed", "一粒种子", "", "husbandry", "农牧", 1, 0},
 		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/plant_seed", "husbandry", "农牧", 3, 1},
 	}
@@ -3848,6 +3859,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				slept, destroyed = c.engine.UseStrawBed(c.player.ID, c.targetedPos)
 			} else {
 				slept, destroyed = c.engine.UseBed(c.player.ID, c.targetedPos)
+			}
+			if slept {
+				c.recordBedSleep(itemID)
 			}
 			if destroyed {
 				c.RebuildAffectedMeshes(c.targetedPos)

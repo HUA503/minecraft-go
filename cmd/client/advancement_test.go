@@ -96,6 +96,73 @@ func TestEnteringNetherUnlocksStoryAndDimensionAdvancements(t *testing.T) {
 	}
 }
 
+func TestSleepingInVanillaBedUnlocksAdventureAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("sleep-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	foot := world.BlockPos{X: 10, Y: 64, Z: 10}
+	bedID := inventory.FirstColoredBedItem
+	footState := inventory.BedBlockState(bedID, 0, false)
+	dx, dz, headState, ok := inventory.BedOtherHalf(footState)
+	if !ok {
+		t.Fatal("could not derive paired bed state")
+	}
+	engine.SetBlock(foot.X, foot.Y, foot.Z, footState)
+	engine.SetBlock(foot.X+dx, foot.Y, foot.Z+dz, headState)
+	engine.SetBlock(foot.X+1, foot.Y-1, foot.Z, inventory.ItemStone)
+	client := &Client{
+		engine: engine, player: player, isLocal: true, hasTarget: true,
+		targetedPos: foot, advancements: make(map[string]bool),
+	}
+
+	engine.SetWorldTime(6000)
+	client.UpdateRightClick(true, 0.05)
+	if client.advancements["minecraft:adventure/sleep_in_bed"] {
+		t.Fatal("using a bed during the day unlocked sleep_in_bed")
+	}
+
+	engine.SetWorldTime(18000)
+	client.placeCooldown = 0
+	client.UpdateRightClick(true, 0.05)
+	for _, id := range []string{"minecraft:adventure/root", "minecraft:adventure/sleep_in_bed"} {
+		if !client.advancements[id] {
+			t.Errorf("successful vanilla bed sleep did not unlock %s", id)
+		}
+	}
+	nodes := make(map[string]render.AdvancementNode)
+	for _, node := range client.advancementNodes() {
+		nodes[node.ID] = node
+	}
+	for _, id := range []string{"minecraft:adventure/root", "minecraft:adventure/sleep_in_bed"} {
+		if node, exists := nodes[id]; !exists || !node.Unlocked {
+			t.Errorf("advancement screen node %s missing or locked: %+v", id, node)
+		}
+	}
+}
+
+func TestStrawBedSleepDoesNotUnlockVanillaSleepAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("straw-sleep-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	foot := world.BlockPos{X: 10, Y: 64, Z: 10}
+	footState := inventory.StrawBedBlockState(inventory.ItemStrawBed, 0, false)
+	dx, dz, headState, ok := inventory.StrawBedOtherHalf(footState)
+	if !ok {
+		t.Fatal("could not derive paired straw bed state")
+	}
+	engine.SetBlock(foot.X, foot.Y, foot.Z, footState)
+	engine.SetBlock(foot.X+dx, foot.Y, foot.Z+dz, headState)
+	engine.SetBlock(foot.X+1, foot.Y-1, foot.Z, inventory.ItemStone)
+	engine.SetWorldTime(18000)
+	client := &Client{
+		engine: engine, player: player, isLocal: true, hasTarget: true,
+		targetedPos: foot, advancements: make(map[string]bool),
+	}
+
+	client.UpdateRightClick(true, 0.05)
+	if client.advancements["minecraft:adventure/sleep_in_bed"] || client.advancements["minecraft:adventure/root"] {
+		t.Fatal("custom straw bed incorrectly unlocked vanilla adventure advancements")
+	}
+}
+
 func TestDeflectArrowAdvancementRequiresBlockingSkeletonArrow(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("arrow-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
