@@ -188,22 +188,23 @@ func TestDeflectArrowAdvancementRequiresBlockingSkeletonArrow(t *testing.T) {
 	}
 }
 
-func TestMonsterHunterAdvancementRequiresHostileMobKill(t *testing.T) {
+func TestMonsterHunterAdvancementTriggersForAnySupportedMob(t *testing.T) {
 	for _, mobType := range []sim.MobType{
-		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman, sim.MobSpider,
+		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobCow, sim.MobPig,
+		sim.MobSheep, sim.MobChicken, sim.MobEnderman, sim.MobSpider, sim.MobRabbit, sim.MobBat,
 	} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordKilledMob(mobType)
 		if !client.advancements["minecraft:adventure/kill_a_mob"] {
-			t.Errorf("hostile mob type %v did not unlock kill_a_mob", mobType)
+			t.Errorf("supported mob type %v did not unlock kill_a_mob", mobType)
 		}
 	}
 
-	for _, mobType := range []sim.MobType{sim.MobCow, sim.MobPig, sim.MobSheep, sim.MobChicken, sim.MobRabbit, sim.MobBat} {
+	for _, mobType := range []sim.MobType{sim.MobType(-1), sim.MobType(sim.MobBat + 1)} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordKilledMob(mobType)
 		if client.advancements["minecraft:adventure/kill_a_mob"] {
-			t.Errorf("passive mob type %v incorrectly unlocked kill_a_mob", mobType)
+			t.Errorf("unsupported mob type %v incorrectly unlocked kill_a_mob", mobType)
 		}
 	}
 }

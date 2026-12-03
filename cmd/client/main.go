@@ -3210,11 +3210,11 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	switch mobType {
-	case sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman, sim.MobSpider:
-		c.UnlockAdvancement("minecraft:adventure/root", "冒险")
-		c.UnlockAdvancement("minecraft:adventure/kill_a_mob", "怪物猎人")
+	if mobType < sim.MobZombie || mobType > sim.MobBat {
+		return
 	}
+	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
+	c.UnlockAdvancement("minecraft:adventure/kill_a_mob", "怪物猎人")
 }
 
 func (c *Client) recordBedSleep(itemID int32) {
