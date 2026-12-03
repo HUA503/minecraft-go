@@ -194,9 +194,41 @@ func isCutoutCube(blockID int32) bool {
 
 // BuildSectionMesh generates face-culled geometry for a 16x16x16 section.
 func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, originZ int32) *Mesh {
+	// Read the section once before creating mesh buffers and the per-build lookup
+	// maps below. Empty sections are common in caves and at world height, so they
+	// should not allocate those structures at all.
+	var blocks [16 * 16 * 16]int32
+	allAir, uniform := true, true
+	var firstBlock int32
+	for y := int32(0); y < 16; y++ {
+		for z := int32(0); z < 16; z++ {
+			for x := int32(0); x < 16; x++ {
+				index := int(y*256 + z*16 + x)
+				blockID := getBlock(originX+x, originY+y, originZ+z)
+				blocks[index] = blockID
+				if blockID != 0 {
+					allAir = false
+				}
+				if index == 0 {
+					firstBlock = blockID
+				} else if blockID != firstBlock {
+					uniform = false
+				}
+			}
+		}
+	}
+	if allAir {
+		return &Mesh{}
+	}
+
+	vertexCapacity, indexCapacity := 1024, 1536
+	if uniform && IsOpaqueCube(firstBlock) {
+		// A uniform opaque section only exposes its 6*16*16 outer faces.
+		vertexCapacity, indexCapacity = 6*16*16*4, 6*16*16*6
+	}
 	mesh := &Mesh{
-		Vertices: make([]Vertex, 0, 1024),
-		Indices:  make([]uint32, 0, 1536),
+		Vertices: make([]Vertex, 0, vertexCapacity),
+		Indices:  make([]uint32, 0, indexCapacity),
 	}
 	opaqueCache := make(map[int32]bool, 16)
 	type collisionLookup struct {
@@ -224,7 +256,7 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 	for y := int32(0); y < 16; y++ {
 		for z := int32(0); z < 16; z++ {
 			for x := int32(0); x < 16; x++ {
-				blockID := getBlock(originX+x, originY+y, originZ+z)
+				blockID := blocks[int(y*256+z*16+x)]
 				if blockID == 0 {
 					continue // Air: no mesh
 				}

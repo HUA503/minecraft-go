@@ -170,6 +170,32 @@ func TestMeshFaceCullingIsolatedCube(t *testing.T) {
 	}
 }
 
+func TestBuildSectionMeshEmptySectionSkipsBuffers(t *testing.T) {
+	mesh := BuildSectionMesh(func(int32, int32, int32) int32 { return 0 }, 0, 0, 0)
+	if mesh == nil || len(mesh.Vertices) != 0 || len(mesh.Indices) != 0 {
+		t.Fatalf("empty section mesh = %#v, want an empty mesh", mesh)
+	}
+	if cap(mesh.Vertices) != 0 || cap(mesh.Indices) != 0 {
+		t.Fatalf("empty section allocated mesh buffers: vertex cap=%d index cap=%d", cap(mesh.Vertices), cap(mesh.Indices))
+	}
+}
+
+func TestBuildSectionMeshUniformOpaqueSectionPreallocatesExposedFaces(t *testing.T) {
+	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		if x >= 0 && x < 16 && y >= 0 && y < 16 && z >= 0 && z < 16 {
+			return 1
+		}
+		return 0
+	}, 0, 0, 0)
+	const wantVertices, wantIndices = 6 * 16 * 16 * 4, 6 * 16 * 16 * 6
+	if len(mesh.Vertices) != wantVertices || len(mesh.Indices) != wantIndices {
+		t.Fatalf("uniform opaque section mesh = %d vertices/%d indices, want %d/%d", len(mesh.Vertices), len(mesh.Indices), wantVertices, wantIndices)
+	}
+	if cap(mesh.Vertices) != wantVertices || cap(mesh.Indices) != wantIndices {
+		t.Fatalf("uniform opaque section capacity = %d/%d, want exact %d/%d", cap(mesh.Vertices), cap(mesh.Indices), wantVertices, wantIndices)
+	}
+}
+
 func TestSlabSelectionOutlineUsesPartialShape(t *testing.T) {
 	cam := NewCamera(0.5, 0.5, 0)
 	full := NewFramebuffer(160, 120)
