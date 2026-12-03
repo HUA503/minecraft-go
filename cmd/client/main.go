@@ -3741,6 +3741,11 @@ func (c *Client) PlaceBlockInFront() bool {
 	hitBlockID := c.engine.GetBlockIfLoaded(res.BlockX, res.BlockY, res.BlockZ)
 	var targetPos world.BlockPos
 	placedBlockID := selected.ItemID
+	if inventory.IsAmethystBudItem(selected.ItemID) {
+		if state, ok := inventory.AmethystBudPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ, false); ok {
+			placedBlockID = state
+		}
+	}
 	localHitY := res.HitPos.Y - math.Floor(res.HitPos.Y)
 	mergeSlab := false
 	stackCandle := false

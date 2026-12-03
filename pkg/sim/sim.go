@@ -1493,6 +1493,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	}
 	e.removeBambooAbove(pos)
 	e.removeKelpAbove(playerID, pos, false)
+	for _, drop := range e.removeUnsupportedAmethystBuds(pos) {
+		e.mu.Lock()
+		e.spawnItemDropLocked(drop.itemID, drop.count, Vec3{X: float64(drop.pos.X) + 0.5, Y: float64(drop.pos.Y) + 0.5, Z: float64(drop.pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
@@ -1787,6 +1792,11 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	e.removeBambooAbove(pos)
 	e.removeKelpAbove(playerID, pos, true)
+	for _, drop := range e.removeUnsupportedAmethystBuds(pos) {
+		e.mu.Lock()
+		e.giveItemOrDropLocked(playerID, drop.itemID, drop.count, drop.pos)
+		e.mu.Unlock()
+	}
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
@@ -2075,6 +2085,46 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	budItem, facing, waterlogged, isBudState := inventory.AmethystBudStateProperties(blockID)
+	if isBudState || inventory.IsAmethystBudItem(blockID) {
+		if !isBudState {
+			budItem, facing = blockID, inventory.AmethystBudUp
+		}
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !inventory.IsReplaceableBlock(existing) {
+			return false
+		}
+		var dx, dy, dz int32
+		switch facing {
+		case inventory.AmethystBudDown:
+			dy = 1
+		case inventory.AmethystBudUp:
+			dy = -1
+		case inventory.AmethystBudNorth:
+			dz = 1
+		case inventory.AmethystBudSouth:
+			dz = -1
+		case inventory.AmethystBudWest:
+			dx = 1
+		case inventory.AmethystBudEast:
+			dx = -1
+		default:
+			return false
+		}
+		if !IsSolidBlock(e.GetBlock(pos.X+dx, pos.Y+dy, pos.Z+dz)) {
+			return false
+		}
+		waterlogged = waterlogged || inventory.IsWaterBlock(existing)
+		state := inventory.AmethystBudBlockState(budItem, facing, waterlogged)
+		if state == 0 || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, budItem)
+		return true
+	}
 	if blockID == inventory.ItemPointedDripstone {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
 			return false
@@ -2719,6 +2769,60 @@ func (e *Engine) removeUnsupportedGlowLichen(support world.BlockPos) {
 		}
 		_ = e.SetBlockChecked(pos.X, pos.Y, pos.Z, replacement)
 	}
+}
+
+type unsupportedAmethystBudDrop struct {
+	itemID int32
+	count  int
+	pos    world.BlockPos
+}
+
+func (e *Engine) removeUnsupportedAmethystBuds(support world.BlockPos) []unsupportedAmethystBudDrop {
+	candidates := [...]world.BlockPos{
+		{Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}, {X: 1}, {X: -1},
+	}
+	drops := make([]unsupportedAmethystBudDrop, 0, len(candidates))
+	for _, candidate := range candidates {
+		pos := world.BlockPos{X: support.X + candidate.X, Y: support.Y + candidate.Y, Z: support.Z + candidate.Z}
+		state := e.GetBlock(pos.X, pos.Y, pos.Z)
+		itemID, facing, waterlogged, ok := inventory.AmethystBudStateProperties(state)
+		if !ok {
+			continue
+		}
+		var dx, dy, dz int32
+		switch facing {
+		case inventory.AmethystBudDown:
+			dy = 1
+		case inventory.AmethystBudUp:
+			dy = -1
+		case inventory.AmethystBudNorth:
+			dz = 1
+		case inventory.AmethystBudSouth:
+			dz = -1
+		case inventory.AmethystBudWest:
+			dx = 1
+		case inventory.AmethystBudEast:
+			dx = -1
+		}
+		if pos.X+dx != support.X || pos.Y+dy != support.Y || pos.Z+dz != support.Z {
+			continue
+		}
+		replacement := int32(0)
+		if waterlogged {
+			replacement = inventory.FluidBlockState(false, 0)
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, replacement) {
+			continue
+		}
+		drop := unsupportedAmethystBudDrop{itemID: itemID, count: 1, pos: pos}
+		if itemID == inventory.ItemAmethystCluster {
+			drop.itemID, drop.count = inventory.ItemAmethystShard, 4
+		} else {
+			continue
+		}
+		drops = append(drops, drop)
+	}
+	return drops
 }
 
 func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {

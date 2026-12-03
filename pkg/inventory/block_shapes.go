@@ -197,6 +197,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if IsNetherVine(blockID) {
 		return nil, true
 	}
+	if box, ok := AmethystBudModelBox(blockID); ok {
+		return []BlockBox{box}, true
+	}
 	if box, ok := PointedDripstoneModelBox(blockID); ok {
 		return []BlockBox{box}, true
 	}
@@ -532,6 +535,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if itemID, _, _, ok := AmethystBudStateProperties(blockID); ok {
+		return itemID
+	}
 	if IsPointedDripstone(blockID) {
 		return ItemPointedDripstone
 	}

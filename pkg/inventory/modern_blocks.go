@@ -176,6 +176,26 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 1.5, HarvestTool: ToolPickaxe, RequiresHarvestTool: true, DropsNothing: true,
 	})
 	extendedBlockDisplayNames["minecraft:budding_amethyst"] = "紫水晶母岩"
+	amethystBudDefinitions := [...]struct {
+		id, drop               int32
+		name, display, texture string
+		minDrop, maxDrop       int
+	}{
+		{ItemSmallAmethystBud, 0, "small_amethyst_bud", "小型紫水晶芽", "small_amethyst_bud", 0, 0},
+		{ItemMediumAmethystBud, 0, "medium_amethyst_bud", "中型紫水晶芽", "medium_amethyst_bud", 0, 0},
+		{ItemLargeAmethystBud, 0, "large_amethyst_bud", "大型紫水晶芽", "large_amethyst_bud", 0, 0},
+		{ItemAmethystCluster, ItemAmethystShard, "amethyst_cluster", "紫水晶簇", "amethyst_cluster", 4, 4},
+	}
+	for _, bud := range amethystBudDefinitions {
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: bud.id, Name: "minecraft:" + bud.name,
+			TextureTop: bud.texture, TextureBottom: bud.texture, TextureSide: bud.texture, TextureItem: bud.texture,
+			Category: CreativeNatural, Hardness: 1.5, HarvestTool: ToolPickaxe, RequiresHarvestTool: true,
+			DropRuntimeID: bud.drop, DropCountMin: bud.minDrop, DropCountMax: bud.maxDrop,
+			DropsNothing: bud.drop == 0,
+		})
+		extendedBlockDisplayNames["minecraft:"+bud.name] = bud.display
+	}
 	definitions = append(definitions, functionalWorkstationDefinitions()...)
 	definitions = append(definitions, additionalSpecialCubeDefinitions()...)
 	definitions = append(definitions,
@@ -1518,6 +1538,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if itemID, _, _, ok := AmethystBudStateProperties(blockID); ok {
+		return itemID
+	}
 	if itemID, head, ok := NetherVineItem(blockID); ok {
 		if head {
 			return itemID

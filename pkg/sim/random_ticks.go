@@ -47,6 +47,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 					e.randomTickCocoaPodLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
 				}
+				if blockID == inventory.ItemBuddingAmethyst {
+					e.randomTickBuddingAmethystLocked(world.BlockPos{X: x, Y: y, Z: z})
+					continue
+				}
 				if inventory.IsVineBlock(blockID) {
 					e.randomTickVineLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
@@ -82,6 +86,48 @@ func (e *Engine) tickRandomBlocksLocked() {
 			}
 		}
 	}
+}
+
+// randomTickBuddingAmethystLocked grows one of the six exposed faces. The
+// caller owns Engine.mu. A selected occupied face advances one bud stage;
+// otherwise a new small bud is placed into air or water.
+func (e *Engine) randomTickBuddingAmethystLocked(pos world.BlockPos) bool {
+	if e.getBlockLocked(pos.X, pos.Y, pos.Z) != inventory.ItemBuddingAmethyst || e.nextRandomTickValueLocked()%5 != 0 {
+		return false
+	}
+	facing := inventory.AmethystBudFacing(e.nextRandomTickValueLocked() % 6)
+	offsets := [...]world.BlockPos{
+		{Y: -1}, {Y: 1}, {Z: -1}, {Z: 1}, {X: -1}, {X: 1},
+	}
+	offset := offsets[facing]
+	target := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
+	if target.Y < world.MinWorldY || target.Y > world.MaxWorldY || e.World[target.ToChunkPos()] == nil {
+		return false
+	}
+	old := e.getBlockLocked(target.X, target.Y, target.Z)
+	if old == 0 || inventory.IsWaterBlock(old) {
+		state := inventory.AmethystBudBlockState(inventory.ItemSmallAmethystBud, facing, inventory.IsWaterBlock(old))
+		e.setBlockLocked(target.X, target.Y, target.Z, state)
+		return e.getBlockLocked(target.X, target.Y, target.Z) == state
+	}
+	itemID, existingFacing, waterlogged, isBud := inventory.AmethystBudStateProperties(old)
+	if !isBud || existingFacing != facing || itemID == inventory.ItemAmethystCluster {
+		return false
+	}
+	var next int32
+	switch itemID {
+	case inventory.ItemSmallAmethystBud:
+		next = inventory.ItemMediumAmethystBud
+	case inventory.ItemMediumAmethystBud:
+		next = inventory.ItemLargeAmethystBud
+	case inventory.ItemLargeAmethystBud:
+		next = inventory.ItemAmethystCluster
+	default:
+		return false
+	}
+	state := inventory.AmethystBudBlockState(next, facing, waterlogged)
+	e.setBlockLocked(target.X, target.Y, target.Z, state)
+	return e.getBlockLocked(target.X, target.Y, target.Z) == state
 }
 
 // randomTickKelpLocked grows the top segment by one waterlogged kelp block,
