@@ -146,6 +146,7 @@ type Client struct {
 	quitSaving               atomic.Bool
 	quitSaveFailed           atomic.Bool
 	autosaveFailed           atomic.Bool
+	chunkLoadFailed          atomic.Bool
 	quitSaveDone             chan struct{}
 	worldStarting            atomic.Bool
 	worldStartFailed         atomic.Bool
@@ -1702,7 +1703,10 @@ func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 	chunk, loadErr := job.engine.GetChunkInDimensionWithError(job.dimension, job.pos)
 	if loadErr != nil {
 		c.suppressChunkStreamRetry(job)
-		log.Printf("[Client] Refusing to regenerate unreadable chunk %v in dimension %d: %v", job.pos, job.dimension, loadErr)
+		msg := fmt.Sprintf("CHUNK DATA LOAD FAILED at %v (dimension %d); original region data was preserved: %v", job.pos, job.dimension, loadErr)
+		log.Printf("[Client] %s", msg)
+		writeCrashLog(msg)
+		c.chunkLoadFailed.Store(true)
 		return
 	}
 	if !c.meshGenerationIs(job.generation) || !c.chunkWithinCurrentRadius(job.pos, 1) {
@@ -2253,6 +2257,7 @@ func (c *Client) resetMeshCache(resetLoadedChunks bool) {
 	c.meshRevisions = make(map[[3]int32]uint64)
 	if resetLoadedChunks {
 		c.loadedChunks = make(map[world.ChunkPos]bool)
+		c.chunkLoadFailed.Store(false)
 	}
 	c.meshMu.Unlock()
 	c.streamJobsMu.Lock()
@@ -2271,6 +2276,7 @@ func (c *Client) RebuildMeshes() {
 }
 
 func (c *Client) Connect() error {
+	c.chunkLoadFailed.Store(false)
 	var err error
 	c.conn, err = net.DialTimeout("tcp", c.serverAddr, 5*time.Second)
 	if err != nil {
@@ -4269,18 +4275,33 @@ func (c *Client) renderFrameSafely() bool {
 		}
 	}()
 	c.RenderFrame()
-	if c.autosaveFailed.Load() {
-		msg := "自动保存失败，世界数据可能未写入，请先退出保存"
-		textWidth := render.MeasureText5x7(msg, 1)
-		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, 12, msg, 0xFFFF7777, 1)
+	c.drawStatusWarnings()
+	c.renderPanicCount = 0
+	return true
+}
+
+func (c *Client) drawStatusWarnings() {
+	if c == nil || c.framebuf == nil {
+		return
 	}
+	warningY := 10
 	if c.networkDisconnected.Load() {
 		msg := "服务器连接已断开"
 		textWidth := render.MeasureText5x7(msg, 2)
-		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, 10, msg, 0xFFFF7777, 2)
+		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, warningY, msg, 0xFFFF7777, 2)
+		warningY += 18
 	}
-	c.renderPanicCount = 0
-	return true
+	if c.autosaveFailed.Load() {
+		msg := "自动保存失败，世界数据可能未写入，请先退出保存"
+		textWidth := render.MeasureText5x7(msg, 1)
+		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, warningY, msg, 0xFFFF7777, 1)
+		warningY += 10
+	}
+	if c.chunkLoadFailed.Load() && c.screenState == ScreenPlaying {
+		msg := "区块数据读取失败，原存档已保留，详情见 crash.log"
+		textWidth := render.MeasureText5x7(msg, 1)
+		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, warningY, msg, 0xFFFF7777, 1)
+	}
 }
 
 func renderFailureError(consecutivePanics int) error {
