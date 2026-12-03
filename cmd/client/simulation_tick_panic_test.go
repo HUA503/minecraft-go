@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/sim"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestSimulationTickPanicPausesWorldAndRecordsDiagnostic(t *testing.T) {
@@ -38,5 +39,56 @@ func TestSimulationTickPanicPausesWorldAndRecordsDiagnostic(t *testing.T) {
 		if !strings.Contains(string(logContents), want) {
 			t.Errorf("crash log is missing %q: %s", want, logContents)
 		}
+	}
+}
+
+func TestDiscardFailedWorldPreservesLastSuccessfulChunkSave(t *testing.T) {
+	worldDir := filepath.Join(t.TempDir(), "world")
+	storage, err := world.NewSaveManager(worldDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := world.NewChunk(world.ChunkPos{})
+	baseline.SetBlock(0, 0, 0, 1)
+	if err := storage.SaveChunk(baseline); err != nil {
+		t.Fatal(err)
+	}
+
+	engine := sim.NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := storage.LoadChunk(world.ChunkPos{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine.LoadGeneratedChunkInDimension(0, world.ChunkPos{}, loaded)
+	if !engine.SetBlockChecked(1, 0, 0, 2) {
+		t.Fatal("failed to create an unsaved world edit")
+	}
+	client := &Client{engine: engine, saveMgr: storage, screenState: ScreenPlaying}
+	client.simulationTickFailed.Store(true)
+
+	if err := client.discardFailedWorldToTitle(); err != nil {
+		t.Fatalf("discard failed world: %v", err)
+	}
+	if client.engine != nil || client.player != nil || client.screenState != ScreenTitle {
+		t.Fatal("discard did not return the client to the title screen")
+	}
+
+	reopened, err := world.NewSaveManager(worldDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	saved, err := reopened.LoadChunk(world.ChunkPos{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.GetBlock(0, 0, 0); got != 1 {
+		t.Fatalf("last successful saved block = %d, want 1", got)
+	}
+	if got := saved.GetBlock(1, 0, 0); got != 0 {
+		t.Fatalf("failed-tick in-memory edit reached disk: got %d", got)
 	}
 }

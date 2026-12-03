@@ -1123,6 +1123,87 @@ func (c *Client) beginSaveAndQuitToTitle(wnd *render.Window) {
 	}()
 }
 
+func (c *Client) beginDiscardFailedWorldToTitle(wnd *render.Window) {
+	if !c.simulationTickFailed.Load() || !c.quitSaving.CompareAndSwap(false, true) {
+		return
+	}
+	c.quitSaveFailed.Store(false)
+	if c.engine != nil {
+		c.engine.SetPaused(true)
+	}
+	if wnd != nil {
+		wnd.SetMouseCaptured(false)
+	}
+	done := make(chan struct{})
+	c.quitSaveDone = done
+	go c.runDiscardFailedWorldTask(done)
+}
+
+func (c *Client) runDiscardFailedWorldTask(done chan struct{}) {
+	defer close(done)
+	defer c.quitSaving.Store(false)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			msg := fmt.Sprintf("CLIENT FAILED-WORLD DISCARD PANIC: %v\n\nStack:\n%s", recovered, debug.Stack())
+			log.Print(msg)
+			writeCrashLog(msg)
+			c.quitSaveFailed.Store(true)
+		}
+	}()
+	if err := c.discardFailedWorldToTitle(); err != nil {
+		msg := fmt.Sprintf("FAILED-WORLD DISCARD FAILED: %v", err)
+		log.Print(msg)
+		writeCrashLog(msg)
+		c.quitSaveFailed.Store(true)
+	}
+}
+
+// discardFailedWorldToTitle closes the failed in-memory world without writing
+// it, preserving the last complete autosave for the next launch.
+func (c *Client) discardFailedWorldToTitle() error {
+	if !c.simulationTickFailed.Load() {
+		return errors.New("refusing to discard a world without a simulation tick failure")
+	}
+	c.autosaveWG.Wait()
+	if c.conn != nil {
+		c.stopNetworkSender()
+		if c.networkDone != nil {
+			<-c.networkDone
+		}
+		if c.networkSendDone != nil {
+			<-c.networkSendDone
+		}
+	}
+	var closeErrors []error
+	if c.engine != nil {
+		c.resetMeshCache(true)
+		c.waitForChunkStreamIdle()
+		c.engine.Stop()
+		if err := c.engine.CloseStorage(); err != nil {
+			closeErrors = append(closeErrors, fmt.Errorf("close discarded world storage: %w", err))
+		}
+		c.engine = nil
+		c.player = nil
+	} else if c.saveMgr != nil {
+		if err := c.saveMgr.Close(); err != nil {
+			closeErrors = append(closeErrors, fmt.Errorf("close discarded partial world storage: %w", err))
+		}
+	}
+	c.saveMgr = nil
+	c.resetMeshCache(true)
+	c.showPauseMenu = false
+	c.showInventoryGUI = false
+	c.isCraftingTableOpen = false
+	c.isFurnaceOpen = false
+	c.screenState = ScreenTitle
+	c.simulationTickFailed.Store(false)
+	c.autosaveFailed.Store(false)
+	if len(closeErrors) > 0 {
+		return errors.Join(closeErrors...)
+	}
+	return nil
+}
+
 func (c *Client) runSaveAndQuitTask(done chan struct{}, save func() error) {
 	defer close(done)
 	defer c.quitSaving.Store(false)
@@ -6742,7 +6823,13 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 			<-c.quitSaveDone
 		}
 		c.wndRef = nil
-		c.SaveAndQuitToTitle()
+		if c.simulationTickFailed.Load() {
+			if err := c.discardFailedWorldToTitle(); err != nil {
+				log.Printf("[Client] Failed to discard a simulation-failed world during window shutdown: %v", err)
+			}
+		} else if err := c.SaveAndQuitToTitle(); err != nil {
+			log.Printf("[Client] Failed to save world during window shutdown: %v", err)
+		}
 	}()
 	// Destroy the native window before the potentially slow final disk flush.
 	// This keeps Windows from treating an intentionally saving process as a
@@ -6993,7 +7080,9 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 				wnd.SetMouseCaptured(false)
 			}
 		case 0x1B: // Escape: Close GUI or toggle Pause Menu
-			if c.showInventoryGUI || c.isFurnaceOpen {
+			if c.simulationTickFailed.Load() {
+				return
+			} else if c.showInventoryGUI || c.isFurnaceOpen {
 				c.CloseCurrentGUI()
 			} else if c.showAdvancementsGUI {
 				c.showAdvancementsGUI = false
@@ -7017,7 +7106,11 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 			}
 		case 0x51: // Q: Quit immediately if in pause menu, or throw/drop held item in game
 			if c.showPauseMenu {
-				c.beginSaveAndQuitToTitle(wnd)
+				if c.simulationTickFailed.Load() {
+					c.beginDiscardFailedWorldToTitle(wnd)
+				} else {
+					c.beginSaveAndQuitToTitle(wnd)
+				}
 			} else if !c.showInventoryGUI && !c.isFurnaceOpen && !c.isChatOpen {
 				c.DropHeldItem(wnd.IsKeyDown(0x11)) // Ctrl+Q drops full stack
 			}
@@ -7424,7 +7517,7 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 		if c.showPauseMenu {
 			if btn == 1 {
 				b := c.backBtnRect
-				if mx >= b[0] && mx <= b[0]+b[2] && my >= b[1] && my <= b[1]+b[3] {
+				if b[2] > 0 && mx >= b[0] && mx <= b[0]+b[2] && my >= b[1] && my <= b[1]+b[3] {
 					c.showPauseMenu = false
 					if c.engine != nil {
 						c.engine.SetPaused(false)
@@ -7434,7 +7527,11 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 				}
 				q := c.quitBtnRect
 				if mx >= q[0] && mx <= q[0]+q[2] && my >= q[1] && my <= q[1]+q[3] {
-					c.beginSaveAndQuitToTitle(wnd)
+					if c.simulationTickFailed.Load() {
+						c.beginDiscardFailedWorldToTitle(wnd)
+					} else {
+						c.beginSaveAndQuitToTitle(wnd)
+					}
 					return
 				}
 			}
@@ -7956,7 +8053,7 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 		if !c.connecting {
 			c.AdvanceSimulation(dt)
 		}
-		if !c.quitSaving.Load() && !c.worldStarting.Load() && c.isLocal && c.screenState == ScreenPlaying && c.engine != nil && c.saveMgr != nil &&
+		if !c.quitSaving.Load() && !c.worldStarting.Load() && !c.simulationTickFailed.Load() && c.isLocal && c.screenState == ScreenPlaying && c.engine != nil && c.saveMgr != nil &&
 			c.player != nil && c.player.Health > 0 && now.Sub(lastAutosave) >= time.Minute &&
 			c.autosaveRunning.CompareAndSwap(false, true) {
 			lastAutosave = now
@@ -7974,6 +8071,10 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 					var saveErrors []error
 					if err := engine.SaveAll(); err != nil {
 						saveErrors = append(saveErrors, fmt.Errorf("save chunks: %w", err))
+					}
+					if engine.SimulationTickFailed() {
+						c.recordAutosaveResult(saveErrors)
+						return
 					}
 					if err := storage.SaveLevel(level); err != nil {
 						saveErrors = append(saveErrors, fmt.Errorf("save level data: %w", err))
@@ -8090,7 +8191,11 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 				continue
 			}
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
-			c.backBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenu(mx, my)
+			if c.simulationTickFailed.Load() {
+				c.backBtnRect, c.quitBtnRect = c.framebuf.DrawSimulationFailurePauseMenu(mx, my)
+			} else {
+				c.backBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenu(mx, my)
+			}
 			if c.quitSaveFailed.Load() {
 				msg := "存档失败，世界仍保留；检查磁盘后重试退出"
 				textWidth := render.MeasureText5x7(msg, 1)

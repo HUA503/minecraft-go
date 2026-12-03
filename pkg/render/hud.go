@@ -929,6 +929,16 @@ func (fb *Framebuffer) DrawButton(x, y, w, h int, text string, hovered bool) {
 // DrawPauseMenu dims the screen and renders the Minecraft Java Edition Game Menu (Pause).
 // Returns the clickable bounding rectangles [4]int{x, y, w, h} for "Back to Game" and "Quit Game".
 func (fb *Framebuffer) DrawPauseMenu(mouseX, mouseY int) (backBtnRect [4]int, quitBtnRect [4]int) {
+	return fb.drawPauseMenu(mouseX, mouseY, false)
+}
+
+// DrawSimulationFailurePauseMenu blocks resuming a world after a simulation
+// panic and offers an exit path that preserves the last successfully saved data.
+func (fb *Framebuffer) DrawSimulationFailurePauseMenu(mouseX, mouseY int) (backBtnRect [4]int, quitBtnRect [4]int) {
+	return fb.drawPauseMenu(mouseX, mouseY, true)
+}
+
+func (fb *Framebuffer) drawPauseMenu(mouseX, mouseY int, simulationFailed bool) (backBtnRect [4]int, quitBtnRect [4]int) {
 	// 1. Dim background by 60% with authentic translucent overlay
 	for i := 0; i < len(fb.Color); i++ {
 		c := fb.Color[i]
@@ -940,6 +950,9 @@ func (fb *Framebuffer) DrawPauseMenu(mouseX, mouseY int) (backBtnRect [4]int, qu
 
 	// 2. Title: "游戏暂停" (large scale 2)
 	title := "游戏暂停"
+	if simulationFailed {
+		title = "世界更新异常"
+	}
 	titleWidth := MeasureText5x7(title, 2)
 	titleX := (fb.Width - titleWidth) / 2
 	titleY := fb.Height/4 - 20
@@ -951,17 +964,28 @@ func (fb *Framebuffer) DrawPauseMenu(mouseX, mouseY int) (backBtnRect [4]int, qu
 	btnX := (fb.Width - btnW) / 2
 	btn1Y := fb.Height/2 - 30
 	hover1 := mouseX >= btnX && mouseX <= btnX+btnW && mouseY >= btn1Y && mouseY <= btn1Y+btnH
-	fb.DrawButton(btnX, btn1Y, btnW, btnH, "返回游戏", hover1)
-	backBtnRect = [4]int{btnX, btn1Y, btnW, btnH}
+	if simulationFailed {
+		fb.DrawButton(btnX, btn1Y, btnW, btnH, "模拟已停止", false)
+	} else {
+		fb.DrawButton(btnX, btn1Y, btnW, btnH, "返回游戏", hover1)
+		backBtnRect = [4]int{btnX, btn1Y, btnW, btnH}
+	}
 
 	// 4. Button 2: "保存并退出"
 	btn2Y := fb.Height/2 + 10
 	hover2 := mouseX >= btnX && mouseX <= btnX+btnW && mouseY >= btn2Y && mouseY <= btn2Y+btnH
-	fb.DrawButton(btnX, btn2Y, btnW, btnH, "保存并退出", hover2)
+	quitLabel := "保存并退出"
+	if simulationFailed {
+		quitLabel = "丢弃本次修改并退出"
+	}
+	fb.DrawButton(btnX, btn2Y, btnW, btnH, quitLabel, hover2)
 	quitBtnRect = [4]int{btnX, btn2Y, btnW, btnH}
 
 	// 5. Bottom Instructions hint
 	hint := "按 ESC 返回游戏 - 按 Q 立即退出"
+	if simulationFailed {
+		hint = "退出将保留最近一次成功保存的数据"
+	}
 	hintWidth := MeasureText5x7(hint, 1)
 	hintX := (fb.Width - hintWidth) / 2
 	hintY := fb.Height - 32

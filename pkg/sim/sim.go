@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -154,6 +155,7 @@ type WorldEvent struct {
 // Engine manages the authoritative 20 TPS game simulation.
 type Engine struct {
 	mu                    sync.RWMutex
+	tickFailed            atomic.Bool
 	saveMu                sync.Mutex
 	mobMu                 sync.Mutex
 	World                 map[world.ChunkPos]*world.Chunk
@@ -194,6 +196,14 @@ type Engine struct {
 	pressurePlatePowered  map[world.BlockPos]struct{}
 	IsPaused              bool
 	Difficulty            int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
+}
+
+var ErrSimulationTickPanicked = errors.New("simulation tick panicked; refusing to save the in-memory world")
+
+// SimulationTickFailed reports that a tick panicked. The world may have been
+// only partially advanced, so persistence must preserve the last saved state.
+func (e *Engine) SimulationTickFailed() bool {
+	return e != nil && e.tickFailed.Load()
 }
 
 func NewEngine() *Engine {
@@ -865,6 +875,9 @@ func (e *Engine) SetStorage(s *world.SaveManager) error {
 func (e *Engine) SaveAll() error {
 	e.saveMu.Lock()
 	defer e.saveMu.Unlock()
+	if e.tickFailed.Load() {
+		return ErrSimulationTickPanicked
+	}
 	type pendingChunk struct {
 		dimension int
 		position  world.ChunkPos
@@ -890,16 +903,40 @@ func (e *Engine) SaveAll() error {
 	e.mu.RUnlock()
 	var firstErr error
 	for _, item := range pending {
+		if e.tickFailed.Load() {
+			if firstErr == nil {
+				firstErr = ErrSimulationTickPanicked
+			}
+			break
+		}
+		e.mobMu.Lock()
+		if e.tickFailed.Load() {
+			e.mobMu.Unlock()
+			if firstErr == nil {
+				firstErr = ErrSimulationTickPanicked
+			}
+			break
+		}
 		e.mu.RLock()
+		if e.tickFailed.Load() {
+			e.mu.RUnlock()
+			e.mobMu.Unlock()
+			if firstErr == nil {
+				firstErr = ErrSimulationTickPanicked
+			}
+			break
+		}
 		if item.dimension < 0 || item.dimension >= len(e.DimensionWorlds) ||
 			e.DimensionWorlds[item.dimension][item.position] != item.live || !item.live.IsDirty {
 			e.mu.RUnlock()
+			e.mobMu.Unlock()
 			continue
 		}
 		revision := item.live.Revision
 		snapshot := item.live.Clone()
 		if err := e.syncFurnaceBlockEntitiesLocked(item.dimension, snapshot); err != nil {
 			e.mu.RUnlock()
+			e.mobMu.Unlock()
 			if firstErr == nil {
 				firstErr = fmt.Errorf("snapshot furnace block entities for chunk %v: %w", item.position, err)
 			}
@@ -907,6 +944,7 @@ func (e *Engine) SaveAll() error {
 		}
 		if err := e.syncItemFrameEntitiesLocked(item.dimension, snapshot); err != nil {
 			e.mu.RUnlock()
+			e.mobMu.Unlock()
 			if firstErr == nil {
 				firstErr = fmt.Errorf("snapshot item frame entities for chunk %v: %w", item.position, err)
 			}
@@ -914,6 +952,7 @@ func (e *Engine) SaveAll() error {
 		}
 		if err := e.syncItemDropEntitiesLocked(item.dimension, snapshot); err != nil {
 			e.mu.RUnlock()
+			e.mobMu.Unlock()
 			if firstErr == nil {
 				firstErr = fmt.Errorf("snapshot item entities for chunk %v: %w", item.position, err)
 			}
@@ -921,6 +960,7 @@ func (e *Engine) SaveAll() error {
 		}
 		e.mu.RUnlock()
 		if err := item.storage.SaveChunk(snapshot); err != nil {
+			e.mobMu.Unlock()
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -932,6 +972,7 @@ func (e *Engine) SaveAll() error {
 			item.live.IsDirty = false
 		}
 		e.mu.Unlock()
+		e.mobMu.Unlock()
 	}
 	return firstErr
 }
@@ -3584,13 +3625,23 @@ func (e *Engine) SetPaused(paused bool) {
 
 // Tick executes a single 50ms simulation step.
 func (e *Engine) Tick() {
+	if e.tickFailed.Load() {
+		return
+	}
 	e.mobMu.Lock()
 	defer e.mobMu.Unlock()
 	e.mu.Lock()
 	engineLocked := true
 	defer func() {
+		recovered := recover()
+		if recovered != nil {
+			e.tickFailed.Store(true)
+		}
 		if engineLocked {
 			e.mu.Unlock()
+		}
+		if recovered != nil {
+			panic(recovered)
 		}
 	}()
 	if e.IsPaused {

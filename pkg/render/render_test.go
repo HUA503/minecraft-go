@@ -774,6 +774,18 @@ func TestPauseMenuAndFont(t *testing.T) {
 	}
 }
 
+func TestSimulationFailurePauseMenuCannotResumeAndOffersDiscard(t *testing.T) {
+	fb := NewFramebuffer(800, 600)
+	fb.Clear(0xFF102030)
+	backRect, quitRect := fb.DrawSimulationFailurePauseMenu(400, 300)
+	if backRect != ([4]int{}) {
+		t.Fatalf("simulation-failed pause menu exposed a resume button: %v", backRect)
+	}
+	if quitRect[2] <= 0 || quitRect[3] <= 0 {
+		t.Fatalf("simulation-failed pause menu has no discard/exit action: %v", quitRect)
+	}
+}
+
 func TestDebugScreenOverlay(t *testing.T) {
 	fb := NewFramebuffer(800, 600)
 	fb.Clear(0xFF000000)
