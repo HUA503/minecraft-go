@@ -27,6 +27,9 @@ func TestNetherVinesNeedNetherAndCorrectAttachment(t *testing.T) {
 	if got := engine.GetBlock(10, 70, 8); got != inventory.TwistingVineHead {
 		t.Fatalf("placed twisting vines state=%d", got)
 	}
+	if IsSolidBlock(inventory.TwistingVineHead) || len(BlockCollisionAABBs(inventory.TwistingVineHead, 10, 70, 8)) != 0 {
+		t.Fatal("Nether vine blocks should be climbable and non-colliding")
+	}
 	if engine.PlaceBlock(0, world.BlockPos{X: 9, Y: 70, Z: 8}, inventory.ItemWeepingVines) {
 		t.Fatal("weeping vines placed without ceiling support")
 	}

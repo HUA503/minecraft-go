@@ -15,15 +15,18 @@ const (
 )
 
 var biomeRegistryNames = map[int32]string{
-	0: "minecraft:plains",
-	1: "minecraft:forest",
-	2: "minecraft:birch_forest",
-	3: "minecraft:taiga",
-	4: "minecraft:desert",
-	5: "minecraft:swamp",
-	6: "minecraft:windswept_hills",
-	7: "minecraft:ocean",
-	8: "minecraft:jungle",
+	0:  "minecraft:plains",
+	1:  "minecraft:forest",
+	2:  "minecraft:birch_forest",
+	3:  "minecraft:taiga",
+	4:  "minecraft:desert",
+	5:  "minecraft:swamp",
+	6:  "minecraft:windswept_hills",
+	7:  "minecraft:ocean",
+	8:  "minecraft:jungle",
+	9:  "minecraft:nether_wastes",
+	10: "minecraft:crimson_forest",
+	11: "minecraft:warped_forest",
 }
 
 var biomeIDsByRegistryName = func() map[string]int32 {

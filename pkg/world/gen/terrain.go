@@ -72,6 +72,8 @@ const (
 	BlockDeepslate        int32 = 150
 	BlockCopperOre        int32 = 153
 	BlockNetherQuartzOre  int32 = 154
+	BlockCrimsonNylium    int32 = 14201
+	BlockWarpedNylium     int32 = 14202
 )
 
 // ColInfo stores column height and biome information.
@@ -93,6 +95,9 @@ const (
 	BiomeMountains
 	BiomeOcean
 	BiomeJungle
+	BiomeNetherWastes
+	BiomeCrimsonForest
+	BiomeWarpedForest
 )
 
 // Generator produces procedural voxel chunks.
@@ -779,6 +784,10 @@ func (g *Generator) generateNether(c *world.Chunk, cp world.ChunkPos) {
 		for lz := int32(0); lz < 16; lz++ {
 			wx := float64(worldStartX + lx)
 			wz := float64(worldStartZ + lz)
+			biome := g.SampleNetherBiome(wx, wz)
+			for secY := int32(world.MinWorldY); secY < int32(world.MaxWorldY); secY += 16 {
+				c.SetBiome(toI32(wx), secY, toI32(wz), int32(biome))
+			}
 
 			// Bedrock floor (0) and ceiling (127)
 			c.SetBlock(toI32(wx), 0, toI32(wz), BlockBedrock)
@@ -817,6 +826,7 @@ func (g *Generator) generateNether(c *world.Chunk, cp world.ChunkPos) {
 			}
 		}
 	}
+	g.generateNetherVegetation(c, cp)
 
 	// Ready-to-use Nether Return Portal at spawn chunk (0, 0)
 	if cp.X == 0 && cp.Z == 0 {
@@ -833,6 +843,113 @@ func (g *Generator) generateNether(c *world.Chunk, cp world.ChunkPos) {
 			c.SetBlock(0, py+pyLevel, 0, BlockNetherPortal)
 			c.SetBlock(1, py+pyLevel, 0, BlockNetherPortal)
 		}
+	}
+}
+
+// SampleNetherBiome deterministically divides the Nether into broad forest and
+// wastes regions. It is a project-local approximation, not Java's climate noise.
+func (g *Generator) SampleNetherBiome(wx, wz float64) BiomeType {
+	v := g.noise.Noise2D(wx*0.005+61.0, wz*0.005-43.0)
+	switch {
+	case v < -0.25:
+		return BiomeCrimsonForest
+	case v > 0.25:
+		return BiomeWarpedForest
+	default:
+		return BiomeNetherWastes
+	}
+}
+
+func (g *Generator) generateNetherVegetation(c *world.Chunk, cp world.ChunkPos) {
+	startX, startZ := cp.X*16, cp.Z*16
+	netherWartBlock, _ := inventory.ItemIDByRegistryName("minecraft:nether_wart_block")
+	for lx := int32(0); lx < 16; lx++ {
+		for lz := int32(0); lz < 16; lz++ {
+			x, z := startX+lx, startZ+lz
+			biome := g.SampleNetherBiome(float64(x), float64(z))
+			if biome == BiomeNetherWastes {
+				continue
+			}
+			// Find the first exposed solid floor in the cavern band.
+			floorY := int32(0)
+			for y := int32(33); y < 108; y++ {
+				if c.GetBlock(x, y, z) == BlockAir && netherPlantSoil(c.GetBlock(x, y-1, z), netherWartBlock) {
+					floorY = y - 1
+					break
+				}
+			}
+			if floorY == 0 {
+				continue
+			}
+			surface := c.GetBlock(x, floorY, z)
+			local := g.noise.Noise2D(float64(x)*0.19+7.0, float64(z)*0.19-11.0)
+			plantPos := floorY + 1
+			if biome == BiomeCrimsonForest {
+				if surface == BlockNetherrack && local > -0.35 {
+					c.SetBlock(x, floorY, z, BlockCrimsonNylium)
+				}
+				switch {
+				case local > 0.66:
+					c.SetBlock(x, plantPos, z, inventory.ItemCrimsonFungus)
+				case local > 0.42:
+					c.SetBlock(x, plantPos, z, inventory.ItemCrimsonRoots)
+				}
+			} else {
+				if surface == BlockNetherrack && local > -0.35 {
+					c.SetBlock(x, floorY, z, BlockWarpedNylium)
+				}
+				switch {
+				case local > 0.74:
+					c.SetBlock(x, plantPos, z, inventory.ItemWarpedFungus)
+				case local > 0.35:
+					c.SetBlock(x, plantPos, z, inventory.ItemNetherSprouts)
+				}
+				if local < -0.86 {
+					if netherPlantSoil(c.GetBlock(x, floorY, z), netherWartBlock) {
+						c.SetBlock(x, floorY, z, BlockWarpedNylium)
+					}
+					g.generateNetherVineColumn(c, x, floorY+1, z, inventory.ItemTwistingVines, 2+int(math.Abs(local)*5))
+				}
+			}
+			// Weeping vines hang from exposed crimson-forest cave ceilings.
+			if biome == BiomeCrimsonForest && local > 0.83 {
+				for y := int32(108); y >= 34; y-- {
+					if netherPlantSoil(c.GetBlock(x, y, z), netherWartBlock) && c.GetBlock(x, y-1, z) == BlockAir {
+						if netherWartBlock != 0 && c.GetBlock(x, y, z) == BlockNetherrack {
+							c.SetBlock(x, y, z, netherWartBlock)
+						}
+						g.generateNetherVineColumn(c, x, y-1, z, inventory.ItemWeepingVines, 2+int(math.Abs(local)*6))
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+func netherPlantSoil(block, netherWartBlock int32) bool {
+	return block == BlockNetherrack || block == BlockSoulSand || block == BlockCrimsonNylium || block == BlockWarpedNylium || (netherWartBlock != 0 && block == netherWartBlock)
+}
+
+func (g *Generator) generateNetherVineColumn(c *world.Chunk, x, startY, z, itemID int32, height int) {
+	if height < 1 || height > 8 || !inventory.IsNetherVineItem(itemID) {
+		return
+	}
+	direction := int32(1)
+	if itemID == inventory.ItemWeepingVines {
+		direction = -1
+	}
+	positions := make([]int32, height)
+	for i := range positions {
+		y := startY + int32(i)*direction
+		if y <= 0 || y >= world.MaxWorldY || c.GetBlock(x, y, z) != BlockAir {
+			return
+		}
+		positions[i] = y
+	}
+	for i, y := range positions {
+		head := i == len(positions)-1
+		c.SetBlock(x, y, z, inventory.NetherVineState(itemID, head))
 	}
 }
 
