@@ -146,6 +146,7 @@ type Client struct {
 	quitSaving               atomic.Bool
 	quitSaveFailed           atomic.Bool
 	autosaveFailed           atomic.Bool
+	simulationTickFailed     atomic.Bool
 	chunkLoadFailed          atomic.Bool
 	quitSaveDone             chan struct{}
 	worldStarting            atomic.Bool
@@ -697,6 +698,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 	}
 
 	c.engine = sim.NewEngine()
+	c.simulationTickFailed.Store(false)
 	c.advancements = make(map[string]bool)
 	if sm != nil {
 		if err := c.engine.SetStorage(sm); err != nil {
@@ -3290,15 +3292,36 @@ func (c *Client) publishPlayerSnapshot() {
 // AdvanceSimulation runs client-owned world simulation on the render thread.
 // Keeping entity ticks and rendering on one thread avoids races on mutable world state.
 func (c *Client) AdvanceSimulation(dt float64) {
-	if c.engine == nil || c.screenState != ScreenPlaying || dt <= 0 {
+	if c.engine == nil || c.screenState != ScreenPlaying || dt <= 0 || c.simulationTickFailed.Load() {
 		return
 	}
 	c.tickAccumulator += dt
 	const tickDuration = 0.05
 	for c.tickAccumulator >= tickDuration {
-		c.engine.Tick()
+		if !c.runSimulationTick(c.engine.Tick) {
+			c.tickAccumulator = 0
+			return
+		}
 		c.tickAccumulator -= tickDuration
 	}
+}
+
+func (c *Client) runSimulationTick(tick func()) bool {
+	if c == nil || c.simulationTickFailed.Load() {
+		return false
+	}
+	if err := runClientTaskWithPanicLog("singleplayer simulation tick", tick); err != nil {
+		c.simulationTickFailed.Store(true)
+		c.showPauseMenu = true
+		if c.wndRef != nil {
+			c.wndRef.SetMouseCaptured(false)
+		}
+		if c.engine != nil {
+			c.engine.SetPaused(true)
+		}
+		return false
+	}
+	return true
 }
 
 func (c *Client) advancementNodes() []render.AdvancementNode {
@@ -4299,6 +4322,12 @@ func (c *Client) drawStatusWarnings() {
 	}
 	if c.chunkLoadFailed.Load() && c.screenState == ScreenPlaying {
 		msg := "区块数据读取失败，原存档已保留，详情见 crash.log"
+		textWidth := render.MeasureText5x7(msg, 1)
+		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, warningY, msg, 0xFFFF7777, 1)
+		warningY += 10
+	}
+	if c.simulationTickFailed.Load() && c.screenState == ScreenPlaying {
+		msg := "模拟更新异常，世界已暂停，请退出并检查 crash.log"
 		textWidth := render.MeasureText5x7(msg, 1)
 		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, warningY, msg, 0xFFFF7777, 1)
 	}

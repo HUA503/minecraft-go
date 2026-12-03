@@ -3587,8 +3587,15 @@ func (e *Engine) Tick() {
 	e.mobMu.Lock()
 	defer e.mobMu.Unlock()
 	e.mu.Lock()
+	engineLocked := true
+	defer func() {
+		if engineLocked {
+			e.mu.Unlock()
+		}
+	}()
 	if e.IsPaused {
 		e.mu.Unlock()
+		engineLocked = false
 		return
 	}
 	for id, mob := range e.Mobs {
@@ -3874,15 +3881,18 @@ func (e *Engine) Tick() {
 		}
 	}
 	e.mu.Unlock()
+	engineLocked = false
 
 	// Tick mob AI and behaviors outside the mutex
 	for _, m := range activeMobs {
 		m.TickMob(e)
 		e.mu.Lock()
+		engineLocked = true
 		if e.Mobs[m.ID] == m && !validMobState(m) {
 			delete(e.Mobs, m.ID)
 		}
 		e.mu.Unlock()
+		engineLocked = false
 	}
 }
 
