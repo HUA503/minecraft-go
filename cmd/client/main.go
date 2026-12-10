@@ -3745,8 +3745,16 @@ func (c *Client) ExecuteCommand(input string) {
 	}
 }
 
+func (c *Client) blockTargetChunkLoaded() bool {
+	if c == nil || c.engine == nil || !c.hasTarget {
+		return false
+	}
+	chunkPos := c.targetedPos.ToChunkPos()
+	return c.engine.IsChunkLoadedInDimension(c.engine.GetDimension(), chunkPos)
+}
+
 func (c *Client) MineTargetedBlock() (int32, bool) {
-	if !c.hasTarget || c.player == nil || c.engine == nil || c.player.Inventory == nil {
+	if !c.blockTargetChunkLoaded() || c.player == nil || c.player.Inventory == nil {
 		return 0, false
 	}
 	heldToolID := int32(0)
@@ -3783,7 +3791,7 @@ func (c *Client) MineTargetedBlock() (int32, bool) {
 }
 
 func (c *Client) PlaceBlockInFront() bool {
-	if !c.hasTarget || c.player == nil || c.engine == nil || c.player.Inventory == nil {
+	if !c.blockTargetChunkLoaded() || c.player == nil || c.player.Inventory == nil {
 		return false
 	}
 	selected := c.player.Inventory.GetSelectedItem()
@@ -3984,7 +3992,7 @@ func (c *Client) PlaceBlockInFront() bool {
 }
 
 func (c *Client) placeItemFrameInFront() bool {
-	if c == nil || !c.isLocal || c.engine == nil || c.player == nil || c.camera == nil || !c.hasTarget {
+	if c == nil || !c.isLocal || c.engine == nil || c.player == nil || c.camera == nil || !c.blockTargetChunkLoaded() {
 		return false
 	}
 	origin := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
@@ -4015,6 +4023,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return
 	}
+	targetLoaded := c.blockTargetChunkLoaded()
 	if c.updateShieldUse(isRightDown) {
 		return
 	}
@@ -4045,7 +4054,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		c.swingProgress = 0
 		return
 	}
-	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		bedState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if _, _, _, isBed := inventory.BedStateProperties(bedState); isBed {
 			sx, sz, otherState, _ := inventory.BedOtherHalf(bedState)
@@ -4090,7 +4099,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 
 	sel := c.player.Inventory.GetSelectedItem()
 	if sel.ItemID == inventory.ItemCocoaBeans {
-		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 			podPos, placed := c.engine.UseCocoaBeansOnLog(c.player.ID, c.targetedPos, c.targetedFace)
 			if placed {
 				c.RebuildAffectedMeshes(podPos)
@@ -4104,7 +4113,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if props, isShovel := inventory.GetToolProperties(sel.ItemID); isShovel && props.Type == inventory.ToolShovel {
-		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget && c.engine.UseShovelOnDirtPath(c.player.ID, c.targetedPos) {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded && c.engine.UseShovelOnDirtPath(c.player.ID, c.targetedPos) {
 			c.RebuildAffectedMeshes(c.targetedPos)
 			if c.conn != nil {
 				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: inventory.ItemDirtPath})
@@ -4115,7 +4124,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if cropKind, isCropItem := inventory.CropKindForPlantingItem(sel.ItemID); isCropItem {
-		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget &&
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
 			c.engine.PlantCrop(c.player.ID, c.targetedPos, cropKind) {
 			c.recordCropPlanted()
 			cropPos := world.BlockPos{X: c.targetedPos.X, Y: c.targetedPos.Y + 1, Z: c.targetedPos.Z}
@@ -4129,7 +4138,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if props, isHoe := inventory.GetToolProperties(sel.ItemID); isHoe && props.Type == inventory.ToolHoe {
-		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget && c.engine.TillFarmland(c.player.ID, c.targetedPos) {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded && c.engine.TillFarmland(c.player.ID, c.targetedPos) {
 			c.RebuildAffectedMeshes(c.targetedPos)
 			if c.conn != nil {
 				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)})
@@ -4140,7 +4149,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if egg, ok := inventory.SpawnEggByID(sel.ItemID); ok {
-		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 			ground := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 			spawnY := c.targetedPos.Y + 1
 			feet := c.engine.GetBlockIfLoaded(c.targetedPos.X, spawnY, c.targetedPos.Z)
@@ -4170,7 +4179,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if sel.ItemID == inventory.ItemBoneMeal {
-		if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
+		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 			if positions, ok := c.engine.UseBoneMealOnSeaPickle(c.player.ID, c.targetedPos); ok {
 				for _, changed := range positions {
 					c.RebuildAffectedMeshes(changed)
@@ -4216,7 +4225,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		}
 		return
 	}
-	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		if inventory.IsButtonBlock(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
 			if c.engine.PressButton(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)
@@ -4308,7 +4317,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			return
 		}
 	}
-	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTarget {
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		if props, ok := inventory.GetToolProperties(sel.ItemID); ok && props.Type == inventory.ToolAxe {
 			blockID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 			if strippedID, canStrip := inventory.StrippedWoodBlockVariant(blockID); canStrip &&
@@ -4364,7 +4373,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if isRightDown {
 		if c.placeCooldown <= 0 {
 			// Check if clicking on Crafting Table or Furnace
-			if c.hasTarget {
+			if targetLoaded {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if targetID == 58 { // Crafting Table
 					c.showInventoryGUI = true

@@ -1319,6 +1319,17 @@ func (e *Engine) GetBlockIfLoaded(x, y, z int32) int32 {
 	return chunk.GetBlock(x, y, z)
 }
 
+// IsChunkLoadedInDimension reports whether a chunk is already resident in the
+// selected dimension without triggering the lazy disk load used by GetChunk.
+func (e *Engine) IsChunkLoadedInDimension(dim int, cp world.ChunkPos) bool {
+	if e == nil {
+		return false
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return dim >= 0 && dim < len(e.DimensionWorlds) && e.CurrentDimension == dim && e.DimensionWorlds[dim][cp] != nil
+}
+
 func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	if !world.ValidBlockCoordinates(x, y, z) || state < 0 {
 		return
