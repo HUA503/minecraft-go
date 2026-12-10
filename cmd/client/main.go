@@ -6663,7 +6663,7 @@ func main() {
 	}
 
 	if err := runGraphicalWindow(client, *width, *height); err != nil {
-		log.Printf("[Client] Graphical client stopped after a panic: %v", err)
+		log.Printf("[Client] Graphical client stopped: %v", err)
 		os.Exit(1)
 	}
 	recordClientNormalExit()
@@ -6791,6 +6791,10 @@ func writeCrashLog(contents string) {
 }
 
 func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
+	return runGraphicalWindowWithFactory(c, w, h, render.NewNativeWindow)
+}
+
+func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string, int, int) (*render.Window, error)) (panicErr error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer func() {
@@ -6804,14 +6808,12 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 	}()
 
 	title := fmt.Sprintf("Minecraft-Go - %s", c.username)
-	wnd, err := render.NewNativeWindow(title, w, h)
+	wnd, err := createWindow(title, w, h)
 	if err != nil {
-		log.Printf("[Client] Failed to open native graphical window: %v. Falling back to CLI.", err)
-		if c.isLocal && c.engine == nil {
-			c.StartSingleplayerWorld("cli_world", true, 12345, "CLI World", 0)
-		}
-		runInteractiveLoop(c)
-		return
+		failure := fmt.Errorf("open native graphical window: %w", err)
+		log.Printf("[Client] %v", failure)
+		writeCrashLog("GRAPHICAL WINDOW INITIALIZATION FAILED: " + failure.Error())
+		return failure
 	}
 	c.wndRef = wnd
 	wnd.SetPanicHandler(func(message string, recovered any, stack []byte) {
