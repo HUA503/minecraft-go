@@ -1253,14 +1253,26 @@ func TestSculkVeinStatesSurviveRegionSaveAndReload(t *testing.T) {
 	}
 }
 
-func TestSculkBlockSurvivesRegionSaveAndReload(t *testing.T) {
+func TestSculkBlocksAndDevicesSurviveRegionSaveAndReload(t *testing.T) {
 	dir := t.TempDir()
 	manager, err := NewSaveManager(dir)
 	if err != nil {
 		t.Fatalf("create save manager: %v", err)
 	}
+	placements := []struct {
+		x, z int32
+		id   int32
+	}{
+		{6, 9, inventory.ItemSculk},
+		{8, 9, inventory.ItemSculkCatalyst},
+		{10, 9, inventory.ItemSculkShrieker},
+		{12, 9, inventory.ItemSculkSensor},
+		{14, 9, inventory.ItemCalibratedSculkSensor},
+	}
 	chunk := NewChunk(ChunkPos{})
-	chunk.SetBlock(6, 64, 9, inventory.ItemSculk)
+	for _, placement := range placements {
+		chunk.SetBlock(placement.x, 64, placement.z, placement.id)
+	}
 	if err := manager.SaveChunk(chunk); err != nil {
 		t.Fatalf("save chunk: %v", err)
 	}
@@ -1277,8 +1289,10 @@ func TestSculkBlockSurvivesRegionSaveAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload chunk: %v", err)
 	}
-	if got := loaded.GetBlock(6, 64, 9); got != inventory.ItemSculk {
-		t.Fatalf("sculk reloaded as %d, want %d", got, inventory.ItemSculk)
+	for _, placement := range placements {
+		if got := loaded.GetBlock(placement.x, 64, placement.z); got != placement.id {
+			t.Errorf("block %d at %d,64,%d reloaded as %d", placement.id, placement.x, placement.z, got)
+		}
 	}
 }
 

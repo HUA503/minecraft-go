@@ -80,6 +80,10 @@ const (
 	ItemGlowLichen            int32 = 16522
 	ItemSculkVein             int32 = 16550
 	ItemSculk                 int32 = 16551
+	ItemSculkCatalyst         int32 = 16552
+	ItemSculkShrieker         int32 = 16553
+	ItemSculkSensor           int32 = 16554
+	ItemCalibratedSculkSensor int32 = 16555
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
 	ItemWeepingVines          int32 = 16528
@@ -288,6 +292,16 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:sculk_vein"] = "幽匿脉络"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSculk, Name: "minecraft:sculk", TextureTop: "sculk", TextureBottom: "sculk", TextureSide: "sculk", TextureItem: "sculk", Category: CreativeNatural, Hardness: 0.6, HarvestTool: ToolHoe, DropsNothing: true})
 	extendedBlockDisplayNames["minecraft:sculk"] = "幽匿块"
+	definitions = append(definitions,
+		ExtendedBlockDefinition{RuntimeID: ItemSculkCatalyst, Name: "minecraft:sculk_catalyst", TextureTop: "sculk_catalyst_top", TextureBottom: "sculk_catalyst_bottom", TextureSide: "sculk_catalyst_side", TextureItem: "sculk_catalyst_top", Category: CreativeNatural, Hardness: 3, HarvestTool: ToolHoe, DropsNothing: true},
+		ExtendedBlockDefinition{RuntimeID: ItemSculkShrieker, Name: "minecraft:sculk_shrieker", TextureTop: "sculk_shrieker_top", TextureBottom: "sculk_shrieker_bottom", TextureSide: "sculk_shrieker_side", TextureItem: "sculk_shrieker_top", Category: CreativeNatural, Hardness: 3, HarvestTool: ToolHoe, DropsNothing: true},
+		ExtendedBlockDefinition{RuntimeID: ItemSculkSensor, Name: "minecraft:sculk_sensor", TextureTop: "sculk_sensor_top", TextureBottom: "sculk_sensor_bottom", TextureSide: "sculk_sensor_side", TextureItem: "sculk_sensor_top", Category: CreativeNatural, Hardness: 1.5, HarvestTool: ToolHoe, DropsNothing: true},
+		ExtendedBlockDefinition{RuntimeID: ItemCalibratedSculkSensor, Name: "minecraft:calibrated_sculk_sensor", TextureTop: "calibrated_sculk_sensor_top", TextureBottom: "sculk_sensor_bottom", TextureSide: "sculk_sensor_side", TextureItem: "calibrated_sculk_sensor_top", Category: CreativeNatural, Hardness: 1.5, HarvestTool: ToolHoe, DropsNothing: true},
+	)
+	extendedBlockDisplayNames["minecraft:sculk_catalyst"] = "幽匿催发体"
+	extendedBlockDisplayNames["minecraft:sculk_shrieker"] = "幽匿尖啸体"
+	extendedBlockDisplayNames["minecraft:sculk_sensor"] = "幽匿感测体"
+	extendedBlockDisplayNames["minecraft:calibrated_sculk_sensor"] = "校频幽匿感测体"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSnowLayer, Name: "minecraft:snow", TextureTop: "snow", TextureBottom: "snow", TextureSide: "snow", TextureItem: "snow", Category: CreativeNatural, Hardness: 0.1, HarvestTool: ToolShovel, DropsNothing: true})
 	extendedBlockDisplayNames["minecraft:snow"] = "雪"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemVines, Name: "minecraft:vine", TextureTop: "vine", TextureBottom: "vine", TextureSide: "vine", TextureItem: "vine", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true, DropsOnlyWithShears: true})
