@@ -905,5 +905,4 @@ func (w *Window) RequestClose() {
 		return
 	}
 	w.Closed = true
-	procPostQuitMessage.Call(0)
 }
