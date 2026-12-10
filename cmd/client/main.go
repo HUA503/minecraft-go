@@ -6821,6 +6821,13 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		log.Print(msg)
 		writeCrashLog(msg)
 	})
+	presentErrors := make(chan error, 1)
+	wnd.SetPresentErrorHandler(func(err error) {
+		select {
+		case presentErrors <- err:
+		default:
+		}
+	})
 	watchdogDone := make(chan struct{})
 	defer func() {
 		if c.worldStartDone != nil {
@@ -7977,6 +7984,14 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	for {
 		loopHeartbeat.Store(time.Now().UnixNano())
+		select {
+		case err := <-presentErrors:
+			failure := fmt.Errorf("present framebuffer: %w", err)
+			log.Printf("[Client] %v", failure)
+			writeCrashLog("FRAME PRESENT FAILED: " + failure.Error())
+			return failure
+		default:
+		}
 		if !wnd.PollEvents() {
 			break
 		}

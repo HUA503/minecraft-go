@@ -23,6 +23,7 @@ type Window struct {
 	OnMouseWheel   func(delta int)
 	OnCharInput    func(ch rune)
 	OnPanic        func(message string, recovered any, stack []byte)
+	OnPresentError func(error)
 	MouseCaptured  bool
 	IsFullscreen   bool
 }
@@ -34,6 +35,7 @@ func NewNativeWindow(title string, width, height int) (*Window, error) {
 
 func (w *Window) SetMouseCaptured(capture bool)                                             {}
 func (w *Window) SetPanicHandler(handler func(message string, recovered any, stack []byte)) {}
+func (w *Window) SetPresentErrorHandler(handler func(error))                                {}
 func (w *Window) ToggleFullscreen()                                                         {}
 func (w *Window) PollMouseDelta() (float64, float64)                                        { return 0, 0 }
 func (w *Window) GetCursorClientPos(frameW, frameH int) (int, int)                          { return 0, 0 }

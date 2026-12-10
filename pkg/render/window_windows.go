@@ -234,27 +234,29 @@ type BITMAPINFO struct {
 
 // Window represents a native Win32 graphical game window.
 type Window struct {
-	Hwnd           uintptr
-	Hdc            uintptr
-	closeOnce      sync.Once
-	threadLocked   bool
-	Width          int
-	Height         int
-	Closed         bool
-	KeyDown        [256]bool
-	mu             sync.Mutex
-	OnKeyClick     func(vkCode int)
-	OnMouseClick   func(btn int)
-	OnMouseRelease func(btn int)
-	OnMouseCancel  func()
-	OnMouseMove    func()
-	OnMouseWheel   func(delta int)
-	OnCharInput    func(ch rune)
-	OnPanic        func(message string, recovered any, stack []byte)
-	MouseCaptured  bool
-	centerScreenX  int32
-	centerScreenY  int32
-	bmi            BITMAPINFO
+	Hwnd             uintptr
+	Hdc              uintptr
+	closeOnce        sync.Once
+	presentErrorOnce sync.Once
+	threadLocked     bool
+	Width            int
+	Height           int
+	Closed           bool
+	KeyDown          [256]bool
+	mu               sync.Mutex
+	OnKeyClick       func(vkCode int)
+	OnMouseClick     func(btn int)
+	OnMouseRelease   func(btn int)
+	OnMouseCancel    func()
+	OnMouseMove      func()
+	OnMouseWheel     func(delta int)
+	OnCharInput      func(ch rune)
+	OnPanic          func(message string, recovered any, stack []byte)
+	OnPresentError   func(error)
+	MouseCaptured    bool
+	centerScreenX    int32
+	centerScreenY    int32
+	bmi              BITMAPINFO
 
 	IsFullscreen   bool
 	savedPlacement WINDOWPLACEMENT
@@ -572,6 +574,23 @@ func (w *Window) SetPanicHandler(handler func(message string, recovered any, sta
 	w.OnPanic = handler
 }
 
+func (w *Window) SetPresentErrorHandler(handler func(error)) {
+	w.mu.Lock()
+	w.OnPresentError = handler
+	w.mu.Unlock()
+}
+
+func (w *Window) reportPresentError(err error) {
+	w.presentErrorOnce.Do(func() {
+		w.mu.Lock()
+		handler := w.OnPresentError
+		w.mu.Unlock()
+		if handler != nil {
+			handler(err)
+		}
+	})
+}
+
 func (w *Window) recenterMouse() {
 	var center POINT
 	center.X = int32(w.Width / 2)
@@ -701,8 +720,15 @@ func (w *Window) PollEvents() bool {
 }
 
 func (w *Window) Present(fb *Framebuffer) {
-	if w == nil || w.Closed || w.Hdc == 0 || fb == nil ||
-		w.Width <= 0 || w.Height <= 0 || fb.Width <= 0 || fb.Height <= 0 {
+	if w == nil || w.Closed {
+		return
+	}
+	if w.Hdc == 0 {
+		w.reportPresentError(fmt.Errorf("window has no GDI device context"))
+		return
+	}
+	if fb == nil || w.Width <= 0 || w.Height <= 0 || fb.Width <= 0 || fb.Height <= 0 {
+		w.reportPresentError(fmt.Errorf("invalid window or framebuffer dimensions"))
 		return
 	}
 	// StretchDIBits receives a pointer into a Go slice. Reject inconsistent
@@ -710,11 +736,12 @@ func (w *Window) Present(fb *Framebuffer) {
 	const maxBitmapDimension = int(^uint32(0) >> 1)
 	if fb.Width > maxBitmapDimension || fb.Height > maxBitmapDimension ||
 		fb.Width > len(fb.Color)/fb.Height {
+		w.reportPresentError(fmt.Errorf("framebuffer dimensions %dx%d do not fit its %d-pixel color buffer", fb.Width, fb.Height, len(fb.Color)))
 		return
 	}
 	w.bmi.BmiHeader.BiWidth = int32(fb.Width)
 	w.bmi.BmiHeader.BiHeight = -int32(fb.Height)
-	procStretchDIBits.Call(
+	lines, _, callErr := procStretchDIBits.Call(
 		w.Hdc,
 		0, 0, uintptr(w.Width), uintptr(w.Height),
 		0, 0, uintptr(fb.Width), uintptr(fb.Height),
@@ -723,6 +750,13 @@ func (w *Window) Present(fb *Framebuffer) {
 		DIB_RGB_COLORS,
 		SRCCOPY,
 	)
+	if lines == 0 || lines == uintptr(^uint32(0)) {
+		if callErr != syscall.Errno(0) {
+			w.reportPresentError(fmt.Errorf("StretchDIBits failed: %w", callErr))
+		} else {
+			w.reportPresentError(fmt.Errorf("StretchDIBits returned %d scan lines", lines))
+		}
+	}
 }
 
 // ToggleFullscreen toggles between standard windowed mode and seamless borderless fullscreen mode.
