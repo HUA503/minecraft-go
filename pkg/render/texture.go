@@ -1069,6 +1069,16 @@ func initOfficialBlockTextures() {
 			}
 		}
 	}
+	for down := 0; down < 2; down++ {
+		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
+			for _, attached := range []bool{false, true} {
+				state := inventory.IcicleBlockState(down == 1, thickness, attached)
+				if texture, ok := GetOfficialTexture("block", inventory.IcicleSegmentTexture(state)); ok {
+					Textures[state] = &BlockFaceTextures{Top: texture, Bottom: texture, Side: texture}
+				}
+			}
+		}
+	}
 	loadSingle(inventory.SporeBlossomStemTextureID, "spore_blossom_base")
 	loadSingle(inventory.PinkPetalsStemTextureID, "pink_petals_stem")
 	loadSingle(inventory.WildflowersStemTextureID, "wildflowers_stem")

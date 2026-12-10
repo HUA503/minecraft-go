@@ -210,6 +210,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if box, ok := PointedDripstoneModelBox(blockID); ok {
 		return []BlockBox{box}, true
 	}
+	if box, ok := IcicleModelBox(blockID); ok {
+		return []BlockBox{box}, true
+	}
 	if blockID == ItemBamboo {
 		return []BlockBox{{MinX: 6.0 / 16, MinZ: 6.0 / 16, MaxX: 10.0 / 16, MaxY: 1, MaxZ: 10.0 / 16}}, true
 	}
@@ -559,6 +562,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if IsPointedDripstone(blockID) {
 		return ItemPointedDripstone
+	}
+	if IsIcicle(blockID) {
+		return ItemIcicle
 	}
 	if itemID, _, _, ok := LanternStateProperties(blockID); ok {
 		return itemID

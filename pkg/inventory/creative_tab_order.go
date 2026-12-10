@@ -624,6 +624,7 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:tuff",
 		"minecraft:dripstone_block",
 		"minecraft:pointed_dripstone",
+		"minecraft:icicle",
 		"minecraft:prismarine",
 		"minecraft:cinnabar",
 		"minecraft:sulfur",

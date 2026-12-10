@@ -184,6 +184,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 0.2, DropRuntimeID: ItemIceCrystal,
 	})
 	extendedBlockDisplayNames["minecraft:ice_crystal"] = "冰晶"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemIcicle, Name: "minecraft:icicle",
+		TextureTop: "icicle_tip", TextureBottom: "icicle_base", TextureSide: "icicle_middle", TextureItem: "icicle",
+		Category: CreativeNatural, Hardness: 0.5, DropRuntimeID: ItemIcicle,
+	})
+	extendedBlockDisplayNames["minecraft:icicle"] = "冰锥"
 	for _, block := range []struct {
 		id       int32
 		name     string
@@ -1626,6 +1632,9 @@ func BlockTextureForState(blockID int32) int32 {
 		return TwistingVinesPlantTextureID
 	}
 	if IsPointedDripstone(blockID) {
+		return blockID
+	}
+	if IsIcicle(blockID) {
 		return blockID
 	}
 	if lava, _, ok := FluidStateProperties(blockID); ok {

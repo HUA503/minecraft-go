@@ -320,6 +320,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addPointedDripstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
 					continue
 				}
+				if inventory.IsIcicle(blockID) {
+					addIcicleMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					continue
+				}
 				if facing, ok := inventory.IceCrystalStateProperties(blockID); ok {
 					addIceCrystalMesh(mesh, originX+x, originY+y, originZ+z, blockID, facing)
 					continue
@@ -475,6 +479,37 @@ func addPointedDripstoneMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int
 	}
 	if !aboveOK || aboveDown != down {
 		appendPointedDripstoneFace(mesh, x, y, z, state, 2, [4][3]float32{top[0], top[3], top[2], top[1]})
+	}
+}
+
+func addIcicleMesh(mesh *Mesh, x, y, z, state int32) {
+	down, _, _, ok := inventory.IcicleStateProperties(state)
+	if !ok {
+		return
+	}
+	// Java's icicle block template rotates two 20.364-pixel cutout planes
+	// around the vertical axis, leaving diagonal spans just inside the cell.
+	const low = float32(0.05)
+	const high = float32(0.95)
+	uv := [4][2]float32{{0, 1}, {0, 0}, {1, 0}, {1, 1}}
+	if down {
+		for i := range uv {
+			uv[i][1] = 1 - uv[i][1]
+		}
+	}
+	planes := [...][4][3]float32{
+		{{low, 0, low}, {low, 1, low}, {high, 1, high}, {high, 0, high}},
+		{{high, 0, low}, {high, 1, low}, {low, 1, high}, {low, 0, high}},
+	}
+	for _, plane := range planes {
+		base := uint32(len(mesh.Vertices))
+		for i, point := range plane {
+			mesh.Vertices = append(mesh.Vertices, Vertex{
+				X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
+				U: uv[i][0], V: uv[i][1], BlockID: state, FaceIndex: 6, LightingMult: 1,
+			})
+		}
+		mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 	}
 }
 

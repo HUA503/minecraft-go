@@ -1563,6 +1563,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.spawnItemDropLocked(inventory.ItemPointedDripstone, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
+	if count := e.removeUnsupportedIcicle(pos); count > 0 {
+		e.mu.Lock()
+		e.spawnItemDropLocked(inventory.ItemIcicle, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
 	e.removeBambooAbove(pos)
 	e.removeKelpAbove(playerID, pos, false)
 	for _, drop := range e.removeUnsupportedAmethystBuds(pos) {
@@ -1869,6 +1874,11 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
 		e.giveItemOrDropLocked(playerID, inventory.ItemPointedDripstone, count, pos)
+		e.mu.Unlock()
+	}
+	if count := e.removeUnsupportedIcicle(pos); count > 0 {
+		e.mu.Lock()
+		e.giveItemOrDropLocked(playerID, inventory.ItemIcicle, count, pos)
 		e.mu.Unlock()
 	}
 	e.removeBambooAbove(pos)
@@ -2280,6 +2290,39 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		}
 		e.updatePointedDripstoneColumn(pos, down)
 		e.consumePlacedBlockItem(playerID, inventory.ItemPointedDripstone)
+		return true
+	}
+	if blockID == inventory.ItemIcicle {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !inventory.IsReplaceableBlock(existing) {
+			return false
+		}
+		down := false
+		below, above := e.GetBlock(pos.X, pos.Y-1, pos.Z), e.GetBlock(pos.X, pos.Y+1, pos.Z)
+		belowDown, _, _, belowIsIcicle := inventory.IcicleStateProperties(below)
+		aboveDown, _, _, aboveIsIcicle := inventory.IcicleStateProperties(above)
+		supported := false
+		switch {
+		case belowIsIcicle && !belowDown:
+			supported = true
+		case aboveIsIcicle && aboveDown:
+			down, supported = true, true
+		case IsSolidBlock(below):
+			supported = true
+		case IsSolidBlock(above):
+			down, supported = true, true
+		}
+		if !supported {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.IcicleBlockState(down, inventory.DripstoneTip, false)) {
+			return false
+		}
+		e.updateIcicleColumn(pos, down)
+		e.consumePlacedBlockItem(playerID, inventory.ItemIcicle)
 		return true
 	}
 	if inventory.IsBambooBlock(blockID) {
@@ -2877,6 +2920,117 @@ func (e *Engine) updatePointedDripstoneColumn(placed world.BlockPos, down bool) 
 		_ = e.SetBlockChecked(placed.X, tipY, placed.Z, inventory.PointedDripstoneBlockState(down, inventory.DripstoneTipMerge, currentWet))
 		_ = e.SetBlockChecked(placed.X, opposingY, placed.Z, inventory.PointedDripstoneBlockState(opposingDown, inventory.DripstoneTipMerge, opposingWet))
 	}
+}
+
+func (e *Engine) removeUnsupportedIcicle(support world.BlockPos) int {
+	removed := 0
+	for _, down := range []bool{true, false} {
+		offset := int32(1)
+		if down {
+			offset = -1
+		}
+		pos := world.BlockPos{X: support.X, Y: support.Y + offset, Z: support.Z}
+		for world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) && pos.Y > world.MinWorldY && pos.Y < world.MaxWorldY {
+			state := e.GetBlock(pos.X, pos.Y, pos.Z)
+			segmentDown, _, _, ok := inventory.IcicleStateProperties(state)
+			if !ok || segmentDown != down {
+				break
+			}
+			anchorY := pos.Y - 1
+			if down {
+				anchorY = pos.Y + 1
+			}
+			anchor := e.GetBlock(pos.X, anchorY, pos.Z)
+			anchorDown, _, _, isIcicle := inventory.IcicleStateProperties(anchor)
+			if IsSolidBlock(anchor) || isIcicle && anchorDown == down {
+				break
+			}
+			if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+				break
+			}
+			removed++
+			pos.Y += offset
+		}
+	}
+	return removed
+}
+
+func (e *Engine) updateIcicleColumn(placed world.BlockPos, down bool) {
+	if down {
+		for placed.Y < world.MaxWorldY {
+			nextDown, _, _, ok := inventory.IcicleStateProperties(e.GetBlock(placed.X, placed.Y+1, placed.Z))
+			if !ok || !nextDown {
+				break
+			}
+			placed.Y++
+		}
+	} else {
+		for placed.Y > world.MinWorldY {
+			nextDown, _, _, ok := inventory.IcicleStateProperties(e.GetBlock(placed.X, placed.Y-1, placed.Z))
+			if !ok || nextDown {
+				break
+			}
+			placed.Y--
+		}
+	}
+	minY, maxY := placed.Y, placed.Y
+	for minY > world.MinWorldY {
+		nextDown, _, _, ok := inventory.IcicleStateProperties(e.GetBlock(placed.X, minY-1, placed.Z))
+		if !ok || nextDown != down {
+			break
+		}
+		minY--
+	}
+	for maxY < world.MaxWorldY {
+		nextDown, _, _, ok := inventory.IcicleStateProperties(e.GetBlock(placed.X, maxY+1, placed.Z))
+		if !ok || nextDown != down {
+			break
+		}
+		maxY++
+	}
+	anchorY := maxY + 1
+	if !down {
+		anchorY = minY - 1
+	}
+	if !IsSolidBlock(e.GetBlock(placed.X, anchorY, placed.Z)) {
+		return
+	}
+	length := int(maxY - minY + 1)
+	for index := 0; index < length; index++ {
+		y := minY + int32(index)
+		if down {
+			y = maxY - int32(index)
+		}
+		thickness := inventory.DripstoneTip
+		attached := index == 0
+		if length > 1 {
+			switch {
+			case index == 0:
+				thickness = inventory.DripstoneBase
+			case index == length-1:
+				thickness = inventory.DripstoneTip
+			case index == 1:
+				thickness = inventory.DripstoneFrustum
+			default:
+				thickness = inventory.DripstoneMiddle
+			}
+		}
+		_ = e.SetBlockChecked(placed.X, y, placed.Z, inventory.IcicleBlockState(down, thickness, attached))
+	}
+	tipY := maxY
+	if down {
+		tipY = minY
+	}
+	opposingY := tipY + 1
+	if down {
+		opposingY = tipY - 1
+	}
+	opposingDown, _, _, opposingOK := inventory.IcicleStateProperties(e.GetBlock(placed.X, opposingY, placed.Z))
+	if !opposingOK || opposingDown == down {
+		return
+	}
+	_ = e.SetBlockChecked(placed.X, tipY, placed.Z, inventory.IcicleBlockState(down, inventory.DripstoneTipMerge, false))
+	_ = e.SetBlockChecked(placed.X, opposingY, placed.Z, inventory.IcicleBlockState(opposingDown, inventory.DripstoneTipMerge, false))
 }
 
 // removeUnsupportedSeaPickleAbove drops a waterlogged sea pickle back into its
