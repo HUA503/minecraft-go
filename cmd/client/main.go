@@ -7508,7 +7508,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 		if c.screenState == ScreenTitle {
 			if vkCode == 0x1B || vkCode == 0x51 { // Esc or Q: quit
-				wnd.Close()
+				wnd.RequestClose()
 				return
 			}
 			return
@@ -7956,7 +7956,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				}
 				// Quit button
 				if mx >= c.titleQuitBtn[0] && mx <= c.titleQuitBtn[0]+c.titleQuitBtn[2] && my >= c.titleQuitBtn[1] && my <= c.titleQuitBtn[1]+c.titleQuitBtn[3] {
-					wnd.Close()
+					wnd.RequestClose()
 					return
 				}
 				if mx >= c.titleOptionsBtn[0] && mx <= c.titleOptionsBtn[0]+c.titleOptionsBtn[2] && my >= c.titleOptionsBtn[1] && my <= c.titleOptionsBtn[1]+c.titleOptionsBtn[3] {

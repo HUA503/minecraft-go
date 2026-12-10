@@ -44,3 +44,4 @@ func (w *Window) IsKeyDown(vkCode int) bool                                     
 func (w *Window) PollEvents() bool                                                          { return false }
 func (w *Window) Present(fb *Framebuffer)                                                   {}
 func (w *Window) Close()                                                                    { w.Closed = true }
+func (w *Window) RequestClose()                                                             { w.Closed = true }

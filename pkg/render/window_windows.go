@@ -305,12 +305,10 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) (result uintptr) {
 		return 0
 	case WM_CLOSE:
 		if globalWnd != nil {
-			globalWnd.Closed = true
-			if globalWnd.Hwnd != 0 {
-				procDestroyWindow.Call(globalWnd.Hwnd)
-			}
+			globalWnd.RequestClose()
+		} else {
+			procPostQuitMessage.Call(0)
 		}
-		procPostQuitMessage.Call(0)
 		return 0
 	case WM_DESTROY:
 		if globalWnd != nil {
@@ -874,13 +872,16 @@ func (w *Window) Close() {
 		if w.MouseCaptured {
 			w.SetMouseCaptured(false)
 		}
+		hwnd := w.Hwnd
 		if w.Hdc != 0 {
-			procReleaseDC.Call(w.Hwnd, w.Hdc)
+			procReleaseDC.Call(hwnd, w.Hdc)
 			w.Hdc = 0
 		}
-		if w.Hwnd != 0 {
-			procDestroyWindow.Call(w.Hwnd)
+		if hwnd != 0 {
+			// Clear the public handle before DestroyWindow synchronously sends
+			// WM_DESTROY, so deferred cleanup cannot destroy it a second time.
 			w.Hwnd = 0
+			procDestroyWindow.Call(hwnd)
 		}
 		if globalWnd == w {
 			globalWnd = nil
@@ -891,4 +892,15 @@ func (w *Window) Close() {
 			runtime.UnlockOSThread()
 		}
 	})
+}
+
+// RequestClose asks the native message loop to exit. Resource destruction is
+// deferred to Close after dispatch returns, avoiding DestroyWindow reentrancy
+// from a window procedure or input callback.
+func (w *Window) RequestClose() {
+	if w == nil || w.Closed {
+		return
+	}
+	w.Closed = true
+	procPostQuitMessage.Call(0)
 }
