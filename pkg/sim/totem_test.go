@@ -48,12 +48,15 @@ func TestTotemOfUndyingPreventsLethalDamageFromEitherHand(t *testing.T) {
 			if len(players) != 1 || !players[0].IsAlive || players[0].Health != 1 || players[0].EffectCount != 3 {
 				t.Fatalf("client-driven player snapshot did not receive totem state: %+v", players)
 			}
-			select {
-			case event := <-engine.Events:
-				if event.Type == "player_death" {
-					t.Fatal("totem activation emitted a player_death event")
+			foundTotemEvent := false
+			for len(engine.Events) > 0 {
+				event := <-engine.Events
+				if event.Type == "player_totem_used" && event.PlayerID == player.ID {
+					foundTotemEvent = true
 				}
-			default:
+			}
+			if !foundTotemEvent {
+				t.Fatal("totem activation did not emit its advancement event")
 			}
 		})
 	}

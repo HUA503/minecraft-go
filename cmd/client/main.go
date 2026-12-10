@@ -3430,6 +3430,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:adventure/root", "冒险", "", "adventure", "冒险", 2, 0},
 		{"minecraft:adventure/kill_a_mob", "怪物猎人", "minecraft:adventure/root", "adventure", "冒险", 2, 1},
 		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},
+		{"minecraft:adventure/totem_of_undying", "死而复生", "minecraft:adventure/root", "adventure", "冒险", 3, 1},
 		{"minecraft:husbandry/plant_seed", "一粒种子", "", "husbandry", "农牧", 1, 0},
 		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/plant_seed", "husbandry", "农牧", 3, 1},
 	}
@@ -4887,6 +4888,9 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "player_totem_used" && event.PlayerID == c.player.ID {
+				c.UnlockAdvancement("minecraft:adventure/totem_of_undying", "死而复生")
+			}
 			if event.Type == "shield_blocked_arrow" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:story/deflect_arrow", "今天不行，谢谢")
 			}

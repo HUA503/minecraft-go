@@ -188,6 +188,49 @@ func TestDeflectArrowAdvancementRequiresBlockingSkeletonArrow(t *testing.T) {
 	}
 }
 
+func TestTotemUseUnlocksPostmortalForLocalPlayerOnly(t *testing.T) {
+	t.Run("local player", func(t *testing.T) {
+		engine := sim.NewEngine()
+		player := engine.AddPlayer("local-totem", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+		player.Health = 1
+		player.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemTotemOfUndying, Count: 1}
+		client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+
+		engine.DamagePlayer(player.ID, 100, "fall")
+		client.processLocalWorldEvents()
+		if !client.advancements["minecraft:adventure/totem_of_undying"] {
+			t.Fatal("using a totem did not unlock Postmortal")
+		}
+		found := false
+		for _, node := range client.advancementNodes() {
+			if node.ID == "minecraft:adventure/totem_of_undying" {
+				found = true
+				if !node.Unlocked || node.ParentID != "minecraft:adventure/root" {
+					t.Errorf("Postmortal node = %+v, want unlocked child of Adventure root", node)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("Postmortal is missing from the adventure tab")
+		}
+	})
+
+	t.Run("other player", func(t *testing.T) {
+		engine := sim.NewEngine()
+		local := engine.AddPlayer("local", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+		remote := engine.AddPlayer("remote-totem", [16]byte{}, sim.Vec3{X: 2.5, Y: 64, Z: 0.5})
+		remote.Health = 1
+		remote.Inventory.Offhand = inventory.ItemStack{ItemID: inventory.ItemTotemOfUndying, Count: 1}
+		client := &Client{isLocal: true, engine: engine, player: local, advancements: make(map[string]bool)}
+
+		engine.DamagePlayer(remote.ID, 100, "fall")
+		client.processLocalWorldEvents()
+		if client.advancements["minecraft:adventure/totem_of_undying"] {
+			t.Fatal("another player's totem use unlocked the local advancement")
+		}
+	})
+}
+
 func TestMonsterHunterAdvancementTriggersForAnySupportedMob(t *testing.T) {
 	for _, mobType := range []sim.MobType{
 		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobCow, sim.MobPig,

@@ -142,7 +142,7 @@ type ItemDrop struct {
 
 // WorldEvent represents a simulation event to broadcast to connected clients.
 type WorldEvent struct {
-	Type     string // "block_update", "player_move", "player_join", "player_leave", "player_death", "player_respawn", "item_pickup", "dimension_change", "shield_blocked_arrow"
+	Type     string // "block_update", "player_move", "player_join", "player_leave", "player_death", "player_respawn", "item_pickup", "dimension_change", "shield_blocked_arrow", "player_totem_used"
 	PlayerID int32
 	BlockPos world.BlockPos
 	BlockID  int32

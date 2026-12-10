@@ -50,6 +50,10 @@ func (e *Engine) consumeTotemOfUndyingLocked(player *PlayerEntity) bool {
 	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectRegeneration, DurationTicks: 900, Amplifier: 1})
 	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 800})
 	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectAbsorption, DurationTicks: 100, Amplifier: 1})
+	select {
+	case e.Events <- WorldEvent{Type: "player_totem_used", PlayerID: player.ID}:
+	default:
+	}
 	if snapshot, ok := e.clientPlayers[player.ID]; ok {
 		snapshot.Health = player.Health
 		snapshot.IsAlive = player.IsAlive
