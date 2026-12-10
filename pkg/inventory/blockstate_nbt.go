@@ -122,6 +122,8 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("west", boolString(faces&LichenFaceWest != 0))
 		put("east", boolString(faces&LichenFaceEast != 0))
 		put("waterlogged", boolString(waterlogged))
+	} else if canSummon, exists := SculkShriekerStateProperties(state); exists {
+		put("can_summon", boolString(canSummon))
 	} else if layers, exists := SnowLayerStateProperties(state); exists {
 		put("layers", strconv.Itoa(layers))
 	} else if faces, exists := VineStateProperties(state); exists {
@@ -207,6 +209,19 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:sculk_shrieker" {
+		value := false
+		if text, exists := props["can_summon"]; exists {
+			parsed, ok := parseSculkShriekerCanSummon(text)
+			if !ok || !onlyBlockStateProperties(props, "can_summon") {
+				return 0, false
+			}
+			value = parsed
+		} else if len(props) != 0 {
+			return 0, false
+		}
+		return SculkShriekerBlockState(value), true
+	}
 	if name == "minecraft:water" || name == "minecraft:lava" {
 		level := 0
 		if text, exists := props["level"]; exists {

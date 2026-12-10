@@ -541,6 +541,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if _, ok := SculkShriekerStateProperties(blockID); ok {
+		return ItemSculkShrieker
+	}
 	if itemID, _, _, ok := AmethystBudStateProperties(blockID); ok {
 		return itemID
 	}

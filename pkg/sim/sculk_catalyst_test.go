@@ -244,3 +244,95 @@ func TestSculkCatalystUsesVanillaReplaceableTerrainFamilies(t *testing.T) {
 		}
 	}
 }
+
+func TestSculkConstructionConsumesTenChargesAndGeneratesNonSummoningShrieker(t *testing.T) {
+	engine := NewEngine()
+	origin := world.BlockPos{X: 0, Y: 64, Z: 0}
+	position := world.BlockPos{X: 3, Y: 64, Z: 3}
+	engine.SetBlock(position.X, position.Y, position.Z, inventory.ItemSculk)
+	engine.mu.Lock()
+	engine.randomTickState = sculkRandomSeedForRolls(0, 0)
+	spent := engine.tryGrowSculkDeviceLocked(position, origin, origin, 10)
+	engine.mu.Unlock()
+	if spent != 10 {
+		t.Fatalf("construction spent %d charges, want 10", spent)
+	}
+	state := engine.GetBlock(position.X, position.Y+1, position.Z)
+	if state != inventory.ItemSculkShrieker {
+		t.Fatalf("generated shrieker state=%d, want non-summoning default %d", state, inventory.ItemSculkShrieker)
+	}
+	if inventory.BlockItemForState(state) != inventory.ItemSculkShrieker {
+		t.Fatal("generated shrieker state lost its item identity")
+	}
+}
+
+func TestSculkConstructionCanGenerateSensor(t *testing.T) {
+	engine := NewEngine()
+	origin := world.BlockPos{X: 0, Y: 64, Z: 0}
+	position := world.BlockPos{X: 3, Y: 64, Z: 3}
+	engine.SetBlock(position.X, position.Y, position.Z, inventory.ItemSculk)
+	engine.mu.Lock()
+	engine.randomTickState = sculkRandomSeedForRolls(0, 1)
+	spent := engine.tryGrowSculkDeviceLocked(position, origin, origin, 10)
+	engine.mu.Unlock()
+	if spent != 10 || engine.GetBlock(position.X, position.Y+1, position.Z) != inventory.ItemSculkSensor {
+		t.Fatalf("sensor construction spent=%d, block above=%d", spent, engine.GetBlock(position.X, position.Y+1, position.Z))
+	}
+}
+
+func TestSculkConstructionHonorsDistanceAirAndDensityLimit(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(*Engine, world.BlockPos, world.BlockPos)
+	}{
+		{name: "within four blocks", setup: func(engine *Engine, _, _ world.BlockPos) {}},
+		{name: "blocked above", setup: func(engine *Engine, position, _ world.BlockPos) {
+			engine.SetBlock(position.X, position.Y+1, position.Z, inventory.ItemStone)
+		}},
+		{name: "density limit", setup: func(engine *Engine, _, origin world.BlockPos) {
+			engine.SetBlock(origin.X+1, origin.Y, origin.Z, inventory.ItemSculkSensor)
+			engine.SetBlock(origin.X+2, origin.Y, origin.Z, inventory.ItemSculkShrieker)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			origin := world.BlockPos{X: 0, Y: 64, Z: 0}
+			position := world.BlockPos{X: 3, Y: 64, Z: 3}
+			if test.name == "within four blocks" {
+				position = world.BlockPos{X: 2, Y: 64, Z: 2}
+			}
+			engine.SetBlock(position.X, position.Y, position.Z, inventory.ItemSculk)
+			test.setup(engine, position, origin)
+			engine.mu.Lock()
+			engine.randomTickState = sculkRandomSeedForRolls(0, 0)
+			spent := engine.tryGrowSculkDeviceLocked(position, origin, origin, 10)
+			engine.mu.Unlock()
+			if spent != 0 {
+				t.Fatalf("ineligible construction spent %d charges", spent)
+			}
+			if test.name == "within four blocks" && engine.GetBlock(position.X, position.Y+1, position.Z) != 0 {
+				t.Fatalf("ineligible construction placed block above sculk")
+			}
+			if test.name == "blocked above" && engine.GetBlock(position.X, position.Y+1, position.Z) != inventory.ItemStone {
+				t.Fatal("ineligible construction replaced the blocking block")
+			}
+		})
+	}
+}
+
+func sculkRandomSeedForRolls(first, second uint64) uint64 {
+	step := func(state uint64) uint64 {
+		state ^= state << 13
+		state ^= state >> 7
+		state ^= state << 17
+		return state
+	}
+	for seed := uint64(1); ; seed++ {
+		one := step(seed)
+		two := step(one)
+		if one%10 == first && two%10 == second {
+			return seed
+		}
+	}
+}

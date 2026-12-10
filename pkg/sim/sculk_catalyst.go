@@ -33,22 +33,24 @@ func (e *Engine) sculkCatalystBloomLocked(mob *MobEntity) {
 	}
 
 	nearestDistance := 8.0 * 8.0
+	var catalystPos world.BlockPos
 	nearest := false
 	for dy := int32(-8); dy <= 8; dy++ {
 		for dz := int32(-8); dz <= 8; dz++ {
 			for dx := int32(-8); dx <= 8; dx++ {
-				catalystPos := world.BlockPos{X: deathBlock.X + dx, Y: deathBlock.Y + dy, Z: deathBlock.Z + dz}
-				if !world.ValidBlockCoordinates(catalystPos.X, catalystPos.Y, catalystPos.Z) {
+				candidate := world.BlockPos{X: deathBlock.X + dx, Y: deathBlock.Y + dy, Z: deathBlock.Z + dz}
+				if !world.ValidBlockCoordinates(candidate.X, candidate.Y, candidate.Z) {
 					continue
 				}
-				if e.getBlockLocked(catalystPos.X, catalystPos.Y, catalystPos.Z) != inventory.ItemSculkCatalyst {
+				if e.getBlockLocked(candidate.X, candidate.Y, candidate.Z) != inventory.ItemSculkCatalyst {
 					continue
 				}
-				cx, cy, cz := float64(catalystPos.X)+0.5, float64(catalystPos.Y)+0.5, float64(catalystPos.Z)+0.5
+				cx, cy, cz := float64(candidate.X)+0.5, float64(candidate.Y)+0.5, float64(candidate.Z)+0.5
 				dxWorld, dyWorld, dzWorld := mob.Position.X-cx, mob.Position.Y-cy, mob.Position.Z-cz
 				distance := dxWorld*dxWorld + dyWorld*dyWorld + dzWorld*dzWorld
 				if distance <= nearestDistance {
 					nearestDistance = distance
+					catalystPos = candidate
 					nearest = true
 				}
 			}
@@ -58,22 +60,22 @@ func (e *Engine) sculkCatalystBloomLocked(mob *MobEntity) {
 		return
 	}
 
-	e.spreadSculkChargesLocked(support, charges)
+	e.spreadSculkChargesLocked(support, catalystPos, deathBlock, charges)
 }
 
 // spreadSculkChargesLocked converts up to one supported surface block per
 // charge, following connected sculk. This keeps the amount of growth tied to
 // the entity's normal experience reward. Vanilla's delayed cursor movement,
 // vein facings and decay are still not modeled.
-func (e *Engine) spreadSculkChargesLocked(start world.BlockPos, charges int) {
+func (e *Engine) spreadSculkChargesLocked(start, catalyst, bloomOrigin world.BlockPos, charges int) {
 	if charges <= 0 {
 		return
 	}
 	queue := []world.BlockPos{start}
 	visited := make(map[world.BlockPos]struct{}, charges*8)
-	converted := 0
+	spent := 0
 	directions := [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}}
-	for len(queue) > 0 && converted < charges && len(visited) < 4096 {
+	for len(queue) > 0 && spent < charges && len(visited) < 4096 {
 		pos := queue[0]
 		queue = queue[1:]
 		if _, ok := visited[pos]; ok {
@@ -89,7 +91,10 @@ func (e *Engine) spreadSculkChargesLocked(start world.BlockPos, charges int) {
 				continue
 			}
 			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemSculk)
-			converted++
+			spent++
+			spent += e.tryGrowSculkDeviceLocked(pos, catalyst, bloomOrigin, charges-spent)
+		} else {
+			spent += e.tryGrowSculkDeviceLocked(pos, catalyst, bloomOrigin, charges-spent)
 		}
 		for _, direction := range directions {
 			next := world.BlockPos{X: pos.X + direction.X, Y: pos.Y + direction.Y, Z: pos.Z + direction.Z}
@@ -98,6 +103,47 @@ func (e *Engine) spreadSculkChargesLocked(start world.BlockPos, charges int) {
 			}
 		}
 	}
+}
+
+// tryGrowSculkDeviceLocked models the charge cost and placement constraints
+// for catalyst construction. A successful construction consumes ten charges;
+// vanilla's delayed charge cursors and its per-discharge random walk remain
+// outside this synchronous surface-growth approximation.
+func (e *Engine) tryGrowSculkDeviceLocked(pos, catalyst, bloomOrigin world.BlockPos, available int) int {
+	if available < 10 || e.getBlockLocked(pos.X, pos.Y, pos.Z) != inventory.ItemSculk ||
+		pos.Y >= world.MaxWorldY || e.getBlockLocked(pos.X, pos.Y+1, pos.Z) != 0 {
+		return 0
+	}
+	dx, dy, dz := int64(pos.X-catalyst.X), int64(pos.Y-catalyst.Y), int64(pos.Z-catalyst.Z)
+	if dx*dx+dy*dy+dz*dz <= 16 || sculkDeviceDensityLocked(e, bloomOrigin) >= 2 {
+		return 0
+	}
+	// Construction is attempted for 10% of eligible discharges. Of those,
+	// 90% grow a sensor and 10% a shrieker (9%/1% overall).
+	if e.nextRandomTickValueLocked()%10 != 0 {
+		return 0
+	}
+	device := inventory.ItemSculkSensor
+	if e.nextRandomTickValueLocked()%10 == 0 {
+		device = inventory.SculkShriekerBlockState(false)
+	}
+	e.setBlockLocked(pos.X, pos.Y+1, pos.Z, device)
+	return 10
+}
+
+func sculkDeviceDensityLocked(e *Engine, origin world.BlockPos) int {
+	count := 0
+	for dy := int32(0); dy <= 2; dy++ {
+		for dz := int32(-4); dz <= 4; dz++ {
+			for dx := int32(-4); dx <= 4; dx++ {
+				state := e.getBlockLocked(origin.X+dx, origin.Y+dy, origin.Z+dz)
+				if state == inventory.ItemSculkSensor || state == inventory.ItemCalibratedSculkSensor || inventory.IsSculkShriekerState(state) {
+					count++
+				}
+			}
+		}
+	}
+	return count
 }
 
 func (e *Engine) mobExperienceRewardLocked(mob *MobEntity) int {

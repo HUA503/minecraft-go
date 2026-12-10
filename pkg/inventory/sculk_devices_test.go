@@ -25,7 +25,8 @@ func TestSculkDevicesAreRegisteredAsPlaceableNaturalItems(t *testing.T) {
 				t.Fatalf("item texture = %q, want %q", got, definition.TextureItem)
 			}
 			name, properties, encoded := BlockStateNBT(device.id)
-			if !encoded || name != device.name || len(properties) != 0 {
+			if !encoded || name != device.name || (device.id != ItemSculkShrieker && len(properties) != 0) ||
+				(device.id == ItemSculkShrieker && properties["can_summon"] != "false") {
 				t.Fatalf("block state NBT = %q %v encoded=%v", name, properties, encoded)
 			}
 			decoded, ok := BlockStateFromNBT(name, properties)
@@ -33,5 +34,19 @@ func TestSculkDevicesAreRegisteredAsPlaceableNaturalItems(t *testing.T) {
 				t.Fatalf("block state decoded as %d/%v, want %d", decoded, ok, device.id)
 			}
 		})
+	}
+}
+
+func TestSculkShriekerCanSummonStateRoundTripsThroughNBT(t *testing.T) {
+	for _, canSummon := range []bool{false, true} {
+		state := SculkShriekerBlockState(canSummon)
+		name, properties, ok := BlockStateNBT(state)
+		if !ok || name != "minecraft:sculk_shrieker" || properties["can_summon"] != map[bool]string{true: "true", false: "false"}[canSummon] {
+			t.Fatalf("shrieker state NBT=(%q,%v,%v), canSummon=%v", name, properties, ok, canSummon)
+		}
+		decoded, valid := BlockStateFromNBT(name, properties)
+		if !valid || decoded != state {
+			t.Fatalf("shrieker NBT decoded to %d/%v, want %d", decoded, valid, state)
+		}
 	}
 }
