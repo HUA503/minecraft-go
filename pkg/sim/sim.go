@@ -3645,6 +3645,9 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	p.ClientDriven = true
 	oldPos := p.Position
 	impactVelocityY := p.Velocity.Y
+	impactFallDistance := p.FallDistance
+	wasOnGround := p.OnGround
+	movingDown := delta.Y < 0
 	e.mu.Unlock()
 
 	delta, inCobweb := movementThroughCobweb(oldPos, delta, 0.3, 1.8, e.GetBlock)
@@ -3655,6 +3658,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	if shelfBounce {
 		ground = false
 	}
+	fallingOntoEggs := !wasOnGround && ground && movingDown && !inCobweb && !slidingOnHoney
 
 	// Check if player is in liquid (water 8/9 or lava 10/11) before acquiring lock
 	bx := int32(math.Floor(resolvedPos.X))
@@ -3691,6 +3695,9 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 		p.Pitch = pitch
 		p.OnGround = ground
 		p.Sneaking = sneaking
+		if fallingOntoEggs && impactFallDistance > 0 {
+			e.trampleTurtleEggsUnderPlayerLocked(p, 3)
+		}
 
 		// Vanilla movement exhaustion
 		horizDist := math.Sqrt(delta.X*delta.X + delta.Z*delta.Z)
@@ -3837,7 +3844,7 @@ func (e *Engine) Tick() {
 		p.OnGround = ground
 	}
 	for _, p := range e.Players {
-		e.trampleTurtleEggsUnderPlayerLocked(p)
+		e.trampleTurtleEggsUnderPlayerLocked(p, 100)
 	}
 	e.updatePressurePlatesLocked()
 

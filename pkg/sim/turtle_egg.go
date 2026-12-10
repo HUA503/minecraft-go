@@ -9,8 +9,11 @@ import (
 // trampleTurtleEggsUnderPlayerLocked applies the standing-on-egg rule during a
 // simulation tick. The caller owns Engine.mu. A cluster loses one egg at a
 // time; the final egg is removed without dropping an item.
-func (e *Engine) trampleTurtleEggsUnderPlayerLocked(player *PlayerEntity) bool {
+func (e *Engine) trampleTurtleEggsUnderPlayerLocked(player *PlayerEntity, denominator uint64) bool {
 	if player == nil || !player.IsAlive || !player.OnGround || player.Sneaking || player.GameMode == 3 {
+		return false
+	}
+	if denominator == 0 {
 		return false
 	}
 	feetY := player.Position.Y
@@ -34,7 +37,7 @@ func (e *Engine) trampleTurtleEggsUnderPlayerLocked(player *PlayerEntity) bool {
 						playerBox.Max.Z <= float64(z)+float64(box.MinZ) || playerBox.Min.Z >= float64(z)+float64(box.MaxZ) {
 						continue
 					}
-					if e.nextRandomTickValueLocked()%100 != 0 {
+					if e.nextRandomTickValueLocked()%denominator != 0 {
 						return false
 					}
 					newState := int32(inventory.ItemAir)

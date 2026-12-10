@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -58,7 +59,7 @@ func TestPlayerTramplesTurtleEggsOneAtATimeAndSneakingProtectsThem(t *testing.T)
 	engine.mu.Lock()
 	player.Sneaking = true
 	engine.randomTickState = seedForEggTrampleRoll(0)
-	if engine.trampleTurtleEggsUnderPlayerLocked(player) {
+	if engine.trampleTurtleEggsUnderPlayerLocked(player, 100) {
 		engine.mu.Unlock()
 		t.Fatal("sneaking player trampled a turtle egg")
 	}
@@ -69,7 +70,7 @@ func TestPlayerTramplesTurtleEggsOneAtATimeAndSneakingProtectsThem(t *testing.T)
 
 	player.Sneaking = false
 	engine.randomTickState = seedForEggTrampleRoll(0)
-	if !engine.trampleTurtleEggsUnderPlayerLocked(player) {
+	if !engine.trampleTurtleEggsUnderPlayerLocked(player, 100) {
 		engine.mu.Unlock()
 		t.Fatal("deterministic 1% trample roll did not break an egg")
 	}
@@ -80,13 +81,38 @@ func TestPlayerTramplesTurtleEggsOneAtATimeAndSneakingProtectsThem(t *testing.T)
 	}
 }
 
+func TestFallingPlayerTramplesTurtleEggsWithOneInThreeChance(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemStone)
+	chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(2, 0))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	player := engine.AddPlayer("falling egg", [16]byte{2}, Vec3{X: 8.5, Y: 66, Z: 8.5})
+	player.GameMode = 0
+	player.OnGround = false
+	player.FallDistance = 1.5
+	engine.randomTickState = seedForEggTrampleRollModulo(0, 3)
+
+	position, onGround, _ := engine.MovePlayerRelativeWithSneaking(player.ID, Vec3{Y: -2}, 0, 0, false)
+	if !onGround || math.Abs(position.Y-(64+7.0/16)) > 1e-4 {
+		t.Fatalf("fall landed at y=%.4f, onGround=%v; want egg surface at %.4f", position.Y, onGround, 64+7.0/16)
+	}
+	if eggs, _, ok := inventory.TurtleEggStateProperties(engine.GetBlock(8, 64, 8)); !ok || eggs != 1 {
+		t.Fatalf("falling player left turtle egg state eggs=%d valid=%v, want one egg", eggs, ok)
+	}
+}
+
 func seedForEggTrampleRoll(want uint64) uint64 {
+	return seedForEggTrampleRollModulo(want, 100)
+}
+
+func seedForEggTrampleRollModulo(want, modulo uint64) uint64 {
 	for seed := uint64(1); seed < 100_000; seed++ {
 		x := seed
 		x ^= x << 13
 		x ^= x >> 7
 		x ^= x << 17
-		if x%100 == want {
+		if x%modulo == want {
 			return seed
 		}
 	}
