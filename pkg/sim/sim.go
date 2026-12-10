@@ -75,6 +75,11 @@ type chunkRuntimeKey struct {
 	Position  world.ChunkPos
 }
 
+type bigDripleafRuntimeKey struct {
+	Dimension int
+	Position  world.BlockPos
+}
+
 // AddExp adds canonical Minecraft experience points and levels up accordingly.
 func (p *PlayerEntity) AddExp(amount int) {
 	if amount <= 0 {
@@ -203,7 +208,7 @@ type Engine struct {
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
-	bigDripleafTiltAt     map[world.BlockPos]int64
+	bigDripleafTiltAt     map[bigDripleafRuntimeKey]int64
 	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
 	fluidTicks            [3]map[world.BlockPos]int64
@@ -247,7 +252,7 @@ func NewEngine() *Engine {
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
-		bigDripleafTiltAt:     make(map[world.BlockPos]int64),
+		bigDripleafTiltAt:     make(map[bigDripleafRuntimeKey]int64),
 		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
 	}
@@ -1169,6 +1174,7 @@ func (e *Engine) LoadChunkInDimension(dim int, cp world.ChunkPos, c *world.Chunk
 		chunks[cp] = c
 		e.scheduleConcretePowderChunkLocked(dim, c)
 		e.scheduleFluidChunkLocked(dim, c)
+		e.scheduleBigDripleafTiltChunkLocked(dim, c)
 	}
 }
 
@@ -1218,6 +1224,7 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 	}
 	e.scheduleConcretePowderChunkLocked(dim, chunks[cp])
 	e.scheduleFluidChunkLocked(dim, chunks[cp])
+	e.scheduleBigDripleafTiltChunkLocked(dim, chunks[cp])
 }
 
 func (e *Engine) GetChunk(cp world.ChunkPos) *world.Chunk {
@@ -1298,6 +1305,7 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 			chunk = loaded
 			e.scheduleConcretePowderChunkLocked(dim, loaded)
 			e.scheduleFluidChunkLocked(dim, loaded)
+			e.scheduleBigDripleafTiltChunkLocked(dim, loaded)
 		}
 	}
 	e.mu.Unlock()

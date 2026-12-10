@@ -134,3 +134,24 @@ func TestBigDripleafTiltsWhenMobWalksOntoIt(t *testing.T) {
 		t.Fatalf("walking mob did not trigger the leaf (tilt=%d valid=%t, mob=%+v)", tilt, ok, mob.Position)
 	}
 }
+
+func TestLoadedChunkResumesPendingBigDripleafTilt(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{X: 1, Z: -1}
+	chunk := world.NewChunk(chunkPos)
+	pos := world.BlockPos{X: 20, Y: 70, Z: -3}
+	chunk.SetBlock(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(3, inventory.BigDripleafTiltPartial, true))
+	engine.LoadChunk(chunkPos, chunk)
+	for range 10 {
+		engine.Tick()
+	}
+	if _, tilt, wet, ok := inventory.BigDripleafHeadStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || tilt != inventory.BigDripleafTiltFull || !wet {
+		t.Fatalf("loaded partial leaf did not resume into full tilt: tilt=%d wet=%t valid=%t", tilt, wet, ok)
+	}
+	for range 10 {
+		engine.Tick()
+	}
+	if _, tilt, wet, ok := inventory.BigDripleafHeadStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || tilt != inventory.BigDripleafTiltNone || !wet {
+		t.Fatalf("loaded leaf did not recover with waterlogging preserved: tilt=%d wet=%t valid=%t", tilt, wet, ok)
+	}
+}

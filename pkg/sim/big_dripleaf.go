@@ -29,9 +29,9 @@ func (e *Engine) tiltBigDripleafUnderEntityLocked(position, previous Vec3, radiu
 				pos := world.BlockPos{X: blockX, Y: blockY, Z: blockZ}
 				e.setBlockLocked(blockX, blockY, blockZ, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltUnstable, waterlogged))
 				if e.bigDripleafTiltAt == nil {
-					e.bigDripleafTiltAt = make(map[world.BlockPos]int64)
+					e.bigDripleafTiltAt = make(map[bigDripleafRuntimeKey]int64)
 				}
-				e.bigDripleafTiltAt[pos] = e.TickCount + 10
+				e.bigDripleafTiltAt[bigDripleafRuntimeKey{Dimension: e.CurrentDimension, Position: pos}] = e.TickCount + 10
 				return
 			}
 		}
@@ -51,35 +51,69 @@ func (e *Engine) tiltBigDripleafForEntityMove(previous, position Vec3, radius fl
 }
 
 func (e *Engine) tickBigDripleafTiltsLocked() {
-	for pos, nextTick := range e.bigDripleafTiltAt {
+	for key, nextTick := range e.bigDripleafTiltAt {
+		if key.Dimension != e.CurrentDimension || e.World[key.Position.ToChunkPos()] == nil {
+			continue
+		}
 		if e.TickCount < nextTick {
 			continue
 		}
+		pos := key.Position
 		facing, tilt, waterlogged, ok := inventory.BigDripleafHeadStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
 		if !ok {
-			delete(e.bigDripleafTiltAt, pos)
+			delete(e.bigDripleafTiltAt, key)
 			continue
 		}
 		switch tilt {
 		case inventory.BigDripleafTiltUnstable:
 			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltPartial, waterlogged))
-			e.bigDripleafTiltAt[pos] = e.TickCount + 10
+			e.bigDripleafTiltAt[key] = e.TickCount + 10
 		case inventory.BigDripleafTiltPartial:
 			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltFull, waterlogged))
-			e.bigDripleafTiltAt[pos] = e.TickCount + 10
+			e.bigDripleafTiltAt[key] = e.TickCount + 10
 		case inventory.BigDripleafTiltFull:
 			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltNone, waterlogged))
-			delete(e.bigDripleafTiltAt, pos)
+			delete(e.bigDripleafTiltAt, key)
 		default:
-			delete(e.bigDripleafTiltAt, pos)
+			delete(e.bigDripleafTiltAt, key)
 		}
 	}
 }
 
 func (e *Engine) clearBigDripleafTiltSchedule(pos world.BlockPos) {
 	e.mu.Lock()
-	delete(e.bigDripleafTiltAt, pos)
+	delete(e.bigDripleafTiltAt, bigDripleafRuntimeKey{Dimension: e.CurrentDimension, Position: pos})
 	e.mu.Unlock()
+}
+
+func (e *Engine) scheduleBigDripleafTiltChunkLocked(dimension int, chunk *world.Chunk) {
+	if chunk == nil || dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return
+	}
+	if e.bigDripleafTiltAt == nil {
+		e.bigDripleafTiltAt = make(map[bigDripleafRuntimeKey]int64)
+	}
+	for sectionIndex, section := range chunk.Sections {
+		if section == nil || section.NonAirCount == 0 || section.BlockStates == nil {
+			continue
+		}
+		sectionY := int32(sectionIndex + world.MinSectionY)
+		for blockIndex, state := range section.BlockStates.Data {
+			_, tilt, _, ok := inventory.BigDripleafHeadStateProperties(state)
+			if !ok || tilt == inventory.BigDripleafTiltNone {
+				continue
+			}
+			pos := world.BlockPos{
+				X: chunk.Pos.X*16 + int32(blockIndex&15),
+				Y: sectionY*16 + int32((blockIndex>>8)&15),
+				Z: chunk.Pos.Z*16 + int32((blockIndex>>4)&15),
+			}
+			key := bigDripleafRuntimeKey{Dimension: dimension, Position: pos}
+			if _, exists := e.bigDripleafTiltAt[key]; !exists {
+				e.bigDripleafTiltAt[key] = e.TickCount + 10
+			}
+		}
+	}
 }
 
 // UseBoneMealOnDripleaf grows a small dripleaf into a 2–5 block tall big
