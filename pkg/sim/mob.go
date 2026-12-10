@@ -322,8 +322,12 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	footZ := int32(math.Floor(m.Position.Z))
 	wasOnGround := engine.GetBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
 	movingDown := m.Velocity.Y < 0
+	previousPosition := m.Position
 	resPos, ground, _ := ResolveMovementCollisionForBlocks(m.Position, m.Velocity, engine.GetBlock)
 	m.Position = resPos
+	if ground && resPos != previousPosition {
+		engine.tiltBigDripleafForEntityMove(previousPosition, resPos, radius)
+	}
 	if m.Type == MobBat && m.IsHanging {
 		m.Velocity = Vec3{}
 		return

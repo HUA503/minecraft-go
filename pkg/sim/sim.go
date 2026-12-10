@@ -4539,7 +4539,7 @@ func (e *Engine) MovePlayer(id int32, pos Vec3, yaw, pitch float32, onGround boo
 
 		p.Position = pos
 		if onGround && pos != oldPos {
-			e.tiltBigDripleafUnderPlayerLocked(pos)
+			e.tiltBigDripleafUnderEntityLocked(pos, oldPos, 0.3)
 		}
 		p.Yaw = yaw
 		p.Pitch = pitch
@@ -4663,7 +4663,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 			}
 		}
 		if ground && resolvedPos != oldPos {
-			e.tiltBigDripleafUnderPlayerLocked(resolvedPos)
+			e.tiltBigDripleafUnderEntityLocked(resolvedPos, oldPos, 0.3)
 		}
 
 		// Vanilla movement exhaustion

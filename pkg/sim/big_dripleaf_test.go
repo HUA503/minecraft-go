@@ -111,4 +111,26 @@ func TestBigDripleafTiltsAndRecoversAfterPlayerStepsOnIt(t *testing.T) {
 			t.Fatalf("after %d tilt interval(s), tilt=%d valid=%t; want %d", tick+1, tilt, ok, want)
 		}
 	}
+	engine.MovePlayer(player.ID, player.Position, player.Yaw, player.Pitch, true)
+	if _, tilt, _, ok := inventory.BigDripleafHeadStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || tilt != inventory.BigDripleafTiltNone {
+		t.Fatal("stationary player retriggered a recovered dripleaf")
+	}
+}
+
+func TestBigDripleafTiltsWhenMobWalksOntoIt(t *testing.T) {
+	engine := NewEngine()
+	engine.LoadChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	engine.SetBlock(7, 64, 8, inventory.ItemStone)
+	engine.SetBlock(8, 64, 8, inventory.BigDripleafHeadBlockState(0, inventory.BigDripleafTiltNone, false))
+	mob := engine.SpawnMob(MobCow, Vec3{X: 7.5, Y: 65, Z: 8.5})
+	mob.IsIdle = false
+	mob.WanderTicks = 100
+	mob.Yaw = 90
+	mob.TargetYaw = 90
+	for range 8 {
+		engine.Tick()
+	}
+	if _, tilt, _, ok := inventory.BigDripleafHeadStateProperties(engine.GetBlock(8, 64, 8)); !ok || tilt != inventory.BigDripleafTiltUnstable {
+		t.Fatalf("walking mob did not trigger the leaf (tilt=%d valid=%t, mob=%+v)", tilt, ok, mob.Position)
+	}
 }

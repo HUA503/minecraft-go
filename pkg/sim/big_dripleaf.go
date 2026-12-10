@@ -7,18 +7,20 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
-func (e *Engine) tiltBigDripleafUnderPlayerLocked(position Vec3) {
-	if !validPlayerKinematics(position, 0, 0) {
+func (e *Engine) tiltBigDripleafUnderEntityLocked(position, previous Vec3, radius float64) {
+	if !validPlayerKinematics(position, 0, 0) || !validPlayerKinematics(previous, 0, 0) || math.IsNaN(radius) || math.IsInf(radius, 0) || radius <= 0 || radius > 4 {
 		return
 	}
-	box := NewPlayerAABB(position)
 	feetBlockY := int32(math.Floor(position.Y))
 	for blockY := feetBlockY - 1; blockY <= feetBlockY; blockY++ {
 		if position.Y < float64(blockY)+0.85 || position.Y > float64(blockY)+1.35 {
 			continue
 		}
-		for blockZ := int32(math.Floor(box.Min.Z)); blockZ <= int32(math.Floor(box.Max.Z-1e-6)); blockZ++ {
-			for blockX := int32(math.Floor(box.Min.X)); blockX <= int32(math.Floor(box.Max.X-1e-6)); blockX++ {
+		for blockZ := int32(math.Floor(position.Z - radius)); blockZ <= int32(math.Floor(position.Z+radius-1e-6)); blockZ++ {
+			for blockX := int32(math.Floor(position.X - radius)); blockX <= int32(math.Floor(position.X+radius-1e-6)); blockX++ {
+				if entityOverlapsBigDripleafTop(previous, radius, blockX, blockY, blockZ) {
+					continue
+				}
 				state := e.getBlockLocked(blockX, blockY, blockZ)
 				facing, tilt, waterlogged, ok := inventory.BigDripleafHeadStateProperties(state)
 				if !ok || tilt != inventory.BigDripleafTiltNone {
@@ -34,6 +36,18 @@ func (e *Engine) tiltBigDripleafUnderPlayerLocked(position Vec3) {
 			}
 		}
 	}
+}
+
+func entityOverlapsBigDripleafTop(position Vec3, radius float64, blockX, blockY, blockZ int32) bool {
+	return position.Y >= float64(blockY)+0.85 && position.Y <= float64(blockY)+1.35 &&
+		position.X+radius > float64(blockX) && position.X-radius < float64(blockX+1) &&
+		position.Z+radius > float64(blockZ) && position.Z-radius < float64(blockZ+1)
+}
+
+func (e *Engine) tiltBigDripleafForEntityMove(previous, position Vec3, radius float64) {
+	e.mu.Lock()
+	e.tiltBigDripleafUnderEntityLocked(position, previous, radius)
+	e.mu.Unlock()
 }
 
 func (e *Engine) tickBigDripleafTiltsLocked() {
