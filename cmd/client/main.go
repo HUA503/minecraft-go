@@ -455,6 +455,12 @@ func (c *Client) CloseCurrentGUI() {
 	}
 }
 
+// worldInputBlocked keeps UI callbacks from touching player/world state while
+// an asynchronous start or save-and-quit task is replacing those objects.
+func (c *Client) worldInputBlocked() bool {
+	return c.quitSaving.Load() || c.worldStarting.Load()
+}
+
 func (c *Client) scanSavedWorlds() {
 	c.availableWorlds = nil
 	if c.worldScanPending {
@@ -6984,7 +6990,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Single key-press actions
 	wnd.OnKeyClick = func(vkCode int) {
-		if c.quitSaving.Load() || c.worldStarting.Load() {
+		if c.worldInputBlocked() {
 			return
 		}
 		// Global hotkeys (Fullscreen F11 and Alt+Enter work on any screen)
@@ -7226,7 +7232,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Mouse wheel hotbar switching
 	wnd.OnMouseWheel = func(delta int) {
-		if c.quitSaving.Load() || c.worldStarting.Load() {
+		if c.worldInputBlocked() {
 			return
 		}
 		if c.showInventoryGUI && c.isCreative && !c.isCraftingTableOpen {
@@ -7245,6 +7251,12 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 	}
 	wnd.OnMouseMove = func() {
+		if c.worldInputBlocked() {
+			c.creativeDrag.reset()
+			c.creativeScrollDrag = false
+			c.creativeSearchDragging = false
+			return
+		}
 		if c.creativeSearchDragging {
 			if !wnd.IsMouseDown(1) || !c.showInventoryGUI || !c.isCreative || c.creativeTab != inventory.CreativeAll || c.framebuf == nil {
 				c.creativeSearchDragging = false
@@ -7286,7 +7298,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Character input
 	wnd.OnCharInput = func(ch rune) {
-		if c.quitSaving.Load() || c.worldStarting.Load() {
+		if c.worldInputBlocked() {
 			return
 		}
 		if c.screenState == ScreenServerEntry {
@@ -7415,7 +7427,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if btn == 1 {
 			c.creativeScrollDrag = false
 		}
-		if c.quitSaving.Load() || c.worldStarting.Load() {
+		if c.worldInputBlocked() {
 			return
 		}
 		mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
@@ -8009,6 +8021,12 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 	}
 	wnd.OnMouseRelease = func(btn int) {
+		if c.worldInputBlocked() {
+			c.creativeDrag.reset()
+			c.creativeScrollDrag = false
+			c.creativeSearchDragging = false
+			return
+		}
 		if btn == 1 {
 			c.creativeScrollDrag = false
 			c.creativeSearchDragging = false
