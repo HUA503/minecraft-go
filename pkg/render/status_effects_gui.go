@@ -15,12 +15,17 @@ type statusEffectVisual struct {
 
 var statusEffectVisuals = map[string]statusEffectVisual{
 	"minecraft:absorption":      {"mob_effect/absorption.png", "伤害吸收"},
+	"minecraft:blindness":       {"mob_effect/blindness.png", "失明"},
 	"minecraft:fire_resistance": {"mob_effect/fire_resistance.png", "抗火"},
 	"minecraft:hunger":          {"mob_effect/hunger.png", "饥饿"},
+	"minecraft:jump_boost":      {"mob_effect/jump_boost.png", "跳跃提升"},
+	"minecraft:night_vision":    {"mob_effect/night_vision.png", "夜视"},
 	"minecraft:nausea":          {"mob_effect/nausea.png", "反胃"},
 	"minecraft:poison":          {"mob_effect/poison.png", "中毒"},
 	"minecraft:regeneration":    {"mob_effect/regeneration.png", "生命恢复"},
 	"minecraft:resistance":      {"mob_effect/resistance.png", "抗性提升"},
+	"minecraft:saturation":      {"mob_effect/saturation.png", "饱和"},
+	"minecraft:weakness":        {"mob_effect/weakness.png", "虚弱"},
 	"minecraft:wither":          {"mob_effect/wither.png", "凋零"},
 }
 

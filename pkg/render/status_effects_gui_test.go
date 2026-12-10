@@ -12,6 +12,11 @@ func TestInventoryStatusEffectAssetsAndPanel(t *testing.T) {
 		"gui/sprites/container/inventory/effect_background_ambient.png",
 		"mob_effect/wither.png",
 		"mob_effect/poison.png",
+		"mob_effect/blindness.png",
+		"mob_effect/jump_boost.png",
+		"mob_effect/night_vision.png",
+		"mob_effect/saturation.png",
+		"mob_effect/weakness.png",
 	} {
 		if _, ok := GetOfficialImage(path); !ok {
 			t.Fatalf("missing vanilla status-effect asset %q", path)
@@ -30,6 +35,45 @@ func TestInventoryStatusEffectAssetsAndPanel(t *testing.T) {
 	}
 	if changed < 250 {
 		t.Fatalf("status-effect panel did not draw its background, icon and labels: changed pixels=%d", changed)
+	}
+}
+
+func TestSuspiciousStewStatusEffectsHaveOfficialIconsAndPanelEntries(t *testing.T) {
+	for _, effect := range []string{
+		"minecraft:fire_resistance", "minecraft:blindness", "minecraft:saturation",
+		"minecraft:jump_boost", "minecraft:night_vision", "minecraft:weakness", "minecraft:nausea",
+	} {
+		visual, ok := statusEffectVisuals[effect]
+		if !ok {
+			t.Errorf("status effect %s has no inventory-panel visual", effect)
+			continue
+		}
+		if _, ok := GetOfficialImage(visual.texture); !ok {
+			t.Errorf("status effect %s official icon %q is missing", effect, visual.texture)
+		}
+	}
+	fb := NewFramebuffer(360, 100)
+	for i := range fb.Color {
+		fb.Color[i] = 0xFF202020
+	}
+	effects := []world.PlayerStatusEffect{
+		{ID: "minecraft:fire_resistance", DurationTicks: 80},
+		{ID: "minecraft:blindness", DurationTicks: 160},
+		{ID: "minecraft:saturation", DurationTicks: 7},
+		{ID: "minecraft:jump_boost", DurationTicks: 120},
+		{ID: "minecraft:night_vision", DurationTicks: 100},
+		{ID: "minecraft:weakness", DurationTicks: 180},
+		{ID: "minecraft:nausea", DurationTicks: 140},
+	}
+	fb.DrawInventoryStatusEffects(effects, 10, 10, 340, 1)
+	changed := 0
+	for _, pixel := range fb.Color {
+		if pixel != 0xFF202020 {
+			changed++
+		}
+	}
+	if changed < 7*100 {
+		t.Fatalf("effect panel rendered too few pixels for the supported stew effects: %d", changed)
 	}
 }
 
