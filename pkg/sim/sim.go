@@ -544,6 +544,14 @@ func (e *Engine) mobDeathDrops(mob *MobEntity) []inventory.ItemStack {
 	return e.mobDeathDropsLocked(mob)
 }
 
+// resolveMobDeathLocked collects ordinary drops and applies death-triggered
+// world effects. The caller holds Engine.mu.
+func (e *Engine) resolveMobDeathLocked(mob *MobEntity) []inventory.ItemStack {
+	drops := e.mobDeathDropsLocked(mob)
+	e.sculkCatalystBloomLocked(mob)
+	return drops
+}
+
 func validDamageAmount(damage float32) bool {
 	return damage > 0 && !math.IsNaN(float64(damage)) && !math.IsInf(float64(damage), 0)
 }
@@ -576,7 +584,7 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 	if mob.Health <= 0 {
 		mob.Health = 0
 		mob.IsAlive = false
-		drops = e.mobDeathDropsLocked(mob)
+		drops = e.resolveMobDeathLocked(mob)
 		for _, stack := range drops {
 			e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{X: 0, Y: 0.5, Z: 0}), Vec3{X: 0, Y: 0.15, Z: 0}, 0.2)
 		}
@@ -689,7 +697,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 		closestMob.Health = 0
 		closestMob.IsAlive = false
 		killed = true
-		drops := e.mobDeathDropsLocked(closestMob)
+		drops := e.resolveMobDeathLocked(closestMob)
 		for _, stack := range drops {
 			e.spawnItemDropStackLocked(stack, closestMob.Position.Add(Vec3{X: 0, Y: 0.5, Z: 0}), Vec3{X: 0, Y: 0.15, Z: 0}, 0.2)
 		}
@@ -820,7 +828,8 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 		if killed {
 			mob.Health = 0
 			mob.IsAlive = false
-			for _, stack := range e.mobDeathDropsLocked(mob) {
+			drops := e.resolveMobDeathLocked(mob)
+			for _, stack := range drops {
 				e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{Y: 0.5}), Vec3{Y: 0.15}, 0.2)
 			}
 			delete(e.Mobs, mob.ID)
@@ -4270,7 +4279,8 @@ func (e *Engine) damageMobDuringTick(mob *MobEntity, damage float32) bool {
 	}
 	mob.Health = 0
 	mob.IsAlive = false
-	for _, stack := range e.mobDeathDropsLocked(mob) {
+	drops := e.resolveMobDeathLocked(mob)
+	for _, stack := range drops {
 		e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{Y: 0.5}), Vec3{Y: 0.15}, 0.2)
 	}
 	delete(e.Mobs, mob.ID)
