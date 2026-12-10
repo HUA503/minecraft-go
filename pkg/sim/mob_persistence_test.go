@@ -144,3 +144,14 @@ func TestKilledMobDoesNotReappearAfterChunkSaveAndReload(t *testing.T) {
 		t.Fatalf("killed mob reappeared after reload: %+v", mobs)
 	}
 }
+
+func TestTickDropsMobWithInvalidDimension(t *testing.T) {
+	engine := NewEngine()
+	mob := NewMobEntity(42, MobCow, Vec3{X: 1.5, Y: 65, Z: 1.5})
+	mob.Dimension = 3
+	engine.Mobs[mob.ID] = mob
+	engine.Tick()
+	if _, exists := engine.Mobs[mob.ID]; exists {
+		t.Fatalf("mob with invalid dimension remained active: %+v", mob)
+	}
+}

@@ -509,7 +509,7 @@ func validMobType(mobType MobType) bool {
 }
 
 func validMobState(mob *MobEntity) bool {
-	return mob != nil && mob.IsAlive && validMobType(mob.Type) &&
+	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
 		validPlayerKinematics(mob.Position, mob.Yaw, mob.Pitch) && finiteMovementDelta(mob.Velocity) &&
 		!math.IsNaN(float64(mob.Health)) && !math.IsInf(float64(mob.Health), 0) &&
