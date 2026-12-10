@@ -3640,8 +3640,15 @@ func (c *Client) publishPlayerSnapshot() {
 // AdvanceSimulation runs client-owned world simulation on the render thread.
 // Keeping entity ticks and rendering on one thread avoids races on mutable world state.
 func (c *Client) AdvanceSimulation(dt float64) {
-	if c.engine == nil || c.screenState != ScreenPlaying || dt <= 0 || c.simulationTickFailed.Load() {
+	if c.engine == nil || c.screenState != ScreenPlaying || dt <= 0 || math.IsNaN(dt) || math.IsInf(dt, 0) || c.simulationTickFailed.Load() {
 		return
+	}
+	// Never let a stale or malformed frame delta turn recovery into an
+	// unbounded catch-up loop. The graphical loop normally caps dt at 50 ms;
+	// this guard also protects other callers and keeps resume/debug pauses finite.
+	const maxSimulationCatchUp = 0.25
+	if dt > maxSimulationCatchUp {
+		dt = maxSimulationCatchUp
 	}
 	c.tickAccumulator += dt
 	const tickDuration = 0.05

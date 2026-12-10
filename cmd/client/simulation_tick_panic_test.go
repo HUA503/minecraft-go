@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,28 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
+
+func TestAdvanceSimulationIgnoresNonFiniteFrameDeltas(t *testing.T) {
+	client := &Client{engine: sim.NewEngine(), screenState: ScreenPlaying}
+	for _, dt := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		client.AdvanceSimulation(dt)
+	}
+	if client.engine.TickCount != 0 {
+		t.Fatalf("invalid frame deltas advanced the simulation to tick %d", client.engine.TickCount)
+	}
+	client.AdvanceSimulation(0.05)
+	if client.engine.TickCount != 1 {
+		t.Fatalf("valid frame delta after invalid input advanced to tick %d, want 1", client.engine.TickCount)
+	}
+}
+
+func TestAdvanceSimulationCapsCatchUpAfterLongPause(t *testing.T) {
+	client := &Client{engine: sim.NewEngine(), screenState: ScreenPlaying}
+	client.AdvanceSimulation(60)
+	if client.engine.TickCount != 5 {
+		t.Fatalf("long frame delta advanced to tick %d, want 5 ticks maximum", client.engine.TickCount)
+	}
+}
 
 func TestSimulationTickPanicPausesWorldAndRecordsDiagnostic(t *testing.T) {
 	configRoot := t.TempDir()
