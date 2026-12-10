@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/sim"
 )
 
 func TestRuntimeFatalCrashOutputIsPersisted(t *testing.T) {
@@ -56,6 +58,36 @@ func TestAutosaveFailureIsVisibleAndRecorded(t *testing.T) {
 	client.recordAutosaveResult(nil)
 	if client.autosaveFailed.Load() {
 		t.Fatal("successful autosave did not clear the warning")
+	}
+}
+
+func TestAutosaveDoesNotWriteLevelAfterChunkSaveFailure(t *testing.T) {
+	levelWritten := false
+	got := persistAutosave(
+		func() error { return errors.New("region write failed") },
+		func() bool { return false },
+		func() error { levelWritten = true; return nil },
+	)
+	if len(got) != 1 || !strings.Contains(got[0].Error(), "save chunks: region write failed") {
+		t.Fatalf("persistAutosave errors = %v", got)
+	}
+	if levelWritten {
+		t.Fatal("level.dat was written despite a failed chunk save")
+	}
+}
+
+func TestAutosaveDoesNotWriteLevelAfterSimulationPanic(t *testing.T) {
+	levelWritten := false
+	got := persistAutosave(
+		func() error { return nil },
+		func() bool { return true },
+		func() error { levelWritten = true; return nil },
+	)
+	if len(got) != 1 || !errors.Is(got[0], sim.ErrSimulationTickPanicked) {
+		t.Fatalf("persistAutosave errors = %v, want simulation panic", got)
+	}
+	if levelWritten {
+		t.Fatal("level.dat was written after the simulation failed")
 	}
 }
 
