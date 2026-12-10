@@ -10,6 +10,7 @@ import (
 const (
 	poplarLogID     int32 = 10010
 	poplarSaplingID int32 = 10063
+	magmaBlockID    int32 = 14207
 )
 
 // tickRandomBlocksLocked applies Minecraft-style random samples to loaded
@@ -43,6 +44,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 				y := baseY + int32((random>>4)&15)
 				z := pos.Z*world.ChunkWidth + int32((random>>8)&15)
 				blockID := e.getBlockLocked(x, y, z)
+				if inventory.IsIcicle(blockID) {
+					e.randomTickIcicleLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
+					continue
+				}
 				if inventory.IsTurtleEggBlock(blockID) {
 					e.randomTickTurtleEggLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
@@ -89,6 +94,76 @@ func (e *Engine) tickRandomBlocksLocked() {
 				e.growPoplarSaplingLocked(x, y, z)
 			}
 		}
+	}
+}
+
+// randomTickIcicleLocked implements the growth and magma interaction used by
+// Java icicles. The caller owns Engine.mu. Lighting-based melting and falling
+// stalactite entities are not modeled by this simulator yet.
+func (e *Engine) randomTickIcicleLocked(pos world.BlockPos, state int32) bool {
+	down, _, _, ok := inventory.IcicleStateProperties(state)
+	if !ok {
+		return false
+	}
+
+	// A hanging column grows only from its uppermost segment, rooted in packed
+	// ice. Java's random-tick growth roll is 0.011377778.
+	if down && e.getBlockLocked(pos.X, pos.Y+1, pos.Z) == inventory.ItemPackedIce &&
+		e.nextRandomTickValueLocked()%1_000_000 < 11_378 {
+		length := 0
+		bottomY := pos.Y
+		for y := pos.Y; y >= world.MinWorldY && inventory.IsIcicle(e.getBlockLocked(pos.X, y, pos.Z)); y-- {
+			segmentDown, _, _, _ := inventory.IcicleStateProperties(e.getBlockLocked(pos.X, y, pos.Z))
+			if !segmentDown {
+				break
+			}
+			length++
+			bottomY = y
+		}
+		newY := bottomY - 1
+		if length > 0 && length < 4 && newY >= world.MinWorldY && e.World[(world.BlockPos{X: pos.X, Y: newY, Z: pos.Z}).ToChunkPos()] != nil {
+			newPos := world.BlockPos{X: pos.X, Y: newY, Z: pos.Z}
+			if e.getBlockLocked(newPos.X, newPos.Y, newPos.Z) == 0 {
+				e.setBlockLocked(newPos.X, newPos.Y, newPos.Z, inventory.IcicleBlockState(true, inventory.DripstoneTip, false))
+				e.updateIcicleColumnLocked(pos.X, pos.Z, pos.Y, newY)
+				return true
+			}
+		}
+	}
+
+	// A rooted icicle is exempt from melting checks. A downward tip directly
+	// touching magma breaks; other melt cases need falling-entity support.
+	_, thickness, attached, _ := inventory.IcicleStateProperties(state)
+	if attached {
+		return false
+	}
+	if down && thickness == inventory.DripstoneTip && e.getBlockLocked(pos.X, pos.Y-1, pos.Z) == magmaBlockID {
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, 0)
+		return true
+	}
+	return false
+}
+
+// updateIcicleColumnLocked refreshes the shape properties after natural
+// growth without entering the public, locking block APIs.
+func (e *Engine) updateIcicleColumnLocked(x, z, topY, bottomY int32) {
+	length := int(topY - bottomY + 1)
+	for index := 0; index < length; index++ {
+		thickness := inventory.DripstoneTip
+		attached := index == 0
+		if length > 1 {
+			switch {
+			case index == 0:
+				thickness = inventory.DripstoneBase
+			case index == length-1:
+				thickness = inventory.DripstoneTip
+			case index == 1:
+				thickness = inventory.DripstoneFrustum
+			default:
+				thickness = inventory.DripstoneMiddle
+			}
+		}
+		e.setBlockLocked(x, topY-int32(index), z, inventory.IcicleBlockState(true, thickness, attached))
 	}
 }
 

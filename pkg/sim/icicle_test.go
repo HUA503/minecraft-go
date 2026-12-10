@@ -67,3 +67,71 @@ func TestBreakingIcicleSupportDropsWholeColumn(t *testing.T) {
 		t.Fatalf("support removal dropped %d icicles, want 2", dropped)
 	}
 }
+
+func TestIcicleRandomTickGrowsFromPackedIceToFourSegments(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 65, 8, inventory.ItemPackedIce)
+	chunk.SetBlock(8, 64, 8, inventory.IcicleBlockState(true, inventory.DripstoneTip, false))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	engine.randomTickState = seedForIcicleGrowth()
+
+	engine.mu.Lock()
+	if !engine.randomTickIcicleLocked(world.BlockPos{X: 8, Y: 64, Z: 8}, engine.getBlockLocked(8, 64, 8)) {
+		engine.mu.Unlock()
+		t.Fatal("valid packed-ice icicle did not grow")
+	}
+	engine.mu.Unlock()
+	if got := engine.GetBlock(8, 63, 8); !inventory.IsIcicle(got) {
+		t.Fatalf("growth placed state %d below the tip, want icicle", got)
+	}
+
+	// Add two more natural growth steps and verify the Java max length of four.
+	for i := 0; i < 2; i++ {
+		engine.randomTickState = seedForIcicleGrowth()
+		engine.mu.Lock()
+		state := engine.getBlockLocked(8, 64, 8)
+		grew := engine.randomTickIcicleLocked(world.BlockPos{X: 8, Y: 64, Z: 8}, state)
+		engine.mu.Unlock()
+		if !grew {
+			t.Fatalf("growth step %d failed before reaching max length", i+2)
+		}
+	}
+	engine.randomTickState = seedForIcicleGrowth()
+	engine.mu.Lock()
+	grew := engine.randomTickIcicleLocked(world.BlockPos{X: 8, Y: 64, Z: 8}, engine.getBlockLocked(8, 64, 8))
+	engine.mu.Unlock()
+	if grew || inventory.IsIcicle(engine.GetBlock(8, 60, 8)) {
+		t.Fatal("icicle grew past the four-segment maximum")
+	}
+}
+
+func TestIcicleMeltsBesideMagmaBelowRoot(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 65, 8, inventory.ItemPackedIce)
+	chunk.SetBlock(8, 64, 8, inventory.IcicleBlockState(true, inventory.DripstoneBase, true))
+	chunk.SetBlock(8, 63, 8, inventory.IcicleBlockState(true, inventory.DripstoneTip, false))
+	chunk.SetBlock(8, 62, 8, 14207) // Java magma_block runtime ID
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+
+	engine.mu.Lock()
+	melted := engine.randomTickIcicleLocked(world.BlockPos{X: 8, Y: 63, Z: 8}, engine.getBlockLocked(8, 63, 8))
+	engine.mu.Unlock()
+	if !melted || inventory.IsIcicle(engine.GetBlock(8, 63, 8)) {
+		t.Fatal("icicle tip directly above magma did not break")
+	}
+	if !inventory.IsIcicle(engine.GetBlock(8, 64, 8)) {
+		t.Fatal("melting an unrooted segment incorrectly removed the rooted base")
+	}
+}
+
+func seedForIcicleGrowth() uint64 {
+	engine := NewEngine()
+	for seed := uint64(1); ; seed++ {
+		engine.randomTickState = seed
+		if engine.nextRandomTickValueLocked()%1_000_000 < 11_378 {
+			return seed
+		}
+	}
+}
