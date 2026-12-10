@@ -2,7 +2,7 @@ package inventory
 
 const (
 	FirstMasonryWallItem int32 = 18700
-	MasonryWallCount           = 32
+	MasonryWallCount           = 36
 )
 
 type masonryWallDefinition struct {
@@ -30,6 +30,8 @@ func buildMasonryWallDefinitions() []masonryWallDefinition {
 		{"prismarine", "海晶石", "prismarine", "prismarine"}, {"nether_brick", "下界砖", "nether_bricks", "nether_bricks"}, {"red_nether_brick", "红色下界砖", "red_nether_bricks", "red_nether_bricks"},
 		{"blackstone", "黑石", "blackstone", "blackstone"}, {"polished_blackstone", "磨制黑石", "polished_blackstone", "polished_blackstone"},
 		{"polished_blackstone_brick", "磨制黑石砖", "polished_blackstone_bricks", "polished_blackstone_bricks"}, {"end_stone_brick", "末地石砖", "end_stone_bricks", "end_stone_bricks"},
+		{"packed_ice_brick", "浮冰砖", "packed_ice_bricks", "packed_ice_bricks"}, {"snow_brick", "雪砖", "snow_bricks", "snow_bricks"},
+		{"polished_calcite", "磨制方解石", "polished_calcite", "polished_calcite"}, {"polished_calcite_brick", "磨制方解石砖", "polished_calcite_bricks", "polished_calcite_bricks"},
 	}
 	definitions := make([]masonryWallDefinition, 0, len(materials))
 	for i, material := range materials {

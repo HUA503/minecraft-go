@@ -22,7 +22,7 @@ const (
 	FirstColorSlabTop      int32 = 22000
 	FirstColorSlabDouble   int32 = 23000
 	FirstMasonrySlabItem   int32 = 18200
-	LastMasonrySlabItem    int32 = 18244
+	LastMasonrySlabItem    int32 = FirstMasonrySlabItem + 48
 	FirstMasonrySlabTop    int32 = 25000
 	FirstMasonrySlabDouble int32 = 26000
 )
@@ -171,6 +171,10 @@ func buildMasonrySlabDefinitions() []masonrySlabDefinition {
 		{"purpur_slab", "紫珀台阶", "purpur_block", "purpur_block", "purpur_block", "purpur_block", 1.5},
 		{"quartz_slab", "石英台阶", "quartz_block", "quartz_block_top", "quartz_block_bottom", "quartz_block_side", .8},
 		{"smooth_quartz_slab", "平滑石英台阶", "smooth_quartz", "quartz_block_top", "quartz_block_top", "quartz_block_top", .8},
+		{"packed_ice_brick_slab", "浮冰砖台阶", "packed_ice_bricks", "packed_ice_bricks", "packed_ice_bricks", "packed_ice_bricks", .5},
+		{"snow_brick_slab", "雪砖台阶", "snow_bricks", "snow_bricks", "snow_bricks", "snow_bricks", .2},
+		{"polished_calcite_slab", "磨制方解石台阶", "polished_calcite", "polished_calcite", "polished_calcite", "polished_calcite", .75},
+		{"polished_calcite_brick_slab", "磨制方解石砖台阶", "polished_calcite_bricks", "polished_calcite_bricks", "polished_calcite_bricks", "polished_calcite_bricks", .75},
 	}
 	definitions := make([]masonrySlabDefinition, 0, len(specs))
 	for _, spec := range specs {

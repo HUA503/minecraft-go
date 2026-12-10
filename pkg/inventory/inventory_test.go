@@ -207,8 +207,8 @@ func TestSlabBlockStatesShareCanonicalItemsAndShapes(t *testing.T) {
 			}
 		}
 	}
-	if len(masonrySlabDefinitions) != 45 {
-		t.Fatalf("masonry slab family has %d definitions, want 45", len(masonrySlabDefinitions))
+	if len(masonrySlabDefinitions) != 49 {
+		t.Fatalf("masonry slab family has %d definitions, want 49", len(masonrySlabDefinitions))
 	}
 	for _, slab := range masonrySlabDefinitions {
 		definition, ok := ExtendedBlockByID(slab.ItemID)

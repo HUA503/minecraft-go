@@ -61,6 +61,7 @@ var masonryStairNames = []string{
 	"prismarine_stairs", "prismarine_brick_stairs", "dark_prismarine_stairs",
 	"nether_brick_stairs", "red_nether_brick_stairs", "blackstone_stairs", "polished_blackstone_stairs",
 	"polished_blackstone_brick_stairs", "end_stone_brick_stairs", "purpur_stairs", "quartz_stairs", "smooth_quartz_stairs",
+	"packed_ice_brick_stairs", "snow_brick_stairs", "polished_calcite_stairs", "polished_calcite_brick_stairs",
 }
 
 func buildMasonryStairDefinitions() []masonryStairDefinition {
@@ -181,7 +182,7 @@ func ModernWoodStairItemDefinitions() []ExtendedBlockDefinition {
 	return append([]ExtendedBlockDefinition(nil), woodStairBlockDefinitions()...)
 }
 
-// ModernMasonryStairItemDefinitions returns the Java 26.3 stone-family stairs.
+// ModernMasonryStairItemDefinitions returns the locally modeled masonry stairs.
 func ModernMasonryStairItemDefinitions() []ExtendedBlockDefinition {
 	return append([]ExtendedBlockDefinition(nil), masonryStairBlockDefinitions()...)
 }

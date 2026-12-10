@@ -2,9 +2,9 @@ package inventory
 
 import "testing"
 
-func TestJava263MasonryStairsCatalogRecipesAndStates(t *testing.T) {
-	if got := len(masonryStairDefinitions); got != 43 {
-		t.Fatalf("masonry stair definitions = %d, want 43", got)
+func TestMasonryStairsCatalogRecipesAndStates(t *testing.T) {
+	if got := len(masonryStairDefinitions); got != 47 {
+		t.Fatalf("masonry stair definitions = %d, want 47", got)
 	}
 	all := CreativeCatalog(CreativeAll)
 	byName := make(map[string]CreativeItem, len(all))
@@ -23,7 +23,7 @@ func TestJava263MasonryStairsCatalogRecipesAndStates(t *testing.T) {
 	}
 	for _, stair := range masonryStairDefinitions {
 		if !vanilla[stair.Name] {
-			t.Errorf("masonry stair %s is not present in the Java 26.3 building tab order", stair.Name)
+			t.Errorf("masonry stair %s is not present in the tracked building tab order", stair.Name)
 		}
 		if got, ok := byName[stair.Name]; !ok || got.ID != stair.ItemID || got.Category != CreativeBlocks {
 			t.Errorf("creative entry for %s = %+v, found=%v", stair.Name, got, ok)
