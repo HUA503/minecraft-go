@@ -16,6 +16,9 @@ type Framebuffer struct {
 	Color           []uint32  // RGBA packed 0xAABBGGRR
 	Depth           []float32 // Z buffer: 0.0 (near) to 1.0 (far)
 	HorizonFogColor uint32    // Current celestial horizon color for distance fog
+	effectScratch   []uint32
+	nauseaXOffsets  []int
+	nauseaYOffsets  []int
 }
 
 func validScreenPoint(p ScreenPoint) bool {

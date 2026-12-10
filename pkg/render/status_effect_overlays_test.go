@@ -45,4 +45,9 @@ func TestStatusEffectOverlaysChangeOnlyExpectedFramebuffer(t *testing.T) {
 	if !changed {
 		t.Fatal("nausea distortion did not move any framebuffer pixels")
 	}
+	scratch := &nausea.effectScratch[0]
+	nausea.DrawNauseaOverlay(2.4)
+	if &nausea.effectScratch[0] != scratch {
+		t.Fatal("nausea overlay allocated a new full-frame scratch buffer on the next frame")
+	}
 }

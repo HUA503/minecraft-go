@@ -61,20 +61,35 @@ func (fb *Framebuffer) DrawNauseaOverlay(phase float64) {
 	if fb == nil || fb.Width <= 1 || fb.Height <= 1 || len(fb.Color) < fb.Width*fb.Height {
 		return
 	}
-	original := append([]uint32(nil), fb.Color[:fb.Width*fb.Height]...)
-	amplitude := max(1.0, math.Min(float64(fb.Width), float64(fb.Height))*0.012)
-	xOffsets := make([]int, fb.Height)
-	for y := range xOffsets {
-		xOffsets[y] = int(math.Round(math.Sin(float64(y)*0.012+phase) * amplitude))
+	pixelCount := fb.Width * fb.Height
+	if cap(fb.effectScratch) < pixelCount {
+		fb.effectScratch = make([]uint32, pixelCount)
+	} else {
+		fb.effectScratch = fb.effectScratch[:pixelCount]
 	}
-	yOffsets := make([]int, fb.Width)
-	for x := range yOffsets {
-		yOffsets[x] = int(math.Round(math.Sin(float64(x)*0.009-phase) * amplitude * 0.55))
+	original := fb.effectScratch
+	copy(original, fb.Color[:pixelCount])
+	amplitude := max(1.0, math.Min(float64(fb.Width), float64(fb.Height))*0.012)
+	if cap(fb.nauseaXOffsets) < fb.Height {
+		fb.nauseaXOffsets = make([]int, fb.Height)
+	} else {
+		fb.nauseaXOffsets = fb.nauseaXOffsets[:fb.Height]
+	}
+	if cap(fb.nauseaYOffsets) < fb.Width {
+		fb.nauseaYOffsets = make([]int, fb.Width)
+	} else {
+		fb.nauseaYOffsets = fb.nauseaYOffsets[:fb.Width]
+	}
+	for y := range fb.nauseaXOffsets {
+		fb.nauseaXOffsets[y] = int(math.Round(math.Sin(float64(y)*0.012+phase) * amplitude))
+	}
+	for x := range fb.nauseaYOffsets {
+		fb.nauseaYOffsets[x] = int(math.Round(math.Sin(float64(x)*0.009-phase) * amplitude * 0.55))
 	}
 	for y := 0; y < fb.Height; y++ {
 		for x := 0; x < fb.Width; x++ {
-			rx := x + xOffsets[y]
-			ry := y + yOffsets[x]
+			rx := x + fb.nauseaXOffsets[y]
+			ry := y + fb.nauseaYOffsets[x]
 			rx = min(fb.Width-1, max(0, rx))
 			ry = min(fb.Height-1, max(0, ry))
 			fb.Color[y*fb.Width+x] = original[ry*fb.Width+rx]
