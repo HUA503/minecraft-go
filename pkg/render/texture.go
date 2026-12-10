@@ -1071,6 +1071,16 @@ func initOfficialBlockTextures() {
 	}
 	for down := 0; down < 2; down++ {
 		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
+			for _, wet := range []bool{false, true} {
+				state := inventory.SulfurSpikeBlockState(down == 1, thickness, wet)
+				if texture, ok := GetOfficialTexture("block", inventory.SulfurSpikeSegmentTexture(state)); ok {
+					Textures[state] = &BlockFaceTextures{Top: texture, Bottom: texture, Side: texture}
+				}
+			}
+		}
+	}
+	for down := 0; down < 2; down++ {
+		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
 			for _, attached := range []bool{false, true} {
 				state := inventory.IcicleBlockState(down == 1, thickness, attached)
 				if texture, ok := GetOfficialTexture("block", inventory.IcicleSegmentTexture(state)); ok {

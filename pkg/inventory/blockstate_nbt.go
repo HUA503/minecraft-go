@@ -33,6 +33,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if IsPointedDripstone(state) {
 		name, ok = "minecraft:pointed_dripstone", true
 	}
+	if IsSulfurSpike(state) {
+		name, ok = "minecraft:sulfur_spike", true
+	}
 	if IsIcicle(state) {
 		name, ok = "minecraft:icicle", true
 	}
@@ -63,6 +66,14 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
 		put("waterlogged", boolString(waterlogged))
 	} else if down, thickness, waterlogged, exists := PointedDripstoneStateProperties(state); exists {
+		verticalDirection := "up"
+		if down {
+			verticalDirection = "down"
+		}
+		put("vertical_direction", verticalDirection)
+		put("thickness", [...]string{"tip", "tip_merge", "frustum", "middle", "base"}[thickness])
+		put("waterlogged", boolString(waterlogged))
+	} else if down, thickness, waterlogged, exists := SulfurSpikeStateProperties(state); exists {
 		verticalDirection := "up"
 		if down {
 			verticalDirection = "down"
@@ -342,6 +353,14 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		thickness, thicknessOK := thicknesses[get("thickness", "tip")]
 		waterlogged, wetOK := parseBool("waterlogged")
 		return PointedDripstoneBlockState(down, thickness, waterlogged), directionOK && thicknessOK && wetOK && stateProps("vertical_direction", "thickness", "waterlogged")
+	}
+	if itemID == ItemSulfurSpike {
+		directions := map[string]bool{"up": false, "down": true}
+		down, directionOK := directions[get("vertical_direction", "up")]
+		thicknesses := map[string]PointedDripstoneThickness{"tip": DripstoneTip, "tip_merge": DripstoneTipMerge, "frustum": DripstoneFrustum, "middle": DripstoneMiddle, "base": DripstoneBase}
+		thickness, thicknessOK := thicknesses[get("thickness", "tip")]
+		waterlogged, wetOK := parseBool("waterlogged")
+		return SulfurSpikeBlockState(down, thickness, waterlogged), directionOK && thicknessOK && wetOK && stateProps("vertical_direction", "thickness", "waterlogged")
 	}
 	if itemID == ItemIcicle {
 		directions := map[string]bool{"up": false, "down": true}

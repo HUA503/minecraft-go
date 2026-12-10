@@ -11,6 +11,7 @@ const (
 	poplarLogID     int32 = 10010
 	poplarSaplingID int32 = 10063
 	magmaBlockID    int32 = 14207
+	sulfurBlockID   int32 = 10004
 )
 
 // tickRandomBlocksLocked applies Minecraft-style random samples to loaded
@@ -44,6 +45,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 				y := baseY + int32((random>>4)&15)
 				z := pos.Z*world.ChunkWidth + int32((random>>8)&15)
 				blockID := e.getBlockLocked(x, y, z)
+				if inventory.IsSulfurSpike(blockID) {
+					e.randomTickSulfurSpikeLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
+					continue
+				}
 				if inventory.IsIcicle(blockID) {
 					e.randomTickIcicleLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
@@ -95,6 +100,37 @@ func (e *Engine) tickRandomBlocksLocked() {
 			}
 		}
 	}
+}
+
+// randomTickSulfurSpikeLocked grows a hanging spike rooted in sulfur. The
+// caller owns Engine.mu. Java uses a 64/5625 chance per random tick and caps
+// naturally grown spikes at three segments.
+func (e *Engine) randomTickSulfurSpikeLocked(pos world.BlockPos, state int32) bool {
+	down, _, _, ok := inventory.SulfurSpikeStateProperties(state)
+	if !ok || !down || e.getBlockLocked(pos.X, pos.Y+1, pos.Z) != sulfurBlockID {
+		return false
+	}
+	if e.nextRandomTickValueLocked()%5625 >= 64 {
+		return false
+	}
+
+	length := 0
+	bottomY := pos.Y
+	for y := pos.Y; y >= world.MinWorldY; y-- {
+		segmentDown, _, _, isSpike := inventory.SulfurSpikeStateProperties(e.getBlockLocked(pos.X, y, pos.Z))
+		if !isSpike || !segmentDown {
+			break
+		}
+		length++
+		bottomY = y
+	}
+	newY := bottomY - 1
+	if length == 0 || length >= 3 || newY < world.MinWorldY || e.World[(world.BlockPos{X: pos.X, Y: newY, Z: pos.Z}).ToChunkPos()] == nil || e.getBlockLocked(pos.X, newY, pos.Z) != 0 {
+		return false
+	}
+	e.setBlockLocked(pos.X, newY, pos.Z, inventory.SulfurSpikeBlockState(true, inventory.DripstoneTip, false))
+	e.updateSulfurSpikeColumnLocked(world.BlockPos{X: pos.X, Y: bottomY, Z: pos.Z}, true)
+	return true
 }
 
 // randomTickIcicleLocked implements the growth and magma interaction used by

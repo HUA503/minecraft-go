@@ -320,6 +320,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addPointedDripstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
 					continue
 				}
+				if inventory.IsSulfurSpike(blockID) {
+					addPointedDripstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
+					continue
+				}
 				if inventory.IsIcicle(blockID) {
 					addIcicleMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
@@ -434,6 +438,9 @@ func addIceCrystalMesh(mesh *Mesh, x, y, z, state int32, facing inventory.Amethy
 func addPointedDripstoneMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32) {
 	down, thickness, _, ok := inventory.PointedDripstoneStateProperties(state)
 	if !ok {
+		down, thickness, _, ok = inventory.SulfurSpikeStateProperties(state)
+	}
+	if !ok {
 		return
 	}
 	// Java's block models taper between square cross-sections. Keep the two
@@ -470,10 +477,12 @@ func addPointedDripstoneMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int
 	for face := 0; face < 4; face++ {
 		appendPointedDripstoneFace(mesh, x, y, z, state, face, faces[face])
 	}
-	_, _, _, belowOK := inventory.PointedDripstoneStateProperties(getBlock(x, y-1, z))
-	belowDown, _, _, _ := inventory.PointedDripstoneStateProperties(getBlock(x, y-1, z))
-	_, _, _, aboveOK := inventory.PointedDripstoneStateProperties(getBlock(x, y+1, z))
-	aboveDown, _, _, _ := inventory.PointedDripstoneStateProperties(getBlock(x, y+1, z))
+	segmentProperties := inventory.PointedDripstoneStateProperties
+	if inventory.IsSulfurSpike(state) {
+		segmentProperties = inventory.SulfurSpikeStateProperties
+	}
+	belowDown, _, _, belowOK := segmentProperties(getBlock(x, y-1, z))
+	aboveDown, _, _, aboveOK := segmentProperties(getBlock(x, y+1, z))
 	if !belowOK || belowDown != down {
 		appendPointedDripstoneFace(mesh, x, y, z, state, 3, bottom)
 	}

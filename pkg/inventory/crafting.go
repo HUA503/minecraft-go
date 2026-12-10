@@ -65,6 +65,12 @@ func (cm *CraftingManager) registerDefaults() {
 		},
 		Output: ItemStack{ItemID: ItemBlueIce, Count: 1},
 	})
+	// Four sulfur spikes craft into one sulfur block.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 2, Height: 2, Shapeless: true,
+		Pattern: []int32{ItemSulfurSpike, ItemSulfurSpike, ItemSulfurSpike, ItemSulfurSpike},
+		Output:  ItemStack{ItemID: 10004, Count: 1},
+	})
 	// Java 26.3 adds shelf mushrooms as a rabbit stew ingredient.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 3, Height: 3, Shapeless: true,

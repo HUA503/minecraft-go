@@ -361,6 +361,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:bamboo"] = "竹子"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemPointedDripstone, Name: "minecraft:pointed_dripstone", TextureTop: "pointed_dripstone_up_tip", TextureBottom: "pointed_dripstone_down_tip", TextureSide: "pointed_dripstone_up_middle", TextureItem: "pointed_dripstone", Category: CreativeNatural, Hardness: 1.5, DropRuntimeID: ItemPointedDripstone})
 	extendedBlockDisplayNames["minecraft:pointed_dripstone"] = "滴水石锥"
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSulfurSpike, Name: "minecraft:sulfur_spike", TextureTop: "sulfur_spike_up_tip", TextureBottom: "sulfur_spike_down_tip", TextureSide: "sulfur_spike_up_middle", TextureItem: "sulfur_spike", Category: CreativeNatural, Hardness: 0.8, DropRuntimeID: ItemSulfurSpike})
+	extendedBlockDisplayNames["minecraft:sulfur_spike"] = "硫磺尖刺"
 	definitions = append(definitions, ControlBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
@@ -1632,6 +1634,9 @@ func BlockTextureForState(blockID int32) int32 {
 		return TwistingVinesPlantTextureID
 	}
 	if IsPointedDripstone(blockID) {
+		return blockID
+	}
+	if IsSulfurSpike(blockID) {
 		return blockID
 	}
 	if IsIcicle(blockID) {

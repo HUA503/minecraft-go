@@ -1563,6 +1563,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.spawnItemDropLocked(inventory.ItemPointedDripstone, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
+	if count := e.removeUnsupportedSulfurSpike(pos); count > 0 {
+		e.mu.Lock()
+		e.spawnItemDropLocked(inventory.ItemSulfurSpike, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
 	if count := e.removeUnsupportedIcicle(pos); count > 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(inventory.ItemIcicle, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -1874,6 +1879,11 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
 		e.giveItemOrDropLocked(playerID, inventory.ItemPointedDripstone, count, pos)
+		e.mu.Unlock()
+	}
+	if count := e.removeUnsupportedSulfurSpike(pos); count > 0 {
+		e.mu.Lock()
+		e.giveItemOrDropLocked(playerID, inventory.ItemSulfurSpike, count, pos)
 		e.mu.Unlock()
 	}
 	if count := e.removeUnsupportedIcicle(pos); count > 0 {
@@ -2290,6 +2300,38 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		}
 		e.updatePointedDripstoneColumn(pos, down)
 		e.consumePlacedBlockItem(playerID, inventory.ItemPointedDripstone)
+		return true
+	}
+	if blockID == inventory.ItemSulfurSpike {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !inventory.IsReplaceableBlock(existing) {
+			return false
+		}
+		below, above := e.GetBlock(pos.X, pos.Y-1, pos.Z), e.GetBlock(pos.X, pos.Y+1, pos.Z)
+		belowDown, _, _, belowIsSpike := inventory.SulfurSpikeStateProperties(below)
+		aboveDown, _, _, aboveIsSpike := inventory.SulfurSpikeStateProperties(above)
+		down, supported := false, false
+		switch {
+		case belowIsSpike && !belowDown:
+			supported = true
+		case aboveIsSpike && aboveDown:
+			down, supported = true, true
+		case IsSolidBlock(below):
+			supported = true
+		case IsSolidBlock(above):
+			down, supported = true, true
+		}
+		if !supported {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.SulfurSpikeBlockState(down, inventory.DripstoneTip, inventory.IsWaterBlock(existing))) {
+			return false
+		}
+		e.updateSulfurSpikeColumn(pos, down)
+		e.consumePlacedBlockItem(playerID, inventory.ItemSulfurSpike)
 		return true
 	}
 	if blockID == inventory.ItemIcicle {
@@ -2828,6 +2870,134 @@ func (e *Engine) removeUnsupportedPointedDripstone(support world.BlockPos) int {
 		}
 	}
 	return removed
+}
+
+func (e *Engine) removeUnsupportedSulfurSpike(support world.BlockPos) int {
+	removed := 0
+	for _, down := range []bool{true, false} {
+		yOffset := int32(1)
+		if down {
+			yOffset = -1
+		}
+		pos := world.BlockPos{X: support.X, Y: support.Y + yOffset, Z: support.Z}
+		for world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) && pos.Y > world.MinWorldY && pos.Y < world.MaxWorldY {
+			state := e.GetBlock(pos.X, pos.Y, pos.Z)
+			segmentDown, _, waterlogged, ok := inventory.SulfurSpikeStateProperties(state)
+			if !ok || segmentDown != down {
+				break
+			}
+			anchorY := pos.Y - 1
+			if down {
+				anchorY = pos.Y + 1
+			}
+			anchor := e.GetBlock(pos.X, anchorY, pos.Z)
+			anchorDown, _, _, isSpike := inventory.SulfurSpikeStateProperties(anchor)
+			if IsSolidBlock(anchor) || isSpike && anchorDown == down {
+				break
+			}
+			replacement := int32(0)
+			if waterlogged {
+				replacement = inventory.FluidBlockState(false, 0)
+			}
+			if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, replacement) {
+				break
+			}
+			removed++
+			pos.Y += yOffset
+		}
+	}
+	return removed
+}
+
+func (e *Engine) updateSulfurSpikeColumn(placed world.BlockPos, down bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.updateSulfurSpikeColumnLocked(placed, down)
+}
+
+// updateSulfurSpikeColumnLocked updates a sulfur spike chain while Engine.mu
+// is held. Random ticks use this helper to avoid re-entering public locking APIs.
+func (e *Engine) updateSulfurSpikeColumnLocked(placed world.BlockPos, down bool) {
+	if down {
+		for placed.Y < world.MaxWorldY {
+			nextDown, _, _, ok := inventory.SulfurSpikeStateProperties(e.getBlockLocked(placed.X, placed.Y+1, placed.Z))
+			if !ok || !nextDown {
+				break
+			}
+			placed.Y++
+		}
+	} else {
+		for placed.Y > world.MinWorldY {
+			nextDown, _, _, ok := inventory.SulfurSpikeStateProperties(e.getBlockLocked(placed.X, placed.Y-1, placed.Z))
+			if !ok || nextDown {
+				break
+			}
+			placed.Y--
+		}
+	}
+	minY, maxY := placed.Y, placed.Y
+	for minY > world.MinWorldY {
+		nextDown, _, _, ok := inventory.SulfurSpikeStateProperties(e.getBlockLocked(placed.X, minY-1, placed.Z))
+		if !ok || nextDown != down {
+			break
+		}
+		minY--
+	}
+	for maxY < world.MaxWorldY {
+		nextDown, _, _, ok := inventory.SulfurSpikeStateProperties(e.getBlockLocked(placed.X, maxY+1, placed.Z))
+		if !ok || nextDown != down {
+			break
+		}
+		maxY++
+	}
+	anchorY := maxY + 1
+	if !down {
+		anchorY = minY - 1
+	}
+	if !IsSolidBlock(e.getBlockLocked(placed.X, anchorY, placed.Z)) {
+		return
+	}
+	length := int(maxY - minY + 1)
+	for index := 0; index < length; index++ {
+		y := minY + int32(index)
+		if down {
+			y = maxY - int32(index)
+		}
+		thickness := inventory.DripstoneTip
+		if length > 1 {
+			switch {
+			case index == 0:
+				thickness = inventory.DripstoneBase
+			case index == length-1:
+				thickness = inventory.DripstoneTip
+			case index == 1:
+				thickness = inventory.DripstoneFrustum
+			default:
+				thickness = inventory.DripstoneMiddle
+			}
+		}
+		_, _, waterlogged, _ := inventory.SulfurSpikeStateProperties(e.getBlockLocked(placed.X, y, placed.Z))
+		e.setBlockLocked(placed.X, y, placed.Z, inventory.SulfurSpikeBlockState(down, thickness, waterlogged))
+	}
+	tipY := maxY
+	if down {
+		tipY = minY
+	}
+	opposingY := tipY + 1
+	if down {
+		opposingY = tipY - 1
+	}
+	opposing := e.getBlockLocked(placed.X, opposingY, placed.Z)
+	opposingDown, _, opposingWet, opposingOK := inventory.SulfurSpikeStateProperties(opposing)
+	if !opposingOK || opposingDown == down {
+		return
+	}
+	currentTip := e.getBlockLocked(placed.X, tipY, placed.Z)
+	_, _, currentWet, currentOK := inventory.SulfurSpikeStateProperties(currentTip)
+	if currentOK {
+		e.setBlockLocked(placed.X, tipY, placed.Z, inventory.SulfurSpikeBlockState(down, inventory.DripstoneTipMerge, currentWet))
+		e.setBlockLocked(placed.X, opposingY, placed.Z, inventory.SulfurSpikeBlockState(opposingDown, inventory.DripstoneTipMerge, opposingWet))
+	}
 }
 
 // updatePointedDripstoneColumn assigns the segment shape from its supported
