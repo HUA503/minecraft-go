@@ -1449,10 +1449,21 @@ func (e *Engine) UnloadChunk(pos world.ChunkPos) error {
 }
 
 func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
+	return e.unloadChunkInDimensionWithWriter(dim, pos, func(storage *world.SaveManager, snapshot *world.Chunk) error {
+		return storage.SaveChunk(snapshot)
+	})
+}
+
+func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, writeChunk func(*world.SaveManager, *world.Chunk) error) error {
 	e.saveMu.Lock()
 	defer e.saveMu.Unlock()
 	e.mobMu.Lock()
-	defer e.mobMu.Unlock()
+	mobLocked := true
+	defer func() {
+		if mobLocked {
+			e.mobMu.Unlock()
+		}
+	}()
 	e.mu.Lock()
 	if dim < 0 || dim >= len(e.DimensionWorlds) {
 		e.mu.Unlock()
@@ -1498,18 +1509,17 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 			}
 			e.unloadingChunks[unloadingKey] = struct{}{}
 			e.mu.Unlock()
-			saveErr := func() error {
-				defer func() {
-					e.mu.Lock()
-					delete(e.unloadingChunks, unloadingKey)
-					e.mu.Unlock()
-				}()
-				return storage.SaveChunk(snapshot)
-			}()
+			e.mobMu.Unlock()
+			mobLocked = false
+			saveErr := writeChunk(storage, snapshot)
+			e.mobMu.Lock()
+			mobLocked = true
+			e.mu.Lock()
+			delete(e.unloadingChunks, unloadingKey)
 			if saveErr != nil {
+				e.mu.Unlock()
 				return saveErr
 			}
-			e.mu.Lock()
 			if chunks[pos] != chunk || chunk.Revision != revision {
 				e.mu.Unlock()
 				return fmt.Errorf("chunk %v changed while being saved; keeping it loaded", pos)

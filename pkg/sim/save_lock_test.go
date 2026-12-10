@@ -59,3 +59,115 @@ func TestSaveAllDoesNotHoldSimulationLockDuringChunkWrite(t *testing.T) {
 		t.Fatal("SaveAll did not finish after releasing the chunk writer")
 	}
 }
+
+func TestUnloadChunkDoesNotHoldSimulationLockDuringChunkWrite(t *testing.T) {
+	engine := NewEngine()
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatal(err)
+	}
+	engine.SetBlock(5, 65, 5, 57)
+
+	writeStarted := make(chan struct{})
+	releaseWrite := make(chan struct{})
+	unloadDone := make(chan error, 1)
+	go func() {
+		unloadDone <- engine.unloadChunkInDimensionWithWriter(0, world.ChunkPos{}, func(_ *world.SaveManager, _ *world.Chunk) error {
+			close(writeStarted)
+			<-releaseWrite
+			return nil
+		})
+	}()
+	select {
+	case <-writeStarted:
+	case <-time.After(time.Second):
+		close(releaseWrite)
+		t.Fatal("chunk unload did not reach the chunk writer")
+	}
+
+	tickDone := make(chan struct{})
+	go func() {
+		engine.Tick()
+		close(tickDone)
+	}()
+	select {
+	case <-tickDone:
+	case <-time.After(time.Second):
+		close(releaseWrite)
+		<-unloadDone
+		t.Fatal("simulation tick waited for the chunk writer to finish")
+	}
+
+	close(releaseWrite)
+	select {
+	case err := <-unloadDone:
+		if err != nil {
+			t.Fatalf("UnloadChunk returned %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("UnloadChunk did not finish after releasing the writer")
+	}
+}
+
+func TestUnloadChunkKeepsConcurrentChunkChangesLoaded(t *testing.T) {
+	engine := NewEngine()
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatal(err)
+	}
+	engine.SetBlock(5, 65, 5, 57)
+
+	writeStarted := make(chan struct{})
+	releaseWrite := make(chan struct{})
+	unloadDone := make(chan error, 1)
+	go func() {
+		unloadDone <- engine.unloadChunkInDimensionWithWriter(0, world.ChunkPos{}, func(storage *world.SaveManager, snapshot *world.Chunk) error {
+			close(writeStarted)
+			<-releaseWrite
+			return storage.SaveChunk(snapshot)
+		})
+	}()
+	select {
+	case <-writeStarted:
+	case <-time.After(time.Second):
+		close(releaseWrite)
+		t.Fatal("chunk unload did not reach the chunk writer")
+	}
+
+	if !engine.SetBlockChecked(6, 65, 5, 58) {
+		close(releaseWrite)
+		t.Fatal("failed to mutate chunk while its snapshot was being written")
+	}
+	close(releaseWrite)
+	select {
+	case err := <-unloadDone:
+		if err == nil {
+			t.Fatal("UnloadChunk succeeded after the live chunk changed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("UnloadChunk did not finish after releasing the writer")
+	}
+
+	chunk := engine.GetChunk(world.ChunkPos{})
+	if chunk == nil || !chunk.IsDirty || chunk.GetBlock(6, 65, 5) != 58 {
+		t.Fatal("chunk mutation was not retained in memory after stale-snapshot unload")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("SaveAll after cancelled unload returned %v", err)
+	}
+	saved, err := storage.LoadChunk(world.ChunkPos{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved == nil || saved.GetBlock(6, 65, 5) != 58 {
+		t.Fatal("concurrent chunk mutation was not persisted by the follow-up save")
+	}
+}
