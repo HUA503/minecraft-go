@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -9,6 +10,18 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
+
+func TestAdvancementTreeUsesVanillaResourceLocations(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	for _, node := range client.advancementNodes() {
+		if !strings.HasPrefix(node.ID, "minecraft:") {
+			t.Errorf("non-vanilla advancement appears in the vanilla tree: %q", node.ID)
+		}
+	}
+	if client.advancements["minecraft-go:story/place_crafting_table"] {
+		t.Fatal("legacy custom workbench advancement should not be granted")
+	}
+}
 
 func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}

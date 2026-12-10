@@ -9,6 +9,7 @@ It is not a claim of vanilla parity.
 - Added placement, interaction, recipe-family filtering, faster cooking, and save/load support.
 - Chunk block entities use `minecraft:smoker` and `minecraft:blast_furnace`; old `minecraft:furnace` data still loads as a normal furnace.
 - Corrected the lava bucket fuel ID and return the empty bucket after ignition; the empty bucket no longer burns as fuel.
+- Removed the project-only workbench advancement from the vanilla tree and stopped granting it when a crafting table is placed.
 - Headless checks passed: `go test ./...`, `go build ./...`, and `go vet ./...`.
 - Validation used temporary `APPDATA`/`XDG_CONFIG_HOME`; the GUI was not launched.
 
