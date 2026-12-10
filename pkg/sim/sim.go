@@ -203,6 +203,7 @@ type Engine struct {
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
+	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
 	fluidTicks            [3]map[world.BlockPos]int64
 	pressurePlatePowered  map[world.BlockPos]struct{}
@@ -245,6 +246,7 @@ func NewEngine() *Engine {
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
+		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
 	}
 	eng.DimensionWorlds[0] = eng.World
@@ -4723,6 +4725,11 @@ func (e *Engine) Tick() {
 		e.mu.Unlock()
 		engineLocked = false
 	}
+	e.mu.Lock()
+	engineLocked = true
+	e.updateBrittleIceContactsLocked()
+	e.mu.Unlock()
+	engineLocked = false
 }
 
 // tickPlayerContactEffectsLocked applies block-contact status effects using the

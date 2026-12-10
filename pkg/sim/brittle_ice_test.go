@@ -26,3 +26,44 @@ func TestBrittleIceDoesNotDropWithoutSilkTouchSupport(t *testing.T) {
 		}
 	}
 }
+
+func TestBrittleIceCracksAndBreaksWhilePlayerStandsOnIt(t *testing.T) {
+	engine := NewEngine()
+	engine.Difficulty = 0
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemBrittleIce)
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	player := engine.AddPlayer("brittle-ice", [16]byte{2}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	player.ClientDriven = true
+	player.OnGround = true
+
+	for tick := int64(1); tick < brittleIceCrackStageTicks; tick++ {
+		engine.Tick()
+	}
+	if got := engine.GetBlock(8, 63, 8); got != inventory.ItemBrittleIce {
+		t.Fatalf("brittle ice changed before the first crack interval: %d", got)
+	}
+	for tick := int64(0); tick < brittleIceCrackStageTicks; tick++ {
+		engine.Tick()
+	}
+	if got := engine.GetBlock(8, 63, 8); got != inventory.BrittleIceBlockState(1) {
+		t.Fatalf("first crack state = %d, want %d", got, inventory.BrittleIceBlockState(1))
+	}
+	for stage := 2; stage <= inventory.BrittleIceMaxAge; stage++ {
+		for tick := int64(0); tick < brittleIceCrackStageTicks; tick++ {
+			engine.Tick()
+		}
+		if got := engine.GetBlock(8, 63, 8); got != inventory.BrittleIceBlockState(stage) {
+			t.Fatalf("crack stage %d = %d, want %d", stage, got, inventory.BrittleIceBlockState(stage))
+		}
+	}
+	for tick := int64(0); tick < brittleIceCrackStageTicks; tick++ {
+		engine.Tick()
+	}
+	if got := engine.GetBlock(8, 63, 8); got != inventory.ItemAir {
+		t.Fatalf("brittle ice after its final crack interval = %d, want air", got)
+	}
+	if len(engine.ItemDrops) != 0 {
+		t.Fatalf("breaking brittle ice without Silk Touch created %d drops", len(engine.ItemDrops))
+	}
+}
