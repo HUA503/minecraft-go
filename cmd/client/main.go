@@ -4396,6 +4396,18 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				c.spawnBlockDebris(c.targetedPos, inventory.ItemShelfMushroom, 6)
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
+				c.placeCooldown = 0.3
+			} else if positions, ok := c.engine.UseBoneMealOnDripleaf(c.player.ID, c.targetedPos); ok {
+				for _, changed := range positions {
+					c.RebuildAffectedMeshes(changed)
+					state := c.engine.GetBlock(changed.X, changed.Y, changed.Z)
+					c.spawnBlockDebris(changed, state, 6)
+					if c.conn != nil {
+						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: changed.X, Y: changed.Y, Z: changed.Z, BlockID: state})
+					}
+				}
+				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
+				c.placeCooldown = 0.3
 			} else if grown, ok := c.engine.UseBoneMealOnRedShrub(c.player.ID, c.targetedPos); ok {
 				c.RebuildAffectedMeshes(grown)
 				c.spawnBlockDebris(grown, 10100, 6)

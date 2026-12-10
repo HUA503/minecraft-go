@@ -321,6 +321,16 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					}
 					continue
 				}
+				if inventory.IsBigDripleaf(blockID) {
+					if facing, _, stem := inventory.BigDripleafStemStateProperties(blockID); stem {
+						addBigDripleafMesh(mesh, originX+x, originY+y, originZ+z, facing, inventory.BigDripleafTiltNone, false)
+					} else if facing, tilt, _, head := inventory.BigDripleafHeadStateProperties(blockID); head {
+						addBigDripleafMesh(mesh, originX+x, originY+y, originZ+z, facing, tilt, true)
+					} else {
+						addBigDripleafMesh(mesh, originX+x, originY+y, originZ+z, 0, inventory.BigDripleafTiltNone, true)
+					}
+					continue
+				}
 				if inventory.IsBambooBlock(blockID) {
 					if boxes, ok := inventory.BlockCollisionBoxes(blockID); ok {
 						addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
@@ -1250,6 +1260,46 @@ func appendDripleafQuad(mesh *Mesh, x, y, z float32, points [4][3]float32, textu
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3, base+2, base+1, base, base+3, base+2, base)
+}
+
+func addBigDripleafMesh(mesh *Mesh, x, y, z int32, facing, tilt int, head bool) {
+	fx, fy, fz := float32(x), float32(y), float32(z)
+	if !head {
+		const half = float32(0.07)
+		stem := [...][4][3]float32{
+			{{0.5 - half, 0, 0.5 - half}, {0.5 - half, 1, 0.5 - half}, {0.5 + half, 1, 0.5 + half}, {0.5 + half, 0, 0.5 + half}},
+			{{0.5 + half, 0, 0.5 - half}, {0.5 + half, 1, 0.5 - half}, {0.5 - half, 1, 0.5 + half}, {0.5 - half, 0, 0.5 + half}},
+		}
+		for _, plane := range stem {
+			appendDripleafQuad(mesh, fx, fy, fz, plane, inventory.BigDripleafStemTextureID)
+		}
+		return
+	}
+	const stemHalf = float32(0.08)
+	appendDripleafQuad(mesh, fx, fy, fz, [4][3]float32{
+		{0.5 - stemHalf, 0, 0.5}, {0.5 - stemHalf, 0.58, 0.5}, {0.5 + stemHalf, 0.58, 0.5}, {0.5 + stemHalf, 0, 0.5},
+	}, inventory.BigDripleafStemTextureID)
+	forward := [3]float32{0, 0, -0.48}
+	switch facing {
+	case 1:
+		forward = [3]float32{0.48, 0, 0}
+	case 2:
+		forward = [3]float32{0, 0, 0.48}
+	case 3:
+		forward = [3]float32{-0.48, 0, 0}
+	}
+	tipDrop := [...]float32{0, 0.0625, 0.5625, 0.875}[tilt]
+	left := [3]float32{-forward[2], 0, forward[0]}
+	center := [3]float32{0.5, 0.91, 0.5}
+	point := func(side, depth float32) [3]float32 {
+		return [3]float32{
+			center[0] + left[0]*side + forward[0]*depth,
+			center[1] - ((depth+0.48)/0.96)*tipDrop,
+			center[2] + left[2]*side + forward[2]*depth,
+		}
+	}
+	leaf := [4][3]float32{point(-0.48, -0.48), point(-0.48, 0.48), point(0.48, 0.48), point(0.48, -0.48)}
+	appendDripleafQuad(mesh, fx, fy, fz, leaf, inventory.BigDripleafTopTextureID)
 }
 
 func addLadderQuad(mesh *Mesh, x, y, z int32, getBlock func(x, y, z int32) int32) {

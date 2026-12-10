@@ -19,6 +19,19 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 			"facing": facingNames[facing], "half": half, "waterlogged": strconv.FormatBool(waterlogged),
 		}, itemID == ItemSmallDripleaf
 	}
+	if facing, waterlogged, ok := BigDripleafStemStateProperties(state); ok {
+		facingNames := [...]string{"north", "east", "south", "west"}
+		return "minecraft:big_dripleaf_stem", map[string]string{
+			"facing": facingNames[facing], "waterlogged": strconv.FormatBool(waterlogged),
+		}, true
+	}
+	if facing, tilt, waterlogged, ok := BigDripleafHeadStateProperties(state); ok {
+		facingNames := [...]string{"north", "east", "south", "west"}
+		tiltNames := [...]string{"none", "unstable", "partial", "full"}
+		return "minecraft:big_dripleaf", map[string]string{
+			"facing": facingNames[facing], "tilt": tiltNames[tilt], "waterlogged": strconv.FormatBool(waterlogged),
+		}, true
+	}
 	if age, exists := ChorusFlowerAge(state); exists {
 		return "minecraft:chorus_flower", map[string]string{"age": strconv.Itoa(age)}, true
 	}
@@ -271,6 +284,24 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:big_dripleaf_stem" {
+		facing, facingOK := parseHorizontalFacing(props["facing"])
+		waterlogged, waterOK := parseRequiredBool(props, "waterlogged")
+		if !facingOK || !waterOK || !onlyBlockStateProperties(props, "facing", "waterlogged") {
+			return 0, false
+		}
+		return BigDripleafStemBlockState(facing, waterlogged), true
+	}
+	if name == "minecraft:big_dripleaf" {
+		facing, facingOK := parseHorizontalFacing(props["facing"])
+		tilts := map[string]int{"none": BigDripleafTiltNone, "unstable": BigDripleafTiltUnstable, "partial": BigDripleafTiltPartial, "full": BigDripleafTiltFull}
+		tilt, tiltOK := tilts[props["tilt"]]
+		waterlogged, waterOK := parseRequiredBool(props, "waterlogged")
+		if !facingOK || !tiltOK || !waterOK || !onlyBlockStateProperties(props, "facing", "tilt", "waterlogged") {
+			return 0, false
+		}
+		return BigDripleafHeadBlockState(facing, tilt, waterlogged), true
+	}
 	if name == "minecraft:small_dripleaf" {
 		facingNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
 		facing, facingOK := facingNames[props["facing"]]
@@ -642,6 +673,30 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		return state, valid && (half == "lower" || half == "upper") && stateProps("half")
 	}
 	return itemID, len(props) == 0
+}
+
+func parseHorizontalFacing(value string) (int, bool) {
+	switch value {
+	case "north":
+		return 0, true
+	case "east":
+		return 1, true
+	case "south":
+		return 2, true
+	case "west":
+		return 3, true
+	default:
+		return 0, false
+	}
+}
+
+func parseRequiredBool(properties map[string]string, key string) (bool, bool) {
+	value, exists := properties[key]
+	if !exists {
+		return false, false
+	}
+	parsed, err := strconv.ParseBool(value)
+	return parsed, err == nil
 }
 
 func onlyBlockStateProperties(properties map[string]string, allowed ...string) bool {

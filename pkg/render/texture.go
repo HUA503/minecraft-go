@@ -1141,6 +1141,10 @@ func initOfficialBlockTextures() {
 	loadSingle(inventory.SmallDripleafStemBottomTextureID, "small_dripleaf_stem_bottom")
 	loadSingle(inventory.SmallDripleafSideTextureID, "small_dripleaf_side")
 	loadSingle(inventory.SmallDripleafTopTextureID, "small_dripleaf_top")
+	loadSingle(inventory.BigDripleafStemTextureID, "big_dripleaf_stem")
+	loadSingle(inventory.BigDripleafSideTextureID, "big_dripleaf_side")
+	loadSingle(inventory.BigDripleafTopTextureID, "big_dripleaf_top")
+	loadSingle(inventory.BigDripleafTipTextureID, "big_dripleaf_tip")
 	for facing := 0; facing < 4; facing++ {
 		for upper := 0; upper < 2; upper++ {
 			for _, waterlogged := range []bool{false, true} {
@@ -1149,6 +1153,24 @@ func initOfficialBlockTextures() {
 					Top:    Textures[inventory.SmallDripleafStemTopTextureID].Top,
 					Bottom: Textures[inventory.SmallDripleafStemBottomTextureID].Bottom,
 					Side:   Textures[inventory.SmallDripleafSideTextureID].Side,
+				}
+			}
+		}
+	}
+	for facing := 0; facing < 4; facing++ {
+		for _, wet := range []bool{false, true} {
+			stemState := inventory.BigDripleafStemBlockState(facing, wet)
+			Textures[stemState] = &BlockFaceTextures{
+				Top: Textures[inventory.BigDripleafStemTextureID].Top,
+				Bottom: Textures[inventory.BigDripleafTipTextureID].Bottom,
+				Side: Textures[inventory.BigDripleafStemTextureID].Side,
+			}
+			for tilt := inventory.BigDripleafTiltNone; tilt <= inventory.BigDripleafTiltFull; tilt++ {
+				headState := inventory.BigDripleafHeadBlockState(facing, tilt, wet)
+				Textures[headState] = &BlockFaceTextures{
+					Top: Textures[inventory.BigDripleafTopTextureID].Top,
+					Bottom: Textures[inventory.BigDripleafTipTextureID].Bottom,
+					Side: Textures[inventory.BigDripleafSideTextureID].Side,
 				}
 			}
 		}

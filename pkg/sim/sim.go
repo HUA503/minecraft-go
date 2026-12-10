@@ -1681,6 +1681,12 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if _, waterlogged, ok := inventory.SculkVeinStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, waterlogged, ok := inventory.BigDripleafStemStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
+	if _, _, waterlogged, ok := inventory.BigDripleafHeadStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if _, _, _, waterlogged, ok := inventory.SmallDripleafStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
@@ -1737,6 +1743,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	e.removeUnsupportedCocoaPods(playerID, pos, false)
 	e.removeTallFlowerOtherHalf(pos, origBlock)
 	e.removeSmallDripleafOtherHalf(pos, origBlock)
+	e.removeBigDripleafOtherParts(pos, origBlock)
 	e.removeBedOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {
 		e.mu.Lock()
@@ -2003,6 +2010,12 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if _, waterlogged, ok := inventory.SculkVeinStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, waterlogged, ok := inventory.BigDripleafStemStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
+	if _, _, waterlogged, ok := inventory.BigDripleafHeadStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if _, _, _, waterlogged, ok := inventory.SmallDripleafStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
@@ -2059,6 +2072,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	e.removeUnsupportedCocoaPods(playerID, pos, true)
 	e.removeTallFlowerOtherHalf(pos, origBlock)
 	e.removeSmallDripleafOtherHalf(pos, origBlock)
+	e.removeBigDripleafOtherParts(pos, origBlock)
 	e.removeWoodDoorOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {
 		e.mu.Lock()
@@ -2386,6 +2400,39 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			return false
 		}
 		e.consumePlacedBlockItem(playerID, itemID)
+		return true
+	}
+	if blockID == inventory.ItemBigDripleaf || inventory.IsBigDripleaf(blockID) {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY {
+			return false
+		}
+		facing := 0
+		if decodedFacing, _, _, ok := inventory.BigDripleafHeadStateProperties(blockID); ok {
+			facing = decodedFacing
+		} else if decodedFacing, _, ok := inventory.BigDripleafStemStateProperties(blockID); ok {
+			facing = decodedFacing
+		} else {
+			e.mu.RLock()
+			yaw := float32(0)
+			if player := e.Players[playerID]; player != nil {
+				yaw = player.Yaw
+			}
+			e.mu.RUnlock()
+			facing = int(math.Round(float64(yaw)/90)) % 4
+			if facing < 0 {
+				facing += 4
+			}
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !inventory.IsReplaceableBlock(existing) || !inventory.BigDripleafCanStay(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		waterlogged := inventory.IsWaterBlock(existing)
+		state := inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltNone, waterlogged)
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemBigDripleaf)
 		return true
 	}
 	if blockID == inventory.ItemSmallDripleaf || inventory.IsSmallDripleaf(blockID) {
@@ -3632,6 +3679,19 @@ func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
 	}
 	above := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
 	flowerState := e.GetBlock(above.X, above.Y, above.Z)
+	supportState := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if inventory.IsBigDripleaf(flowerState) && !inventory.BigDripleafCanStay(supportState) && !isBigDripleafStem(supportState) {
+		_, _, wetHead, isHead := inventory.BigDripleafHeadStateProperties(flowerState)
+		_, wetStem, isStem := inventory.BigDripleafStemStateProperties(flowerState)
+		waterlogged := isHead && wetHead || isStem && wetStem
+		removedState := int32(0)
+		if waterlogged {
+			removedState = inventory.FluidBlockState(false, 0)
+		}
+		_ = e.SetBlockChecked(above.X, above.Y, above.Z, removedState)
+		e.removeBigDripleafAbove(above)
+		return 0
+	}
 	if inventory.IsSmallDripleaf(flowerState) {
 		_, _, upper, waterlogged, ok := inventory.SmallDripleafStateProperties(flowerState)
 		if ok && !upper && !inventory.SmallDripleafCanStay(e.GetBlock(pos.X, pos.Y, pos.Z), waterlogged) {
@@ -3756,6 +3816,61 @@ func (e *Engine) removeSmallDripleafOtherHalf(pos world.BlockPos, blockID int32)
 			otherState = inventory.FluidBlockState(false, 0)
 		}
 		_ = e.SetBlockChecked(otherPos.X, otherPos.Y, otherPos.Z, otherState)
+	}
+}
+
+func isBigDripleafStem(state int32) bool {
+	_, _, ok := inventory.BigDripleafStemStateProperties(state)
+	return ok
+}
+
+func bigDripleafWaterlogged(state int32) bool {
+	if _, waterlogged, ok := inventory.BigDripleafStemStateProperties(state); ok {
+		return waterlogged
+	}
+	if _, _, waterlogged, ok := inventory.BigDripleafHeadStateProperties(state); ok {
+		return waterlogged
+	}
+	return false
+}
+
+// Breaking any block in a big dripleaf column breaks the connected plant.
+func (e *Engine) removeBigDripleafOtherParts(pos world.BlockPos, brokenState int32) {
+	if !inventory.IsBigDripleaf(brokenState) || brokenState == inventory.ItemBigDripleaf {
+		return
+	}
+	for _, direction := range [...]int32{-1, 1} {
+		for y := pos.Y + direction; y >= world.MinWorldY && y <= world.MaxWorldY; y += direction {
+			partPos := world.BlockPos{X: pos.X, Y: y, Z: pos.Z}
+			state := e.GetBlock(partPos.X, partPos.Y, partPos.Z)
+			if !inventory.IsBigDripleaf(state) || state == inventory.ItemBigDripleaf {
+				break
+			}
+			replacement := int32(0)
+			if bigDripleafWaterlogged(state) {
+				replacement = inventory.FluidBlockState(false, 0)
+			}
+			if !e.SetBlockChecked(partPos.X, partPos.Y, partPos.Z, replacement) {
+				break
+			}
+		}
+	}
+}
+
+func (e *Engine) removeBigDripleafAbove(pos world.BlockPos) {
+	for y := pos.Y + 1; y <= world.MaxWorldY; y++ {
+		partPos := world.BlockPos{X: pos.X, Y: y, Z: pos.Z}
+		state := e.GetBlock(partPos.X, partPos.Y, partPos.Z)
+		if !inventory.IsBigDripleaf(state) || state == inventory.ItemBigDripleaf {
+			return
+		}
+		replacement := int32(0)
+		if bigDripleafWaterlogged(state) {
+			replacement = inventory.FluidBlockState(false, 0)
+		}
+		if !e.SetBlockChecked(partPos.X, partPos.Y, partPos.Z, replacement) {
+			return
+		}
 	}
 }
 

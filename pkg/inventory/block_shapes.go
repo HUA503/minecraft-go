@@ -198,6 +198,13 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if _, _, ok := BigDripleafStemStateProperties(blockID); ok {
+		return nil, true
+	}
+	if _, tilt, _, ok := BigDripleafHeadStateProperties(blockID); ok {
+		heights := [...]float32{1, 13.0 / 16, 7.0 / 16, 1.0 / 16}
+		return []BlockBox{{MaxX: 1, MaxY: heights[tilt], MaxZ: 1}}, true
+	}
 	if IsChorusBlock(blockID) {
 		return nil, true
 	}
@@ -561,6 +568,12 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if _, _, ok := BigDripleafStemStateProperties(blockID); ok {
+		return ItemBigDripleaf
+	}
+	if _, _, _, ok := BigDripleafHeadStateProperties(blockID); ok {
+		return ItemBigDripleaf
+	}
 	if IsSmallDripleaf(blockID) {
 		return ItemSmallDripleaf
 	}

@@ -166,6 +166,12 @@ func (a AABB) Intersects(b AABB) bool {
 // IsSolidBlock returns whether a block impedes physical player movement.
 // Air (0), liquids (8, 9, 10, 11), foliage (31, 32, 37, 38), and torches (50) are passable.
 func IsSolidBlock(blockID int32) bool {
+	if _, _, ok := inventory.BigDripleafStemStateProperties(blockID); ok {
+		return false
+	}
+	if _, tilt, _, ok := inventory.BigDripleafHeadStateProperties(blockID); ok {
+		return tilt != inventory.BigDripleafTiltFull
+	}
 	if inventory.IsChorusBlock(blockID) {
 		return false
 	}

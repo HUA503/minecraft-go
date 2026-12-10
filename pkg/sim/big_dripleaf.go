@@ -1,0 +1,130 @@
+package sim
+
+import (
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+// UseBoneMealOnDripleaf grows a small dripleaf into a 2–5 block tall big
+// dripleaf, or grows an existing big dripleaf by one stem block.
+func (e *Engine) UseBoneMealOnDripleaf(playerID int32, pos world.BlockPos) ([]world.BlockPos, bool) {
+	if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return nil, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil || e.CurrentDimension != 0 || e.World[pos.ToChunkPos()] == nil {
+		return nil, false
+	}
+	slot := player.Inventory.SelectedHotbar
+	if slot < 0 || slot >= len(player.Inventory.Slots) {
+		return nil, false
+	}
+	selected := &player.Inventory.Slots[slot]
+	if selected.ItemID != inventory.ItemBoneMeal || (player.GameMode != 1 && selected.Count < 1) {
+		return nil, false
+	}
+	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	if _, _, _, _, small := inventory.SmallDripleafStateProperties(state); small {
+		return e.growSmallDripleafLocked(player, selected, pos, state)
+	}
+	if _, _, _, head := inventory.BigDripleafHeadStateProperties(state); head {
+		return e.growBigDripleafLocked(player, selected, pos, state)
+	}
+	return nil, false
+}
+
+func (e *Engine) growSmallDripleafLocked(player *PlayerEntity, selected *inventory.ItemStack, target world.BlockPos, raw int32) ([]world.BlockPos, bool) {
+	_, facing, upper, _, ok := inventory.SmallDripleafStateProperties(raw)
+	if !ok {
+		return nil, false
+	}
+	lower := target
+	if upper {
+		lower.Y--
+	}
+	if lower.Y <= world.MinWorldY || lower.Y+1 > world.MaxWorldY || e.World[lower.ToChunkPos()] == nil {
+		return nil, false
+	}
+	_, lowerFacing, lowerUpper, lowerWet, lowerOK := inventory.SmallDripleafStateProperties(e.getBlockLocked(lower.X, lower.Y, lower.Z))
+	_, upperFacing, upperHalf, _, upperOK := inventory.SmallDripleafStateProperties(e.getBlockLocked(lower.X, lower.Y+1, lower.Z))
+	if !lowerOK || !upperOK || lowerUpper || !upperHalf || lowerFacing != facing || upperFacing != facing ||
+		!inventory.SmallDripleafCanStay(e.getBlockLocked(lower.X, lower.Y-1, lower.Z), lowerWet) {
+		return nil, false
+	}
+	height := 2 + int(e.nextRandomTickValueLocked()%4)
+	maxHeight := int(world.MaxWorldY - lower.Y + 1)
+	if height > maxHeight {
+		height = maxHeight
+	}
+	for height > 0 {
+		fits := true
+		for dy := int32(0); dy < int32(height); dy++ {
+			block := e.getBlockLocked(lower.X, lower.Y+dy, lower.Z)
+			if dy < 2 && inventory.IsSmallDripleaf(block) {
+				continue
+			}
+			if !inventory.IsReplaceableBlock(block) {
+				fits = false
+				break
+			}
+		}
+		if fits {
+			break
+		}
+		height--
+	}
+	if height < 2 {
+		return nil, false
+	}
+	changed := make([]world.BlockPos, 0, height+2)
+	for dy := int32(0); dy < int32(height); dy++ {
+		blockPos := world.BlockPos{X: lower.X, Y: lower.Y + dy, Z: lower.Z}
+		old := e.getBlockLocked(blockPos.X, blockPos.Y, blockPos.Z)
+		waterlogged := inventory.IsWaterBlock(old)
+		if _, _, _, plantWaterlogged, plantState := inventory.SmallDripleafStateProperties(old); plantState {
+			waterlogged = plantWaterlogged
+		}
+		if dy == 0 || dy < int32(height)-1 {
+			e.setBlockLocked(blockPos.X, blockPos.Y, blockPos.Z, inventory.BigDripleafStemBlockState(facing, waterlogged))
+		} else {
+			e.setBlockLocked(blockPos.X, blockPos.Y, blockPos.Z, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltNone, waterlogged))
+		}
+		changed = append(changed, blockPos)
+	}
+	if player.GameMode != 1 {
+		consumeBoneMeal(selected)
+	}
+	return changed, true
+}
+
+func (e *Engine) growBigDripleafLocked(player *PlayerEntity, selected *inventory.ItemStack, head world.BlockPos, state int32) ([]world.BlockPos, bool) {
+	facing, tilt, waterlogged, ok := inventory.BigDripleafHeadStateProperties(state)
+	if !ok || tilt != inventory.BigDripleafTiltNone || head.Y >= world.MaxWorldY {
+		return nil, false
+	}
+	above := world.BlockPos{X: head.X, Y: head.Y + 1, Z: head.Z}
+	if !world.ValidBlockCoordinates(above.X, above.Y, above.Z) || e.World[above.ToChunkPos()] == nil {
+		return nil, false
+	}
+	replaced := e.getBlockLocked(above.X, above.Y, above.Z)
+	if !inventory.IsReplaceableBlock(replaced) {
+		return nil, false
+	}
+	stemState := inventory.BigDripleafStemBlockState(facing, waterlogged)
+	headState := inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltNone, inventory.IsWaterBlock(replaced))
+	e.setBlockLocked(head.X, head.Y, head.Z, stemState)
+	e.setBlockLocked(above.X, above.Y, above.Z, headState)
+	if player.GameMode != 1 {
+		consumeBoneMeal(selected)
+	}
+	return []world.BlockPos{head, above}, true
+}
+
+func consumeBoneMeal(selected *inventory.ItemStack) {
+	selected.Count--
+	if selected.Count <= 0 {
+		*selected = inventory.ItemStack{}
+	}
+}
