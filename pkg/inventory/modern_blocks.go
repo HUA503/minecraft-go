@@ -79,6 +79,7 @@ const (
 	ItemEndRod                int32 = 16521
 	ItemGlowLichen            int32 = 16522
 	ItemSculkVein             int32 = 16550
+	ItemSculk                 int32 = 16551
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
 	ItemWeepingVines          int32 = 16528
@@ -285,6 +286,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:glow_lichen"] = "发光地衣"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSculkVein, Name: "minecraft:sculk_vein", TextureTop: "sculk_vein", TextureBottom: "sculk_vein", TextureSide: "sculk_vein", TextureItem: "sculk_vein", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true})
 	extendedBlockDisplayNames["minecraft:sculk_vein"] = "幽匿脉络"
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSculk, Name: "minecraft:sculk", TextureTop: "sculk", TextureBottom: "sculk", TextureSide: "sculk", TextureItem: "sculk", Category: CreativeNatural, Hardness: 0.6, HarvestTool: ToolHoe, DropsNothing: true})
+	extendedBlockDisplayNames["minecraft:sculk"] = "幽匿块"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSnowLayer, Name: "minecraft:snow", TextureTop: "snow", TextureBottom: "snow", TextureSide: "snow", TextureItem: "snow", Category: CreativeNatural, Hardness: 0.1, HarvestTool: ToolShovel, DropsNothing: true})
 	extendedBlockDisplayNames["minecraft:snow"] = "雪"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemVines, Name: "minecraft:vine", TextureTop: "vine", TextureBottom: "vine", TextureSide: "vine", TextureItem: "vine", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true, DropsOnlyWithShears: true})

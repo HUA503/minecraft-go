@@ -1253,6 +1253,35 @@ func TestSculkVeinStatesSurviveRegionSaveAndReload(t *testing.T) {
 	}
 }
 
+func TestSculkBlockSurvivesRegionSaveAndReload(t *testing.T) {
+	dir := t.TempDir()
+	manager, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatalf("create save manager: %v", err)
+	}
+	chunk := NewChunk(ChunkPos{})
+	chunk.SetBlock(6, 64, 9, inventory.ItemSculk)
+	if err := manager.SaveChunk(chunk); err != nil {
+		t.Fatalf("save chunk: %v", err)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatalf("close initial save manager: %v", err)
+	}
+
+	reopened, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatalf("reopen save manager: %v", err)
+	}
+	defer reopened.Close()
+	loaded, err := reopened.LoadChunk(ChunkPos{})
+	if err != nil {
+		t.Fatalf("reload chunk: %v", err)
+	}
+	if got := loaded.GetBlock(6, 64, 9); got != inventory.ItemSculk {
+		t.Fatalf("sculk reloaded as %d, want %d", got, inventory.ItemSculk)
+	}
+}
+
 func TestRegionInPlaceOverwriteNoBloat(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "region_bloat_test")
 	if err != nil {
