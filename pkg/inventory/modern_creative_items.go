@@ -12,6 +12,7 @@ type ModernCreativeItemDefinition struct {
 }
 
 const (
+	ItemRedstoneTorch          int32 = 16618
 	ItemFrame                  int32 = 16600
 	ItemGlowItemFrame          int32 = 16601
 	ItemAmethystShard          int32 = 16000
@@ -196,6 +197,7 @@ const (
 )
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
+	{ItemRedstoneTorch, "minecraft:redstone_torch", "红石火把", "redstone_torch", CreativeRedstone, 64},
 	{ItemBamboo, "minecraft:bamboo", "竹子", "bamboo", CreativeNatural, 64},
 	{ItemFrame, "minecraft:item_frame", "物品展示框", "item_frame", CreativeFunctional, 64},
 	{ItemGlowItemFrame, "minecraft:glow_item_frame", "荧光物品展示框", "glow_item_frame", CreativeFunctional, 64},

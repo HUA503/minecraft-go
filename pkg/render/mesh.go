@@ -1150,12 +1150,12 @@ func addCrossedQuads(mesh *Mesh, x, y, z int32, blockID int32) {
 	baseIdx := uint32(len(mesh.Vertices))
 
 	lightMult := float32(1.0)
-	if blockID != 50 {
+	if !inventory.IsTorch(blockID) {
 		lightMult = 0.95
 	}
 
 	var x0, z0, x1, z1, yTop float32
-	if blockID == 50 {
+	if inventory.IsTorch(blockID) {
 		// Torches are slightly narrower/tighter footprint in block center
 		x0, z0 = fx+0.15, fz+0.15
 		x1, z1 = fx+0.85, fz+0.85

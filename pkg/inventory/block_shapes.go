@@ -568,6 +568,12 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if blockID == 75 { // Both lit and unlit states drop the redstone torch item.
+		return ItemRedstoneTorch
+	}
+	if blockID == 76 {
+		return ItemRedstoneTorch
+	}
 	if IsCaveVines(blockID) {
 		return ItemGlowBerries
 	}

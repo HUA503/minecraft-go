@@ -213,6 +213,11 @@ func (cm *CraftingManager) registerDefaults() {
 		Pattern: []int32{ItemCoal, ItemStick},
 		Output:  ItemStack{ItemID: ItemTorch, Count: 4},
 	})
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 1, Height: 2,
+		Pattern: []int32{331, ItemStick}, // Redstone dust over a stick.
+		Output:  ItemStack{ItemID: ItemRedstoneTorch, Count: 1},
+	})
 
 	// 9. Swords (1x3: 2 material over 1 stick)
 	cm.Recipes = append(cm.Recipes,

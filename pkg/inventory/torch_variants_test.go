@@ -2,7 +2,7 @@ package inventory
 
 import "testing"
 
-func TestTorchVariantsHaveFunctionalCreativeEntriesAndBlockBehavior(t *testing.T) {
+func TestTorchVariantsHaveCreativeEntriesAndBlockBehavior(t *testing.T) {
 	want := map[string]struct {
 		id      int32
 		texture string
@@ -21,5 +21,19 @@ func TestTorchVariantsHaveFunctionalCreativeEntriesAndBlockBehavior(t *testing.T
 		if got := SearchCreativeCatalog(CreativeFunctional, name); len(got) != 1 || got[0].ID != expected.id {
 			t.Errorf("functional catalog lookup for %s = %#v", name, got)
 		}
+	}
+	item, ok := ModernCreativeItemByID(ItemRedstoneTorch)
+	if !ok || item.Name != "minecraft:redstone_torch" || item.Texture != "redstone_torch" || item.Category != CreativeRedstone || !IsPlaceableBlock(ItemRedstoneTorch) || !IsTorch(ItemRedstoneTorch) {
+		t.Fatalf("redstone torch item definition=%+v present=%v placeable=%v", item, ok, IsPlaceableBlock(ItemRedstoneTorch))
+	}
+	if BlockItemForState(75) != ItemRedstoneTorch || BlockItemForState(76) != ItemRedstoneTorch {
+		t.Fatal("lit and unlit redstone torch states do not map back to the item")
+	}
+	if got := SearchCreativeCatalog(CreativeRedstone, "minecraft:redstone_torch"); len(got) != 1 || got[0].ID != ItemRedstoneTorch {
+		t.Fatalf("redstone tab lookup = %#v", got)
+	}
+	crafted, ok := NewCraftingManager().MatchCrafting([]int32{331, ItemAir, ItemStick, ItemAir}, 2)
+	if !ok || crafted != (ItemStack{ItemID: ItemRedstoneTorch, Count: 1}) {
+		t.Fatalf("redstone torch recipe = %+v, matched=%v", crafted, ok)
 	}
 }

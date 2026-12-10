@@ -1294,6 +1294,8 @@ func initOfficialBlockTextures() {
 	loadBlock(46, "tnt_top", "tnt_bottom", "tnt_side")
 	loadSingle(49, "obsidian")
 	loadSingle(50, "torch")
+	loadSingle(75, "redstone_torch_off")
+	loadSingle(76, "redstone_torch")
 	loadSingle(56, "diamond_ore")
 	loadSingle(57, "diamond_block")
 	loadBlock(58, "crafting_table_top", "oak_planks", "crafting_table_side")

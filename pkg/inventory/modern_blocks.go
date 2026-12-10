@@ -1658,6 +1658,12 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if blockID == 75 { // Unlit redstone torch block state.
+		return 75
+	}
+	if blockID == 76 {
+		return 76
+	}
 	if head, berries, ok := CaveVinesStateProperties(blockID); ok {
 		if head {
 			if berries {
@@ -1904,7 +1910,7 @@ func IsCocoaSupportBlock(state int32) bool {
 
 // IsTorch reports whether a runtime ID uses the crossed-plane torch model.
 func IsTorch(runtimeID int32) bool {
-	return runtimeID == ItemTorch || runtimeID == ItemSoulTorch || runtimeID == ItemCopperTorch
+	return runtimeID == ItemTorch || runtimeID == ItemSoulTorch || runtimeID == ItemCopperTorch || runtimeID == ItemRedstoneTorch || runtimeID == 75 || runtimeID == 76
 }
 
 func IsFlowerPlantBlock(blockID int32) bool {

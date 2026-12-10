@@ -1776,6 +1776,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.spawnItemDropLocked(flower, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
+	if torch := e.removeUnsupportedTorchAbove(pos); torch != 0 {
+		e.mu.Lock()
+		e.spawnItemDropLocked(torch, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1.1, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
 	e.removeUnsupportedFarmlandAbove(playerID, pos, false)
 	e.removeUnsupportedCropAbove(playerID, pos, false)
 	e.revertUnsupportedDirtPath(pos)
@@ -2108,6 +2113,11 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		e.giveItemOrDropLocked(playerID, flower, 1, pos)
 		e.mu.Unlock()
 	}
+	if torch := e.removeUnsupportedTorchAbove(pos); torch != 0 {
+		e.mu.Lock()
+		e.giveItemOrDropLocked(playerID, torch, 1, pos)
+		e.mu.Unlock()
+	}
 	e.removeUnsupportedFarmlandAbove(playerID, pos, true)
 	e.removeUnsupportedCropAbove(playerID, pos, true)
 	e.revertUnsupportedDirtPath(pos)
@@ -2381,6 +2391,9 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if blockID == inventory.ItemRedstoneTorch {
+		blockID = 76 // Store the vanilla lit block state; inventory retains its item runtime ID.
+	}
 	if blockID == inventory.ItemGlowBerries {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
 			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y+1, pos.Z)) {
@@ -3815,6 +3828,18 @@ func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
 		return flowerItem
 	}
 	return 0
+}
+
+func (e *Engine) removeUnsupportedTorchAbove(pos world.BlockPos) int32 {
+	if pos.Y >= world.MaxWorldY || IsSolidBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+		return 0
+	}
+	above := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+	state := e.GetBlock(above.X, above.Y, above.Z)
+	if !inventory.IsTorch(state) || !e.SetBlockChecked(above.X, above.Y, above.Z, inventory.ItemAir) {
+		return 0
+	}
+	return inventory.BlockItemForState(state)
 }
 
 func (e *Engine) removeUnsupportedCeilingPlantBelow(pos world.BlockPos) int32 {

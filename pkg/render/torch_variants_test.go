@@ -11,6 +11,7 @@ func TestTorchVariantsUseOfficialTexturesAndCrossedMesh(t *testing.T) {
 		id      int32
 		texture string
 	}{
+		{inventory.ItemRedstoneTorch, "redstone_torch"},
 		{inventory.ItemSoulTorch, "soul_torch"},
 		{inventory.ItemCopperTorch, "copper_torch"},
 	} {
@@ -22,6 +23,14 @@ func TestTorchVariantsUseOfficialTexturesAndCrossedMesh(t *testing.T) {
 		}
 		if _, ok := GetOfficialItemSprite(item.id); !ok {
 			t.Errorf("official torch inventory sprite %q is unavailable", item.texture)
+		}
+	}
+	if _, ok := GetOfficialTexture("block", "redstone_torch_off"); !ok || Textures[75] == nil {
+		t.Fatal("unlit redstone torch state has no official block texture")
+	}
+	for state, wantTexture := range map[int32]int32{75: 75, 76: 76} {
+		if got := inventory.BlockTextureForState(state); got != wantTexture || Textures[got] == nil {
+			t.Errorf("redstone torch state %d resolves to texture %d, want loaded texture %d", state, got, wantTexture)
 		}
 	}
 }
