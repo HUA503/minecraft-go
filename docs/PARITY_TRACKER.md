@@ -1,6 +1,8 @@
-# Java 26.3 parity tracker
+# Minecraft Java 26.4 parity tracker
 
 Last catalog audit: 2026-12-10 against the project's `vanillaCreativeTabOrder`; vanilla source/assets snapshot last checked 2026-12-03.
+
+Java 26.4 shipped on 2026-12-08. The tab ordering and broad catalog audit below are still based on the project's Java 26.3 reference snapshot; this tracker records incremental 26.4 additions and does not claim full 26.4 parity. This batch adds the official `chiseled_soulshale` block texture and a placeable, saveable Creative Blocks entry. The other 26.4 content families still missing include Ice Caves and its generation, Ice Crystals, Icicles and their growth/fall behavior, Brittle Ice, the new packed-ice/snow/calcite construction families, Frostbite mobs and freezing effects, the Cold Sulfur Cube archetype, the Flurry music disc/playlist, and the new advancement.
 
 ## Current batch
 

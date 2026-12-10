@@ -84,6 +84,7 @@ const (
 	ItemSculkShrieker         int32 = 16553
 	ItemSculkSensor           int32 = 16554
 	ItemCalibratedSculkSensor int32 = 16555
+	ItemChiseledSoulshale     int32 = 16603
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
 	ItemWeepingVines          int32 = 16528
@@ -165,6 +166,14 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		{RuntimeID: 10100, Name: "minecraft:red_shrub", TextureTop: "red_shrub", TextureBottom: "red_shrub", TextureSide: "red_shrub", Category: CreativeNatural, Hardness: 0.1, DropRuntimeID: 10100},
 	}
 	definitions = append(definitions, modernFullCubeDefinitions()...)
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemChiseledSoulshale, Name: "minecraft:chiseled_soulshale",
+		TextureTop: "chiseled_soulshale", TextureBottom: "chiseled_soulshale",
+		TextureSide: "chiseled_soulshale", TextureItem: "chiseled_soulshale",
+		Category: CreativeBlocks, Hardness: 1.5, HarvestTool: ToolPickaxe,
+		RequiresHarvestTool: true, DropRuntimeID: ItemChiseledSoulshale,
+	})
+	extendedBlockDisplayNames["minecraft:chiseled_soulshale"] = "雕纹灵魂页岩"
 	definitions = append(definitions, strawBedBlockDefinition())
 	definitions = append(definitions, coloredBedBlockDefinitions()...)
 	definitions = append(definitions, woodCubeDefinitions()...)
@@ -1941,6 +1950,7 @@ func ExtendedBlockItemTextureName(runtimeID int32) string {
 }
 
 var extendedBlockDisplayNames = map[string]string{
+	"minecraft:chiseled_soulshale":      "雕纹灵魂页岩",
 	"minecraft:trial_spawner":           "试炼刷怪笼",
 	"minecraft:creaking_heart":          "嘎枝之心",
 	"minecraft:spruce_slab":             "云杉木台阶",

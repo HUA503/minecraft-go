@@ -227,6 +227,7 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:cobbled_deepslate_slab",
 		"minecraft:cobbled_deepslate_wall",
 		"minecraft:chiseled_deepslate",
+		"minecraft:chiseled_soulshale",
 		"minecraft:polished_deepslate",
 		"minecraft:polished_deepslate_stairs",
 		"minecraft:polished_deepslate_slab",
