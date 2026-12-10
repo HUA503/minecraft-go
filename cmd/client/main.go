@@ -6775,8 +6775,8 @@ func writeCrashLog(contents string) {
 		log.Printf("[Client] Could not write crash log %q: %v", logPath, err)
 		return
 	}
-	_, writeErr := fmt.Fprintf(file, "\n===== %s =====\nBuild: %s\n%s\n",
-		time.Now().Format(time.RFC3339Nano), clientBuildFingerprint(), contents)
+	_, writeErr := fmt.Fprintf(file, "\n===== %s =====\nProcess: pid=%d\nBuild: %s\n%s\n",
+		time.Now().Format(time.RFC3339Nano), os.Getpid(), clientBuildFingerprint(), contents)
 	closeErr := file.Close()
 	if writeErr != nil || closeErr != nil {
 		if writeErr != nil {

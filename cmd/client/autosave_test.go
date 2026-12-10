@@ -30,7 +30,7 @@ func TestRuntimeFatalCrashOutputIsPersisted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read persisted runtime crash output: %v; child output: %s", err, output)
 	}
-	for _, want := range []string{"CLIENT STARTUP", "Build: go=", "revision=", "modified=", "runtime crash output probe"} {
+	for _, want := range []string{"CLIENT STARTUP", "Process: pid=", "Build: go=", "revision=", "modified=", "runtime crash output probe"} {
 		if !strings.Contains(string(contents), want) {
 			t.Fatalf("crash log missing %q: %s; child output: %s", want, contents, output)
 		}
@@ -88,6 +88,9 @@ func TestNormalClientExitWritesCrashLogMarker(t *testing.T) {
 	}
 	if !strings.Contains(string(contents), "CLIENT SHUTDOWN (normal)") {
 		t.Fatalf("crash log missing normal shutdown marker: %s", contents)
+	}
+	if !strings.Contains(string(contents), "Process: pid=") {
+		t.Fatalf("crash log entry is missing process identity: %s", contents)
 	}
 }
 
