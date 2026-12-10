@@ -1070,6 +1070,9 @@ func (cm *CraftingManager) MatchCraftingStacksWithRemainders(grid []ItemStack, g
 	if cm == nil || (gridSize != 2 && gridSize != 3) || len(grid) != gridSize*gridSize {
 		return ItemStack{}, nil, false
 	}
+	if output, remainders, ok := matchSuspiciousStew(grid); ok {
+		return output, remainders, true
+	}
 	var bundleIndex, dyeIndex = -1, -1
 	occupied := 0
 	for index, stack := range grid {
@@ -1108,6 +1111,44 @@ func (cm *CraftingManager) MatchCraftingStacksWithRemainders(grid []ItemStack, g
 		}
 	}
 	return cm.MatchCraftingWithRemainders(ids, gridSize)
+}
+
+func matchSuspiciousStew(grid []ItemStack) (ItemStack, []int32, bool) {
+	if len(grid) != 4 {
+		return ItemStack{}, nil, false
+	}
+	mushrooms, bowls, flowerID := 0, 0, int32(0)
+	remainders := make([]int32, len(grid))
+	for index, stack := range grid {
+		if stack.IsEmpty() {
+			continue
+		}
+		if stack.Count < 1 {
+			return ItemStack{}, nil, false
+		}
+		switch stack.ItemID {
+		case ItemBrownMushroom, ItemRedMushroom:
+			mushrooms++
+		case ItemModernBowl:
+			bowls++
+			remainders[index] = ItemModernBowl
+		default:
+			if flowerID != 0 || !isSuspiciousStewFlower(stack.ItemID) {
+				return ItemStack{}, nil, false
+			}
+			flowerID = stack.ItemID
+		}
+	}
+	if mushrooms != 2 || bowls != 1 || flowerID == 0 {
+		return ItemStack{}, nil, false
+	}
+	return ItemStack{ItemID: ItemSuspiciousStew, Count: 1, Damage: int(flowerID)}, remainders, true
+}
+
+func isSuspiciousStewFlower(itemID int32) bool {
+	return itemID >= FirstSmallFlower && itemID <= LastSmallFlower ||
+		itemID == ItemDandelion || itemID == ItemPoppy || itemID == ItemWitherRose ||
+		itemID == ItemTorchflower || itemID == ItemClosedEyeblossom || itemID == ItemOpenEyeblossom
 }
 
 func dyeBundleItemID(dyeID int32) int32 {

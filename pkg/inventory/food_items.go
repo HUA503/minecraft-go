@@ -44,8 +44,6 @@ const (
 	ItemRabbitStew
 	ItemMilkBucket
 	ItemHoneyBottle
-	// ItemSuspiciousStew is reserved for the vanilla balanced-diet criterion.
-	// The item is not yet exposed in the creative catalog or consumable in-game.
 	ItemSuspiciousStew
 )
 
@@ -79,6 +77,7 @@ var java263FoodItems = [...]FoodItemDefinition{
 	{ItemCake, "minecraft:cake", "蛋糕", "cake", 0, 0, 1, 0, false},
 	{ItemPumpkinPie, "minecraft:pumpkin_pie", "南瓜派", "pumpkin_pie", 8, 4.8, 64, 0, false},
 	{ItemMushroomStew, "minecraft:mushroom_stew", "蘑菇煲", "mushroom_stew", 6, 7.2, 1, 281, false},
+	{ItemSuspiciousStew, "minecraft:suspicious_stew", "迷魂汤", "suspicious_stew", 6, 7.2, 1, 281, true},
 	{ItemBeetrootSoup, "minecraft:beetroot_soup", "甜菜汤", "beetroot_soup", 6, 7.2, 1, 281, false},
 	{ItemRabbitStew, "minecraft:rabbit_stew", "兔肉煲", "rabbit_stew", 10, 12.0, 1, 281, false},
 	{ItemMilkBucket, "minecraft:milk_bucket", "奶桶", "milk_bucket", 0, 0, 1, 325, true},

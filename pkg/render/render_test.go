@@ -1481,8 +1481,8 @@ func TestCrossedQuadsFoliageUprightOrientation(t *testing.T) {
 
 func TestJava263FoodTabItemsHaveOfficialSprites(t *testing.T) {
 	items := inventory.CreativeCatalog(inventory.CreativeFood)
-	if len(items) != 42 {
-		t.Fatalf("creative food tab has %d entries, want 42", len(items))
+	if len(items) != 43 {
+		t.Fatalf("creative food tab has %d entries, want 43", len(items))
 	}
 	for _, item := range items {
 		textureName := GetOfficialItemTextureName(item.ID)

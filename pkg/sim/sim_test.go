@@ -1738,6 +1738,40 @@ func TestModernFoodStatusEffectsAndMilkClear(t *testing.T) {
 	}
 }
 
+func TestSuspiciousStewConsumptionUsesFlowerEffect(t *testing.T) {
+	eng := NewEngine()
+	player := eng.AddPlayer("StewTester", [16]byte{19}, Vec3{X: 8, Y: 64, Z: 8})
+	player.Hunger = 10
+	player.Inventory.Slots[0] = inventory.ItemStack{
+		ItemID: inventory.ItemSuspiciousStew, Count: 1, Damage: int(inventory.FirstSmallFlower + 1),
+	}
+	if ok, hunger := eng.ConsumeFood(player.ID, 0); !ok || hunger != 16 {
+		t.Fatalf("suspicious stew consume = (%v, %d), want (true, 16)", ok, hunger)
+	}
+	if got := player.Inventory.Slots[0]; got.ItemID != inventory.ItemModernBowl || got.Count != 1 {
+		t.Fatalf("suspicious stew did not return its bowl: %+v", got)
+	}
+	index := activeEffectIndex(player, inventory.EffectFireResistance)
+	if index < 0 || player.ActiveEffects[index].DurationTicks != 80 {
+		t.Fatalf("allium stew effect = %+v, want fire resistance for 80 ticks", player.ActiveEffects[:player.EffectCount])
+	}
+
+	player.Hunger = 5
+	player.Saturation = 0
+	player.Inventory.Slots[1] = inventory.ItemStack{
+		ItemID: inventory.ItemSuspiciousStew, Count: 1, Damage: int(inventory.FirstSmallFlower),
+	}
+	if ok, _ := eng.ConsumeFood(player.ID, 1); !ok || activeEffectIndex(player, inventory.EffectSaturation) < 0 {
+		t.Fatal("blue-orchid stew did not apply saturation")
+	}
+	for range 7 {
+		eng.Tick()
+	}
+	if player.Hunger <= 11 || player.Saturation <= 7 {
+		t.Fatalf("saturation effect did not restore food over its duration: hunger=%d saturation=%v", player.Hunger, player.Saturation)
+	}
+}
+
 func TestMobWanderingAndObstacleJump(t *testing.T) {
 	eng := NewEngine()
 	// Place flat floor at Y=64, with 1-block step at X=6, Y=65, Z=5

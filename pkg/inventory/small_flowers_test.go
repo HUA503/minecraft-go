@@ -65,6 +65,62 @@ func TestMushroomStewRecipe(t *testing.T) {
 	}
 }
 
+func TestSuspiciousStewRecipesRetainFlowerAndReturnBowl(t *testing.T) {
+	manager := NewCraftingManager()
+	flowers := []int32{
+		FirstSmallFlower, FirstSmallFlower + 1, FirstSmallFlower + 2, FirstSmallFlower + 3,
+		FirstSmallFlower + 4, FirstSmallFlower + 5, FirstSmallFlower + 6, FirstSmallFlower + 7,
+		FirstSmallFlower + 8, FirstSmallFlower + 9, ItemDandelion, ItemPoppy, ItemWitherRose,
+		ItemTorchflower, ItemClosedEyeblossom, ItemOpenEyeblossom,
+	}
+	for _, flower := range flowers {
+		grid := []ItemStack{
+			{ItemID: ItemBrownMushroom, Count: 1},
+			{ItemID: ItemModernBowl, Count: 1},
+			{ItemID: flower, Count: 1},
+			{ItemID: ItemRedMushroom, Count: 1},
+		}
+		got, remainders, ok := manager.MatchCraftingStacksWithRemainders(grid, 2)
+		if !ok || got != (ItemStack{ItemID: ItemSuspiciousStew, Count: 1, Damage: int(flower)}) {
+			t.Errorf("suspicious stew with flower %d = %+v, matched=%v", flower, got, ok)
+			continue
+		}
+		if len(remainders) != len(grid) || remainders[1] != ItemModernBowl {
+			t.Errorf("suspicious stew flower %d remainders = %v, want bowl in slot 1", flower, remainders)
+		}
+	}
+	if _, _, ok := manager.MatchCraftingStacksWithRemainders([]ItemStack{
+		{ItemID: ItemShelfMushroom, Count: 1}, {ItemID: ItemModernBowl, Count: 1},
+		{ItemID: FirstSmallFlower, Count: 1}, {ItemID: ItemRedMushroom, Count: 1},
+	}, 2); ok {
+		t.Fatal("shelf mushroom should not match the suspicious stew recipe")
+	}
+}
+
+func TestSuspiciousStewFoodAndFlowerEffects(t *testing.T) {
+	definition, ok := FoodItemByID(ItemSuspiciousStew)
+	if !ok || definition.Hunger != 6 || definition.Saturation != 7.2 || definition.MaxStack != 1 ||
+		definition.RemainderItemID != ItemModernBowl || !definition.AlwaysEdible {
+		t.Fatalf("suspicious stew definition = %+v, %v", definition, ok)
+	}
+	if !IsFood(ItemSuspiciousStew) || GetMaxStackSize(ItemSuspiciousStew) != 1 {
+		t.Fatal("suspicious stew is not registered as a non-stackable food")
+	}
+	for _, tc := range []struct {
+		flower int32
+		id     string
+		ticks  int
+	}{{FirstSmallFlower + 1, EffectFireResistance, 80}, {FirstSmallFlower + 2, EffectBlindness, 160},
+		{FirstSmallFlower + 8, EffectJumpBoost, 120}, {ItemPoppy, EffectNightVision, 100},
+		{ItemClosedEyeblossom, EffectNausea, 140}, {ItemOpenEyeblossom, EffectBlindness, 160},
+		{ItemWitherRose, EffectWither, 160}} {
+		effects := SuspiciousStewEffects(int(tc.flower))
+		if len(effects) != 1 || effects[0].ID != tc.id || effects[0].DurationTicks != tc.ticks {
+			t.Errorf("flower %d effects = %+v, want %s for %d ticks", tc.flower, effects, tc.id, tc.ticks)
+		}
+	}
+}
+
 func TestSmallFlowerSoilWhitelist(t *testing.T) {
 	for _, block := range []int32{ItemGrass, ItemDirt, 14205, 14206} { // grass, dirt, podzol, mycelium
 		if !IsFlowerSoilBlock(block) {

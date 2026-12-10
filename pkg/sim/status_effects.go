@@ -139,6 +139,11 @@ func (e *Engine) tickPlayerStatusEffectsLocked(player *PlayerEntity) {
 		effect.DurationTicks--
 		interval := 0
 		switch effect.ID {
+		case inventory.EffectSaturation:
+			if player.GameMode != 1 {
+				player.Hunger = min(20, player.Hunger+1)
+				player.Saturation = min(float32(player.Hunger), player.Saturation+2)
+			}
 		case inventory.EffectHunger:
 			if player.GameMode != 1 {
 				player.Exhaustion += 0.005 * float32(effect.Amplifier+1)

@@ -5502,6 +5502,9 @@ func (e *Engine) ConsumeFood(playerID int32, slotIdx int) (bool, int) {
 	if !isFood {
 		return false, 0
 	}
+	if slot.ItemID == inventory.ItemSuspiciousStew {
+		food.Effects = inventory.SuspiciousStewEffects(slot.Damage)
+	}
 	consumedItemID := slot.ItemID
 	if p.Hunger >= 20 && !food.AlwaysEdible {
 		return false, 0 // Full stomach

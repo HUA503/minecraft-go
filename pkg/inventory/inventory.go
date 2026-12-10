@@ -250,6 +250,11 @@ const (
 	EffectFireResistance = "minecraft:fire_resistance"
 	EffectAbsorption     = "minecraft:absorption"
 	EffectNausea         = "minecraft:nausea"
+	EffectBlindness      = "minecraft:blindness"
+	EffectSaturation     = "minecraft:saturation"
+	EffectJumpBoost      = "minecraft:jump_boost"
+	EffectNightVision    = "minecraft:night_vision"
+	EffectWeakness       = "minecraft:weakness"
 )
 
 // FoodRegistry defines vanilla Minecraft Java food nutrition and saturation parameters.
@@ -315,6 +320,43 @@ func init() {
 func IsFood(itemID int32) bool {
 	_, ok := FoodRegistry[itemID]
 	return ok
+}
+
+// SuspiciousStewEffects returns the vanilla status effect associated with the
+// small flower stored in an ItemSuspiciousStew stack's Damage field.
+func SuspiciousStewEffects(flowerID int) []FoodStatusEffect {
+	var id string
+	duration := 0
+	switch int32(flowerID) {
+	case FirstSmallFlower: // blue orchid
+		id, duration = EffectSaturation, 7
+	case FirstSmallFlower + 1: // allium
+		id, duration = EffectFireResistance, 80
+	case FirstSmallFlower + 2: // azure bluet
+		id, duration = EffectBlindness, 160
+	case FirstSmallFlower + 3, FirstSmallFlower + 4, FirstSmallFlower + 5, FirstSmallFlower + 6: // tulips
+		id, duration = EffectWeakness, 180
+	case FirstSmallFlower + 7: // oxeye daisy
+		id, duration = EffectRegeneration, 160
+	case FirstSmallFlower + 8: // cornflower
+		id, duration = EffectJumpBoost, 120
+	case FirstSmallFlower + 9: // lily of the valley
+		id, duration = EffectPoison, 240
+	case ItemDandelion:
+		id, duration = EffectSaturation, 7
+	case ItemPoppy, ItemTorchflower:
+		id, duration = EffectNightVision, 100
+	case ItemWitherRose:
+		id, duration = EffectWither, 160
+	case ItemClosedEyeblossom:
+		id, duration = EffectNausea, 140
+	case ItemOpenEyeblossom:
+		id, duration = EffectBlindness, 160
+	}
+	if id == "" {
+		return nil
+	}
+	return []FoodStatusEffect{{ID: id, DurationTicks: duration}}
 }
 
 // ItemStack represents a stack of items in an inventory slot.
