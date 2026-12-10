@@ -107,3 +107,40 @@ func TestMalformedMobEntityDoesNotPartiallyRestoreChunkMobs(t *testing.T) {
 		t.Fatalf("partially restored mobs from rejected chunk: %+v", engine.Mobs)
 	}
 }
+
+func TestKilledMobDoesNotReappearAfterChunkSaveAndReload(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("set storage: %v", err)
+	}
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	mob := engine.SpawnMob(MobCow, Vec3{X: 1.5, Y: 65, Z: 1.5})
+	if mob == nil {
+		t.Fatal("failed to spawn cow")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save living mob: %v", err)
+	}
+	if _, killed := engine.DamageMob(mob.ID, 100); !killed {
+		t.Fatal("cow was not killed")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save mob death: %v", err)
+	}
+	if err := engine.UnloadChunk(chunk.Pos); err != nil {
+		t.Fatalf("unload mob chunk: %v", err)
+	}
+	if _, err := engine.GetChunkInDimensionWithError(0, chunk.Pos); err != nil {
+		t.Fatalf("reload mob chunk: %v", err)
+	}
+	if mobs := engine.GetMobs(); len(mobs) != 0 {
+		t.Fatalf("killed mob reappeared after reload: %+v", mobs)
+	}
+}
