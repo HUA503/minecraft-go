@@ -3153,12 +3153,17 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	// mode does not consume items).
 	e.consumePlacedBlockItem(playerID, inventory.BlockItemForState(blockID))
 
-	if blockID == inventory.ItemFurnace {
+	if inventory.IsFurnaceBlock(blockID) {
 		e.mu.Lock()
 		if e.furnaces == nil {
 			e.furnaces = make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
 		}
-		e.furnaces[FurnaceKey{Dimension: e.CurrentDimension, Position: pos}] = inventory.NewFurnaceBlockEntity()
+		furnace := inventory.NewFurnaceBlockEntity()
+		furnace.Kind = inventory.FurnaceKindForBlock(blockID)
+		if furnace.Kind != inventory.FurnaceNormal {
+			furnace.CookTimeTotal = 100
+		}
+		e.furnaces[FurnaceKey{Dimension: e.CurrentDimension, Position: pos}] = furnace
 		e.mu.Unlock()
 	}
 	return true
@@ -5132,9 +5137,9 @@ func (e *Engine) Tick() {
 				pos := key.Position
 				e.markChunkDirtyLocked(key.Dimension, pos)
 				curBlock := e.getBlockLocked(pos.X, pos.Y, pos.Z)
-				if f.IsBurning() && curBlock == 61 {
+				if f.Kind == inventory.FurnaceNormal && f.IsBurning() && curBlock == 61 {
 					e.setBlockLocked(pos.X, pos.Y, pos.Z, 62) // Lit furnace
-				} else if !f.IsBurning() && curBlock == 62 {
+				} else if f.Kind == inventory.FurnaceNormal && !f.IsBurning() && curBlock == 62 {
 					e.setBlockLocked(pos.X, pos.Y, pos.Z, 61) // Unlit furnace
 				}
 			}
@@ -5474,7 +5479,7 @@ func (e *Engine) markChunkDirtyLocked(dimension int, pos world.BlockPos) {
 
 func savedFurnaceBlockEntity(saved world.SavedFurnace) (*nbt.CompoundTag, error) {
 	entity := nbt.NewCompound()
-	entity.Put("id", &nbt.StringTag{Value: "minecraft:furnace"})
+	entity.Put("id", &nbt.StringTag{Value: furnaceEntityID(inventory.FurnaceKind(saved.Kind))})
 	entity.Put("x", &nbt.IntTag{Value: saved.X})
 	entity.Put("y", &nbt.IntTag{Value: saved.Y})
 	entity.Put("z", &nbt.IntTag{Value: saved.Z})
@@ -5514,6 +5519,34 @@ func savedFurnaceBlockEntity(saved world.SavedFurnace) (*nbt.CompoundTag, error)
 	return entity, nil
 }
 
+func furnaceEntityID(kind inventory.FurnaceKind) string {
+	switch kind {
+	case inventory.FurnaceSmoker:
+		return "minecraft:smoker"
+	case inventory.FurnaceBlast:
+		return "minecraft:blast_furnace"
+	default:
+		return "minecraft:furnace"
+	}
+}
+
+func isFurnaceEntityID(id string) bool {
+	return id == "minecraft:furnace" || id == "minecraft:smoker" || id == "minecraft:blast_furnace"
+}
+
+func furnaceEntityMatchesBlock(entityID string, blockID int32) bool {
+	switch entityID {
+	case "minecraft:furnace":
+		return blockID == inventory.ItemFurnace || blockID == inventory.ItemFurnace+1
+	case "minecraft:smoker":
+		return blockID == inventory.ItemSmoker
+	case "minecraft:blast_furnace":
+		return blockID == inventory.ItemBlastFurnace
+	default:
+		return false
+	}
+}
+
 func (e *Engine) syncFurnaceBlockEntitiesLocked(dimension int, chunk *world.Chunk) error {
 	if chunk == nil {
 		return nil
@@ -5529,6 +5562,7 @@ func (e *Engine) syncFurnaceBlockEntitiesLocked(dimension int, chunk *world.Chun
 		}
 		byPosition[key.Position] = world.SavedFurnace{
 			Dimension: dimension, X: key.Position.X, Y: key.Position.Y, Z: key.Position.Z,
+			Kind:    uint8(furnace.Kind),
 			InputID: furnace.InputSlot.ItemID, InputCount: furnace.InputSlot.Count, InputDamage: furnace.InputSlot.Damage,
 			FuelID: furnace.FuelSlot.ItemID, FuelCount: furnace.FuelSlot.Count, FuelDamage: furnace.FuelSlot.Damage,
 			OutputID: furnace.OutputSlot.ItemID, OutputCount: furnace.OutputSlot.Count, OutputDamage: furnace.OutputSlot.Damage,
@@ -5544,7 +5578,7 @@ func (e *Engine) syncFurnaceBlockEntitiesLocked(dimension int, chunk *world.Chun
 	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(byPosition))
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || id.Value != "minecraft:furnace" {
+		if id == nil || !isFurnaceEntityID(id.Value) {
 			merged = append(merged, entity)
 			continue
 		}
@@ -5559,7 +5593,7 @@ func (e *Engine) syncFurnaceBlockEntitiesLocked(dimension int, chunk *world.Chun
 			continue
 		}
 		block := chunk.GetBlock(pos.X, pos.Y, pos.Z)
-		if block == inventory.ItemFurnace || block == inventory.ItemFurnace+1 {
+		if furnaceEntityMatchesBlock(id.Value, block) {
 			merged = append(merged, entity)
 		}
 	}
@@ -5594,7 +5628,7 @@ func (e *Engine) restoreFurnacesFromChunkLocked(dimension int, chunk *world.Chun
 	restored := make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || id.Value != "minecraft:furnace" {
+		if id == nil || !isFurnaceEntityID(id.Value) {
 			continue
 		}
 		x, _ := entity.Get("x").(*nbt.IntTag)
@@ -5604,7 +5638,8 @@ func (e *Engine) restoreFurnacesFromChunkLocked(dimension int, chunk *world.Chun
 			return fmt.Errorf("malformed furnace position in chunk %v", chunk.Pos)
 		}
 		pos := world.BlockPos{X: x.Value, Y: y.Value, Z: z.Value}
-		if chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemFurnace && chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemFurnace+1 {
+		blockID := chunk.GetBlock(pos.X, pos.Y, pos.Z)
+		if !furnaceEntityMatchesBlock(id.Value, blockID) {
 			continue
 		}
 		runtimeIDs := [3]int32{}
@@ -5669,6 +5704,9 @@ func (e *Engine) restoreFurnacesFromChunkLocked(dimension int, chunk *world.Chun
 		total, ok := readFurnaceInt(entity, "CookTimeTotal")
 		if !ok || total == 0 {
 			total = 200
+			if inventory.FurnaceKindForBlock(blockID) != inventory.FurnaceNormal {
+				total = 100
+			}
 		}
 		maxBurn, ok := readFurnaceInt(entity, "MaxBurnTime")
 		if !ok {
@@ -5687,6 +5725,7 @@ func (e *Engine) restoreFurnacesFromChunkLocked(dimension int, chunk *world.Chun
 		}
 		key := FurnaceKey{Dimension: dimension, Position: pos}
 		restored[key] = &inventory.FurnaceBlockEntity{
+			Kind:              inventory.FurnaceKindForBlock(blockID),
 			InputSlot:         inventory.ItemStack{ItemID: saved.InputID, Count: saved.InputCount, Damage: saved.InputDamage},
 			FuelSlot:          inventory.ItemStack{ItemID: saved.FuelID, Count: saved.FuelCount, Damage: saved.FuelDamage},
 			OutputSlot:        inventory.ItemStack{ItemID: saved.OutputID, Count: saved.OutputCount, Damage: saved.OutputDamage},
@@ -5741,6 +5780,7 @@ func (e *Engine) SavedFurnaces() []world.SavedFurnace {
 		}
 		saved = append(saved, world.SavedFurnace{
 			Dimension: key.Dimension, X: key.Position.X, Y: key.Position.Y, Z: key.Position.Z,
+			Kind:    uint8(furnace.Kind),
 			InputID: furnace.InputSlot.ItemID, InputCount: furnace.InputSlot.Count, InputDamage: furnace.InputSlot.Damage,
 			FuelID: furnace.FuelSlot.ItemID, FuelCount: furnace.FuelSlot.Count, FuelDamage: furnace.FuelSlot.Damage,
 			OutputID: furnace.OutputSlot.ItemID, OutputCount: furnace.OutputSlot.Count, OutputDamage: furnace.OutputSlot.Damage,
@@ -5764,6 +5804,7 @@ func (e *Engine) RestoreFurnaces(saved []world.SavedFurnace) error {
 		pos := world.BlockPos{X: value.X, Y: value.Y, Z: value.Z}
 		key := FurnaceKey{Dimension: value.Dimension, Position: pos}
 		e.furnaces[key] = &inventory.FurnaceBlockEntity{
+			Kind:              inventory.FurnaceKind(value.Kind),
 			InputSlot:         inventory.ItemStack{ItemID: value.InputID, Count: value.InputCount, Damage: value.InputDamage},
 			FuelSlot:          inventory.ItemStack{ItemID: value.FuelID, Count: value.FuelCount, Damage: value.FuelDamage},
 			OutputSlot:        inventory.ItemStack{ItemID: value.OutputID, Count: value.OutputCount, Damage: value.OutputDamage},

@@ -4629,7 +4629,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.placeCooldown = 0.3
 					return
 				}
-				if targetID == 61 || targetID == 62 { // Furnace / Lit Furnace
+				if inventory.IsFurnaceBlock(targetID) {
 					c.showInventoryGUI = false
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true
@@ -8364,7 +8364,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					wnd.SetMouseCaptured(false)
 					return
 				}
-				if targetID == 61 || targetID == 62 { // Furnace
+				if inventory.IsFurnaceBlock(targetID) {
 					c.showInventoryGUI = false
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true

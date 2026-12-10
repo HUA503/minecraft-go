@@ -24,6 +24,31 @@ func init() {
 	SmeltingRecipes[ItemRawIron] = SmeltingRecipe{InputID: ItemRawIron, OutputID: ItemIronIngot, Experience: 0.7}
 	SmeltingRecipes[ItemRawGold] = SmeltingRecipe{InputID: ItemRawGold, OutputID: ItemGoldIngot, Experience: 1.0}
 	SmeltingRecipes[ItemRawCopper] = SmeltingRecipe{InputID: ItemRawCopper, OutputID: ItemCopperIngot, Experience: 0.7}
+	for _, recipe := range []SmeltingRecipe{
+		{InputID: ItemRawChicken, OutputID: ItemCookedChicken, Experience: 0.35},
+		{InputID: ItemRawMutton, OutputID: ItemCookedMutton, Experience: 0.35},
+		{InputID: ItemRabbit, OutputID: ItemCookedRabbit, Experience: 0.35},
+		{InputID: ItemCod, OutputID: ItemCookedCod, Experience: 0.35},
+		{InputID: ItemSalmon, OutputID: ItemCookedSalmon, Experience: 0.35},
+		{InputID: ItemPotato, OutputID: ItemBakedPotato, Experience: 0.35},
+	} {
+		SmeltingRecipes[recipe.InputID] = recipe
+	}
+	for _, block := range ExtendedBlockDefinitions() {
+		name := strings.TrimPrefix(block.Name, "minecraft:")
+		var output int32
+		switch {
+		case strings.HasSuffix(name, "iron_ore"):
+			output = ItemIronIngot
+		case strings.HasSuffix(name, "gold_ore"):
+			output = ItemGoldIngot
+		case strings.HasSuffix(name, "copper_ore"):
+			output = ItemCopperIngot
+		}
+		if output != 0 {
+			SmeltingRecipes[block.RuntimeID] = SmeltingRecipe{InputID: block.RuntimeID, OutputID: output, Experience: 0.7}
+		}
+	}
 	if ancientDebris, ok := ExtendedBlockByName("minecraft:ancient_debris"); ok {
 		SmeltingRecipes[ancientDebris.RuntimeID] = SmeltingRecipe{InputID: ancientDebris.RuntimeID, OutputID: ItemNetheriteScrap, Experience: 2.0}
 	}
@@ -81,6 +106,7 @@ func GetFuelBurnTime(fuelID int32) int {
 
 // FurnaceBlockEntity represents a functional Minecraft furnace.
 type FurnaceBlockEntity struct {
+	Kind              FurnaceKind
 	InputSlot         ItemStack
 	FuelSlot          ItemStack
 	OutputSlot        ItemStack
@@ -88,6 +114,31 @@ type FurnaceBlockEntity struct {
 	MaxBurnTime       int // Total ticks of currently active fuel
 	CookTimeProgress  int // Progress towards current smelted item (0..200)
 	CookTimeTotal     int // Standard 200 ticks (10 seconds)
+}
+
+// FurnaceKind selects the vanilla recipe family used by a furnace block.
+type FurnaceKind uint8
+
+const (
+	FurnaceNormal FurnaceKind = iota
+	FurnaceSmoker
+	FurnaceBlast
+)
+
+func FurnaceKindForBlock(blockID int32) FurnaceKind {
+	switch blockID {
+	case ItemSmoker:
+		return FurnaceSmoker
+	case ItemBlastFurnace:
+		return FurnaceBlast
+	default:
+		return FurnaceNormal
+	}
+}
+
+// IsFurnaceBlock reports whether an ID is one of the supported furnace blocks.
+func IsFurnaceBlock(blockID int32) bool {
+	return blockID == ItemFurnace || blockID == ItemFurnace+1 || blockID == ItemSmoker || blockID == ItemBlastFurnace
 }
 
 // NewFurnaceBlockEntity initializes an empty furnace block entity.
@@ -115,6 +166,7 @@ func (f *FurnaceBlockEntity) Tick() bool {
 
 	// 2. Check if input can be smelted
 	recipe, canSmelt := MatchSmelting(f.InputSlot.ItemID)
+	canSmelt = canSmelt && f.acceptsRecipe(recipe)
 	canOutput := false
 	if canSmelt && !f.InputSlot.IsEmpty() {
 		// Can output if output slot is empty or matching item below stack limit 64
@@ -170,4 +222,34 @@ func (f *FurnaceBlockEntity) Tick() bool {
 	}
 
 	return changed
+}
+
+func (f *FurnaceBlockEntity) acceptsRecipe(recipe SmeltingRecipe) bool {
+	switch f.Kind {
+	case FurnaceSmoker:
+		return isSmokerRecipe(recipe)
+	case FurnaceBlast:
+		return isBlastFurnaceRecipe(recipe)
+	default:
+		return true
+	}
+}
+
+func isSmokerRecipe(recipe SmeltingRecipe) bool {
+	switch recipe.InputID {
+	case ItemRawPorkchop, ItemRawBeef, ItemRawChicken, ItemRawMutton,
+		ItemRabbit, ItemCod, ItemSalmon:
+		return true
+	default:
+		return false
+	}
+}
+
+func isBlastFurnaceRecipe(recipe SmeltingRecipe) bool {
+	switch recipe.OutputID {
+	case ItemIronIngot, ItemGoldIngot, ItemCopperIngot, ItemNetheriteScrap:
+		return true
+	default:
+		return false
+	}
 }

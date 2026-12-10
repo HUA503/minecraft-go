@@ -39,6 +39,8 @@ const (
 	ItemCartographyTable int32 = 14501
 	ItemFletchingTable   int32 = 14502
 	ItemSmithingTable    int32 = 14503
+	ItemSmoker           int32 = 14504
+	ItemBlastFurnace     int32 = 14505
 
 	FirstCushionBlock         int32 = 16200
 	LastCushionBlock          int32 = FirstCushionBlock + 15
@@ -1223,6 +1225,8 @@ func functionalWorkstationDefinitions() []ExtendedBlockDefinition {
 		{ItemCartographyTable, "cartography_table", "制图台", "cartography_table_top", "cartography_table_side1", "cartography_table_side2", "cartography_table_top"},
 		{ItemFletchingTable, "fletching_table", "制箭台", "fletching_table_top", "fletching_table_side", "fletching_table_side", "fletching_table_top"},
 		{ItemSmithingTable, "smithing_table", "锻造台", "smithing_table_top", "smithing_table_bottom", "smithing_table_side", "smithing_table_top"},
+		{ItemSmoker, "smoker", "烟熏炉", "smoker_top", "smoker_bottom", "smoker_side", "smoker_front"},
+		{ItemBlastFurnace, "blast_furnace", "高炉", "blast_furnace_top", "blast_furnace_top", "blast_furnace_side", "blast_furnace_front"},
 	}
 	definitions := make([]ExtendedBlockDefinition, 0, len(blocks))
 	for _, block := range blocks {

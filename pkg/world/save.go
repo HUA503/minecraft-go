@@ -38,6 +38,7 @@ type PlayerStatusEffect struct {
 type SavedFurnace struct {
 	Dimension                             int
 	X, Y, Z                               int32
+	Kind                                  uint8
 	InputID, FuelID                       int32
 	OutputID                              int32
 	InputCount, FuelCount, OutputCount    int
@@ -338,6 +339,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 			tag.Put(key, &nbt.IntTag{Value: value})
 		}
 		tag.Put("Dimension", &nbt.IntTag{Value: int32(furnace.Dimension)})
+		tag.Put("Kind", &nbt.ByteTag{Value: int8(furnace.Kind)})
 		for key, value := range map[string]int32{
 			"InputCount": int32(furnace.InputCount), "FuelCount": int32(furnace.FuelCount), "OutputCount": int32(furnace.OutputCount),
 			"InputDamage": int32(furnace.InputDamage), "FuelDamage": int32(furnace.FuelDamage), "OutputDamage": int32(furnace.OutputDamage),
@@ -774,6 +776,9 @@ func ValidateSavedFurnaces(furnaces []SavedFurnace) error {
 		return nil
 	}
 	for _, furnace := range furnaces {
+		if furnace.Kind > 2 {
+			return fmt.Errorf("invalid furnace kind %d", furnace.Kind)
+		}
 		if furnace.Dimension < 0 || furnace.Dimension > 2 {
 			return fmt.Errorf("invalid furnace dimension %d", furnace.Dimension)
 		}
@@ -1324,6 +1329,11 @@ func loadSavedFurnaces(tag *nbt.CompoundTag) ([]SavedFurnace, error) {
 			InputDamage: int(values["InputDamage"]), FuelDamage: int(values["FuelDamage"]), OutputDamage: int(values["OutputDamage"]),
 			BurnTimeRemaining: int(values["BurnTimeRemaining"]), MaxBurnTime: int(values["MaxBurnTime"]),
 			CookTimeProgress: int(values["CookTimeProgress"]), CookTimeTotal: int(values["CookTimeTotal"]),
+		}
+		if kind, exists := compound.Get("Kind").(*nbt.ByteTag); exists && kind.Value >= 0 {
+			furnace.Kind = uint8(kind.Value)
+		} else if compound.Get("Kind") != nil {
+			return nil, fmt.Errorf("invalid MinecraftGoFurnaces entry %d: field Kind is malformed", index)
 		}
 		furnaces = append(furnaces, furnace)
 	}

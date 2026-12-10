@@ -22,6 +22,8 @@ func TestSavedFurnacesRoundTripAndRemainDimensionScoped(t *testing.T) {
 
 	engine.SwitchDimension(1)
 	engine.UpdateFurnace(pos, func(nether inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+		nether.Kind = inventory.FurnaceSmoker
+		nether.CookTimeTotal = 100
 		nether.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemGoldIngot, Count: 3}
 		return nether
 	})
@@ -53,6 +55,9 @@ func TestSavedFurnacesRoundTripAndRemainDimensionScoped(t *testing.T) {
 	restored.SwitchDimension(1)
 	if got := restored.FurnaceSnapshot(pos); got.OutputSlot.ItemID != inventory.ItemGoldIngot || got.OutputSlot.Count != 3 || got.InputSlot.ItemID != 0 {
 		t.Fatalf("restored Nether furnace = %+v", got)
+	}
+	if got := restored.FurnaceSnapshot(pos); got.Kind != inventory.FurnaceSmoker || got.CookTimeTotal != 100 {
+		t.Fatalf("restored Nether furnace kind/timing = %+v", got)
 	}
 	restored.SwitchDimension(0)
 	if got := restored.FurnaceSnapshot(pos); got.InputSlot.ItemID != 15 || got.InputSlot.Count != 2 || got.BurnTimeRemaining != 600 || got.CookTimeProgress != 75 {
@@ -209,5 +214,60 @@ func TestEngineLoadsVanillaNamedFurnaceBlockEntity(t *testing.T) {
 	if furnace.InputSlot.ItemID != wantID || furnace.InputSlot.Count != 2 || furnace.BurnTimeRemaining != 10 ||
 		furnace.MaxBurnTime != 10 || furnace.CookTimeProgress != 5 || furnace.CookTimeTotal != 200 {
 		t.Fatalf("loaded vanilla-style furnace = %+v", furnace)
+	}
+}
+
+func TestSmokerAndBlastFurnaceBlockEntityPersistence(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		blockID  int32
+		entityID string
+		kind     inventory.FurnaceKind
+	}{
+		{"smoker", inventory.ItemSmoker, "minecraft:smoker", inventory.FurnaceSmoker},
+		{"blast_furnace", inventory.ItemBlastFurnace, "minecraft:blast_furnace", inventory.FurnaceBlast},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			storage, err := world.NewSaveManager(t.TempDir())
+			if err != nil {
+				t.Fatalf("create storage: %v", err)
+			}
+			defer storage.Close()
+			engine := NewEngine()
+			if err := engine.SetStorage(storage); err != nil {
+				t.Fatalf("set storage: %v", err)
+			}
+			pos := world.BlockPos{X: 4, Y: 70, Z: 6}
+			chunk := world.NewChunk(pos.ToChunkPos())
+			engine.LoadGeneratedChunk(pos.ToChunkPos(), chunk)
+			if !engine.PlaceBlock(1, pos, tc.blockID) {
+				t.Fatal("place furnace variant")
+			}
+			if got := engine.FurnaceSnapshot(pos); got.Kind != tc.kind || got.CookTimeTotal != 100 {
+				t.Fatalf("placed furnace = %+v, want kind %d with 100 tick cook time", got, tc.kind)
+			}
+			if err := engine.SaveAll(); err != nil {
+				t.Fatalf("save variant: %v", err)
+			}
+			savedChunk, err := storage.LoadChunk(pos.ToChunkPos())
+			if err != nil {
+				t.Fatalf("load saved chunk: %v", err)
+			}
+			entities, err := savedChunk.BlockEntities()
+			if err != nil || len(entities) != 1 || entities[0].GetString("id") != tc.entityID {
+				t.Fatalf("saved block entity = %#v, err=%v; want %s", entities, err, tc.entityID)
+			}
+			restored := NewEngine()
+			if err := restored.SetStorage(storage); err != nil {
+				t.Fatalf("set restored storage: %v", err)
+			}
+			defer restored.CloseStorage()
+			if _, err := restored.GetChunkInDimensionWithError(0, pos.ToChunkPos()); err != nil {
+				t.Fatalf("load variant chunk: %v", err)
+			}
+			if got := restored.FurnaceSnapshot(pos); got.Kind != tc.kind || got.CookTimeTotal != 100 {
+				t.Fatalf("restored furnace = %+v, want kind %d and 100 tick cook time", got, tc.kind)
+			}
+		})
 	}
 }
