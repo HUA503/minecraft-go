@@ -8,8 +8,9 @@ It is not a claim of vanilla parity.
 - Added both blocks to the functional creative catalog with their official block textures.
 - Added placement, interaction, recipe-family filtering, faster cooking, and save/load support.
 - Chunk block entities use `minecraft:smoker` and `minecraft:blast_furnace`; old `minecraft:furnace` data still loads as a normal furnace.
+- Corrected the lava bucket fuel ID and return the empty bucket after ignition; the empty bucket no longer burns as fuel.
 - Headless checks passed: `go test ./...`, `go build ./...`, and `go vet ./...`.
-- The GUI was not launched.
+- Validation used temporary `APPDATA`/`XDG_CONFIG_HOME`; the GUI was not launched.
 
 ## Remaining work
 

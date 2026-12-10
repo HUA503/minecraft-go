@@ -62,3 +62,22 @@ func TestFurnaceVariantsRestrictRecipesAndCookInHalfTime(t *testing.T) {
 		})
 	}
 }
+
+func TestLavaBucketFuelUsesFilledBucketAndReturnsEmptyBucket(t *testing.T) {
+	if got := GetFuelBurnTime(ItemLavaBucket); got != 20000 {
+		t.Fatalf("lava bucket burn time = %d, want 20000 ticks", got)
+	}
+	if got := GetFuelBurnTime(ItemBucket); got != 0 {
+		t.Fatalf("empty bucket burn time = %d, want 0", got)
+	}
+	furnace := NewFurnaceBlockEntity()
+	furnace.InputSlot = ItemStack{ItemID: ItemRawIron, Count: 1}
+	furnace.FuelSlot = ItemStack{ItemID: ItemLavaBucket, Count: 1}
+	furnace.Tick()
+	if !furnace.IsBurning() || furnace.BurnTimeRemaining != 20000 {
+		t.Fatalf("lava bucket failed to ignite: %+v", furnace)
+	}
+	if furnace.FuelSlot.ItemID != ItemBucket || furnace.FuelSlot.Count != 1 {
+		t.Fatalf("lava bucket container was lost: fuel slot = %+v", furnace.FuelSlot)
+	}
+}

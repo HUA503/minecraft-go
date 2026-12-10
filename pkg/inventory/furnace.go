@@ -96,7 +96,7 @@ var FuelBurnTimes = map[int32]int{
 	ItemDryTallGrass:  100,   // Tall dry grass: 5 seconds (smelts 0.5 items)
 	ItemCraftingTable: 300,   // Crafting table: 15 seconds
 	ItemWoodenPickaxe: 200,   // Wooden tools: 10 seconds
-	325:               20000, // Lava Bucket: 1000 seconds (smelts 100 items)
+	ItemLavaBucket:    20000, // Lava Bucket: 1000 seconds (smelts 100 items)
 }
 
 // GetFuelBurnTime returns how many ticks the fuel burns for.
@@ -181,11 +181,16 @@ func (f *FurnaceBlockEntity) Tick() bool {
 	if f.BurnTimeRemaining <= 0 && canOutput {
 		fuelDuration := GetFuelBurnTime(f.FuelSlot.ItemID)
 		if fuelDuration > 0 && f.FuelSlot.Count > 0 {
+			fuelID := f.FuelSlot.ItemID
 			f.BurnTimeRemaining = fuelDuration
 			f.MaxBurnTime = fuelDuration
 			f.FuelSlot.Count--
 			if f.FuelSlot.Count <= 0 {
-				f.FuelSlot = ItemStack{}
+				if fuelID == ItemLavaBucket {
+					f.FuelSlot = ItemStack{ItemID: ItemBucket, Count: 1}
+				} else {
+					f.FuelSlot = ItemStack{}
+				}
 			}
 			changed = true
 		}
