@@ -239,6 +239,7 @@ type Window struct {
 	closeOnce        sync.Once
 	presentErrorOnce sync.Once
 	threadLocked     bool
+	fullscreenMu     sync.Mutex
 	Width            int
 	Height           int
 	Closed           bool
@@ -784,18 +785,49 @@ func (w *Window) Present(fb *Framebuffer) {
 
 // ToggleFullscreen toggles between standard windowed mode and seamless borderless fullscreen mode.
 func (w *Window) ToggleFullscreen() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.fullscreenMu.Lock()
+	defer w.fullscreenMu.Unlock()
 
-	if !w.IsFullscreen {
+	w.mu.Lock()
+	enterFullscreen := !w.IsFullscreen
+	hwnd := w.Hwnd
+	if !enterFullscreen {
+		savedStyle := w.savedStyle
+		savedPlacement := w.savedPlacement
+		w.mu.Unlock()
+
+		// These calls can synchronously dispatch WM_SIZE. Never hold w.mu while
+		// making them because wndProc takes the same lock to update dimensions.
+		procSetWindowLongW.Call(hwnd, uintptr(GWL_STYLE), uintptr(savedStyle))
+		procSetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(&savedPlacement)))
+		procSetWindowPos.Call(
+			hwnd,
+			0, 0, 0, 0, 0,
+			uintptr(SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_FRAMECHANGED),
+		)
+
+		var rc RECT
+		procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
+		cw := int(rc.Right - rc.Left)
+		ch := int(rc.Bottom - rc.Top)
+		w.mu.Lock()
+		if cw > 0 && ch > 0 {
+			w.Width = cw
+			w.Height = ch
+		}
+		w.IsFullscreen = false
+		w.mu.Unlock()
+	} else {
+		w.mu.Unlock()
 		// 1. Save current window placement and window styles
-		w.savedPlacement.Length = uint32(unsafe.Sizeof(w.savedPlacement))
-		procGetWindowPlacement.Call(w.Hwnd, uintptr(unsafe.Pointer(&w.savedPlacement)))
-		style, _, _ := procGetWindowLongW.Call(w.Hwnd, uintptr(GWL_STYLE))
-		w.savedStyle = uint32(style)
+		var savedPlacement WINDOWPLACEMENT
+		savedPlacement.Length = uint32(unsafe.Sizeof(savedPlacement))
+		procGetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(&savedPlacement)))
+		style, _, _ := procGetWindowLongW.Call(hwnd, uintptr(GWL_STYLE))
+		savedStyle := uint32(style)
 
 		// 2. Query monitor dimensions of active window
-		hMon, _, _ := procMonitorFromWindow.Call(w.Hwnd, 2) // MONITOR_DEFAULTTONEAREST = 2
+		hMon, _, _ := procMonitorFromWindow.Call(hwnd, 2) // MONITOR_DEFAULTTONEAREST = 2
 		var mi MONITORINFO
 		mi.CbSize = uint32(unsafe.Sizeof(mi))
 		procGetMonitorInfoW.Call(hMon, uintptr(unsafe.Pointer(&mi)))
@@ -814,44 +846,24 @@ func (w *Window) ToggleFullscreen() {
 		}
 
 		// 3. Switch window style to borderless popup
-		newStyle := (w.savedStyle &^ WS_OVERLAPPEDWINDOW) | WS_POPUP | WS_VISIBLE
-		procSetWindowLongW.Call(w.Hwnd, uintptr(GWL_STYLE), uintptr(newStyle))
+		newStyle := (savedStyle &^ WS_OVERLAPPEDWINDOW) | WS_POPUP | WS_VISIBLE
+		procSetWindowLongW.Call(hwnd, uintptr(GWL_STYLE), uintptr(newStyle))
 
 		// 4. Position window to cover entire active monitor
 		procSetWindowPos.Call(
-			w.Hwnd,
+			hwnd,
 			uintptr(HWND_TOP),
 			uintptr(monX), uintptr(monY), uintptr(monW), uintptr(monH),
 			uintptr(SWP_FRAMECHANGED|SWP_SHOWWINDOW),
 		)
 
+		w.mu.Lock()
+		w.savedPlacement = savedPlacement
+		w.savedStyle = savedStyle
 		w.IsFullscreen = true
 		w.Width = monW
 		w.Height = monH
-	} else {
-		// 1. Restore standard window style
-		procSetWindowLongW.Call(w.Hwnd, uintptr(GWL_STYLE), uintptr(w.savedStyle))
-
-		// 2. Restore previous window placement
-		procSetWindowPlacement.Call(w.Hwnd, uintptr(unsafe.Pointer(&w.savedPlacement)))
-
-		// 3. Notify Windows of frame change
-		procSetWindowPos.Call(
-			w.Hwnd,
-			0, 0, 0, 0, 0,
-			uintptr(SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_FRAMECHANGED),
-		)
-
-		var rc RECT
-		procGetClientRect.Call(w.Hwnd, uintptr(unsafe.Pointer(&rc)))
-		cw := int(rc.Right - rc.Left)
-		ch := int(rc.Bottom - rc.Top)
-		if cw > 0 && ch > 0 {
-			w.Width = cw
-			w.Height = ch
-		}
-
-		w.IsFullscreen = false
+		w.mu.Unlock()
 	}
 	w.recenterMouse()
 }
