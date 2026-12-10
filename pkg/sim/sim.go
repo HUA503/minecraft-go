@@ -668,6 +668,10 @@ func (e *Engine) UseGoldenDandelionInFront(playerID int32, origin, look Vec3, re
 	if closest == nil {
 		return 0, false
 	}
+	toMob := closest.Position.Add(Vec3{Y: 0.35}).Sub(origin)
+	if RaycastBlocks(origin, toMob, math.Max(0, closestDistance-1e-4), e.getBlockLocked).Hit {
+		return 0, false
+	}
 	closest.AgeLocked = !closest.AgeLocked
 	closest.AgeTicks = -24000
 	e.markMobChunkDirtyLocked(closest.Dimension, closest.Position)

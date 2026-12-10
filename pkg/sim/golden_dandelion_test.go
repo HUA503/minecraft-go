@@ -68,6 +68,26 @@ func TestGoldenDandelionRejectsAdultsAndDoesNotConsumeCreativeItems(t *testing.T
 	}
 }
 
+func TestGoldenDandelionCannotTargetBabyThroughSolidBlock(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("blocked-age-lock", [16]byte{6}, Vec3{X: 0.5, Y: 65, Z: 0.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemGoldenDandelion, Count: 1}
+	baby := engine.SpawnMob(MobTurtle, Vec3{X: 0.5, Y: 65, Z: 3.5})
+	baby.IsBaby = true
+	baby.AgeTicks = -24000
+	if !engine.SetBlockChecked(0, 65, 2, 1) {
+		t.Fatal("failed to place line-of-sight blocker")
+	}
+
+	id, used := engine.UseGoldenDandelionInFront(player.ID, Vec3{X: 0.5, Y: 66, Z: 0.5}, Vec3{Z: 1}, 4.5)
+	if used || id != 0 || baby.AgeLocked {
+		t.Fatalf("blocked baby interaction id=%d used=%v mob=%+v", id, used, baby)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("blocked interaction consumed golden dandelion: count=%d", got)
+	}
+}
+
 func TestGoldenDandelionAgeLockPersistsInChunkNBT(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {
