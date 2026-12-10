@@ -1681,6 +1681,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if _, waterlogged, ok := inventory.SculkVeinStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, _, _, waterlogged, ok := inventory.SmallDripleafStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
 	}
@@ -1733,6 +1736,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	}
 	e.removeUnsupportedCocoaPods(playerID, pos, false)
 	e.removeTallFlowerOtherHalf(pos, origBlock)
+	e.removeSmallDripleafOtherHalf(pos, origBlock)
 	e.removeBedOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {
 		e.mu.Lock()
@@ -1999,6 +2003,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if _, waterlogged, ok := inventory.SculkVeinStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, _, _, waterlogged, ok := inventory.SmallDripleafStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0
 	}
@@ -2051,6 +2058,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	e.removeUnsupportedCocoaPods(playerID, pos, true)
 	e.removeTallFlowerOtherHalf(pos, origBlock)
+	e.removeSmallDripleafOtherHalf(pos, origBlock)
 	e.removeWoodDoorOtherHalf(pos, origBlock)
 	for _, drop := range e.removeUnsupportedShelfMushrooms(pos) {
 		e.mu.Lock()
@@ -2378,6 +2386,45 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			return false
 		}
 		e.consumePlacedBlockItem(playerID, itemID)
+		return true
+	}
+	if blockID == inventory.ItemSmallDripleaf || inventory.IsSmallDripleaf(blockID) {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		if _, _, upper, _, state := inventory.SmallDripleafStateProperties(blockID); state && upper {
+			return false
+		}
+		upperPos := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+		lowerExisting := e.GetBlock(pos.X, pos.Y, pos.Z)
+		upperExisting := e.GetBlock(upperPos.X, upperPos.Y, upperPos.Z)
+		lowerWaterlogged := inventory.IsWaterBlock(lowerExisting)
+		upperWaterlogged := inventory.IsWaterBlock(upperExisting)
+		if !world.ValidBlockCoordinates(upperPos.X, upperPos.Y, upperPos.Z) ||
+			!inventory.IsReplaceableBlock(lowerExisting) || !inventory.IsReplaceableBlock(upperExisting) ||
+			!inventory.SmallDripleafCanStay(e.GetBlock(pos.X, pos.Y-1, pos.Z), lowerWaterlogged) {
+			return false
+		}
+		e.mu.RLock()
+		yaw := float32(0)
+		if player := e.Players[playerID]; player != nil {
+			yaw = player.Yaw
+		}
+		e.mu.RUnlock()
+		facing := int(math.Round(float64(yaw)/90)) % 4
+		if facing < 0 {
+			facing += 4
+		}
+		lowerState := inventory.SmallDripleafBlockState(facing, false, lowerWaterlogged)
+		upperState := inventory.SmallDripleafBlockState(facing, true, upperWaterlogged)
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, lowerState) {
+			return false
+		}
+		if !e.SetBlockChecked(upperPos.X, upperPos.Y, upperPos.Z, upperState) {
+			_ = e.SetBlockChecked(pos.X, pos.Y, pos.Z, lowerExisting)
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemSmallDripleaf)
 		return true
 	}
 	iceCrystalFacing, isIceCrystalState := inventory.IceCrystalStateProperties(blockID)
@@ -3585,6 +3632,25 @@ func (e *Engine) removeUnsupportedFlowerAbove(pos world.BlockPos) int32 {
 	}
 	above := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
 	flowerState := e.GetBlock(above.X, above.Y, above.Z)
+	if inventory.IsSmallDripleaf(flowerState) {
+		_, _, upper, waterlogged, ok := inventory.SmallDripleafStateProperties(flowerState)
+		if ok && !upper && !inventory.SmallDripleafCanStay(e.GetBlock(pos.X, pos.Y, pos.Z), waterlogged) {
+			removedState := int32(0)
+			if waterlogged {
+				removedState = inventory.FluidBlockState(false, 0)
+			}
+			_ = e.SetBlockChecked(above.X, above.Y, above.Z, removedState)
+			upperPos := world.BlockPos{X: above.X, Y: above.Y + 1, Z: above.Z}
+			if _, _, pairUpper, pairWaterlogged, pairOK := inventory.SmallDripleafStateProperties(e.GetBlock(upperPos.X, upperPos.Y, upperPos.Z)); pairOK && pairUpper {
+				pairRemovedState := int32(0)
+				if pairWaterlogged {
+					pairRemovedState = inventory.FluidBlockState(false, 0)
+				}
+				_ = e.SetBlockChecked(upperPos.X, upperPos.Y, upperPos.Z, pairRemovedState)
+			}
+		}
+		return 0 // Support loss never bypasses the shears-only drop rule.
+	}
 	isFlowerOrSapling := inventory.IsFlowerPlantBlock(flowerState) || inventory.IsAdditionalTreeSapling(flowerState)
 	isSupportedShrub := inventory.IsBush(flowerState) || inventory.IsCactusFlower(flowerState)
 	if !isFlowerOrSapling && !isSupportedShrub && !inventory.IsDryGrass(flowerState) {
@@ -3667,6 +3733,29 @@ func (e *Engine) removeTallFlowerOtherHalf(pos world.BlockPos, blockID int32) {
 	other := world.BlockPos{X: pos.X, Y: pos.Y + dy, Z: pos.Z}
 	if e.GetBlock(other.X, other.Y, other.Z) == otherState {
 		_ = e.SetBlockChecked(other.X, other.Y, other.Z, 0)
+	}
+}
+
+func (e *Engine) removeSmallDripleafOtherHalf(pos world.BlockPos, blockID int32) {
+	_, facing, upper, _, ok := inventory.SmallDripleafStateProperties(blockID)
+	if !ok {
+		return
+	}
+	dy := int32(1)
+	if upper {
+		dy = -1
+	}
+	otherPos := world.BlockPos{X: pos.X, Y: pos.Y + dy, Z: pos.Z}
+	if otherPos.Y < world.MinWorldY || otherPos.Y > world.MaxWorldY {
+		return
+	}
+	_, otherFacing, otherUpper, waterlogged, otherOK := inventory.SmallDripleafStateProperties(e.GetBlock(otherPos.X, otherPos.Y, otherPos.Z))
+	if otherOK && otherFacing == facing && otherUpper != upper {
+		otherState := int32(0)
+		if waterlogged {
+			otherState = inventory.FluidBlockState(false, 0)
+		}
+		_ = e.SetBlockChecked(otherPos.X, otherPos.Y, otherPos.Z, otherState)
 	}
 }
 

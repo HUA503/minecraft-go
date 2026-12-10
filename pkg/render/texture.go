@@ -1137,6 +1137,22 @@ func initOfficialBlockTextures() {
 		}
 	}
 	loadSingle(inventory.SporeBlossomStemTextureID, "spore_blossom_base")
+	loadSingle(inventory.SmallDripleafStemTopTextureID, "small_dripleaf_stem_top")
+	loadSingle(inventory.SmallDripleafStemBottomTextureID, "small_dripleaf_stem_bottom")
+	loadSingle(inventory.SmallDripleafSideTextureID, "small_dripleaf_side")
+	loadSingle(inventory.SmallDripleafTopTextureID, "small_dripleaf_top")
+	for facing := 0; facing < 4; facing++ {
+		for upper := 0; upper < 2; upper++ {
+			for _, waterlogged := range []bool{false, true} {
+				state := inventory.SmallDripleafBlockState(facing, upper == 1, waterlogged)
+				Textures[state] = &BlockFaceTextures{
+					Top:    Textures[inventory.SmallDripleafStemTopTextureID].Top,
+					Bottom: Textures[inventory.SmallDripleafStemBottomTextureID].Bottom,
+					Side:   Textures[inventory.SmallDripleafSideTextureID].Side,
+				}
+			}
+		}
+	}
 	loadSingle(inventory.PinkPetalsStemTextureID, "pink_petals_stem")
 	loadSingle(inventory.WildflowersStemTextureID, "wildflowers_stem")
 	loadSingle(inventory.BambooSmallLeavesTextureID, "bamboo_small_leaves")

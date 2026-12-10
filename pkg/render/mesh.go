@@ -312,6 +312,15 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addCrossedQuads(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID))
 					continue
 				}
+				if inventory.IsSmallDripleaf(blockID) {
+					_, facing, upper, _, ok := inventory.SmallDripleafStateProperties(blockID)
+					if ok {
+						addSmallDripleafMesh(mesh, originX+x, originY+y, originZ+z, facing, upper)
+					} else {
+						addSmallDripleafMesh(mesh, originX+x, originY+y, originZ+z, 0, false)
+					}
+					continue
+				}
 				if inventory.IsBambooBlock(blockID) {
 					if boxes, ok := inventory.BlockCollisionBoxes(blockID); ok {
 						addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
@@ -1178,6 +1187,69 @@ func addCrossedQuads(mesh *Mesh, x, y, z int32, blockID int32) {
 		baseIdx+6, baseIdx+5, baseIdx+4,
 		baseIdx+7, baseIdx+6, baseIdx+4,
 	)
+}
+
+func addSmallDripleafMesh(mesh *Mesh, x, y, z int32, facing int, upper bool) {
+	fx, fy, fz := float32(x), float32(y), float32(z)
+	stemHeight := float32(1)
+	if upper {
+		stemHeight = 0.42
+	}
+	const stemHalf = float32(0.055)
+	stem := [...][4][3]float32{
+		{{0.5 - stemHalf, 0, 0.5 - stemHalf}, {0.5 - stemHalf, stemHeight, 0.5 - stemHalf}, {0.5 + stemHalf, stemHeight, 0.5 + stemHalf}, {0.5 + stemHalf, 0, 0.5 + stemHalf}},
+		{{0.5 + stemHalf, 0, 0.5 - stemHalf}, {0.5 + stemHalf, stemHeight, 0.5 - stemHalf}, {0.5 - stemHalf, stemHeight, 0.5 + stemHalf}, {0.5 - stemHalf, 0, 0.5 + stemHalf}},
+	}
+	if facing%2 == 1 {
+		for planeIndex := range stem {
+			for pointIndex := range stem[planeIndex] {
+				stem[planeIndex][pointIndex][0] = 1 - stem[planeIndex][pointIndex][0]
+			}
+		}
+	}
+	for planeIndex, plane := range stem {
+		texture := inventory.SmallDripleafSideTextureID
+		if !upper && planeIndex == 0 {
+			texture = inventory.SmallDripleafStemTopTextureID
+		}
+		appendDripleafQuad(mesh, fx, fy, fz, plane, texture)
+	}
+	if !upper {
+		return
+	}
+	// The leaf is a narrow pitched plane. The official top sprite is retained;
+	// rotation follows the block facing while keeping the thin stem visible.
+	left := [3]float32{-0.48, 0, 0}
+	right := [3]float32{0.48, 0, 0}
+	forward := [3]float32{0, 0, -0.46}
+	switch facing {
+	case 1:
+		left, right, forward = [3]float32{0, 0, -0.48}, [3]float32{0, 0, 0.48}, [3]float32{0.46, 0, 0}
+	case 2:
+		forward = [3]float32{0, 0, 0.46}
+	case 3:
+		left, right, forward = [3]float32{0, 0, 0.48}, [3]float32{0, 0, -0.48}, [3]float32{-0.46, 0, 0}
+	}
+	center := [3]float32{0.5, 0.86, 0.5}
+	leaf := [4][3]float32{
+		{center[0] + left[0] - forward[0], center[1] - 0.13, center[2] + left[2] - forward[2]},
+		{center[0] + left[0] + forward[0], center[1] + 0.03, center[2] + left[2] + forward[2]},
+		{center[0] + right[0] + forward[0], center[1] + 0.03, center[2] + right[2] + forward[2]},
+		{center[0] + right[0] - forward[0], center[1] - 0.13, center[2] + right[2] - forward[2]},
+	}
+	appendDripleafQuad(mesh, fx, fy, fz, leaf, inventory.SmallDripleafTopTextureID)
+}
+
+func appendDripleafQuad(mesh *Mesh, x, y, z float32, points [4][3]float32, textureID int32) {
+	base := uint32(len(mesh.Vertices))
+	uv := [4][2]float32{{0, 1}, {0, 0}, {1, 0}, {1, 1}}
+	for index, point := range points {
+		mesh.Vertices = append(mesh.Vertices, Vertex{
+			X: x + point[0], Y: y + point[1], Z: z + point[2],
+			U: uv[index][0], V: uv[index][1], BlockID: textureID, FaceIndex: 6, LightingMult: 0.95,
+		})
+	}
+	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3, base+2, base+1, base, base+3, base+2, base)
 }
 
 func addLadderQuad(mesh *Mesh, x, y, z int32, getBlock func(x, y, z int32) int32) {

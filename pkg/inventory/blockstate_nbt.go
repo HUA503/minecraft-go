@@ -9,6 +9,16 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if itemID, facing, upper, waterlogged, ok := SmallDripleafStateProperties(state); ok {
+		facingNames := [...]string{"north", "east", "south", "west"}
+		half := "lower"
+		if upper {
+			half = "upper"
+		}
+		return "minecraft:small_dripleaf", map[string]string{
+			"facing": facingNames[facing], "half": half, "waterlogged": strconv.FormatBool(waterlogged),
+		}, itemID == ItemSmallDripleaf
+	}
 	if age, exists := ChorusFlowerAge(state); exists {
 		return "minecraft:chorus_flower", map[string]string{"age": strconv.Itoa(age)}, true
 	}
@@ -261,6 +271,19 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:small_dripleaf" {
+		facingNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
+		facing, facingOK := facingNames[props["facing"]]
+		half := props["half"]
+		upper := half == "upper"
+		waterText, waterExists := props["waterlogged"]
+		waterlogged, waterErr := strconv.ParseBool(waterText)
+		waterOK := waterExists && waterErr == nil
+		if !facingOK || !waterOK || (half != "lower" && half != "upper") || !onlyBlockStateProperties(props, "facing", "half", "waterlogged") {
+			return 0, false
+		}
+		return SmallDripleafBlockState(facing, upper, waterlogged), true
+	}
 	if name == "minecraft:cake" {
 		bites := 0
 		if value, exists := props["bites"]; exists {
