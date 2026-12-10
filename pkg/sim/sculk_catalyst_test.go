@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"sort"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -201,5 +202,45 @@ func TestSculkCatalystRequiresSupportedSculkReplaceableGround(t *testing.T) {
 	}
 	if got := engine.GetBlock(3, 63, 0); got != bedrockID {
 		t.Fatalf("non-replaceable ground changed to %d", got)
+	}
+}
+
+func TestSculkCatalystUsesVanillaReplaceableTerrainFamilies(t *testing.T) {
+	var unmapped []string
+	for name := range sculkReplaceableRegistryNames {
+		id, ok := inventory.ItemIDByRegistryName(name)
+		if !ok {
+			unmapped = append(unmapped, name)
+		} else if !sculkReplaceableBlock(id) {
+			t.Errorf("tag member %s (runtime ID %d) is not accepted by sculkReplaceableBlock", name, id)
+		}
+	}
+	sort.Strings(unmapped)
+	if len(unmapped) > 0 {
+		t.Fatalf("Java sculk_replaceable entries missing from the local block registry: %v", unmapped)
+	}
+	for _, name := range []string{
+		"minecraft:stone", "minecraft:granite", "minecraft:deepslate",
+		"minecraft:coarse_dirt", "minecraft:mud", "minecraft:pale_moss_block",
+		"minecraft:blue_terracotta", "minecraft:warped_nylium", "minecraft:blackstone",
+		"minecraft:red_sand", "minecraft:soul_soil", "minecraft:calcite",
+		"minecraft:dripstone_block", "minecraft:cinnabar",
+	} {
+		id, ok := inventory.ItemIDByRegistryName(name)
+		if !ok {
+			t.Fatalf("tagged sculk substrate %s has no local block registry entry", name)
+		}
+		if !sculkReplaceableBlock(id) {
+			t.Errorf("tagged sculk substrate %s (runtime ID %d) is rejected", name, id)
+		}
+	}
+	for _, name := range []string{"minecraft:gold_block", "minecraft:bedrock", "minecraft:obsidian"} {
+		id, ok := inventory.ItemIDByRegistryName(name)
+		if !ok {
+			t.Fatalf("control block %s has no local block registry entry", name)
+		}
+		if sculkReplaceableBlock(id) {
+			t.Errorf("non-tagged control block %s (runtime ID %d) is accepted", name, id)
+		}
 	}
 }

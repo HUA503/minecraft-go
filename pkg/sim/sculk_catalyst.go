@@ -114,12 +114,33 @@ func (e *Engine) mobExperienceRewardLocked(mob *MobEntity) int {
 	}
 }
 
+var sculkReplaceableRegistryNames = map[string]struct{}{
+	"minecraft:stone": {}, "minecraft:granite": {}, "minecraft:diorite": {},
+	"minecraft:andesite": {}, "minecraft:tuff": {}, "minecraft:deepslate": {},
+	"minecraft:dirt": {}, "minecraft:coarse_dirt": {}, "minecraft:rooted_dirt": {},
+	"minecraft:mud": {}, "minecraft:muddy_mangrove_roots": {},
+	"minecraft:moss_block": {}, "minecraft:pale_moss_block": {},
+	"minecraft:grass_block": {}, "minecraft:podzol": {}, "minecraft:mycelium": {},
+	"minecraft:terracotta": {}, "minecraft:white_terracotta": {}, "minecraft:orange_terracotta": {},
+	"minecraft:magenta_terracotta": {}, "minecraft:light_blue_terracotta": {}, "minecraft:yellow_terracotta": {},
+	"minecraft:lime_terracotta": {}, "minecraft:pink_terracotta": {}, "minecraft:gray_terracotta": {},
+	"minecraft:light_gray_terracotta": {}, "minecraft:cyan_terracotta": {}, "minecraft:purple_terracotta": {},
+	"minecraft:blue_terracotta": {}, "minecraft:brown_terracotta": {}, "minecraft:green_terracotta": {},
+	"minecraft:red_terracotta": {}, "minecraft:black_terracotta": {},
+	"minecraft:crimson_nylium": {}, "minecraft:warped_nylium": {},
+	"minecraft:netherrack": {}, "minecraft:basalt": {}, "minecraft:blackstone": {},
+	"minecraft:sand": {}, "minecraft:red_sand": {}, "minecraft:gravel": {},
+	"minecraft:soul_sand": {}, "minecraft:soul_soil": {}, "minecraft:calcite": {},
+	"minecraft:smooth_basalt": {}, "minecraft:clay": {}, "minecraft:dripstone_block": {},
+	"minecraft:end_stone": {}, "minecraft:red_sandstone": {}, "minecraft:sandstone": {},
+	"minecraft:sulfur": {}, "minecraft:cinnabar": {},
+}
+
 func sculkReplaceableBlock(blockID int32) bool {
-	switch blockID {
-	case inventory.ItemStone, inventory.ItemGrass, inventory.ItemDirt,
-		12, 13, 24, 82, 87, 88, 121: // sand, gravel, sandstone, clay, netherrack, soul sand, end stone
-		return true
-	default:
+	name, ok := inventory.ItemRegistryName(blockID)
+	if !ok {
 		return false
 	}
+	_, ok = sculkReplaceableRegistryNames[name]
+	return ok
 }
