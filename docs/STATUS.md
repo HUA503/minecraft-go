@@ -1,11 +1,16 @@
 # 项目状态
 
+## 2026-12-11 均衡饮食成就条件纠正
+
+- `minecraft:husbandry/balanced_diet` 改为只接受原版固定的 40 种食物，不再从当前 `FoodRegistry` 动态推导，以免项目缺少原版食物时提前解锁，也避免未来自定义食物混入原版条件。
+- 回归检查覆盖 40 项数量、无重复、每项单独条件持久化以及非条件物品不计入。原版清单中的可疑炖菜目前尚未进入创造目录，也无法在游戏中食用；因此当前游戏仍不能通过正常玩法完成此成就，这是待补物品与效果实现的明确缺口。依赖资料：[Minecraft Wiki 的食物与成就清单](https://minecraft.wiki/w/Food_mechanics)。`go test -count=1 ./...`、`go vet ./...`、本机原生构建及 Windows/amd64 客户端构建通过；未启动图形客户端。
+
 ## 2026-12-11 稳定性复核（未运行图形客户端）
 
 - 本次重新验证 `go test ./...`、`go vet ./...` 和 Windows/amd64 客户端构建均通过；NBT 原始/压缩输入、区块 NBT 与区域事务日志的定向模糊测试均未发现崩溃样本。模糊测试只覆盖解码健壮性，不能替代实际游玩稳定性验证。
 - 另将模拟存档/卸载锁的 4 项回归重复运行 30 次，将客户端网格/区块流与自动存档/退出/panic 相关回归分别重复运行 20 次，均通过；这些重跑不是 race detector，也没有覆盖图形驱动运行时。
 - 复核本机 `%APPDATA%/minecraft-go/crash.log`：全日志的 234 条启动模式记录均为 CLI 多人模式；唯一 UI 卡顿栈是 2026-11-23 的旧记录，显示 `Engine.Tick` 持锁后重入公开 `SpawnMob`。当前 Tick 已调用锁内版本 `spawnMobLocked`，`TestTickNaturalMobSpawnDoesNotReacquireEngineLock` 重复 100 次通过。日志中没有新图形模式启动记录，故不能据此确认用户实际图形游玩是否仍会闪退。
-- `go test -race` 未能运行：当前 Windows 环境没有 GCC，Go race detector 需要 C 编译器。按要求没有启动图形客户端；当前没有新增的现场崩溃栈，因此用户反馈的游玩闪退仍未确认解决。可在安装 GCC 的环境运行 `CGO_ENABLED=1 go test -race ./...`，并在用户允许启动客户端后采集新的 `%APPDATA%/minecraft-go/crash.log`。
+- 本机 Windows 环境没有 GCC，因此本机 `go test -race` 未运行；随后添加的 GitHub Actions Linux job 已对提交 `7f241b3` 成功运行 `go test -race ./...`、`go vet ./...` 和全包构建，Windows job 的测试与客户端构建也通过。按要求没有启动图形客户端；当前没有新的图形启动记录或现场崩溃栈，因此用户反馈的游玩闪退仍未确认解决。
 
 ## 2026-12-11 脆冰基础注册与裂纹贴图
 

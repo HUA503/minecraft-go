@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -3397,19 +3398,57 @@ func balancedDietCriterionID(itemID int32) string {
 }
 
 func balancedDietFoodIDs() []int32 {
-	ids := make([]int32, 0, len(inventory.FoodRegistry))
-	for itemID, food := range inventory.FoodRegistry {
-		if food.HungerRestored > 0 {
-			ids = append(ids, itemID)
-		}
+	// Vanilla's balanced_diet advancement checks these exact 40 items. Do not
+	// derive this from FoodRegistry: that would unlock it early when an item is
+	// still missing from the local item catalog, or count future custom foods.
+	ids := []int32{
+		inventory.ItemApple,
+		inventory.ItemBakedPotato,
+		inventory.ItemBeetroot,
+		inventory.ItemBeetrootSoup,
+		inventory.ItemBread,
+		inventory.ItemCarrot,
+		inventory.ItemChorusFruit,
+		inventory.ItemCookedChicken,
+		inventory.ItemCookedCod,
+		inventory.ItemCookedMutton,
+		inventory.ItemCookedPorkchop,
+		inventory.ItemCookedRabbit,
+		inventory.ItemCookedSalmon,
+		inventory.ItemCookie,
+		inventory.ItemDriedKelp,
+		inventory.ItemEnchantedGoldenApple,
+		inventory.ItemGlowBerries,
+		inventory.ItemGoldenApple,
+		inventory.ItemGoldenCarrot,
+		inventory.ItemHoneyBottle,
+		inventory.ItemMelonSlice,
+		inventory.ItemMushroomStew,
+		inventory.ItemPoisonousPotato,
+		inventory.ItemPotato,
+		inventory.ItemPufferfish,
+		inventory.ItemPumpkinPie,
+		inventory.ItemRabbitStew,
+		inventory.ItemRawBeef,
+		inventory.ItemRawChicken,
+		inventory.ItemCod,
+		inventory.ItemRawMutton,
+		inventory.ItemRawPorkchop,
+		inventory.ItemRabbit,
+		inventory.ItemSalmon,
+		inventory.ItemRottenFlesh,
+		inventory.ItemSpiderEye,
+		inventory.ItemSteak,
+		inventory.ItemSuspiciousStew,
+		inventory.ItemSweetBerries,
+		inventory.ItemTropicalFish,
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	return ids
 }
 
 func (c *Client) recordFoodEaten(itemID int32) {
-	food, ok := inventory.FoodRegistry[itemID]
-	if !ok || food.HungerRestored <= 0 {
+	if !slices.Contains(balancedDietFoodIDs(), itemID) {
 		return
 	}
 	if c.advancements == nil {

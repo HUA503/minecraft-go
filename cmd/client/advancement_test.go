@@ -261,16 +261,21 @@ func TestPlantSeedAdvancementIsRecorded(t *testing.T) {
 	}
 }
 
-func TestBalancedDietRequiresEveryImplementedEdibleFood(t *testing.T) {
+func TestBalancedDietRequiresVanillasExactFoodSet(t *testing.T) {
 	foodIDs := balancedDietFoodIDs()
-	if len(foodIDs) == 0 {
-		t.Fatal("balanced-diet food list is empty")
+	if len(foodIDs) != 40 {
+		t.Fatalf("balanced-diet food count = %d, want vanilla's 40", len(foodIDs))
 	}
 	client := &Client{advancements: make(map[string]bool)}
+	seen := make(map[int32]bool, len(foodIDs))
 	for index, itemID := range foodIDs {
+		if seen[itemID] {
+			t.Fatalf("balanced-diet food %d is listed more than once", itemID)
+		}
+		seen[itemID] = true
 		client.recordFoodEaten(itemID)
 		if index < len(foodIDs)-1 && client.advancements["minecraft:husbandry/balanced_diet"] {
-			t.Fatalf("balanced_diet unlocked after %d of %d foods", index+1, len(foodIDs))
+			t.Fatalf("balanced_diet unlocked after %d of %d required foods", index+1, len(foodIDs))
 		}
 	}
 	if !client.advancements["minecraft:husbandry/balanced_diet"] {
@@ -290,12 +295,16 @@ func TestBalancedDietRequiresEveryImplementedEdibleFood(t *testing.T) {
 			t.Errorf("criterion for food item %d is missing from the save snapshot", itemID)
 		}
 	}
+	if !seen[inventory.ItemSuspiciousStew] {
+		t.Fatal("vanilla suspicious stew criterion is missing")
+	}
 }
 
 func TestBalancedDietIgnoresNonFoodConsumables(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	client.recordFoodEaten(inventory.ItemMilkBucket)
 	client.recordFoodEaten(inventory.ItemGoldenDandelion)
+	client.recordFoodEaten(inventory.ItemHoneycomb)
 	if client.advancements["minecraft:husbandry/balanced_diet"] {
 		t.Fatal("milk or golden dandelion incorrectly counted toward balanced_diet")
 	}

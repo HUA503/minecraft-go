@@ -44,6 +44,9 @@ const (
 	ItemRabbitStew
 	ItemMilkBucket
 	ItemHoneyBottle
+	// ItemSuspiciousStew is reserved for the vanilla balanced-diet criterion.
+	// The item is not yet exposed in the creative catalog or consumable in-game.
+	ItemSuspiciousStew
 )
 
 // java263FoodItems follows the official Java 26.3 food-and-drinks tab order.
