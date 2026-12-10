@@ -9,7 +9,7 @@ import (
 
 func TestSaveAndQuitTaskClearsSavingStateAfterPanic(t *testing.T) {
 	configDir := t.TempDir()
-	t.Setenv("APPDATA", configDir)
+	setTestUserConfigDir(t, configDir)
 
 	client := &Client{}
 	client.quitSaving.Store(true)

@@ -14,7 +14,7 @@ func TestSaveAndQuitRetainsWorldAfterDiskFailureAndCanRetry(t *testing.T) {
 	for _, failurePoint := range []string{"chunk", "level"} {
 		t.Run(failurePoint, func(t *testing.T) {
 			root := t.TempDir()
-			t.Setenv("APPDATA", root)
+			setTestUserConfigDir(t, root)
 
 			storage, err := world.NewSaveManager(root)
 			if err != nil {

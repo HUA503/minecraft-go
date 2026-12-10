@@ -127,6 +127,19 @@ func TestJava263ColoredCushionItemsUseOfficialSprites(t *testing.T) {
 	}
 }
 
+func TestColoredCushionWorldTexturesAreEmbedded(t *testing.T) {
+	for id := inventory.FirstCushionBlock; id <= inventory.LastCushionBlock; id++ {
+		block, ok := inventory.ExtendedBlockByID(id)
+		if !ok {
+			t.Fatalf("cushion block %d is not registered", id)
+		}
+		path := "assets/textures/entity/cushion/" + block.TextureTop + ".png"
+		if _, err := EmbeddedTextures.ReadFile(path); err != nil {
+			t.Errorf("embedded world texture for %s is missing at %s: %v", block.Name, path, err)
+		}
+	}
+}
+
 func TestSlabItemIconsUsePartialBlockSilhouettes(t *testing.T) {
 	full := RenderIsometricBlock16x16(inventory.ItemStone)
 	bottom := RenderIsometricBlock16x16(inventory.ItemStoneSlab)

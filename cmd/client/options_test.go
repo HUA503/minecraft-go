@@ -7,7 +7,7 @@ import (
 
 func TestClientGUIScaleChoicePersists(t *testing.T) {
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 	want := 2
 	if err := saveClientGUIScaleChoice(want); err != nil {
 		t.Fatalf("save GUI scale preference: %v", err)

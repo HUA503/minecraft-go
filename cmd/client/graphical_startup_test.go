@@ -12,7 +12,7 @@ import (
 
 func TestGraphicalWindowCreationFailureDoesNotFallBackToCLI(t *testing.T) {
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 
 	client := &Client{username: "Test", isLocal: true}
 	wantErr := errors.New("native window unavailable")

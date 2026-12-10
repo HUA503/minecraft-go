@@ -11,7 +11,7 @@ import (
 )
 
 func TestClientDisconnectsWhenOutboundQueueIsFull(t *testing.T) {
-	t.Setenv("APPDATA", t.TempDir())
+	setTestUserConfigDir(t, t.TempDir())
 	clientConn, peerConn := net.Pipe()
 	defer peerConn.Close()
 

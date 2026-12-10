@@ -20,7 +20,7 @@ func TestRuntimeFatalCrashOutputIsPersisted(t *testing.T) {
 	}
 
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 	t.Setenv("MINECRAFT_GO_CRASH_OUTPUT_PROBE", "1")
 	command := exec.Command(os.Args[0], "-test.run=^TestRuntimeFatalCrashOutputIsPersisted$")
 	output, runErr := command.CombinedOutput()
@@ -41,7 +41,7 @@ func TestRuntimeFatalCrashOutputIsPersisted(t *testing.T) {
 
 func TestAutosaveFailureIsVisibleAndRecorded(t *testing.T) {
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 	client := &Client{}
 	client.recordAutosaveResult([]error{errors.New("disk full")})
 	if !client.autosaveFailed.Load() {
@@ -93,7 +93,7 @@ func TestAutosaveDoesNotWriteLevelAfterSimulationPanic(t *testing.T) {
 
 func TestAutosavePanicIsVisibleAndRecorded(t *testing.T) {
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 	client := &Client{}
 	client.recordAutosavePanic("simulated panic")
 	if !client.autosaveFailed.Load() {
@@ -110,7 +110,7 @@ func TestAutosavePanicIsVisibleAndRecorded(t *testing.T) {
 
 func TestNormalClientExitWritesCrashLogMarker(t *testing.T) {
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 
 	recordClientNormalExit()
 
@@ -149,7 +149,7 @@ func TestClientModeDescriptionCoversStartupPaths(t *testing.T) {
 
 func TestBackgroundTaskPanicIsRecordedAndReturned(t *testing.T) {
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 
 	err := runClientTaskWithPanicLog("test task", func() {
 		panic("simulated background panic")

@@ -12,7 +12,7 @@ import (
 
 func TestSimulationTickPanicPausesWorldAndRecordsDiagnostic(t *testing.T) {
 	configRoot := t.TempDir()
-	t.Setenv("APPDATA", configRoot)
+	setTestUserConfigDir(t, configRoot)
 	client := &Client{engine: sim.NewEngine()}
 
 	if client.runSimulationTick(func() { panic("injected simulation failure") }) {
