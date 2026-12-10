@@ -1,0 +1,45 @@
+name: Go verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-race:
+    name: Linux tests with race detector
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run tests with race detector
+        run: go test -race ./...
+      - name: Run vet
+        run: go vet ./...
+      - name: Build all packages
+        run: go build ./...
+
+  windows-client:
+    name: Windows client tests and build
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run tests
+        run: go test ./...
+      - name: Build Windows client
+        run: go build -o "$env:RUNNER_TEMP\minecraft-go-client.exe" ./cmd/client
