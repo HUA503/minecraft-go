@@ -4,7 +4,43 @@ import (
 	"math"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
+
+// randomTickTurtleEggLocked applies the Java 26.3 default hatching chance to
+// an egg cluster. The environment attribute has a default value of 0.002;
+// dimension-specific overrides are not represented by the current world
+// model. The caller owns Engine.mu.
+func (e *Engine) randomTickTurtleEggLocked(pos world.BlockPos) bool {
+	eggs, hatch, ok := inventory.TurtleEggStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !ok || hatch >= 2 || !turtleEggHasHatchableSupportLocked(e, pos) {
+		return false
+	}
+	// The current simulation does not yet store environment attributes. Use
+	// Java 26.3's default minecraft:gameplay/turtle_egg_hatch_chance (0.002).
+	if e.nextRandomTickValueLocked()%500 != 0 {
+		return false
+	}
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.TurtleEggBlockState(eggs, hatch+1))
+	return true
+}
+
+func turtleEggHasHatchableSupportLocked(e *Engine, pos world.BlockPos) bool {
+	if e == nil || pos.Y <= world.MinWorldY {
+		return false
+	}
+	below := e.getBlockLocked(pos.X, pos.Y-1, pos.Z)
+	name, ok := inventory.ItemRegistryName(inventory.BlockItemForState(below))
+	if !ok {
+		return false
+	}
+	switch name {
+	case "minecraft:sand", "minecraft:red_sand", "minecraft:suspicious_sand":
+		return true
+	default:
+		return false
+	}
+}
 
 // trampleTurtleEggsUnderPlayerLocked applies the standing-on-egg rule during a
 // simulation tick. The caller owns Engine.mu. A cluster loses one egg at a

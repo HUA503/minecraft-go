@@ -45,6 +45,63 @@ func TestTurtleEggPlacementStacksOnAnySolidSupport(t *testing.T) {
 	}
 }
 
+func TestTurtleEggCrackStagesNeedSandAndUseJavaDefaultChance(t *testing.T) {
+	suspiciousSand, ok := inventory.ExtendedBlockByName("minecraft:suspicious_sand")
+	if !ok {
+		t.Fatal("suspicious sand is not registered")
+	}
+	redSand, ok := inventory.ExtendedBlockByName("minecraft:red_sand")
+	if !ok {
+		t.Fatal("red sand is not registered")
+	}
+	for _, tc := range []struct {
+		name     string
+		support  int32
+		canHatch bool
+	}{
+		{name: "sand", support: 12, canHatch: true},
+		{name: "red sand", support: redSand.RuntimeID, canHatch: true},
+		{name: "suspicious sand", support: suspiciousSand.RuntimeID, canHatch: true},
+		{name: "stone", support: inventory.ItemStone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := NewEngine()
+			chunk := world.NewChunk(world.ChunkPos{})
+			chunk.SetBlock(8, 63, 8, tc.support)
+			chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(3, 0))
+			engine.LoadChunk(world.ChunkPos{}, chunk)
+			engine.mu.Lock()
+			engine.randomTickState = seedForEggTrampleRollModulo(0, 500)
+			changed := engine.randomTickTurtleEggLocked(world.BlockPos{X: 8, Y: 64, Z: 8})
+			state := engine.getBlockLocked(8, 64, 8)
+			engine.mu.Unlock()
+			if changed != tc.canHatch {
+				t.Fatalf("crack change=%v, want %v", changed, tc.canHatch)
+			}
+			_, hatch, valid := inventory.TurtleEggStateProperties(state)
+			if !valid || hatch != map[bool]int{true: 1, false: 0}[tc.canHatch] {
+				t.Fatalf("state=%d hatch=%d valid=%v; want hatch %d", state, hatch, valid, map[bool]int{true: 1, false: 0}[tc.canHatch])
+			}
+		})
+	}
+}
+
+func TestTurtleEggCrackingStopsAtFinalCrackUntilTurtleHatchingExists(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, 12)
+	chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(2, 2))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	engine.mu.Lock()
+	engine.randomTickState = seedForEggTrampleRollModulo(0, 500)
+	changed := engine.randomTickTurtleEggLocked(world.BlockPos{X: 8, Y: 64, Z: 8})
+	state := engine.getBlockLocked(8, 64, 8)
+	engine.mu.Unlock()
+	if changed || state != inventory.TurtleEggBlockState(2, 2) {
+		t.Fatalf("terminal crack changed=%v state=%d; egg should remain intact until turtle spawning is supported", changed, state)
+	}
+}
+
 func TestPlayerTramplesTurtleEggsOneAtATimeAndSneakingProtectsThem(t *testing.T) {
 	engine := NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})

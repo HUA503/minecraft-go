@@ -7,6 +7,15 @@ import (
 )
 
 func TestTurtleEggTexturesAndStateMesh(t *testing.T) {
+	if got := GetOfficialItemTextureName(inventory.ItemSuspiciousSand); got != "suspicious_sand_0" {
+		t.Fatalf("suspicious sand item texture=%q", got)
+	}
+	if _, ok := GetOfficialItemSprite(inventory.ItemSuspiciousSand); !ok || Textures[inventory.ItemSuspiciousSand] == nil {
+		t.Fatal("suspicious sand icon or block texture is unavailable")
+	}
+	if image, ok := GetOfficialImage("block/suspicious_sand_0.png"); !ok || image.Width != 16 || image.Height != 16 {
+		t.Fatalf("suspicious sand official texture=%+v loaded=%v", image, ok)
+	}
 	if got := GetOfficialItemTextureName(inventory.ItemTurtleEgg); got != "turtle_egg" {
 		t.Fatalf("turtle egg item texture=%q", got)
 	}

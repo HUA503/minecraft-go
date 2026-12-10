@@ -45,3 +45,16 @@ func TestTurtleEggModelScalesWithEggCount(t *testing.T) {
 		}
 	}
 }
+
+func TestSuspiciousSandCreativeBlockRegistration(t *testing.T) {
+	definition, ok := ExtendedBlockByID(ItemSuspiciousSand)
+	if !ok || definition.Name != "minecraft:suspicious_sand" || definition.Category != CreativeFunctional || definition.DropRuntimeID != 12 {
+		t.Fatalf("suspicious sand definition=%+v found=%v", definition, ok)
+	}
+	if got := ExtendedBlockItemTextureName(ItemSuspiciousSand); got != "suspicious_sand_0" {
+		t.Fatalf("suspicious sand item texture=%q", got)
+	}
+	if got := SearchCreativeCatalog(CreativeFunctional, "suspicious sand"); len(got) != 1 || got[0].ID != ItemSuspiciousSand {
+		t.Fatalf("Functional suspicious sand search results=%+v", got)
+	}
+}
