@@ -7181,6 +7181,11 @@ func stopClientStallWatchdog(done chan<- struct{}, stopped <-chan struct{}) {
 	<-stopped
 }
 
+const (
+	uiStallWatchdogInterval = 250 * time.Millisecond
+	uiStallReportAfter      = 1500 * time.Millisecond
+)
+
 func runClientTaskWithPanicLog(taskName string, task func()) (taskErr error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -7256,7 +7261,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 	go func() {
 		defer close(watchdogStopped)
 		_ = runClientTaskWithPanicLog("UI stall watchdog", func() {
-			ticker := time.NewTicker(time.Second)
+			ticker := time.NewTicker(uiStallWatchdogInterval)
 			defer ticker.Stop()
 			for {
 				select {
@@ -7267,7 +7272,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					stalledFor := time.Since(lastProgress)
 					// Capture the blocked phase and goroutine stacks before Windows
 					// terminates an unresponsive native window without diagnostics.
-					if stalledFor < 3*time.Second {
+					if stalledFor < uiStallReportAfter {
 						hangReported.Store(false)
 						continue
 					}

@@ -17,7 +17,9 @@ It is not a claim of vanilla parity.
 
 ### Stability
 
-- The player's reported gameplay crash has not been reproduced. The current `crash.log` contains repeated worker panic entries whose messages are the test-injected `injected chunk dispatch panic` and `injected mesh dispatch panic`, plus normal test shutdown markers. No real gameplay panic or watchdog stack was found, so the root cause is still unknown.
+- Windows Event Viewer contains one historical Application Hang (Event 1002) for `D:\project\feed\minecraft-go\bin\client.exe` at 2026-11-18 15:42 local time. Its WER report is `AppHangB1`, has `TerminationTime=4`, and contains no process dump or thread stack. It confirms a hang occurred, but does not identify the blocked code path.
+- The current `crash.log` contains repeated worker panic entries whose messages are the test-injected `injected chunk dispatch panic` and `injected mesh dispatch panic`, plus normal test shutdown markers. No real gameplay panic or watchdog stack has been found, so the root cause remains unknown.
+- Changed the UI stall watchdog to sample every 250 ms and persist all goroutine stacks after 1.5 seconds without main-loop progress, aiming to record evidence before the historical report's four-second termination field; it improves diagnosis but does not itself fix the underlying hang.
 - Future test commands must point `APPDATA` and `XDG_CONFIG_HOME` at a temporary directory so test diagnostics cannot mix with the user's runtime log. Preserve the existing log; use a new real crash entry or WER dump for diagnosis.
 - Exercise chunk streaming, mesh updates, save/quit, and long-running ticks as separate crash paths when a reproducible runtime session is available.
 - Run race detection when a CGO C compiler is available; the current Windows environment cannot run `go test -race`.

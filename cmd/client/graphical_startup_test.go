@@ -41,7 +41,7 @@ func TestNativeWindowCreationStallCapturesPhaseAndStacks(t *testing.T) {
 
 	client := &Client{username: "Test"}
 	gotErr := runGraphicalWindowWithFactory(client, 800, 600, func(string, int, int) (*render.Window, error) {
-		time.Sleep(3500 * time.Millisecond)
+		time.Sleep(2300 * time.Millisecond)
 		return nil, errors.New("simulated delayed native window")
 	})
 	if gotErr == nil || !strings.Contains(gotErr.Error(), "simulated delayed native window") {
