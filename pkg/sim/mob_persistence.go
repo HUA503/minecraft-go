@@ -1,0 +1,239 @@
+package sim
+
+import (
+	"fmt"
+	"math"
+	"sort"
+
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func mobRegistryName(kind MobType) (string, bool) {
+	switch kind {
+	case MobZombie:
+		return "minecraft:zombie", true
+	case MobSkeleton:
+		return "minecraft:skeleton", true
+	case MobCreeper:
+		return "minecraft:creeper", true
+	case MobCow:
+		return "minecraft:cow", true
+	case MobPig:
+		return "minecraft:pig", true
+	case MobSheep:
+		return "minecraft:sheep", true
+	case MobChicken:
+		return "minecraft:chicken", true
+	case MobEnderman:
+		return "minecraft:enderman", true
+	case MobSpider:
+		return "minecraft:spider", true
+	case MobRabbit:
+		return "minecraft:rabbit", true
+	case MobBat:
+		return "minecraft:bat", true
+	default:
+		return "", false
+	}
+}
+
+func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
+	if !validMobState(mob) || mob.Dimension < 0 || mob.Dimension > 2 {
+		return nil, fmt.Errorf("invalid mob state")
+	}
+	registryName, ok := mobRegistryName(mob.Type)
+	if !ok {
+		return nil, fmt.Errorf("unsupported mob type %d", mob.Type)
+	}
+	block := mobBlockPos(mob.Position)
+	if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
+		return nil, fmt.Errorf("mob position %v is outside world bounds", mob.Position)
+	}
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: registryName})
+	entity.Put("Pos", floatList(mob.Position.X, mob.Position.Y, mob.Position.Z))
+	entity.Put("Motion", floatList(mob.Velocity.X, mob.Velocity.Y, mob.Velocity.Z))
+	entity.Put("Rotation", &nbt.ListTag{ElementType: nbt.TagFloat, Elements: []nbt.Tag{
+		&nbt.FloatTag{Value: mob.Yaw}, &nbt.FloatTag{Value: mob.Pitch},
+	}})
+	entity.Put("Health", &nbt.FloatTag{Value: mob.Health})
+	entity.Put("MinecraftGoMobID", &nbt.IntTag{Value: mob.ID})
+	entity.Put("MinecraftGoMobType", &nbt.IntTag{Value: int32(mob.Type)})
+	entity.Put("MinecraftGoMobDimension", &nbt.IntTag{Value: int32(mob.Dimension)})
+	entity.Put("MinecraftGoMobMaxHealth", &nbt.FloatTag{Value: mob.MaxHealth})
+	if mob.Type == MobRabbit {
+		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
+	}
+	return entity, nil
+}
+
+func mobBlockPos(position Vec3) world.BlockPos {
+	return world.BlockPos{X: int32(math.Floor(position.X)), Y: int32(math.Floor(position.Y)), Z: int32(math.Floor(position.Z))}
+}
+
+func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, error) {
+	if entity == nil {
+		return nil, false, fmt.Errorf("nil mob entity")
+	}
+	rawType := entity.Get("MinecraftGoMobType")
+	if rawType == nil {
+		return nil, false, nil
+	}
+	typeTag, ok := rawType.(*nbt.IntTag)
+	if !ok || !validMobType(MobType(typeTag.Value)) {
+		return nil, true, fmt.Errorf("invalid saved mob type")
+	}
+	kind := MobType(typeTag.Value)
+	registryName, _ := mobRegistryName(kind)
+	if entity.GetString("id") != registryName {
+		return nil, true, fmt.Errorf("saved mob type does not match entity id")
+	}
+	position, ok := readEntityVec3(entity, "Pos")
+	if !ok {
+		return nil, true, fmt.Errorf("invalid saved mob position")
+	}
+	velocity, ok := readEntityVec3(entity, "Motion")
+	if !ok {
+		return nil, true, fmt.Errorf("invalid saved mob motion")
+	}
+	rotation, ok := entity.Get("Rotation").(*nbt.ListTag)
+	if !ok || rotation.ElementType != nbt.TagFloat || len(rotation.Elements) != 2 {
+		return nil, true, fmt.Errorf("invalid saved mob rotation")
+	}
+	yawTag, yawOK := rotation.Elements[0].(*nbt.FloatTag)
+	pitchTag, pitchOK := rotation.Elements[1].(*nbt.FloatTag)
+	healthTag, healthOK := entity.Get("Health").(*nbt.FloatTag)
+	maxHealthTag, maxHealthOK := entity.Get("MinecraftGoMobMaxHealth").(*nbt.FloatTag)
+	idTag, idOK := entity.Get("MinecraftGoMobID").(*nbt.IntTag)
+	dimensionTag, dimensionOK := entity.Get("MinecraftGoMobDimension").(*nbt.IntTag)
+	if !yawOK || yawTag == nil || !pitchOK || pitchTag == nil || !healthOK || healthTag == nil ||
+		!maxHealthOK || maxHealthTag == nil || !idOK || idTag == nil || idTag.Value <= 0 ||
+		!dimensionOK || dimensionTag == nil || int(dimensionTag.Value) != dimension {
+		return nil, true, fmt.Errorf("invalid saved mob attributes")
+	}
+	mob := NewMobEntity(idTag.Value, kind, position)
+	mob.Dimension = dimension
+	mob.Velocity = velocity
+	mob.Yaw = yawTag.Value
+	mob.Pitch = pitchTag.Value
+	mob.Health = healthTag.Value
+	mob.MaxHealth = maxHealthTag.Value
+	if kind == MobRabbit {
+		variant, ok := entity.Get("MinecraftGoRabbitVariant").(*nbt.ByteTag)
+		if !ok || variant == nil || variant.Value < 0 || RabbitVariant(variant.Value) >= rabbitVariantCount {
+			return nil, true, fmt.Errorf("invalid saved rabbit variant")
+		}
+		mob.RabbitVariant = RabbitVariant(variant.Value)
+	}
+	if !validMobState(mob) || !finiteMovementDelta(mob.Velocity) || !validPlayerKinematics(mob.Position, mob.Yaw, mob.Pitch) {
+		return nil, true, fmt.Errorf("invalid saved mob state")
+	}
+	block := mobBlockPos(position)
+	if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
+		return nil, true, fmt.Errorf("saved mob position is outside world bounds")
+	}
+	return mob, true, nil
+}
+
+func (e *Engine) syncMobEntitiesLocked(dimension int, chunk *world.Chunk) error {
+	if chunk == nil {
+		return nil
+	}
+	entities, err := chunk.Entities()
+	if err != nil {
+		return err
+	}
+	mobs := make([]*MobEntity, 0)
+	for _, mob := range e.Mobs {
+		if mob != nil && mob.Dimension == dimension && mobBlockPos(mob.Position).ToChunkPos() == chunk.Pos {
+			mobs = append(mobs, mob)
+		}
+	}
+	sort.Slice(mobs, func(i, j int) bool { return mobs[i].ID < mobs[j].ID })
+	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(mobs))
+	for _, entity := range entities {
+		if entity.Get("MinecraftGoMobType") == nil {
+			merged = append(merged, entity)
+		}
+	}
+	for _, mob := range mobs {
+		encoded, err := mobEntityNBT(mob)
+		if err != nil {
+			return fmt.Errorf("encode mob %d: %w", mob.ID, err)
+		}
+		merged = append(merged, encoded)
+	}
+	return chunk.SetEntities(merged)
+}
+
+func (e *Engine) restoreMobsFromChunkLocked(dimension int, chunk *world.Chunk) error {
+	if chunk == nil {
+		return nil
+	}
+	entities, err := chunk.Entities()
+	if err != nil {
+		return err
+	}
+	var restored []*MobEntity
+	seen := make(map[int32]struct{})
+	nextID := e.nextMobID
+	for _, entity := range entities {
+		mob, isMob, err := parseMobEntity(entity, dimension)
+		if err != nil {
+			return fmt.Errorf("invalid mob entity in chunk %v: %w", chunk.Pos, err)
+		}
+		if !isMob {
+			continue
+		}
+		if mobBlockPos(mob.Position).ToChunkPos() != chunk.Pos {
+			return fmt.Errorf("mob %d position is outside chunk %v", mob.ID, chunk.Pos)
+		}
+		if _, duplicate := seen[mob.ID]; duplicate || e.Mobs[mob.ID] != nil {
+			return fmt.Errorf("duplicate mob runtime ID %d", mob.ID)
+		}
+		seen[mob.ID] = struct{}{}
+		if mob.ID >= nextID {
+			if mob.ID == math.MaxInt32 {
+				return fmt.Errorf("mob runtime ID space exhausted")
+			}
+			nextID = mob.ID + 1
+		}
+		restored = append(restored, mob)
+	}
+	for _, mob := range restored {
+		e.Mobs[mob.ID] = mob
+	}
+	e.nextMobID = nextID
+	return nil
+}
+
+func (e *Engine) markMobChunksDirtyLocked() {
+	for _, mob := range e.Mobs {
+		if mob == nil || mob.Dimension < 0 || mob.Dimension >= len(e.DimensionWorlds) {
+			continue
+		}
+		block := mobBlockPos(mob.Position)
+		if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
+			continue
+		}
+		if chunk := e.DimensionWorlds[mob.Dimension][block.ToChunkPos()]; chunk != nil {
+			chunk.IsDirty = true
+			chunk.Revision++
+		}
+	}
+}
+
+func (e *Engine) markMobChunkDirtyLocked(dimension int, position Vec3) {
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return
+	}
+	block := mobBlockPos(position)
+	if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
+		return
+	}
+	if chunk := e.DimensionWorlds[dimension][block.ToChunkPos()]; chunk != nil {
+		chunk.IsDirty = true
+		chunk.Revision++
+	}
+}

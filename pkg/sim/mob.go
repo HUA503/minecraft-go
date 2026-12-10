@@ -71,6 +71,7 @@ func (m MobType) String() string {
 // MobEntity represents an active biological entity in the simulation.
 type MobEntity struct {
 	ID             int32
+	Dimension      int
 	Type           MobType
 	RabbitVariant  RabbitVariant
 	Position       Vec3

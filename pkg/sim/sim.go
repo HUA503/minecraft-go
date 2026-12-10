@@ -497,6 +497,8 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 	if !validMobType(mobType) || !validPlayerKinematics(pos, 0, 0) {
 		return nil
 	}
+	e.mobMu.Lock()
+	defer e.mobMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.spawnMobLocked(mobType, pos)
@@ -561,6 +563,7 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 	mob.Health -= damage
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
+	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 	if mob.Health <= 0 {
 		mob.Health = 0
 		mob.IsAlive = false
@@ -581,7 +584,7 @@ func (e *Engine) GetMobs() []MobEntity {
 	defer e.mu.RUnlock()
 	res := make([]MobEntity, 0, len(e.Mobs))
 	for _, m := range e.Mobs {
-		if validMobState(m) {
+		if validMobState(m) && m.Dimension == e.CurrentDimension {
 			res = append(res, *m)
 		}
 	}
@@ -637,7 +640,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 	closestDist := reach
 
 	for _, mob := range e.Mobs {
-		if !validMobState(mob) {
+		if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 			continue
 		}
 		// Target mob center/chest (~0.9m above feet) for authentic hit registration
@@ -667,6 +670,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 	closestMob.Health -= damage
 	closestMob.HurtTime = 10
 	closestMob.LastHurtTime = time.Now()
+	e.markMobChunkDirtyLocked(closestMob.Dimension, closestMob.Position)
 	knockback := look.Scale(0.25)
 	knockback.Y = 0.12
 	closestMob.Velocity = closestMob.Velocity.Add(knockback)
@@ -763,7 +767,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 
 	candidates := make([]candidate, 0, len(e.Mobs))
 	for _, mob := range e.Mobs {
-		if !validMobState(mob) {
+		if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 			continue
 		}
 		toCenter := mob.Position.Add(Vec3{Y: 0.9}).Sub(origin)
@@ -797,6 +801,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 		mob.Health -= damage
 		mob.HurtTime = 10
 		mob.LastHurtTime = time.Now()
+		e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 		if knockbackStrength > 0 {
 			knockback := look.Scale(knockbackStrength)
 			knockback.Y = 0.12
@@ -830,7 +835,7 @@ func (e *Engine) ApplyMaceSmashKnockback(targetMobID int32, center Vec3, radius,
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for id, mob := range e.Mobs {
-		if id == targetMobID || !validMobState(mob) {
+		if id == targetMobID || !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 			continue
 		}
 		dx := mob.Position.X - center.X
@@ -887,7 +892,9 @@ func (e *Engine) SaveAll() error {
 		live      *world.Chunk
 	}
 	var pending []pendingChunk
-	e.mu.RLock()
+	e.mobMu.Lock()
+	e.mu.Lock()
+	e.markMobChunksDirtyLocked()
 	for dim, chunks := range e.DimensionWorlds {
 		storage := e.DimensionStorage[dim]
 		if storage == nil && dim == 0 {
@@ -902,7 +909,8 @@ func (e *Engine) SaveAll() error {
 			}
 		}
 	}
-	e.mu.RUnlock()
+	e.mu.Unlock()
+	e.mobMu.Unlock()
 	var firstErr error
 	for _, item := range pending {
 		if e.tickFailed.Load() {
@@ -957,6 +965,14 @@ func (e *Engine) SaveAll() error {
 			e.mobMu.Unlock()
 			if firstErr == nil {
 				firstErr = fmt.Errorf("snapshot item entities for chunk %v: %w", item.position, err)
+			}
+			continue
+		}
+		if err := e.syncMobEntitiesLocked(item.dimension, snapshot); err != nil {
+			e.mu.RUnlock()
+			e.mobMu.Unlock()
+			if firstErr == nil {
+				firstErr = fmt.Errorf("snapshot mob entities for chunk %v: %w", item.position, err)
 			}
 			continue
 		}
@@ -1135,6 +1151,8 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 	if loaded.Pos != cp {
 		return nil, fmt.Errorf("storage returned chunk %v for requested position %v", loaded.Pos, cp)
 	}
+	e.mobMu.Lock()
+	defer e.mobMu.Unlock()
 	e.mu.Lock()
 	if dim >= 0 && dim < len(e.DimensionWorlds) {
 		chunks = e.DimensionWorlds[dim]
@@ -1156,6 +1174,10 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 			if err := e.restoreItemDropsFromChunkLocked(dim, loaded); err != nil {
 				e.mu.Unlock()
 				return nil, fmt.Errorf("load item entities for chunk %v: %w", cp, err)
+			}
+			if err := e.restoreMobsFromChunkLocked(dim, loaded); err != nil {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("load mob entities for chunk %v: %w", cp, err)
 			}
 			chunks[cp] = loaded
 			chunk = loaded
@@ -1389,6 +1411,8 @@ func (e *Engine) UnloadChunk(pos world.ChunkPos) error {
 func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 	e.saveMu.Lock()
 	defer e.saveMu.Unlock()
+	e.mobMu.Lock()
+	defer e.mobMu.Unlock()
 	e.mu.Lock()
 	if dim < 0 || dim >= len(e.DimensionWorlds) {
 		e.mu.Unlock()
@@ -1396,6 +1420,11 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 	}
 	chunks := e.DimensionWorlds[dim]
 	if chunk, exists := chunks[pos]; exists {
+		for _, mob := range e.Mobs {
+			if mob != nil && mob.Dimension == dim && mobBlockPos(mob.Position).ToChunkPos() == pos && chunk != nil {
+				chunk.IsDirty = true
+			}
+		}
 		storage := e.DimensionStorage[dim]
 		if storage == nil && dim == 0 {
 			storage = e.Storage
@@ -1418,6 +1447,10 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 			if err := e.syncItemDropEntitiesLocked(dim, snapshot); err != nil {
 				e.mu.Unlock()
 				return fmt.Errorf("snapshot item entities for chunk %v: %w", pos, err)
+			}
+			if err := e.syncMobEntitiesLocked(dim, snapshot); err != nil {
+				e.mu.Unlock()
+				return fmt.Errorf("snapshot mob entities for chunk %v: %w", pos, err)
 			}
 			unloadingKey := chunkRuntimeKey{Dimension: dim, Position: pos}
 			if e.unloadingChunks == nil {
@@ -1446,6 +1479,11 @@ func (e *Engine) UnloadChunkInDimension(dim int, pos world.ChunkPos) error {
 		for id, drop := range e.ItemDrops {
 			if drop != nil && drop.Dimension == dim && itemDropBlockPos(drop.Position).ToChunkPos() == pos {
 				delete(e.ItemDrops, id)
+			}
+		}
+		for id, mob := range e.Mobs {
+			if mob != nil && mob.Dimension == dim && mobBlockPos(mob.Position).ToChunkPos() == pos {
+				delete(e.Mobs, id)
 			}
 		}
 		delete(chunks, pos)
@@ -3795,6 +3833,9 @@ func (e *Engine) Tick() {
 	}
 	for id, mob := range e.Mobs {
 		if !validMobState(mob) {
+			if mob != nil {
+				e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
+			}
 			delete(e.Mobs, id)
 		}
 	}
@@ -4086,7 +4127,7 @@ func (e *Engine) Tick() {
 
 	var activeMobs []*MobEntity
 	for _, m := range e.Mobs {
-		if validMobState(m) {
+		if validMobState(m) && m.Dimension == e.CurrentDimension {
 			activeMobs = append(activeMobs, m)
 		}
 	}
@@ -4095,9 +4136,16 @@ func (e *Engine) Tick() {
 
 	// Tick mob AI and behaviors outside the mutex
 	for _, m := range activeMobs {
+		oldPosition := m.Position
 		m.TickMob(e)
 		e.mu.Lock()
 		engineLocked = true
+		if e.Mobs[m.ID] == m {
+			if mobBlockPos(oldPosition).ToChunkPos() != mobBlockPos(m.Position).ToChunkPos() {
+				e.markMobChunkDirtyLocked(m.Dimension, oldPosition)
+			}
+			e.markMobChunkDirtyLocked(m.Dimension, m.Position)
+		}
 		if e.Mobs[m.ID] == m && !validMobState(m) {
 			delete(e.Mobs, m.ID)
 		}
@@ -4141,6 +4189,7 @@ func (e *Engine) damageMobDuringTick(mob *MobEntity, damage float32) bool {
 	mob.Health -= damage
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
+	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 	if mob.Health > 0 {
 		return false
 	}
@@ -4199,7 +4248,7 @@ func (e *Engine) updatePressurePlatesLocked() {
 		}
 	}
 	for _, mob := range e.Mobs {
-		if mob != nil && mob.IsAlive {
+		if mob != nil && mob.IsAlive && mob.Dimension == e.CurrentDimension {
 			countEntity(mob.Position, .35, false)
 		}
 	}
@@ -4691,7 +4740,11 @@ func (e *Engine) RestoreFurnaces(saved []world.SavedFurnace) error {
 func (e *Engine) tickNaturalMobSpawningLocked() {
 	// 1. Despawn distant mobs (> 128 blocks from all alive players)
 	for id, m := range e.Mobs {
+		if m != nil && m.Dimension != e.CurrentDimension {
+			continue
+		}
 		if !m.IsAlive {
+			e.markMobChunkDirtyLocked(m.Dimension, m.Position)
 			delete(e.Mobs, id)
 			continue
 		}
@@ -4703,6 +4756,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			}
 		}
 		if tooFar {
+			e.markMobChunkDirtyLocked(m.Dimension, m.Position)
 			delete(e.Mobs, id)
 		}
 	}
@@ -4712,7 +4766,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 	passiveCount := 0
 	ambientCount := 0
 	for _, m := range e.Mobs {
-		if !m.IsAlive {
+		if !m.IsAlive || m.Dimension != e.CurrentDimension {
 			continue
 		}
 		switch m.Type {
@@ -4825,7 +4879,9 @@ func (e *Engine) spawnMobLocked(mobType MobType, pos Vec3) *MobEntity {
 	id := e.nextMobID
 	e.nextMobID++
 	m := NewMobEntity(id, mobType, pos)
+	m.Dimension = e.CurrentDimension
 	e.Mobs[id] = m
+	e.markMobChunkDirtyLocked(m.Dimension, m.Position)
 	return m
 }
 
@@ -4890,6 +4946,8 @@ func (e *Engine) ConsumeFood(playerID int32, slotIdx int) (bool, int) {
 
 // SwitchDimension transitions the active simulation to another dimension (0: Overworld, 1: Nether, 2: The End).
 func (e *Engine) SwitchDimension(dim int) {
+	e.mobMu.Lock()
+	defer e.mobMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 

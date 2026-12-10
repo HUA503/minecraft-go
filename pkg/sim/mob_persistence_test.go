@@ -1,0 +1,108 @@
+package sim
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("set storage: %v", err)
+	}
+	chunk := world.NewChunk(world.ChunkPos{})
+	foreign := nbt.NewCompound()
+	foreign.Put("id", &nbt.StringTag{Value: "minecraft:allay"})
+	foreign.Put("Pos", floatList(2.5, 65, 2.5))
+	if err := chunk.SetEntities([]*nbt.CompoundTag{foreign}); err != nil {
+		t.Fatalf("set foreign entity: %v", err)
+	}
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	mob := engine.SpawnMob(MobRabbit, Vec3{X: 4.25, Y: 65.5, Z: 7.75})
+	if mob == nil {
+		t.Fatal("failed to spawn rabbit")
+	}
+	mob.Health = 2
+	mob.RabbitVariant = RabbitToast
+	mob.Velocity = Vec3{X: 0.12, Y: 0.03, Z: -0.04}
+	mob.Yaw = 123.5
+	mob.Pitch = -5.25
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save mob chunk: %v", err)
+	}
+	if err := engine.UnloadChunk(chunk.Pos); err != nil {
+		t.Fatalf("unload mob chunk: %v", err)
+	}
+	if len(engine.GetMobs()) != 0 {
+		t.Fatalf("unloaded chunk kept active mobs: %+v", engine.GetMobs())
+	}
+	if _, err := engine.GetChunkInDimensionWithError(0, chunk.Pos); err != nil {
+		t.Fatalf("reload mob chunk: %v", err)
+	}
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 {
+		t.Fatalf("reloaded mobs = %+v, want one", mobs)
+	}
+	got := mobs[0]
+	if got.ID != mob.ID || got.Dimension != 0 || got.Type != MobRabbit || got.RabbitVariant != RabbitToast ||
+		got.Position != mob.Position || got.Velocity != mob.Velocity || got.Yaw != mob.Yaw || got.Pitch != mob.Pitch || got.Health != mob.Health {
+		t.Fatalf("restored mob = %+v, want ID/type/state from %+v", got, *mob)
+	}
+	reloaded := engine.GetChunk(chunk.Pos)
+	entities, err := reloaded.Entities()
+	if err != nil {
+		t.Fatalf("read reloaded entities: %v", err)
+	}
+	foundForeign := false
+	for _, entity := range entities {
+		if entity.GetString("id") == "minecraft:allay" {
+			foundForeign = true
+		}
+	}
+	if !foundForeign {
+		t.Fatal("mob persistence discarded an unsupported entity from the chunk")
+	}
+}
+
+func TestMalformedMobEntityDoesNotPartiallyRestoreChunkMobs(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+
+	chunk := world.NewChunk(world.ChunkPos{})
+	valid, err := mobEntityNBT(NewMobEntity(7, MobCow, Vec3{X: 1.5, Y: 65, Z: 1.5}))
+	if err != nil {
+		t.Fatalf("encode valid mob: %v", err)
+	}
+	malformed := nbt.NewCompound()
+	malformed.Put("id", &nbt.StringTag{Value: "minecraft:zombie"})
+	malformed.Put("Pos", floatList(2.5, 65, 2.5))
+	malformed.Put("MinecraftGoMobType", &nbt.IntTag{Value: int32(MobZombie)})
+	if err := chunk.SetEntities([]*nbt.CompoundTag{valid, malformed}); err != nil {
+		t.Fatalf("set malformed entities: %v", err)
+	}
+	if err := storage.SaveChunk(chunk); err != nil {
+		t.Fatalf("save malformed chunk: %v", err)
+	}
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("set storage: %v", err)
+	}
+	loaded, err := engine.GetChunkInDimensionWithError(0, chunk.Pos)
+	if err == nil || loaded != nil {
+		t.Fatalf("loaded chunk with malformed mob entity: chunk=%v err=%v", loaded, err)
+	}
+	if len(engine.Mobs) != 0 {
+		t.Fatalf("partially restored mobs from rejected chunk: %+v", engine.Mobs)
+	}
+}

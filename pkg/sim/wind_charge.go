@@ -65,7 +65,7 @@ func (e *Engine) tickWindChargeProjectilesLocked(getBlock func(int32, int32, int
 		entityT := 2.0
 		hitEntity := false
 		for _, mob := range e.Mobs {
-			if !validMobState(mob) {
+			if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 				continue
 			}
 			h := mobProjectileHeight(mob.Type)
@@ -114,7 +114,7 @@ func (e *Engine) applyWindBurstLocked(center Vec3) {
 		return velocity.Add(Vec3{X: away.X * (1.1 * falloff), Y: .45 + .65*falloff, Z: away.Z * (1.1 * falloff)})
 	}
 	for _, mob := range e.Mobs {
-		if validMobState(mob) {
+		if validMobState(mob) && mob.Dimension == e.CurrentDimension {
 			mob.Velocity = knockback(mob.Position.Add(Vec3{Y: .5}), mob.Velocity)
 		}
 	}

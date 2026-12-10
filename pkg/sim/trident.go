@@ -101,7 +101,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 		nearestT := 2.0
 		var hitMob *MobEntity
 		for _, mob := range e.Mobs {
-			if !validMobState(mob) {
+			if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 				continue
 			}
 			height := mobProjectileHeight(mob.Type)
@@ -118,6 +118,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 				hitMob.Health -= 8
 				hitMob.HurtTime = 10
 				hitMob.LastHurtTime = time.Now()
+				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
 				hitMob.Velocity = hitMob.Velocity.Add(look.Scale(0.3)).Add(Vec3{Y: 0.1})
 				if hitMob.Health <= 0 {
 					hitMob.Health = 0
