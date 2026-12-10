@@ -168,6 +168,7 @@ type Client struct {
 	meshJobsPending          map[[3]int32]sectionMeshJob
 	meshJobsRunning          map[[3]int32]sectionMeshJob
 	meshJobsWake             chan struct{}
+	meshWorkerStopped        bool // protected by meshJobsMu
 	meshWorkerOnce           sync.Once
 	autosaveWG               sync.WaitGroup
 	autosaveRunning          atomic.Bool
@@ -179,6 +180,7 @@ type Client struct {
 	streamJobsWake           chan struct{}
 	streamJobsIdle           chan struct{}
 	streamJobsActive         int
+	streamWorkerStopped      bool // protected by streamJobsMu
 	streamWorkerOnce         sync.Once
 	streamCenterChunkX       atomic.Int32
 	streamCenterChunkZ       atomic.Int32
@@ -1740,9 +1742,13 @@ func (c *Client) enqueueChunkStreamJobs(jobs []chunkStreamJob) {
 		if c.streamJobsIdle == nil {
 			c.streamJobsIdle = make(chan struct{}, 1)
 		}
-		go c.chunkStreamLoop()
+		go c.runChunkStreamWorker(c.chunkStreamLoop)
 	})
 	c.streamJobsMu.Lock()
+	if c.streamWorkerStopped {
+		c.streamJobsMu.Unlock()
+		return
+	}
 	loadCount := 0
 	for _, pending := range c.streamJobsPending {
 		if !pending.unload {
@@ -1776,15 +1782,18 @@ func (c *Client) enqueueChunkStreamJobs(jobs []chunkStreamJob) {
 func (c *Client) chunkStreamLoop() {
 	for range c.streamJobsWake {
 		for {
-			c.streamJobsMu.Lock()
-			batch := make([]chunkStreamJob, 0, len(c.streamJobsPending))
-			for key, job := range c.streamJobsPending {
-				batch = append(batch, job)
-				c.streamJobsRunning[key] = job
-				delete(c.streamJobsPending, key)
-			}
-			c.streamJobsActive += len(batch)
-			c.streamJobsMu.Unlock()
+			batch := func() []chunkStreamJob {
+				c.streamJobsMu.Lock()
+				defer c.streamJobsMu.Unlock()
+				batch := make([]chunkStreamJob, 0, len(c.streamJobsPending))
+				for key, job := range c.streamJobsPending {
+					batch = append(batch, job)
+					c.streamJobsRunning[key] = job
+					delete(c.streamJobsPending, key)
+				}
+				c.streamJobsActive += len(batch)
+				return batch
+			}()
 			if len(batch) == 0 {
 				break
 			}
@@ -1803,20 +1812,43 @@ func (c *Client) chunkStreamLoop() {
 			for _, job := range batch {
 				c.processChunkStreamJob(job)
 				c.streamJobsMu.Lock()
-				c.streamJobsActive--
-				key := chunkStreamKey{dimension: job.dimension, pos: job.pos}
-				if running, exists := c.streamJobsRunning[key]; exists && running.generation == job.generation && running.unload == job.unload {
-					delete(c.streamJobsRunning, key)
-				}
-				if c.streamJobsActive == 0 && len(c.streamJobsPending) == 0 {
-					select {
-					case c.streamJobsIdle <- struct{}{}:
-					default:
+				func() {
+					defer c.streamJobsMu.Unlock()
+					c.streamJobsActive--
+					key := chunkStreamKey{dimension: job.dimension, pos: job.pos}
+					if running, exists := c.streamJobsRunning[key]; exists && running.generation == job.generation && running.unload == job.unload {
+						delete(c.streamJobsRunning, key)
 					}
-				}
-				c.streamJobsMu.Unlock()
+					if c.streamJobsActive == 0 && len(c.streamJobsPending) == 0 {
+						select {
+						case c.streamJobsIdle <- struct{}{}:
+						default:
+						}
+					}
+				}()
 			}
 		}
+	}
+}
+
+// runChunkStreamWorker is the final panic boundary around the worker goroutine.
+// Individual jobs recover their own failures, but a panic in queue bookkeeping
+// or batch dispatch would otherwise escape the goroutine and terminate the
+// entire client process. Since this worker is one-shot, discard stranded jobs
+// and release waitForChunkStreamIdle callers after recording the failure.
+func (c *Client) runChunkStreamWorker(worker func()) {
+	if err := runClientTaskWithPanicLog("chunk stream worker", worker); err != nil {
+		c.streamJobsMu.Lock()
+		c.streamJobsPending = make(map[chunkStreamKey]chunkStreamJob)
+		c.streamJobsRunning = make(map[chunkStreamKey]chunkStreamJob)
+		c.streamJobsActive = 0
+		c.streamWorkerStopped = true
+		select {
+		case c.streamJobsIdle <- struct{}{}:
+		default:
+		}
+		c.streamJobsMu.Unlock()
+		c.chunkStreamFailed.Store(true)
 	}
 }
 
@@ -2232,9 +2264,13 @@ func (c *Client) enqueueMeshJobs(jobs []sectionMeshJob) {
 		if c.meshJobsWake == nil {
 			c.meshJobsWake = make(chan struct{}, 1)
 		}
-		go c.meshUpdateLoop()
+		go c.runMeshUpdateWorker(c.meshUpdateLoop)
 	})
 	c.meshJobsMu.Lock()
+	if c.meshWorkerStopped {
+		c.meshJobsMu.Unlock()
+		return
+	}
 	for _, job := range jobs {
 		if _, exists := c.meshJobsPending[job.key]; !exists && len(c.meshJobsPending) >= 128 {
 			continue
@@ -2251,14 +2287,17 @@ func (c *Client) enqueueMeshJobs(jobs []sectionMeshJob) {
 func (c *Client) meshUpdateLoop() {
 	for range c.meshJobsWake {
 		for {
-			c.meshJobsMu.Lock()
-			batch := make([]sectionMeshJob, 0, len(c.meshJobsPending))
-			for key, job := range c.meshJobsPending {
-				batch = append(batch, job)
-				c.meshJobsRunning[key] = job
-				delete(c.meshJobsPending, key)
-			}
-			c.meshJobsMu.Unlock()
+			batch := func() []sectionMeshJob {
+				c.meshJobsMu.Lock()
+				defer c.meshJobsMu.Unlock()
+				batch := make([]sectionMeshJob, 0, len(c.meshJobsPending))
+				for key, job := range c.meshJobsPending {
+					batch = append(batch, job)
+					c.meshJobsRunning[key] = job
+					delete(c.meshJobsPending, key)
+				}
+				return batch
+			}()
 			if len(batch) == 0 {
 				break
 			}
@@ -2278,6 +2317,19 @@ func (c *Client) meshUpdateLoop() {
 				c.processMeshJob(job)
 			}
 		}
+	}
+}
+
+// runMeshUpdateWorker contains unexpected queue/dispatch panics that occur
+// outside processMeshJob's per-job recovery boundary.
+func (c *Client) runMeshUpdateWorker(worker func()) {
+	if err := runClientTaskWithPanicLog("mesh update worker", worker); err != nil {
+		c.meshJobsMu.Lock()
+		c.meshJobsPending = make(map[[3]int32]sectionMeshJob)
+		c.meshJobsRunning = make(map[[3]int32]sectionMeshJob)
+		c.meshWorkerStopped = true
+		c.meshJobsMu.Unlock()
+		c.chunkStreamFailed.Store(true)
 	}
 }
 
