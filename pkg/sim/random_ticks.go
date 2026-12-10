@@ -45,6 +45,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 				y := baseY + int32((random>>4)&15)
 				z := pos.Z*world.ChunkWidth + int32((random>>8)&15)
 				blockID := e.getBlockLocked(x, y, z)
+				if _, ok := inventory.ChorusFlowerAge(blockID); ok {
+					e.randomTickChorusFlowerLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
+					continue
+				}
 				if inventory.IsSulfurSpike(blockID) {
 					e.randomTickSulfurSpikeLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
@@ -100,6 +104,20 @@ func (e *Engine) tickRandomBlocksLocked() {
 			}
 		}
 	}
+}
+
+// randomTickChorusFlowerLocked grows a mature-tipped chorus stalk one block
+// upward. It intentionally omits the vanilla horizontal branch selection.
+func (e *Engine) randomTickChorusFlowerLocked(pos world.BlockPos, state int32) bool {
+	age, ok := inventory.ChorusFlowerAge(state)
+	if !ok || age >= 5 || e.CurrentDimension != 2 || pos.Y+2 > world.MaxWorldY ||
+		e.getBlockLocked(pos.X, pos.Y-1, pos.Z) != inventory.ItemChorusPlant ||
+		e.getBlockLocked(pos.X, pos.Y+1, pos.Z) != inventory.ItemAir || e.nextRandomTickValueLocked()%150 != 0 {
+		return false
+	}
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemChorusPlant)
+	e.setBlockLocked(pos.X, pos.Y+1, pos.Z, inventory.ChorusFlowerBlockState(age+1))
+	return true
 }
 
 // randomTickSulfurSpikeLocked grows a hanging spike rooted in sulfur. The

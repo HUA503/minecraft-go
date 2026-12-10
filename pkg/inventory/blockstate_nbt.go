@@ -9,6 +9,12 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if age, exists := ChorusFlowerAge(state); exists {
+		return "minecraft:chorus_flower", map[string]string{"age": strconv.Itoa(age)}, true
+	}
+	if IsChorusPlant(state) {
+		return "minecraft:chorus_plant", nil, true
+	}
 	if lava, level, ok := FluidStateProperties(state); ok {
 		name := "minecraft:water"
 		if lava {
@@ -166,6 +172,8 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("west", boolString(faces&LichenFaceWest != 0))
 		put("east", boolString(faces&LichenFaceEast != 0))
 		put("waterlogged", boolString(waterlogged))
+	} else if age, exists := ChorusFlowerAge(state); exists {
+		put("age", strconv.Itoa(age))
 	} else if canSummon, exists := SculkShriekerStateProperties(state); exists {
 		put("can_summon", boolString(canSummon))
 	} else if layers, exists := SnowLayerStateProperties(state); exists {

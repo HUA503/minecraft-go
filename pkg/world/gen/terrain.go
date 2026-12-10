@@ -1186,6 +1186,24 @@ func (g *Generator) generateEndOuterIslands(c *world.Chunk, cp world.ChunkPos) {
 				for y := bottom; y <= top; y++ {
 					c.SetBlock(worldX, y, worldZ, BlockEndStone)
 				}
+				// Sparse, seed-dependent chorus plants grow on outer-island surfaces.
+				// The point sample is stable across chunk generation order.
+				floraHash := uint64(uint32(worldX))*0x9e3779b185ebca87 ^ uint64(uint32(worldZ))*0xc2b2ae3d27d4eb4f ^ uint64(g.Seed)
+				floraHash ^= floraHash >> 30
+				floraHash *= 0xbf58476d1ce4e5b9
+				floraHash ^= floraHash >> 27
+				floraHash *= 0x94d049bb133111eb
+				floraHash ^= floraHash >> 31
+				if floraHash%181 == 0 {
+					surfaceY := top
+					for surfaceY > bottom && c.GetBlock(worldX, surfaceY, worldZ) != BlockEndStone {
+						surfaceY--
+					}
+					if surfaceY+2 < world.MaxWorldY {
+						c.SetBlock(worldX, surfaceY+1, worldZ, inventory.ItemChorusPlant)
+						c.SetBlock(worldX, surfaceY+2, worldZ, inventory.ChorusFlowerBlockState(0))
+					}
+				}
 			}
 		}
 	}

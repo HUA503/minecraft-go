@@ -198,6 +198,9 @@ func IsPlaceableBlock(itemID int32) bool {
 
 // IsReplaceableBlock reports whether a block can be replaced by placing another block into its space.
 func IsReplaceableBlock(blockID int32) bool {
+	if _, ok := ChorusFlowerAge(blockID); ok {
+		return true
+	}
 	if IsNetherVine(blockID) {
 		return true
 	}

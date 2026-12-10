@@ -308,6 +308,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addCrossedQuads(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID))
 					continue
 				}
+				if inventory.IsChorusBlock(blockID) {
+					addCrossedQuads(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID))
+					continue
+				}
 				if inventory.IsBambooBlock(blockID) {
 					if boxes, ok := inventory.BlockCollisionBoxes(blockID); ok {
 						addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)

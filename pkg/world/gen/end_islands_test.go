@@ -3,6 +3,7 @@ package gen
 import (
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -60,5 +61,36 @@ func TestEndGeneratesSeededOuterIslandsBeyondTheVoidGulf(t *testing.T) {
 	}
 	if !foundIsland {
 		t.Fatal("seed 42 produced no End outer island in the scan region around 1000 blocks")
+	}
+}
+
+func TestEndOuterIslandsGenerateSeededChorusPlants(t *testing.T) {
+	generator := NewGenerator(42, DimensionEnd)
+	found := false
+	for chunkX := int32(60); chunkX <= 72 && !found; chunkX++ {
+		for chunkZ := int32(-10); chunkZ <= 10 && !found; chunkZ++ {
+			chunk := generator.GenerateChunk(world.ChunkPos{X: chunkX, Z: chunkZ})
+			for x := int32(0); x < 16 && !found; x++ {
+				for z := int32(0); z < 16 && !found; z++ {
+					worldX, worldZ := chunkX*16+x, chunkZ*16+z
+					for y := int32(31); y < 100; y++ {
+						if chunk.GetBlock(worldX, y, worldZ) != inventory.ItemChorusPlant {
+							continue
+						}
+						if chunk.GetBlock(worldX, y-1, worldZ) != BlockEndStone {
+							t.Fatalf("generated chorus plant at (%d,%d,%d) lacks End-stone support", worldX, y, worldZ)
+						}
+						if age, ok := inventory.ChorusFlowerAge(chunk.GetBlock(worldX, y+1, worldZ)); !ok || age != 0 {
+							t.Fatalf("generated chorus plant at (%d,%d,%d) has flower age %d (valid=%v)", worldX, y, worldZ, age, ok)
+						}
+						found = true
+						break
+					}
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("seed 42 generated no chorus plant in the scanned outer-island region")
 	}
 }

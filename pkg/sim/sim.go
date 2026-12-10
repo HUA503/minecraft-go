@@ -2307,6 +2307,24 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsChorusBlock(blockID) || blockID == inventory.ItemChorusPlant || blockID == inventory.ItemChorusFlower {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+		if below != 121 && !inventory.IsChorusBlock(below) { // End stone or another chorus segment.
+			return false
+		}
+		if inventory.IsChorusBlock(blockID) && e.placementIntersectsPlayer(doorPosState{pos: pos, state: blockID}) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.BlockItemForState(blockID))
+		return true
+	}
 	if bites, isCakeState := inventory.CakeStateProperties(blockID); isCakeState || blockID == inventory.ItemCake {
 		if blockID == inventory.ItemCake {
 			blockID = inventory.CakeBlockState(0)
