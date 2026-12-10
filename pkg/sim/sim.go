@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -1522,7 +1523,14 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 			e.mu.Unlock()
 			e.mobMu.Unlock()
 			mobLocked = false
-			saveErr := writeChunk(storage, snapshot)
+			saveErr := func() (writeErr error) {
+				defer func() {
+					if recovered := recover(); recovered != nil {
+						writeErr = fmt.Errorf("chunk writer panicked: %v\n%s", recovered, debug.Stack())
+					}
+				}()
+				return writeChunk(storage, snapshot)
+			}()
 			e.mobMu.Lock()
 			mobLocked = true
 			e.mu.Lock()

@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -169,5 +170,35 @@ func TestUnloadChunkKeepsConcurrentChunkChangesLoaded(t *testing.T) {
 	}
 	if saved == nil || saved.GetBlock(6, 65, 5) != 58 {
 		t.Fatal("concurrent chunk mutation was not persisted by the follow-up save")
+	}
+}
+
+func TestUnloadChunkWriterPanicClearsUnloadingState(t *testing.T) {
+	engine := NewEngine()
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatal(err)
+	}
+	engine.SetBlock(5, 65, 5, 57)
+
+	err = engine.unloadChunkInDimensionWithWriter(0, world.ChunkPos{}, func(_ *world.SaveManager, _ *world.Chunk) error {
+		panic("injected chunk writer panic")
+	})
+	if err == nil || !strings.Contains(err.Error(), "injected chunk writer panic") {
+		t.Fatalf("expected recovered chunk writer panic, got %v", err)
+	}
+	engine.mu.RLock()
+	_, stillUnloading := engine.unloadingChunks[chunkRuntimeKey{Dimension: 0, Position: world.ChunkPos{}}]
+	chunk := engine.World[world.ChunkPos{}]
+	engine.mu.RUnlock()
+	if stillUnloading {
+		t.Fatal("panic left the chunk marked as unloading")
+	}
+	if chunk == nil || !chunk.IsDirty {
+		t.Fatal("panic removed the live chunk or cleared its dirty state")
 	}
 }
