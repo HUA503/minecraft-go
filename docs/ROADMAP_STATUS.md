@@ -29,6 +29,7 @@ It is not a claim of vanilla parity.
 
 - `go test ./...`, `go build ./...`, and `go vet ./...` pass with `APPDATA` and `XDG_CONFIG_HOME` redirected to a temporary directory.
 - Bounded fuzz runs completed without crashes: chunk NBT decoding (~784k inputs), region transaction journal decoding (~2.1m), NBT unmarshalling (~637k), and arbitrary block-state mesh generation (~431k).
+- Headless runtime benchmark completed from the current worktree in an isolated temporary working/config directory: it created the benchmark world and region files, rendered 1,000 software frames at 2,242.58 FPS (0.446 ms/frame), and recorded a normal shutdown. The `--benchmark` branch returns before native-window creation. The build fingerprint reported `modified=true` because unrelated pre-existing worktree changes were present.
 - The fuzz corpus exercises malformed data and arbitrary block IDs; it does not reproduce the historical native-window hang or establish gameplay stability.
 - No graphical client was launched per the user's instruction. The actual hang root cause, race-detector run, and in-game long-session verification remain open.
 
