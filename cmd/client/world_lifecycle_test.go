@@ -27,6 +27,18 @@ func TestSingleplayerWorldStartupSaveAndReloadRoundTrip(t *testing.T) {
 		t.Fatal("new singleplayer world did not reach the playing state")
 	}
 	client.waitForChunkStreamIdle()
+	for tick := 0; tick < 100; tick++ {
+		client.MoveRelative(0.6, 0.2)
+		client.AdvanceSimulation(0.05)
+		if client.simulationTickFailed.Load() {
+			t.Fatalf("singleplayer simulation failed during headless soak at tick %d", tick)
+		}
+		if tick%20 == 0 {
+			client.EnsureChunksAroundPlayer(client.player.Position.X, client.player.Position.Z, 3)
+			client.waitForChunkStreamIdle()
+			client.RenderFrame()
+		}
+	}
 
 	client.engine.SetWorldClock(123456, 9876)
 	client.player.Position.X = 1.5

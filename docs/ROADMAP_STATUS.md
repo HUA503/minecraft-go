@@ -22,7 +22,7 @@ It is not a claim of vanilla parity.
 - The current `crash.log` contains repeated worker panic entries whose messages are the test-injected `injected chunk dispatch panic` and `injected mesh dispatch panic`, plus normal test shutdown markers. No real gameplay panic or watchdog stack has been found, so the root cause remains unknown.
 - Changed the UI stall watchdog to sample every 250 ms and persist all goroutine stacks after 1.5 seconds without main-loop progress, aiming to record evidence before the historical report's four-second termination field; it improves diagnosis but does not itself fix the underlying hang.
 - Future test commands must point `APPDATA` and `XDG_CONFIG_HOME` at a temporary directory so test diagnostics cannot mix with the user's runtime log. Preserve the existing log; use a new real crash entry or WER dump for diagnosis.
-- Exercise chunk streaming, mesh updates, save/quit, and long-running ticks as separate crash paths when a reproducible runtime session is available.
+- The headless lifecycle soak now covers chunk streaming, player movement, 100 simulation ticks, software rendering, save, and reload. The native window/event loop and multi-minute interactive sessions remain unverified because the GUI is not to be opened.
 - Run race detection when a CGO C compiler is available; the current Windows environment cannot run `go test -race`.
 
 ### Headless stability audit (2026-12-11)
@@ -30,7 +30,7 @@ It is not a claim of vanilla parity.
 - `go test ./...`, `go build ./...`, and `go vet ./...` pass with `APPDATA` and `XDG_CONFIG_HOME` redirected to a temporary directory.
 - Bounded fuzz runs completed without crashes: chunk NBT decoding (~784k inputs), region transaction journal decoding (~2.1m), NBT unmarshalling (~637k), and arbitrary block-state mesh generation (~431k).
 - Headless runtime benchmark completed from the current worktree in an isolated temporary working/config directory: it created the benchmark world and region files, rendered 1,000 software frames at 2,242.58 FPS (0.446 ms/frame), and recorded a normal shutdown. The `--benchmark` branch returns before native-window creation. The build fingerprint reported `modified=true` because unrelated pre-existing worktree changes were present.
-- Added `TestSingleplayerWorldStartupSaveAndReloadRoundTrip`: it starts a real generated world, persists a sentinel block plus player location, rotation, health, hunger, inventory/damage, XP, advancement, game mode, seed, and clock, then reloads and verifies each value. It passed 10 consecutive runs with `GOMAXPROCS=1` and 10 with `GOMAXPROCS=4`; the full Go test/build/vet suite also passed.
+- Added `TestSingleplayerWorldStartupSaveAndReloadRoundTrip`: it starts a generated world, exercises 100 movement/simulation ticks with five chunk-stream and render passes, persists a sentinel block plus player location, rotation, health, hunger, inventory/damage, XP, advancement, game mode, seed, and clock, then reloads and verifies each value. It passed five consecutive runs each with `GOMAXPROCS=1` and `GOMAXPROCS=4`; the full Go test/build/vet suite also passed.
 - The fuzz corpus exercises malformed data and arbitrary block IDs; it does not reproduce the historical native-window hang or establish gameplay stability.
 - No graphical client was launched per the user's instruction. The actual hang root cause, race-detector run, and in-game long-session verification remain open.
 
