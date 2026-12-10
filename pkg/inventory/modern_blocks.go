@@ -278,6 +278,13 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 2.8, HarvestTool: ToolPickaxe,
 		RequiresHarvestTool: true, DropRuntimeID: ItemBlueIce,
 	})
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemBrittleIce, Name: "minecraft:brittle_ice",
+		TextureTop: "brittle_ice_0", TextureBottom: "brittle_ice_0", TextureSide: "brittle_ice_0", TextureItem: "brittle_ice_0",
+		// Silk Touch is not modeled yet, so survival harvesting must not grant
+		// the block until that enchantment path exists.
+		Category: CreativeNatural, Hardness: 0.5, DropsNothing: true,
+	})
 	definitions = append(definitions,
 		ExtendedBlockDefinition{RuntimeID: ItemSoulTorch, Name: "minecraft:soul_torch", TextureTop: "soul_torch", TextureBottom: "soul_torch", TextureSide: "soul_torch", TextureItem: "soul_torch", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemSoulTorch},
 		ExtendedBlockDefinition{RuntimeID: ItemCopperTorch, Name: "minecraft:copper_torch", TextureTop: "copper_torch", TextureBottom: "copper_torch", TextureSide: "copper_torch", TextureItem: "copper_torch", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemCopperTorch},
@@ -1624,6 +1631,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if age, ok := BrittleIceStateProperties(blockID); ok {
+		return BrittleIceTextureBase + int32(age)
+	}
 	if _, _, _, ok := BeeHiveStateProperties(blockID); ok {
 		return blockID
 	}
@@ -2003,6 +2013,7 @@ func ExtendedBlockItemTextureName(runtimeID int32) string {
 }
 
 var extendedBlockDisplayNames = map[string]string{
+	"minecraft:brittle_ice":             "脆冰",
 	"minecraft:ice_crystal":             "冰晶",
 	"minecraft:chiseled_soulshale":      "雕纹灵魂页岩",
 	"minecraft:packed_ice_bricks":       "浮冰砖",

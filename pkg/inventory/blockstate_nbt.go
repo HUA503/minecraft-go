@@ -46,6 +46,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if _, exists := IceCrystalStateProperties(state); exists {
 		name, ok = "minecraft:ice_crystal", true
 	}
+	if _, exists := BrittleIceStateProperties(state); exists {
+		name, ok = "minecraft:brittle_ice", true
+	}
 	if !ok {
 		return "", nil, false
 	}
@@ -66,6 +69,8 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 
 	if facing, exists := IceCrystalStateProperties(state); exists {
 		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
+	} else if age, exists := BrittleIceStateProperties(state); exists {
+		put("age", strconv.Itoa(age))
 	} else if _, facing, waterlogged, exists := AmethystBudStateProperties(state); exists {
 		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
 		put("waterlogged", boolString(waterlogged))
@@ -275,6 +280,20 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		facing, facingOK := facingNames[props["facing"]]
 		age, err := strconv.Atoi(props["age"])
 		return CocoaPodBlockState(facing, age), facingOK && err == nil && age >= 0 && age <= 2 && onlyBlockStateProperties(props, "age", "facing")
+	}
+	if name == "minecraft:brittle_ice" {
+		age := 0
+		if value, exists := props["age"]; exists {
+			parsed, err := strconv.Atoi(value)
+			if err != nil {
+				return 0, false
+			}
+			age = parsed
+		}
+		if age < 0 || age > BrittleIceMaxAge || !onlyBlockStateProperties(props, "age") {
+			return 0, false
+		}
+		return BrittleIceBlockState(age), true
 	}
 	if kind, recognized := cropKindForName(name); recognized {
 		ageText, exists := props["age"]
