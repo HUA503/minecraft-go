@@ -93,7 +93,7 @@ func TestDiscardFailedWorldPreservesLastSuccessfulChunkSave(t *testing.T) {
 	}
 }
 
-func TestFailedWorldStartCleanupDoesNotSavePartialChunkState(t *testing.T) {
+func TestWindowShutdownAfterFailedWorldStartDoesNotSavePartialChunkState(t *testing.T) {
 	worldDir := filepath.Join(t.TempDir(), "world")
 	storage, err := world.NewSaveManager(worldDir)
 	if err != nil {
@@ -123,9 +123,10 @@ func TestFailedWorldStartCleanupDoesNotSavePartialChunkState(t *testing.T) {
 		currentWorldDir: worldDir,
 		screenState:     ScreenPlaying,
 	}
+	client.worldStartFailed.Store(true)
 
-	if err := client.discardFailedWorldStart(); err != nil {
-		t.Fatalf("discard failed world start: %v", err)
+	if err := client.shutdownWorldAfterWindow(); err != nil {
+		t.Fatalf("shutdown after failed world start: %v", err)
 	}
 	if client.engine != nil || client.saveMgr != nil || client.player != nil || client.screenState != ScreenTitle {
 		t.Fatal("failed world start cleanup did not release the partial world and return to title")

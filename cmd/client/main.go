@@ -988,6 +988,16 @@ func (c *Client) discardFailedWorldStart() error {
 	return nil
 }
 
+func (c *Client) shutdownWorldAfterWindow() error {
+	if c.simulationTickFailed.Load() {
+		return c.discardFailedWorldToTitle()
+	}
+	if c.worldStartFailed.Load() {
+		return c.discardFailedWorldStart()
+	}
+	return c.SaveAndQuitToTitle()
+}
+
 // RespawnLocalPlayer resurrects the local player at a safe spawn location, resets vital stats, and reloads surrounding chunks.
 func (c *Client) RespawnLocalPlayer() {
 	if c.player == nil || c.engine == nil {
@@ -6919,11 +6929,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			<-c.quitSaveDone
 		}
 		c.wndRef = nil
-		if c.simulationTickFailed.Load() {
-			if err := c.discardFailedWorldToTitle(); err != nil {
-				log.Printf("[Client] Failed to discard a simulation-failed world during window shutdown: %v", err)
-			}
-		} else if err := c.SaveAndQuitToTitle(); err != nil {
+		if err := c.shutdownWorldAfterWindow(); err != nil {
 			log.Printf("[Client] Failed to save world during window shutdown: %v", err)
 		}
 	}()
