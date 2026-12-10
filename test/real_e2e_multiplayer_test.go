@@ -61,6 +61,9 @@ func (sb *safeOutputBuffer) WaitFor(substr string, timeout time.Duration) bool {
 // TestRealMultiplayerDualClientSyncAndPersistence implements the mandatory work order:
 // "两台真实 Go 客户端进入同一世界，互相看见移动和挖放，服务端重启后还能读回改动"
 func TestRealMultiplayerDualClientSyncAndPersistence(t *testing.T) {
+	configRoot := t.TempDir()
+	t.Setenv("APPDATA", configRoot)
+	t.Setenv("XDG_CONFIG_HOME", configRoot)
 	binDir, err := os.MkdirTemp("", "mcgo_bin_*")
 	if err != nil {
 		t.Fatalf("failed to create temp bin dir: %v", err)
