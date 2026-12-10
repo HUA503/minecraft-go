@@ -43,6 +43,7 @@ type PlayerEntity struct {
 	Level                    int     // Experience level (e.g. 0, 1, 30)
 	ExpProgress              float32 // Progress to next level: 0.0 to 1.0
 	ExpTotal                 int     // Total experience points collected in current level
+	ExperienceTotal          int     // Cumulative experience points, persisted as vanilla XpTotal.
 	FallDistance             float32
 	HurtTimer                int // Damage immunity cooldown (10 ticks / 0.5s in Minecraft Java Edition)
 	IsAlive                  bool
@@ -78,6 +79,14 @@ func (p *PlayerEntity) AddExp(amount int) {
 	if amount <= 0 {
 		return
 	}
+	maxTotal := int((int64(1) << 31) - 1)
+	if p.ExperienceTotal >= maxTotal {
+		return
+	}
+	if amount > maxTotal-p.ExperienceTotal {
+		amount = maxTotal - p.ExperienceTotal
+	}
+	p.ExperienceTotal += amount
 	p.ExpTotal += amount
 	for {
 		cap := p.ExpBarCap()

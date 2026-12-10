@@ -862,6 +862,10 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 		}
 
 		if savedPlayer != nil {
+			c.player.Level = savedPlayer.ExperienceLevel
+			c.player.ExpTotal = savedPlayer.ExperiencePoints
+			c.player.ExperienceTotal = savedPlayer.ExperienceTotal
+			c.player.ExpProgress = float32(c.player.ExpTotal) / float32(c.player.ExpBarCap())
 			for _, id := range savedPlayer.Advancements {
 				c.advancements[id] = true
 			}
@@ -1247,6 +1251,7 @@ func (c *Client) snapshotLevelData() *world.LevelData {
 			Yaw: float32(c.camera.Yaw), Pitch: float32(c.camera.Pitch),
 			Health: c.player.Health, Hunger: c.player.Hunger, GameMode: gm,
 			Saturation: c.player.Saturation, Absorption: c.player.Absorption,
+			ExperienceLevel: c.player.Level, ExperiencePoints: c.player.ExpTotal, ExperienceTotal: c.player.ExperienceTotal,
 			Effects:   append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),
 			Inventory: inventory, Advancements: c.advancementIDs(),
 			Armor: savedArmorStacks(c.player.Inventory),

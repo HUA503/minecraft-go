@@ -51,17 +51,20 @@ const PlayerOffhandInventorySlot = -106
 
 // PlayerSaveData holds persistent player information matching vanilla Minecraft level.dat.
 type PlayerSaveData struct {
-	X, Y, Z      float64
-	Yaw, Pitch   float32
-	Health       float32
-	Hunger       int
-	Saturation   float32
-	Absorption   float32
-	Effects      []PlayerStatusEffect
-	GameMode     int // 0: Survival, 1: Creative
-	Inventory    []SavedItemStack
-	Armor        []SavedItemStack
-	Advancements []string
+	X, Y, Z          float64
+	Yaw, Pitch       float32
+	Health           float32
+	Hunger           int
+	Saturation       float32
+	Absorption       float32
+	ExperienceLevel  int
+	ExperiencePoints int // Current bar points; stored in a project-owned field for lossless local round trips.
+	ExperienceTotal  int // Vanilla XpTotal: cumulative experience points gained.
+	Effects          []PlayerStatusEffect
+	GameMode         int // 0: Survival, 1: Creative
+	Inventory        []SavedItemStack
+	Armor            []SavedItemStack
+	Advancements     []string
 }
 
 // LevelData holds top-level world metadata.
@@ -288,6 +291,12 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 						return validateOptionalTagType(tag, "AbsorptionAmount", nbt.TagFloat)
 					}},
 					{"playerGameType", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "playerGameType", nbt.TagInt) }},
+					{"XpLevel", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "XpLevel", nbt.TagInt) }},
+					{"XpP", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "XpP", nbt.TagFloat) }},
+					{"XpTotal", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "XpTotal", nbt.TagInt) }},
+					{"MinecraftGoExpPoints", func(tag *nbt.CompoundTag) error {
+						return validateOptionalTagType(tag, "MinecraftGoExpPoints", nbt.TagInt)
+					}},
 					{"Pos", func(tag *nbt.CompoundTag) error { return validateOptionalPlayerList(tag, "Pos", nbt.TagDouble, 3) }},
 					{"Rotation", func(tag *nbt.CompoundTag) error { return validateOptionalPlayerList(tag, "Rotation", nbt.TagFloat, 2) }},
 				} {
@@ -362,6 +371,10 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		pTag.Put("foodSaturationLevel", &nbt.FloatTag{Value: data.Player.Saturation})
 		pTag.Put("AbsorptionAmount", &nbt.FloatTag{Value: data.Player.Absorption})
 		pTag.Put("playerGameType", &nbt.IntTag{Value: int32(data.Player.GameMode)})
+		pTag.Put("XpLevel", &nbt.IntTag{Value: int32(data.Player.ExperienceLevel)})
+		pTag.Put("XpP", &nbt.FloatTag{Value: float32(data.Player.ExperiencePoints) / float32(experienceBarCap(data.Player.ExperienceLevel))})
+		pTag.Put("XpTotal", &nbt.IntTag{Value: int32(data.Player.ExperienceTotal)})
+		pTag.Put("MinecraftGoExpPoints", &nbt.IntTag{Value: int32(data.Player.ExperiencePoints)})
 		effectsList := &nbt.ListTag{ElementType: nbt.TagCompound}
 		for _, effect := range data.Player.Effects {
 			if effect.ID == "" || effect.DurationTicks <= 0 || effect.Amplifier < 0 {
@@ -580,6 +593,9 @@ func validateExistingPlayerFields(tag *nbt.CompoundTag) error {
 		}
 		player.Absorption = value.Value
 	}
+	if err := loadSavedExperience(tag, &player); err != nil {
+		return err
+	}
 	if raw := tag.Get("Pos"); raw != nil {
 		if err := validateOptionalPlayerList(tag, "Pos", nbt.TagDouble, 3); err != nil {
 			return err
@@ -641,6 +657,15 @@ func validateSavedPlayerFields(player *PlayerSaveData) error {
 	if player.Absorption < 0 || player.Absorption > 20 {
 		return fmt.Errorf("player absorption %g is outside the supported range 0..20", player.Absorption)
 	}
+	if player.ExperienceLevel < 0 || player.ExperienceLevel > 100_000 {
+		return fmt.Errorf("player experience level %d is outside the supported range 0..100000", player.ExperienceLevel)
+	}
+	if player.ExperiencePoints < 0 || player.ExperiencePoints >= experienceBarCap(player.ExperienceLevel) {
+		return fmt.Errorf("player current experience points %d exceed the level %d bar", player.ExperiencePoints, player.ExperienceLevel)
+	}
+	if player.ExperienceTotal < 0 || int64(player.ExperienceTotal) > (int64(1)<<31)-1 {
+		return fmt.Errorf("player total experience %d is outside the TAG_Int range", player.ExperienceTotal)
+	}
 	if math.Abs(player.X) > WorldBorderLimit || math.Abs(player.Z) > WorldBorderLimit || player.Y < -2048 || player.Y > 2048 {
 		return fmt.Errorf("player position (%g, %g, %g) is outside the supported world bounds", player.X, player.Y, player.Z)
 	}
@@ -651,6 +676,79 @@ func validateSavedPlayerFields(player *PlayerSaveData) error {
 		return fmt.Errorf("player has %d active effects; the supported limit is 16", len(player.Effects))
 	}
 	return nil
+}
+
+func loadSavedExperience(tag *nbt.CompoundTag, player *PlayerSaveData) error {
+	if raw := tag.Get("XpLevel"); raw != nil {
+		value, ok := raw.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("XpLevel must be TAG_Int")
+		}
+		player.ExperienceLevel = int(value.Value)
+	}
+	if raw := tag.Get("XpTotal"); raw != nil {
+		value, ok := raw.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("XpTotal must be TAG_Int")
+		}
+		player.ExperienceTotal = int(value.Value)
+	}
+	pointsTag := tag.Get("MinecraftGoExpPoints")
+	if pointsTag != nil {
+		value, ok := pointsTag.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("MinecraftGoExpPoints must be TAG_Int")
+		}
+		player.ExperiencePoints = int(value.Value)
+		if raw := tag.Get("XpP"); raw != nil {
+			progress, ok := raw.(*nbt.FloatTag)
+			if !ok {
+				return fmt.Errorf("XpP must be TAG_Float")
+			}
+			if !finiteExperienceProgress(progress.Value) || math.Abs(float64(progress.Value)-float64(value.Value)/float64(experienceBarCap(player.ExperienceLevel))) > 1e-6 {
+				return fmt.Errorf("XpP does not match MinecraftGoExpPoints")
+			}
+		}
+	} else if raw := tag.Get("XpP"); raw != nil {
+		progress, ok := raw.(*nbt.FloatTag)
+		if !ok {
+			return fmt.Errorf("XpP must be TAG_Float")
+		}
+		if !finiteExperienceProgress(progress.Value) {
+			return fmt.Errorf("XpP is outside the supported range [0, 1)")
+		}
+		player.ExperiencePoints = int(math.Round(float64(progress.Value) * float64(experienceBarCap(player.ExperienceLevel))))
+	}
+	if tag.Get("XpTotal") == nil {
+		player.ExperienceTotal = int(experienceTotalAtLevel(player.ExperienceLevel)) + player.ExperiencePoints
+	}
+	return nil
+}
+
+func finiteExperienceProgress(progress float32) bool {
+	return !math.IsNaN(float64(progress)) && !math.IsInf(float64(progress), 0) && progress >= 0 && progress < 1
+}
+
+func experienceBarCap(level int) int {
+	if level >= 30 {
+		return 112 + (level-30)*9
+	}
+	if level >= 15 {
+		return 37 + (level-15)*5
+	}
+	return 7 + level*2
+}
+
+func experienceTotalAtLevel(level int) int64 {
+	n := int64(level)
+	switch {
+	case level <= 16:
+		return n*n + 6*n
+	case level <= 31:
+		return (5*n*n - 81*n + 720) / 2
+	default:
+		return (9*n*n - 325*n + 4440) / 2
+	}
 }
 
 // ValidateSavedFurnaces rejects malformed or unsafe furnace NBT values.
@@ -1117,6 +1215,9 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 				return nil, fmt.Errorf("invalid level.dat player AbsorptionAmount: expected TAG_Float")
 			}
 			pd.Absorption = absorptionTag.Value
+		}
+		if err := loadSavedExperience(pTag, pd); err != nil {
+			return nil, fmt.Errorf("invalid level.dat player experience: %w", err)
 		}
 		pd.Effects, err = loadSavedEffects(pTag)
 		if err != nil {

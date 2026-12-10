@@ -24,6 +24,27 @@ func TestAABBIntersection(t *testing.T) {
 	}
 }
 
+func TestPlayerAddExpTracksCurrentAndCumulativeExperienceWithoutOverflow(t *testing.T) {
+	player := &PlayerEntity{}
+	player.AddExp(8)
+	if player.Level != 1 || player.ExpTotal != 1 || player.ExperienceTotal != 8 {
+		t.Fatalf("after adding 8 XP: level=%d bar=%d total=%d, want 1, 1, 8", player.Level, player.ExpTotal, player.ExperienceTotal)
+	}
+	if want := float32(1) / float32(player.ExpBarCap()); player.ExpProgress != want {
+		t.Fatalf("XP bar progress=%v, want %v", player.ExpProgress, want)
+	}
+
+	player.ExperienceTotal = int((int64(1) << 31) - 2)
+	player.AddExp(10)
+	if player.ExperienceTotal != int((int64(1)<<31)-1) {
+		t.Fatalf("cumulative XP=%d, want max TAG_Int", player.ExperienceTotal)
+	}
+	player.AddExp(1)
+	if player.ExperienceTotal != int((int64(1)<<31)-1) {
+		t.Fatalf("cumulative XP overflowed to %d", player.ExperienceTotal)
+	}
+}
+
 func TestPlayerMovementRejectsNonFiniteAndUnboundedTransforms(t *testing.T) {
 	engine := NewEngine()
 	initial := Vec3{X: 4.5, Y: 64, Z: -2.5}

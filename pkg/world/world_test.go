@@ -1360,17 +1360,18 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 			BurnTimeRemaining: 640, MaxBurnTime: 1600, CookTimeProgress: 120, CookTimeTotal: 200,
 		}},
 		Player: &PlayerSaveData{
-			X:          12.5,
-			Y:          65.0,
-			Z:          -18.3,
-			Yaw:        45.0,
-			Pitch:      10.0,
-			Health:     18.5,
-			Hunger:     16,
-			Saturation: 3.25,
-			Absorption: 4,
-			Effects:    []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 200}},
-			GameMode:   0,
+			X:               12.5,
+			Y:               65.0,
+			Z:               -18.3,
+			Yaw:             45.0,
+			Pitch:           10.0,
+			Health:          18.5,
+			Hunger:          16,
+			Saturation:      3.25,
+			Absorption:      4,
+			ExperienceLevel: 24, ExperiencePoints: 37, ExperienceTotal: 865,
+			Effects:  []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 200}},
+			GameMode: 0,
 			Inventory: []SavedItemStack{
 				{Slot: 0, ItemID: 270, Count: 1, Damage: 5},
 				{Slot: 1, ItemID: 4, Count: 64, Damage: 0},
@@ -1413,6 +1414,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if loaded.Player.Hunger != original.Player.Hunger || loaded.Player.Saturation != original.Player.Saturation || loaded.Player.Absorption != original.Player.Absorption {
 		t.Errorf("Player food/absorption round trip mismatch: hunger=%d saturation=%v absorption=%v", loaded.Player.Hunger, loaded.Player.Saturation, loaded.Player.Absorption)
+	}
+	if loaded.Player.ExperienceLevel != original.Player.ExperienceLevel || loaded.Player.ExperiencePoints != original.Player.ExperiencePoints || loaded.Player.ExperienceTotal != original.Player.ExperienceTotal {
+		t.Errorf("Player experience round trip mismatch: level=%d points=%d total=%d, want level=%d points=%d total=%d", loaded.Player.ExperienceLevel, loaded.Player.ExperiencePoints, loaded.Player.ExperienceTotal, original.Player.ExperienceLevel, original.Player.ExperiencePoints, original.Player.ExperienceTotal)
 	}
 	if len(loaded.Player.Effects) != 1 || loaded.Player.Effects[0] != original.Player.Effects[0] {
 		t.Errorf("Player active effects round trip mismatch: %+v", loaded.Player.Effects)
@@ -1634,6 +1638,30 @@ func TestLoadLevelRejectsMalformedPlayerDataWithoutReplacingSave(t *testing.T) {
 			name: "player absorption exceeds supported limit",
 			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
 				player.Put("AbsorptionAmount", &nbt.FloatTag{Value: 21})
+			},
+		},
+		{
+			name: "experience level has wrong tag type",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("XpLevel", &nbt.StringTag{Value: "12"})
+			},
+		},
+		{
+			name: "experience progress is outside vanilla range",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("XpP", &nbt.FloatTag{Value: 1.1})
+			},
+		},
+		{
+			name: "experience points disagree with vanilla progress",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("MinecraftGoExpPoints", &nbt.IntTag{Value: 1})
+			},
+		},
+		{
+			name: "cumulative experience is negative",
+			mutate: func(_ *testing.T, player *nbt.CompoundTag) {
+				player.Put("XpTotal", &nbt.IntTag{Value: -1})
 			},
 		},
 		{
