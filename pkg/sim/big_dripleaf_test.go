@@ -92,3 +92,23 @@ func TestBreakingBigDripleafPartRemovesWholeColumnAndRestoresWater(t *testing.T)
 		t.Errorf("waterlogged head above left state %d, want water", got)
 	}
 }
+
+func TestBigDripleafTiltsAndRecoversAfterPlayerStepsOnIt(t *testing.T) {
+	engine := NewEngine()
+	engine.LoadChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	player := engine.AddPlayer("tilting-dripleaf", [16]byte{4}, Vec3{X: 2.5, Y: 64, Z: 2.5})
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(2, inventory.BigDripleafTiltNone, false))
+	engine.MovePlayer(player.ID, Vec3{X: 8.5, Y: 65, Z: 8.5}, 0, 0, true)
+	if _, tilt, _, ok := inventory.BigDripleafHeadStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || tilt != inventory.BigDripleafTiltUnstable {
+		t.Fatal("stepping onto the leaf did not start its tilt")
+	}
+	for tick, want := range []int{inventory.BigDripleafTiltPartial, inventory.BigDripleafTiltFull, inventory.BigDripleafTiltNone} {
+		for range 10 {
+			engine.Tick()
+		}
+		if _, tilt, _, ok := inventory.BigDripleafHeadStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || tilt != want {
+			t.Fatalf("after %d tilt interval(s), tilt=%d valid=%t; want %d", tick+1, tilt, ok, want)
+		}
+	}
+}

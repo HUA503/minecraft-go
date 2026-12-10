@@ -203,6 +203,7 @@ type Engine struct {
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
+	bigDripleafTiltAt     map[world.BlockPos]int64
 	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
 	fluidTicks            [3]map[world.BlockPos]int64
@@ -246,6 +247,7 @@ func NewEngine() *Engine {
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
+		bigDripleafTiltAt:     make(map[world.BlockPos]int64),
 		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
 	}
@@ -3839,6 +3841,7 @@ func (e *Engine) removeBigDripleafOtherParts(pos world.BlockPos, brokenState int
 	if !inventory.IsBigDripleaf(brokenState) || brokenState == inventory.ItemBigDripleaf {
 		return
 	}
+	e.clearBigDripleafTiltSchedule(pos)
 	for _, direction := range [...]int32{-1, 1} {
 		for y := pos.Y + direction; y >= world.MinWorldY && y <= world.MaxWorldY; y += direction {
 			partPos := world.BlockPos{X: pos.X, Y: y, Z: pos.Z}
@@ -3853,6 +3856,7 @@ func (e *Engine) removeBigDripleafOtherParts(pos world.BlockPos, brokenState int
 			if !e.SetBlockChecked(partPos.X, partPos.Y, partPos.Z, replacement) {
 				break
 			}
+			e.clearBigDripleafTiltSchedule(partPos)
 		}
 	}
 }
@@ -3871,6 +3875,7 @@ func (e *Engine) removeBigDripleafAbove(pos world.BlockPos) {
 		if !e.SetBlockChecked(partPos.X, partPos.Y, partPos.Z, replacement) {
 			return
 		}
+		e.clearBigDripleafTiltSchedule(partPos)
 	}
 }
 
@@ -4516,6 +4521,7 @@ func (e *Engine) MovePlayer(id int32, pos Vec3, yaw, pitch float32, onGround boo
 	e.mu.Lock()
 	p, ok := e.Players[id]
 	if ok && p.IsAlive {
+		oldPos := p.Position
 		// Track fall distance only for server-simulated players (client-driven handles its own)
 		if !p.ClientDriven {
 			if !onGround && pos.Y < p.Position.Y {
@@ -4532,6 +4538,9 @@ func (e *Engine) MovePlayer(id int32, pos Vec3, yaw, pitch float32, onGround boo
 		}
 
 		p.Position = pos
+		if onGround && pos != oldPos {
+			e.tiltBigDripleafUnderPlayerLocked(pos)
+		}
 		p.Yaw = yaw
 		p.Pitch = pitch
 		p.OnGround = onGround
@@ -4653,6 +4662,9 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 				p.TurtleEggFallTrampleTick = e.TickCount + 1
 			}
 		}
+		if ground && resolvedPos != oldPos {
+			e.tiltBigDripleafUnderPlayerLocked(resolvedPos)
+		}
 
 		// Vanilla movement exhaustion
 		horizDist := math.Sqrt(delta.X*delta.X + delta.Z*delta.Z)
@@ -4769,6 +4781,7 @@ func (e *Engine) Tick() {
 		}
 		delete(e.buttonReleaseAt, pos)
 	}
+	e.tickBigDripleafTiltsLocked()
 
 	getBlock := func(x, y, z int32) int32 {
 		cp := world.BlockPos{X: x, Y: y, Z: z}.ToChunkPos()

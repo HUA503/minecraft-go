@@ -1,9 +1,72 @@
 package sim
 
 import (
+	"math"
+
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
+
+func (e *Engine) tiltBigDripleafUnderPlayerLocked(position Vec3) {
+	if !validPlayerKinematics(position, 0, 0) {
+		return
+	}
+	box := NewPlayerAABB(position)
+	feetBlockY := int32(math.Floor(position.Y))
+	for blockY := feetBlockY - 1; blockY <= feetBlockY; blockY++ {
+		if position.Y < float64(blockY)+0.85 || position.Y > float64(blockY)+1.35 {
+			continue
+		}
+		for blockZ := int32(math.Floor(box.Min.Z)); blockZ <= int32(math.Floor(box.Max.Z-1e-6)); blockZ++ {
+			for blockX := int32(math.Floor(box.Min.X)); blockX <= int32(math.Floor(box.Max.X-1e-6)); blockX++ {
+				state := e.getBlockLocked(blockX, blockY, blockZ)
+				facing, tilt, waterlogged, ok := inventory.BigDripleafHeadStateProperties(state)
+				if !ok || tilt != inventory.BigDripleafTiltNone {
+					continue
+				}
+				pos := world.BlockPos{X: blockX, Y: blockY, Z: blockZ}
+				e.setBlockLocked(blockX, blockY, blockZ, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltUnstable, waterlogged))
+				if e.bigDripleafTiltAt == nil {
+					e.bigDripleafTiltAt = make(map[world.BlockPos]int64)
+				}
+				e.bigDripleafTiltAt[pos] = e.TickCount + 10
+				return
+			}
+		}
+	}
+}
+
+func (e *Engine) tickBigDripleafTiltsLocked() {
+	for pos, nextTick := range e.bigDripleafTiltAt {
+		if e.TickCount < nextTick {
+			continue
+		}
+		facing, tilt, waterlogged, ok := inventory.BigDripleafHeadStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+		if !ok {
+			delete(e.bigDripleafTiltAt, pos)
+			continue
+		}
+		switch tilt {
+		case inventory.BigDripleafTiltUnstable:
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltPartial, waterlogged))
+			e.bigDripleafTiltAt[pos] = e.TickCount + 10
+		case inventory.BigDripleafTiltPartial:
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltFull, waterlogged))
+			e.bigDripleafTiltAt[pos] = e.TickCount + 10
+		case inventory.BigDripleafTiltFull:
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.BigDripleafHeadBlockState(facing, inventory.BigDripleafTiltNone, waterlogged))
+			delete(e.bigDripleafTiltAt, pos)
+		default:
+			delete(e.bigDripleafTiltAt, pos)
+		}
+	}
+}
+
+func (e *Engine) clearBigDripleafTiltSchedule(pos world.BlockPos) {
+	e.mu.Lock()
+	delete(e.bigDripleafTiltAt, pos)
+	e.mu.Unlock()
+}
 
 // UseBoneMealOnDripleaf grows a small dripleaf into a 2–5 block tall big
 // dripleaf, or grows an existing big dripleaf by one stem block.
