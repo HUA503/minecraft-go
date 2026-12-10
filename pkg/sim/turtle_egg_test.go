@@ -32,7 +32,14 @@ func TestTurtleEggPlacementStacksOnSandAndRequiresSandSupport(t *testing.T) {
 	}
 
 	other := world.BlockPos{X: 9, Y: 64, Z: 8}
-	if engine.PlaceBlock(player.ID, other, inventory.ItemTurtleEgg) {
-		t.Fatal("placed turtle egg without sand support")
+	if !engine.SetBlockChecked(other.X, other.Y-1, other.Z, inventory.ItemStone) {
+		t.Fatal("failed to set nonsand support block")
+	}
+	if !engine.PlaceBlock(player.ID, other, inventory.ItemTurtleEgg) {
+		t.Fatal("failed to place turtle egg on a nonsand solid block")
+	}
+	unsupported := world.BlockPos{X: 10, Y: 64, Z: 8}
+	if engine.PlaceBlock(player.ID, unsupported, inventory.ItemTurtleEgg) {
+		t.Fatal("placed turtle egg without a supporting block")
 	}
 }

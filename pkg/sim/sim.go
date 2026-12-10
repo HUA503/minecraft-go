@@ -2349,8 +2349,7 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 				return false
 			}
 			below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
-			supportName, _ := inventory.ItemRegistryName(inventory.BlockItemForState(below))
-			if supportName != "minecraft:sand" && supportName != "minecraft:red_sand" {
+			if !IsSolidBlock(below) {
 				return false
 			}
 			eggs, hatch = 1, 0
