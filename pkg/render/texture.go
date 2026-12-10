@@ -1054,6 +1054,22 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	if cakeTop, topOK := GetOfficialTexture("block", "cake_top"); topOK {
+		if cakeBottom, bottomOK := GetOfficialTexture("block", "cake_bottom"); bottomOK {
+			if cakeSide, sideOK := GetOfficialTexture("block", "cake_side"); sideOK {
+				if cakeInner, innerOK := GetOfficialTexture("block", "cake_inner"); innerOK {
+					for bites := 0; bites <= 6; bites++ {
+						textures := &BlockFaceTextures{Top: cakeTop, Bottom: cakeBottom, Side: cakeSide}
+						if bites > 0 {
+							inner := BlockTexture(cakeInner)
+							textures.SideFaces[1] = &inner // bitten end is the west (-X) face.
+						}
+						Textures[inventory.CakeBlockState(bites)] = textures
+					}
+				}
+			}
+		}
+	}
 	for hatch := 0; hatch <= 2; hatch++ {
 		name := [...]string{"turtle_egg", "turtle_egg_slightly_cracked", "turtle_egg_very_cracked"}[hatch]
 		loadSingle(inventory.TurtleEggTextureBase+int32(hatch), name)

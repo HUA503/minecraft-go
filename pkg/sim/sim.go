@@ -2307,6 +2307,22 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if bites, isCakeState := inventory.CakeStateProperties(blockID); isCakeState || blockID == inventory.ItemCake {
+		if blockID == inventory.ItemCake {
+			blockID = inventory.CakeBlockState(0)
+		} else {
+			blockID = inventory.CakeBlockState(bites)
+		}
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: blockID}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemCake)
+		return true
+	}
 	beeItem, beeFacing, beeHoney, isBeeState := inventory.BeeHiveStateProperties(blockID)
 	if isBeeState || blockID == inventory.ItemBeeNest || blockID == inventory.ItemBeehive {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
@@ -5625,6 +5641,57 @@ func (e *Engine) ConsumeFood(playerID int32, slotIdx int) (bool, int) {
 	}
 
 	return true, p.Hunger
+}
+
+// EatCakeSlice consumes one slice from a placed cake and restores its vanilla
+// hunger and saturation. Cake remains usable when the hunger bar is full.
+func (e *Engine) EatCakeSlice(playerID int32, pos world.BlockPos) bool {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) ||
+		!e.IsChunkLoadedInDimension(e.GetDimension(), pos.ToChunkPos()) {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || !player.IsAlive || player.GameMode == 3 || player.Inventory == nil {
+		return false
+	}
+	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	bites, ok := inventory.CakeStateProperties(state)
+	if !ok {
+		return false
+	}
+	eye := player.Position.Add(Vec3{Y: 1.62})
+	center := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.45, Z: float64(pos.Z) + 0.5}
+	toCake := center.Sub(eye)
+	distance := toCake.Length()
+	if distance > 5 || distance <= 1e-9 {
+		return false
+	}
+	blockHit := RaycastBlocks(eye, toCake, distance+0.1, e.getBlockLocked)
+	if blockHit.Hit && (blockHit.BlockX != pos.X || blockHit.BlockY != pos.Y || blockHit.BlockZ != pos.Z) {
+		return false
+	}
+	if player.GameMode != 1 {
+		player.Hunger += 2
+		if player.Hunger > 20 {
+			player.Hunger = 20
+		}
+		player.Saturation += 0.4
+		if player.Saturation > float32(player.Hunger) {
+			player.Saturation = float32(player.Hunger)
+		}
+	}
+	if bites == 6 {
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemAir)
+	} else {
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CakeBlockState(bites+1))
+	}
+	select {
+	case e.Events <- WorldEvent{Type: "player_eat", PlayerID: playerID, BlockPos: pos, BlockID: inventory.ItemCake}:
+	default:
+	}
+	return true
 }
 
 // SwitchDimension transitions the active simulation to another dimension (0: Overworld, 1: Nether, 2: The End).

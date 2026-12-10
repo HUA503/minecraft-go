@@ -4417,6 +4417,14 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			// Check if clicking on Crafting Table or Furnace
 			if targetLoaded {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if _, isCake := inventory.CakeStateProperties(targetID); isCake {
+					if c.engine.EatCakeSlice(c.player.ID, c.targetedPos) {
+						c.recordFoodEaten(inventory.ItemCake)
+						sound.PlayHardwareFeedback("minecraft:player.eat")
+						c.placeCooldown = 0.05
+					}
+					return
+				}
 				if targetID == 58 { // Crafting Table
 					c.showInventoryGUI = true
 					c.isCraftingTableOpen = true

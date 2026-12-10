@@ -53,6 +53,9 @@ var NeighborOffsets = [6][3]int32{
 
 // IsOpaqueCube returns whether a block is a solid, fully opaque 1x1x1 cube that hides neighbor faces.
 func IsOpaqueCube(blockID int32) bool {
+	if _, ok := inventory.CakeStateProperties(blockID); ok {
+		return false
+	}
 	if _, _, isFluid := inventory.FluidStateProperties(blockID); isFluid {
 		return false
 	}
@@ -314,6 +317,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 						leafTexture = inventory.BambooLargeLeavesTextureID
 					}
 					addCrossedQuads(mesh, originX+x, originY+y, originZ+z, leafTexture)
+					continue
+				}
+				if _, isCake := inventory.CakeStateProperties(blockID); isCake {
+					addCakeBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsPointedDripstone(blockID) {
@@ -779,6 +786,50 @@ func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.Blo
 				vertex.Z = float32(z) + box.MinZ + (vertex.Z-float32(z))*(box.MaxZ-box.MinZ)
 				vertex.BlockID = inventory.BlockTextureForState(blockID)
 			}
+		}
+	}
+}
+
+func addCakeBlockMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	bites, ok := inventory.CakeStateProperties(state)
+	if !ok {
+		return
+	}
+	box, _ := inventory.CakeModelBox(bites)
+	width, height, depth := box.MaxX-box.MinX, box.MaxY-box.MinY, box.MaxZ-box.MinZ
+	for face := 0; face < 6; face++ {
+		// The cake's inset sides and top remain visible beside neighboring full
+		// cubes. Its bottom alone touches the cell boundary and can be hidden by
+		// an opaque support block.
+		if face == 3 && isOpaque(getBlock(x, y-1, z)) {
+			continue
+		}
+		base := len(mesh.Vertices)
+		addFaceQuad(mesh, x, y, z, face, state, getBlock, isOpaque)
+		for index := base; index < len(mesh.Vertices); index++ {
+			vertex := &mesh.Vertices[index]
+			localX := vertex.X - float32(x)
+			localY := vertex.Y - float32(y)
+			localZ := vertex.Z - float32(z)
+			localX = box.MinX + localX*width
+			localY = box.MinY + localY*height
+			localZ = box.MinZ + localZ*depth
+			vertex.X, vertex.Y, vertex.Z = float32(x)+localX, float32(y)+localY, float32(z)+localZ
+			switch face {
+			case 0: // +X, side U runs north to south.
+				vertex.U, vertex.V = (localZ-box.MinZ)/depth, (box.MaxY-localY)/height
+			case 1: // -X, cut face uses cake_inner after the first bite.
+				vertex.U, vertex.V = (box.MaxZ-localZ)/depth, (box.MaxY-localY)/height
+			case 2: // Top.
+				vertex.U, vertex.V = (localX-box.MinX)/width, (localZ-box.MinZ)/depth
+			case 3: // Bottom.
+				vertex.U, vertex.V = (localX-box.MinX)/width, (box.MaxZ-localZ)/depth
+			case 4: // +Z.
+				vertex.U, vertex.V = (box.MaxX-localX)/width, (box.MaxY-localY)/height
+			case 5: // -Z.
+				vertex.U, vertex.V = (localX-box.MinX)/width, (box.MaxY-localY)/height
+			}
+			vertex.BlockID = inventory.BlockTextureForState(state)
 		}
 	}
 }

@@ -30,6 +30,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if IsTurtleEggBlock(state) {
 		name, ok = "minecraft:turtle_egg", true
 	}
+	if _, exists := CakeStateProperties(state); exists {
+		name, ok = "minecraft:cake", true
+	}
 	if IsPointedDripstone(state) {
 		name, ok = "minecraft:pointed_dripstone", true
 	}
@@ -111,6 +114,8 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	} else if eggs, hatch, exists := TurtleEggStateProperties(state); exists {
 		put("eggs", strconv.Itoa(eggs))
 		put("hatch", strconv.Itoa(hatch))
+	} else if bites, exists := CakeStateProperties(state); exists {
+		put("bites", strconv.Itoa(bites))
 	} else if moisture, exists := FarmlandMoisture(state); exists {
 		put("moisture", strconv.Itoa(moisture))
 	} else if kind, age, exists := CropStateProperties(state); exists {
@@ -248,6 +253,20 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:cake" {
+		bites := 0
+		if value, exists := props["bites"]; exists {
+			parsed, err := strconv.Atoi(value)
+			if err != nil {
+				return 0, false
+			}
+			bites = parsed
+		}
+		if bites < 0 || bites > 6 || !onlyBlockStateProperties(props, "bites") {
+			return 0, false
+		}
+		return CakeBlockState(bites), true
+	}
 	if name == "minecraft:sculk_shrieker" {
 		value := false
 		if text, exists := props["can_summon"]; exists {

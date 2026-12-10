@@ -279,6 +279,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		RequiresHarvestTool: true, DropRuntimeID: ItemBlueIce,
 	})
 	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemCake, Name: "minecraft:cake",
+		TextureTop: "cake_top", TextureBottom: "cake_bottom", TextureSide: "cake_side", TextureItem: "cake",
+		Category: CreativeFood, Hardness: 0.5, DropsNothing: true,
+	})
+	extendedBlockDisplayNames["minecraft:cake"] = "蛋糕"
+	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemBrittleIce, Name: "minecraft:brittle_ice",
 		TextureTop: "brittle_ice_0", TextureBottom: "brittle_ice_0", TextureSide: "brittle_ice_0", TextureItem: "brittle_ice_0",
 		// Silk Touch is not modeled yet, so survival harvesting must not grant
@@ -1631,6 +1637,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, ok := CakeStateProperties(blockID); ok {
+		return blockID
+	}
 	if age, ok := BrittleIceStateProperties(blockID); ok {
 		return BrittleIceTextureBase + int32(age)
 	}
@@ -1759,7 +1768,7 @@ func BlockDropCountRange(blockID int32) (int, int) {
 	if _, _, age, ok := ShelfMushroomStateProperties(blockID); ok && age == 1 {
 		return 2, 2
 	}
-	if definition, ok := ExtendedBlockByID(blockID); ok {
+	if definition, ok := ExtendedBlockByID(BlockItemForState(blockID)); ok {
 		if definition.DropsNothing {
 			return 0, 0
 		}

@@ -24,6 +24,18 @@ func NewCraftingManager() *CraftingManager {
 }
 
 func (cm *CraftingManager) registerDefaults() {
+	// Cake consumes its milk buckets into empty buckets in the crafting grid.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemMilkBucket, ItemMilkBucket, ItemMilkBucket,
+			ItemSugar, 344, ItemSugar, // 344 is the egg item ID.
+			ItemWheat, ItemWheat, ItemWheat,
+		},
+		RemainderItems: map[int32]int32{ItemMilkBucket: ItemBucket},
+		Output:         ItemStack{ItemID: ItemCake, Count: 1},
+	})
+
 	// Eight gold nuggets surrounding a dandelion make one golden dandelion.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 3, Height: 3,
