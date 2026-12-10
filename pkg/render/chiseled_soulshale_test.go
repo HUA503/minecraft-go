@@ -29,3 +29,29 @@ func TestChiseledSoulshaleUsesBundledVanillaTextureAndCubeMesh(t *testing.T) {
 		}
 	}
 }
+
+func TestJava264ConstructionBlocksUseBundledVanillaTextures(t *testing.T) {
+	cases := []struct {
+		id      int32
+		texture string
+	}{
+		{inventory.ItemPackedIceBricks, "packed_ice_bricks"},
+		{inventory.ItemSnowBricks, "snow_bricks"},
+		{inventory.ItemPolishedCalcite, "polished_calcite"},
+		{inventory.ItemPolishedCalciteBricks, "polished_calcite_bricks"},
+	}
+	for _, tc := range cases {
+		block, ok := inventory.ExtendedBlockByID(tc.id)
+		if !ok {
+			t.Fatalf("block ID %d is not registered", tc.id)
+		}
+		for face, name := range map[string]string{"top": block.TextureTop, "bottom": block.TextureBottom, "side": block.TextureSide, "item": block.TextureItem} {
+			if name != tc.texture {
+				t.Errorf("%s %s texture = %q, want %q", block.Name, face, name, tc.texture)
+			}
+			if _, ok := GetOfficialTexture("block", name); !ok {
+				t.Errorf("%s %s texture %q is not bundled", block.Name, face, name)
+			}
+		}
+	}
+}

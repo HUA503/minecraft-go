@@ -85,6 +85,10 @@ const (
 	ItemSculkSensor           int32 = 16554
 	ItemCalibratedSculkSensor int32 = 16555
 	ItemChiseledSoulshale     int32 = 16603
+	ItemPackedIceBricks       int32 = 16604
+	ItemSnowBricks            int32 = 16605
+	ItemPolishedCalcite       int32 = 16606
+	ItemPolishedCalciteBricks int32 = 16607
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
 	ItemWeepingVines          int32 = 16528
@@ -174,6 +178,26 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		RequiresHarvestTool: true, DropRuntimeID: ItemChiseledSoulshale,
 	})
 	extendedBlockDisplayNames["minecraft:chiseled_soulshale"] = "雕纹灵魂页岩"
+	for _, block := range []struct {
+		id       int32
+		name     string
+		display  string
+		hardness float64
+	}{
+		{ItemPackedIceBricks, "packed_ice_bricks", "浮冰砖", 0.5},
+		{ItemSnowBricks, "snow_bricks", "雪砖", 0.2},
+		{ItemPolishedCalcite, "polished_calcite", "磨制方解石", 0.75},
+		{ItemPolishedCalciteBricks, "polished_calcite_bricks", "磨制方解石砖", 0.75},
+	} {
+		texture := block.name
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: block.id, Name: "minecraft:" + block.name,
+			TextureTop: texture, TextureBottom: texture, TextureSide: texture, TextureItem: texture,
+			Category: CreativeBlocks, Hardness: block.hardness, HarvestTool: ToolPickaxe,
+			RequiresHarvestTool: true, DropRuntimeID: block.id,
+		})
+		extendedBlockDisplayNames["minecraft:"+block.name] = block.display
+	}
 	definitions = append(definitions, strawBedBlockDefinition())
 	definitions = append(definitions, coloredBedBlockDefinitions()...)
 	definitions = append(definitions, woodCubeDefinitions()...)
@@ -1951,6 +1975,10 @@ func ExtendedBlockItemTextureName(runtimeID int32) string {
 
 var extendedBlockDisplayNames = map[string]string{
 	"minecraft:chiseled_soulshale":      "雕纹灵魂页岩",
+	"minecraft:packed_ice_bricks":       "浮冰砖",
+	"minecraft:snow_bricks":             "雪砖",
+	"minecraft:polished_calcite":        "磨制方解石",
+	"minecraft:polished_calcite_bricks": "磨制方解石砖",
 	"minecraft:trial_spawner":           "试炼刷怪笼",
 	"minecraft:creaking_heart":          "嘎枝之心",
 	"minecraft:spruce_slab":             "云杉木台阶",

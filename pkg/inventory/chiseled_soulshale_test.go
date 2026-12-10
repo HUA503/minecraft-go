@@ -38,3 +38,34 @@ func TestChiseledSoulshaleIsCreativePlaceableAndSaveable(t *testing.T) {
 		t.Fatalf("NBT round trip = (%d, %v), want (%d, true)", state, ok, ItemChiseledSoulshale)
 	}
 }
+
+func TestJava264ConstructionBlocksAreRegisteredAndSaveable(t *testing.T) {
+	cases := []struct {
+		id   int32
+		name string
+	}{
+		{ItemPackedIceBricks, "minecraft:packed_ice_bricks"},
+		{ItemSnowBricks, "minecraft:snow_bricks"},
+		{ItemPolishedCalcite, "minecraft:polished_calcite"},
+		{ItemPolishedCalciteBricks, "minecraft:polished_calcite_bricks"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			block, ok := ExtendedBlockByID(tc.id)
+			if !ok || block.Name != tc.name || block.Category != CreativeBlocks {
+				t.Fatalf("block registration = (%+v, %t)", block, ok)
+			}
+			if block.DropRuntimeID != tc.id || BlockItemForState(tc.id) != tc.id {
+				t.Fatalf("block item/drop mapping is invalid: %+v", block)
+			}
+			name, properties, ok := BlockStateNBT(tc.id)
+			if !ok || name != tc.name || len(properties) != 0 {
+				t.Fatalf("NBT identity = (%q, %v, %t)", name, properties, ok)
+			}
+			state, ok := BlockStateFromNBT(name, properties)
+			if !ok || state != tc.id {
+				t.Fatalf("NBT round trip = (%d, %t), want %d", state, ok, tc.id)
+			}
+		})
+	}
+}
