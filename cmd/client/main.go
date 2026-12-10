@@ -1968,6 +1968,110 @@ func (c *Client) waitForChunkStreamIdle() {
 	}
 }
 
+func (c *Client) waitForChunkStreamIdleUntil(deadline time.Time) bool {
+	for {
+		c.streamJobsMu.Lock()
+		idle := c.streamJobsActive == 0 && len(c.streamJobsPending) == 0
+		c.streamJobsMu.Unlock()
+		if idle {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		select {
+		case <-c.streamJobsIdle:
+		case <-time.After(min(25*time.Millisecond, time.Until(deadline))):
+		}
+	}
+}
+
+func (c *Client) waitForMeshJobsIdleUntil(deadline time.Time) bool {
+	for {
+		c.meshJobsMu.Lock()
+		idle := len(c.meshJobsPending) == 0 && len(c.meshJobsRunning) == 0
+		stopped := c.meshWorkerStopped
+		c.meshJobsMu.Unlock()
+		if idle {
+			return true
+		}
+		if stopped || !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(min(time.Millisecond, time.Until(deadline)))
+	}
+}
+
+func (c *Client) benchmarkSceneStats(radius int32) (bool, int, int, error) {
+	if c == nil || c.engine == nil || c.player == nil {
+		return false, 0, 0, errors.New("benchmark world is not initialized")
+	}
+	centerX := int32(math.Floor(c.player.Position.X / 16))
+	centerZ := int32(math.Floor(c.player.Position.Z / 16))
+	dimension := c.engine.GetDimension()
+	sections, triangles := 0, 0
+	for _, cp := range nearbyChunkPositions(centerX, centerZ, radius) {
+		c.meshMu.RLock()
+		loaded := c.loadedChunks[cp]
+		c.meshMu.RUnlock()
+		if !loaded {
+			return false, sections, triangles, nil
+		}
+		nonEmpty, err := c.engine.NonEmptyChunkSectionsInDimension(dimension, cp)
+		if err != nil {
+			return false, sections, triangles, fmt.Errorf("inspect benchmark chunk %v: %w", cp, err)
+		}
+		for sectionIndex, nonEmptySection := range nonEmpty {
+			if !nonEmptySection {
+				continue
+			}
+			key := [3]int32{cp.X, int32(sectionIndex) + world.MinSectionY, cp.Z}
+			c.meshMu.RLock()
+			mesh, exists := c.meshCache[key]
+			c.meshMu.RUnlock()
+			if !exists || mesh == nil {
+				return false, sections, triangles, nil
+			}
+			sections++
+			triangles += len(mesh.Indices) / 3
+		}
+	}
+	return true, sections, triangles, nil
+}
+
+func (c *Client) warmBenchmarkScene(radius int32, timeout time.Duration) (int, int, error) {
+	if timeout <= 0 {
+		return 0, 0, errors.New("benchmark scene timeout must be positive")
+	}
+	deadline := time.Now().Add(timeout)
+	for attempt := 0; attempt < 512; attempt++ {
+		if !time.Now().Before(deadline) {
+			break
+		}
+		c.EnsureChunksAroundPlayer(c.player.Position.X, c.player.Position.Z, radius)
+		if !c.waitForChunkStreamIdleUntil(deadline) {
+			return 0, 0, fmt.Errorf("benchmark chunk streaming did not become idle within %s", timeout)
+		}
+		if !c.waitForMeshJobsIdleUntil(deadline) {
+			return 0, 0, fmt.Errorf("benchmark section meshing did not become idle within %s", timeout)
+		}
+		ready, sections, triangles, err := c.benchmarkSceneStats(radius)
+		if err != nil {
+			return 0, 0, err
+		}
+		if ready {
+			if triangles == 0 {
+				return 0, 0, errors.New("benchmark scene contains no rendered triangles")
+			}
+			return sections, triangles, nil
+		}
+		if c.chunkStreamFailed.Load() {
+			return 0, 0, errors.New("chunk streaming failed while preparing benchmark scene")
+		}
+	}
+	return 0, 0, fmt.Errorf("benchmark scene did not finish preparing within %s", timeout)
+}
+
 func generateChunkSafely(generator *gen.Generator, pos world.ChunkPos) (chunk *world.Chunk) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -7070,16 +7174,16 @@ func main() {
 	}
 
 	if *benchmark {
-		log.Println("[Client] Running rendering benchmark (1000 frames)...")
-		client.StartSingleplayerWorld("benchmark_world", true, 12345, "Benchmark", 1)
-		start := time.Now()
-		for i := 0; i < 1000; i++ {
-			client.RenderFrame()
+		const frames = 1000
+		log.Printf("[Client] Preparing terrain and running rendering benchmark (%d frames)...", frames)
+		sections, triangles, elapsed, err := runClientRenderingBenchmark(client, frames)
+		if err != nil {
+			log.Printf("[Benchmark] Failed: %v", err)
+			os.Exit(1)
 		}
-		elapsed := time.Since(start)
-		fps := 1000.0 / elapsed.Seconds()
-		mspt := elapsed.Seconds() * 1000.0 / 1000.0
-		log.Printf("[Benchmark] Completed: %.2f FPS, %.3f ms/frame", fps, mspt)
+		fps := float64(frames) / elapsed.Seconds()
+		mspt := elapsed.Seconds() * 1000.0 / float64(frames)
+		log.Printf("[Benchmark] Completed: %.2f FPS, %.3f ms/frame, %d terrain sections, %d triangles", fps, mspt, sections, triangles)
 		recordClientNormalExit()
 		return
 	}
@@ -7109,6 +7213,47 @@ func main() {
 		os.Exit(1)
 	}
 	recordClientNormalExit()
+}
+
+func runClientRenderingBenchmark(c *Client, frames int) (sections, triangles int, elapsed time.Duration, err error) {
+	if c == nil {
+		return 0, 0, 0, errors.New("benchmark client is nil")
+	}
+	if frames <= 0 {
+		return 0, 0, 0, errors.New("benchmark frame count must be positive")
+	}
+	defer func() {
+		if c.engine == nil && c.saveMgr == nil {
+			return
+		}
+		if saveErr := c.SaveAndQuitToTitle(); saveErr != nil {
+			if err == nil {
+				err = fmt.Errorf("close benchmark world: %w", saveErr)
+			} else {
+				err = errors.Join(err, fmt.Errorf("close benchmark world: %w", saveErr))
+			}
+			if c.engine != nil {
+				if closeErr := c.discardFailedWorldStart(); closeErr != nil {
+					err = errors.Join(err, fmt.Errorf("discard benchmark world after save failure: %w", closeErr))
+				}
+			}
+		}
+	}()
+
+	c.StartSingleplayerWorld("benchmark_world", true, 12345, "Benchmark", 1)
+	if c.engine == nil || c.saveMgr == nil || c.player == nil {
+		return 0, 0, 0, errors.New("benchmark world failed to start")
+	}
+	sections, triangles, err = c.warmBenchmarkScene(1, 90*time.Second)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("prepare benchmark terrain: %w", err)
+	}
+	start := time.Now()
+	for i := 0; i < frames; i++ {
+		c.RenderFrame()
+	}
+	elapsed = time.Since(start)
+	return sections, triangles, elapsed, nil
 }
 
 func recordClientNormalExit() {
