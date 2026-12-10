@@ -15,8 +15,9 @@ It is not a claim of vanilla parity.
 
 ### Stability
 
-- The player's reported gameplay crash has not been reproduced in this batch. No fresh panic stack or dump was available, so the root cause is still unknown.
-- Continue from a new `crash.log` entry or Windows Error Reporting dump when one is captured. Exercise chunk streaming, mesh updates, save/quit, and long-running ticks as separate crash paths.
+- The player's reported gameplay crash has not been reproduced. The current `crash.log` contains repeated worker panic entries whose messages are the test-injected `injected chunk dispatch panic` and `injected mesh dispatch panic`, plus normal test shutdown markers. No real gameplay panic or watchdog stack was found, so the root cause is still unknown.
+- Future test commands must point `APPDATA` and `XDG_CONFIG_HOME` at a temporary directory so test diagnostics cannot mix with the user's runtime log. Preserve the existing log; use a new real crash entry or WER dump for diagnosis.
+- Exercise chunk streaming, mesh updates, save/quit, and long-running ticks as separate crash paths when a reproducible runtime session is available.
 - Run race detection when a CGO C compiler is available; the current Windows environment cannot run `go test -race`.
 
 ### Vanilla parity
