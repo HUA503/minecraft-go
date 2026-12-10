@@ -245,14 +245,24 @@ func TestGetMobsAndTickIgnoreCorruptedMobStates(t *testing.T) {
 	}
 }
 
-func TestNaturalMobSpawningDropsNilEntriesWithoutPanicking(t *testing.T) {
+func TestTickAndNaturalSpawningDropNilEntityEntriesWithoutPanicking(t *testing.T) {
 	engine := NewEngine()
 	engine.Mobs[42] = nil
+	engine.Players[42] = nil
+	if players := engine.GetPlayerList(); len(players) != 0 {
+		t.Fatalf("GetPlayerList returned nil entries as players: %+v", players)
+	}
+	engine.Players[42] = nil
 	engine.mu.Lock()
 	engine.tickNaturalMobSpawningLocked()
 	engine.mu.Unlock()
 	if _, exists := engine.Mobs[42]; exists {
 		t.Fatal("natural mob spawning left a nil map entry behind")
+	}
+	engine.Players[42] = nil
+	engine.Tick()
+	if _, exists := engine.Players[42]; exists {
+		t.Fatal("tick left a nil player map entry behind")
 	}
 }
 

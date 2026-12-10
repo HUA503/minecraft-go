@@ -423,6 +423,9 @@ func (e *Engine) GetPlayerList() []PlayerEntity {
 	defer e.mu.RUnlock()
 	res := make([]PlayerEntity, 0, len(e.Players))
 	for id, p := range e.Players {
+		if p == nil {
+			continue
+		}
 		if p.ClientDriven {
 			if snapshot, ok := e.clientPlayers[id]; ok {
 				res = append(res, snapshot)
@@ -3918,6 +3921,11 @@ func (e *Engine) Tick() {
 			panic(recovered)
 		}
 	}()
+	for id, player := range e.Players {
+		if player == nil {
+			delete(e.Players, id)
+		}
+	}
 	if e.IsPaused {
 		e.mu.Unlock()
 		engineLocked = false
@@ -4847,7 +4855,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		}
 		tooFar := true
 		for _, p := range e.Players {
-			if p.IsAlive && m.Position.DistanceTo(p.Position) < 128.0 {
+			if p != nil && p.IsAlive && m.Position.DistanceTo(p.Position) < 128.0 {
 				tooFar = false
 				break
 			}
@@ -4879,7 +4887,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 	// Pick a player to spawn around
 	var targetPlayer *PlayerEntity
 	for _, p := range e.Players {
-		if p.IsAlive {
+		if p != nil && p.IsAlive {
 			targetPlayer = p
 			break
 		}
