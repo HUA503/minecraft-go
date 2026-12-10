@@ -449,10 +449,22 @@ func NewNativeWindow(title string, width, height int) (*Window, error) {
 	procSetProcessDPIAware.Call()            // Enable 1:1 hardware pixel scaling
 	procDisableProcessWindowsGhosting.Call() // Prevent Windows from falsely marking application as "Not Responding"
 
-	className, _ := syscall.UTF16PtrFromString("MinecraftGoClass")
-	windowTitle, _ := syscall.UTF16PtrFromString(title)
+	className, err := syscall.UTF16PtrFromString("MinecraftGoClass")
+	if err != nil {
+		return nil, fmt.Errorf("encode Win32 window class name: %w", err)
+	}
+	windowTitle, err := syscall.UTF16PtrFromString(title)
+	if err != nil {
+		return nil, fmt.Errorf("encode Win32 window title: %w", err)
+	}
 
-	hInstance, _, _ := procGetModuleHandleW.Call(0)
+	hInstance, _, callErr := procGetModuleHandleW.Call(0)
+	if hInstance == 0 {
+		if callErr != syscall.Errno(0) {
+			return nil, fmt.Errorf("GetModuleHandleW failed: %w", callErr)
+		}
+		return nil, fmt.Errorf("GetModuleHandleW returned a null module handle")
+	}
 
 	wndClass := WNDCLASSEXW{
 		CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
@@ -462,9 +474,15 @@ func NewNativeWindow(title string, width, height int) (*Window, error) {
 		LpszClassName: className,
 	}
 
-	procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wndClass)))
+	classAtom, _, callErr := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wndClass)))
+	if classAtom == 0 && callErr != syscall.Errno(1410) { // ERROR_CLASS_ALREADY_EXISTS is safe to reuse.
+		if callErr != syscall.Errno(0) {
+			return nil, fmt.Errorf("RegisterClassExW failed: %w", callErr)
+		}
+		return nil, fmt.Errorf("RegisterClassExW returned a zero class atom")
+	}
 
-	hwnd, _, _ := procCreateWindowExW.Call(
+	hwnd, _, callErr := procCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(windowTitle)),
@@ -475,14 +493,23 @@ func NewNativeWindow(title string, width, height int) (*Window, error) {
 	)
 
 	if hwnd == 0 {
-		return nil, fmt.Errorf("failed to create Win32 native window")
+		if callErr != syscall.Errno(0) {
+			return nil, fmt.Errorf("CreateWindowExW failed: %w", callErr)
+		}
+		return nil, fmt.Errorf("CreateWindowExW returned a null window handle")
 	}
 	createdHwnd = hwnd
 
 	procShowWindow.Call(hwnd, SW_SHOW)
 	procUpdateWindow.Call(hwnd)
 
-	hdc, _, _ := procGetDC.Call(hwnd)
+	hdc, _, callErr := procGetDC.Call(hwnd)
+	if hdc == 0 {
+		if callErr != syscall.Errno(0) {
+			return nil, fmt.Errorf("GetDC failed: %w", callErr)
+		}
+		return nil, fmt.Errorf("GetDC returned a null device context")
+	}
 	createdHdc = hdc
 
 	wnd = &Window{
