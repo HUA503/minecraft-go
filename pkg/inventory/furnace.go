@@ -126,6 +126,10 @@ const (
 )
 
 func FurnaceKindForBlock(blockID int32) FurnaceKind {
+	itemID, _, _, ok := FurnaceStateProperties(blockID)
+	if ok {
+		blockID = itemID
+	}
 	switch blockID {
 	case ItemSmoker:
 		return FurnaceSmoker
@@ -138,7 +142,8 @@ func FurnaceKindForBlock(blockID int32) FurnaceKind {
 
 // IsFurnaceBlock reports whether an ID is one of the supported furnace blocks.
 func IsFurnaceBlock(blockID int32) bool {
-	return blockID == ItemFurnace || blockID == ItemFurnace+1 || blockID == ItemSmoker || blockID == ItemBlastFurnace
+	_, _, _, ok := FurnaceStateProperties(blockID)
+	return ok
 }
 
 // NewFurnaceBlockEntity initializes an empty furnace block entity.

@@ -8,9 +8,10 @@ It is not a claim of vanilla parity.
 - Added both blocks to the functional creative catalog with their official block textures.
 - Added placement, interaction, recipe-family filtering, faster cooking, and save/load support.
 - Chunk block entities use `minecraft:smoker` and `minecraft:blast_furnace`; old `minecraft:furnace` data still loads as a normal furnace.
+- Furnace, smoker, and blast-furnace blocks now preserve facing and lit state, round-trip those properties through Java block-state NBT, and show the official front texture on the oriented face with the lit texture while burning. Breaking any furnace variant now drops its matching block item and contents.
 - Corrected the lava bucket fuel ID and return the empty bucket after ignition; the empty bucket no longer burns as fuel.
 - Removed the project-only workbench advancement from the vanilla tree and stopped granting it when a crafting table is placed.
-- Headless checks passed: `go test ./...`, `go build ./...`, and `go vet ./...`.
+- Furnace state, texture, simulation transition, advancement, and full-package headless checks passed: `go test ./...`, `go build ./...`, and `go vet ./...`.
 - Validation used temporary `APPDATA`/`XDG_CONFIG_HOME`; the GUI was not launched.
 
 ## Remaining work
@@ -27,7 +28,7 @@ It is not a claim of vanilla parity.
 ### Vanilla parity
 
 - The Java 26.3 creative-tab audit still reports 127 unmatched direct references (111 concrete registry names and 16 family selectors). The audit is tracked by `TestCreativeTabDirectNameMappingAudit`.
-- Furnace variants still lack facing-state rendering and lit-front texture switching. The shared furnace screen also needs visual comparison against the current vanilla interface.
+- Furnace variants now render facing/lit block states, but their shared screen, particles, smoke, light emission, exact block model and save compatibility still need comparison against current vanilla behavior.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.
 - A local smoke pass must still verify creative placement, furnace interaction, breaking/drops, and save/reload in the actual client. This pass is pending because the user asked not to open the GUI.

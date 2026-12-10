@@ -1785,7 +1785,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	e.removeUnsupportedCropAbove(playerID, pos, false)
 	e.revertUnsupportedDirtPath(pos)
 	e.removeWoodDoorOtherHalf(pos, origBlock)
-	if origBlock == 61 || origBlock == 62 {
+	if inventory.IsFurnaceBlock(origBlock) {
 		e.mu.Lock()
 		key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
 		if f, ok := e.furnaces[key]; ok && f != nil {
@@ -2134,7 +2134,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 			}
 		}
 	}
-	if origBlock == 61 || origBlock == 62 {
+	if inventory.IsFurnaceBlock(origBlock) {
 		e.mu.Lock()
 		key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
 		if f, ok := e.furnaces[key]; ok && f != nil {
@@ -5137,10 +5137,8 @@ func (e *Engine) Tick() {
 				pos := key.Position
 				e.markChunkDirtyLocked(key.Dimension, pos)
 				curBlock := e.getBlockLocked(pos.X, pos.Y, pos.Z)
-				if f.Kind == inventory.FurnaceNormal && f.IsBurning() && curBlock == 61 {
-					e.setBlockLocked(pos.X, pos.Y, pos.Z, 62) // Lit furnace
-				} else if f.Kind == inventory.FurnaceNormal && !f.IsBurning() && curBlock == 62 {
-					e.setBlockLocked(pos.X, pos.Y, pos.Z, 61) // Unlit furnace
+				if litState, ok := inventory.FurnaceStateWithLit(curBlock, f.IsBurning()); ok && litState != curBlock {
+					e.setBlockLocked(pos.X, pos.Y, pos.Z, litState)
 				}
 			}
 		}
@@ -5535,13 +5533,17 @@ func isFurnaceEntityID(id string) bool {
 }
 
 func furnaceEntityMatchesBlock(entityID string, blockID int32) bool {
+	itemID, _, _, ok := inventory.FurnaceStateProperties(blockID)
+	if !ok {
+		return false
+	}
 	switch entityID {
 	case "minecraft:furnace":
-		return blockID == inventory.ItemFurnace || blockID == inventory.ItemFurnace+1
+		return itemID == inventory.ItemFurnace
 	case "minecraft:smoker":
-		return blockID == inventory.ItemSmoker
+		return itemID == inventory.ItemSmoker
 	case "minecraft:blast_furnace":
-		return blockID == inventory.ItemBlastFurnace
+		return itemID == inventory.ItemBlastFurnace
 	default:
 		return false
 	}

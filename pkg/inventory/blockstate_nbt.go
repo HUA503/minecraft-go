@@ -9,6 +9,18 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if itemID, facing, lit, ok := FurnaceStateProperties(state); ok {
+		name := "minecraft:furnace"
+		if itemID == ItemSmoker {
+			name = "minecraft:smoker"
+		} else if itemID == ItemBlastFurnace {
+			name = "minecraft:blast_furnace"
+		}
+		return name, map[string]string{
+			"facing": [...]string{"north", "east", "south", "west"}[facing],
+			"lit":    strconv.FormatBool(lit),
+		}, true
+	}
 	if head, berries, ok := CaveVinesStateProperties(state); ok {
 		name := "minecraft:cave_vines_plant"
 		if head {
@@ -291,6 +303,34 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:furnace" || name == "minecraft:smoker" || name == "minecraft:blast_furnace" {
+		itemID := ItemFurnace
+		if name == "minecraft:smoker" {
+			itemID = ItemSmoker
+		} else if name == "minecraft:blast_furnace" {
+			itemID = ItemBlastFurnace
+		}
+		facing := 0
+		if value, exists := props["facing"]; exists {
+			parsed, ok := parseHorizontalFacing(value)
+			if !ok {
+				return 0, false
+			}
+			facing = parsed
+		}
+		lit := false
+		if value, exists := props["lit"]; exists {
+			parsed, err := strconv.ParseBool(value)
+			if err != nil {
+				return 0, false
+			}
+			lit = parsed
+		}
+		if !onlyBlockStateProperties(props, "facing", "lit") {
+			return 0, false
+		}
+		return FurnaceBlockState(itemID, facing, lit), true
+	}
 	if name == "minecraft:cave_vines" || name == "minecraft:cave_vines_plant" {
 		berries, ok := parseRequiredBool(props, "berries")
 		if !ok || !onlyBlockStateProperties(props, "berries") {

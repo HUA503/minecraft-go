@@ -4023,6 +4023,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	hitBlockID := c.engine.GetBlockIfLoaded(res.BlockX, res.BlockY, res.BlockZ)
 	var targetPos world.BlockPos
 	placedBlockID := selected.ItemID
+	if furnaceState, ok := inventory.FurnacePlacementState(selected.ItemID, c.camera.Yaw); ok {
+		placedBlockID = furnaceState
+	}
 	if inventory.IsAmethystBudItem(selected.ItemID) {
 		if state, ok := inventory.AmethystBudPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ, false); ok {
 			placedBlockID = state

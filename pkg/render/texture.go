@@ -1116,6 +1116,39 @@ func initOfficialBlockTextures() {
 			}
 		}
 	}
+	for _, itemID := range []int32{inventory.ItemFurnace, inventory.ItemSmoker, inventory.ItemBlastFurnace} {
+		topName, bottomName, sideName, frontName, litFrontName := "furnace_top", "furnace_top", "furnace_side", "furnace_front", "furnace_front_on"
+		if block, ok := inventory.ExtendedBlockByID(itemID); ok {
+			topName, bottomName, sideName = block.TextureTop, block.TextureBottom, block.TextureSide
+			frontName = block.TextureItem
+			if itemID == inventory.ItemSmoker {
+				litFrontName = "smoker_front_on"
+			} else if itemID == inventory.ItemBlastFurnace {
+				litFrontName = "blast_furnace_front_on"
+			}
+		}
+		top, topOK := GetOfficialTexture("block", topName)
+		bottom, bottomOK := GetOfficialTexture("block", bottomName)
+		side, sideOK := GetOfficialTexture("block", sideName)
+		front, frontOK := GetOfficialTexture("block", frontName)
+		litFront, litFrontOK := GetOfficialTexture("block", litFrontName)
+		if !topOK || !bottomOK || !sideOK || !frontOK || !litFrontOK {
+			continue
+		}
+		for facing := 0; facing < 4; facing++ {
+			for _, lit := range []bool{false, true} {
+				state := inventory.FurnaceBlockState(itemID, facing, lit)
+				textures := &BlockFaceTextures{Top: top, Bottom: bottom, Side: side}
+				frontFace := [...]int{5, 0, 4, 1}[facing] // north, east, south, west
+				frontTexture := BlockTexture(front)
+				if lit {
+					frontTexture = BlockTexture(litFront)
+				}
+				textures.SideFaces[frontFace] = &frontTexture
+				Textures[state] = textures
+			}
+		}
+	}
 	for down := 0; down < 2; down++ {
 		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
 			for _, wet := range []bool{false, true} {
