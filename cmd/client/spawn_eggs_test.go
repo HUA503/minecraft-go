@@ -69,6 +69,33 @@ func TestBatSpawnEggSpawnsBatAndConsumesInSurvival(t *testing.T) {
 	}
 }
 
+func TestTurtleSpawnEggSpawnsTurtleAndConsumesInSurvival(t *testing.T) {
+	var turtleEgg inventory.SpawnEggDefinition
+	for _, egg := range inventory.SpawnEggDefinitions() {
+		if egg.EntityName == "turtle" {
+			turtleEgg = egg
+			break
+		}
+	}
+	if turtleEgg.RuntimeID == 0 {
+		t.Fatal("Java turtle spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("turtle test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: turtleEgg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, 0.05)
+
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobTurtle {
+		t.Fatalf("spawned mobs = %+v, want one turtle", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("turtle egg count = %d, want 1", got)
+	}
+}
+
 func TestRabbitSpawnEggSpawnsRabbitAndConsumesInSurvival(t *testing.T) {
 	var rabbitEgg inventory.SpawnEggDefinition
 	for _, egg := range inventory.SpawnEggDefinitions() {

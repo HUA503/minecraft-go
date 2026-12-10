@@ -108,8 +108,8 @@ func TestTurtleEggHatchesAtDefaultChanceAcrossDayAndNight(t *testing.T) {
 			t.Fatalf("time=%d egg hatch=%v block=%d; want egg removed", timeOfDay, hatched, egg)
 		}
 		mobs := engine.GetMobs()
-		if len(mobs) < 1 || len(mobs) > 4 {
-			t.Fatalf("time=%d hatched turtles=%d, want 1..4", timeOfDay, len(mobs))
+		if len(mobs) != 2 {
+			t.Fatalf("time=%d hatched turtles=%d, want one for each of the two eggs", timeOfDay, len(mobs))
 		}
 		for _, mob := range mobs {
 			if mob.Type != MobTurtle || !mob.IsBaby || mob.Dimension != 0 {

@@ -23,8 +23,7 @@ func (e *Engine) randomTickTurtleEggLocked(pos world.BlockPos) bool {
 	}
 	if hatch == 2 {
 		e.setBlockLocked(pos.X, pos.Y, pos.Z, 0)
-		turtleCount := 1 + int(e.nextRandomTickValueLocked()%4)
-		for index := 0; index < turtleCount; index++ {
+		for index := 0; index < eggs; index++ {
 			offsetX := (float64(e.nextRandomTickValueLocked()%5) - 2) * 0.12
 			offsetZ := (float64(e.nextRandomTickValueLocked()%5) - 2) * 0.12
 			turtle := e.spawnMobLocked(MobTurtle, Vec3{
