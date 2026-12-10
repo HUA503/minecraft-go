@@ -444,7 +444,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 	}()
 
 	s.writeWG.Add(1)
-	go sess.writeLoop()
+	go sess.runWriteLoop()
 	sess.readLoop()
 }
 
@@ -475,8 +475,23 @@ func (sess *ClientSession) Send(pkt protocol.Packet) error {
 	}
 }
 
-func (sess *ClientSession) writeLoop() {
+func (sess *ClientSession) runWriteLoop() {
 	defer sess.server.writeWG.Done()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("[Session %d] Recovered panic in packet writer: %v\n%s", sess.ID, recovered, debug.Stack())
+			// A broken writer must not leave its paired read loop blocked on the
+			// socket or take down the server process.
+			func() {
+				defer func() { _ = recover() }()
+				sess.Close()
+			}()
+		}
+	}()
+	sess.writeLoop()
+}
+
+func (sess *ClientSession) writeLoop() {
 	for {
 		select {
 		case <-sess.done:
