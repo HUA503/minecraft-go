@@ -59,7 +59,7 @@ func TestPlayerTramplesTurtleEggsOneAtATimeAndSneakingProtectsThem(t *testing.T)
 	engine.mu.Lock()
 	player.Sneaking = true
 	engine.randomTickState = seedForEggTrampleRoll(0)
-	if engine.trampleTurtleEggsUnderPlayerLocked(player, 100) {
+	if trampled, _ := engine.trampleTurtleEggsUnderPlayerLocked(player, 100); trampled {
 		engine.mu.Unlock()
 		t.Fatal("sneaking player trampled a turtle egg")
 	}
@@ -70,7 +70,7 @@ func TestPlayerTramplesTurtleEggsOneAtATimeAndSneakingProtectsThem(t *testing.T)
 
 	player.Sneaking = false
 	engine.randomTickState = seedForEggTrampleRoll(0)
-	if !engine.trampleTurtleEggsUnderPlayerLocked(player, 100) {
+	if trampled, _ := engine.trampleTurtleEggsUnderPlayerLocked(player, 100); !trampled {
 		engine.mu.Unlock()
 		t.Fatal("deterministic 1% trample roll did not break an egg")
 	}
@@ -99,6 +99,44 @@ func TestFallingPlayerTramplesTurtleEggsWithOneInThreeChance(t *testing.T) {
 	}
 	if eggs, _, ok := inventory.TurtleEggStateProperties(engine.GetBlock(8, 64, 8)); !ok || eggs != 1 {
 		t.Fatalf("falling player left turtle egg state eggs=%d valid=%v, want one egg", eggs, ok)
+	}
+}
+
+func TestServerTickTramplesTurtleEggsWhenPlayerFalls(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemStone)
+	chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(2, 0))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	player := engine.AddPlayer("server fall", [16]byte{3}, Vec3{X: 8.5, Y: 66, Z: 8.5})
+	player.ClientDriven = false
+	player.OnGround = false
+	player.Velocity.Y = -2
+	player.FallDistance = 1.5
+	engine.randomTickState = seedForEggTrampleRollModulo(0, 3)
+
+	engine.Tick()
+	if eggs, _, ok := inventory.TurtleEggStateProperties(engine.GetBlock(8, 64, 8)); !ok || eggs != 1 {
+		t.Fatalf("server-driven fall left turtle egg state eggs=%d valid=%v, want one egg", eggs, ok)
+	}
+}
+
+func TestMobTramplesTurtleEggs(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemStone)
+	chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(2, 0))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	mob := NewMobEntity(100, MobRabbit, Vec3{X: 8.5, Y: 64 + 7.0/16, Z: 8.5})
+	mob.WanderTicks = 100
+	mob.IsIdle = true
+	engine.mu.Lock()
+	engine.randomTickState = seedForEggTrampleRoll(0)
+	engine.mu.Unlock()
+
+	mob.TickMob(engine)
+	if eggs, _, ok := inventory.TurtleEggStateProperties(engine.GetBlock(8, 64, 8)); !ok || eggs != 1 {
+		t.Fatalf("standing mob left turtle egg state eggs=%d valid=%v, want one egg", eggs, ok)
 	}
 }
 

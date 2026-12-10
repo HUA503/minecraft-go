@@ -295,6 +295,11 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	radius, height := mobMovementDimensions(m.Type)
 	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, radius, height, engine.GetBlock)
 	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, radius, height, engine.GetBlock)
+	footX := int32(math.Floor(m.Position.X))
+	footY := int32(math.Floor(m.Position.Y - 0.1))
+	footZ := int32(math.Floor(m.Position.Z))
+	wasOnGround := engine.GetBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
+	movingDown := m.Velocity.Y < 0
 	resPos, ground, _ := ResolveMovementCollisionForBlocks(m.Position, m.Velocity, engine.GetBlock)
 	m.Position = resPos
 	if m.Type == MobBat && m.IsHanging {
@@ -303,6 +308,13 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	}
 	if ground {
 		m.Velocity.Y = 0
+	}
+	if ground || wasOnGround {
+		trampleChance := uint64(100)
+		if !wasOnGround && movingDown && ground {
+			trampleChance = 3
+		}
+		engine.trampleTurtleEggsAt(m.Position, radius, trampleChance)
 	}
 	m.Velocity.X *= 0.546 // Air / ground drag
 	m.Velocity.Z *= 0.546

@@ -20,37 +20,38 @@ import (
 
 // PlayerEntity represents an active player within the simulation.
 type PlayerEntity struct {
-	ID             int32
-	Username       string
-	UUID           [16]byte
-	Position       Vec3
-	SpawnPos       Vec3
-	Velocity       Vec3
-	Yaw            float32
-	Pitch          float32
-	OnGround       bool
-	Sneaking       bool
-	Health         float32 // 0.0 to 20.0
-	Hunger         int     // 0 to 20
-	Saturation     float32 // 0.0 to 20.0 (canonical vanilla saturation)
-	Absorption     float32
-	ActiveEffects  [16]world.PlayerStatusEffect
-	EffectCount    int
-	Exhaustion     float32 // 0.0 to 4.0
-	RegenTimer     int     // Tick counter for natural regeneration
-	StarveTimer    int     // Tick counter for starvation damage
-	Level          int     // Experience level (e.g. 0, 1, 30)
-	ExpProgress    float32 // Progress to next level: 0.0 to 1.0
-	ExpTotal       int     // Total experience points collected in current level
-	FallDistance   float32
-	HurtTimer      int // Damage immunity cooldown (10 ticks / 0.5s in Minecraft Java Edition)
-	IsAlive        bool
-	ShieldBlocking bool
-	ClientDriven   bool
-	GameMode       int // 0: Survival, 1: Creative, 2: Adventure, 3: Spectator
-	Inventory      *inventory.PlayerInventory
-	ArmorDefense   int
-	ArmorToughness float32
+	ID                       int32
+	Username                 string
+	UUID                     [16]byte
+	Position                 Vec3
+	SpawnPos                 Vec3
+	Velocity                 Vec3
+	Yaw                      float32
+	Pitch                    float32
+	OnGround                 bool
+	Sneaking                 bool
+	TurtleEggFallTrampleTick int64
+	Health                   float32 // 0.0 to 20.0
+	Hunger                   int     // 0 to 20
+	Saturation               float32 // 0.0 to 20.0 (canonical vanilla saturation)
+	Absorption               float32
+	ActiveEffects            [16]world.PlayerStatusEffect
+	EffectCount              int
+	Exhaustion               float32 // 0.0 to 4.0
+	RegenTimer               int     // Tick counter for natural regeneration
+	StarveTimer              int     // Tick counter for starvation damage
+	Level                    int     // Experience level (e.g. 0, 1, 30)
+	ExpProgress              float32 // Progress to next level: 0.0 to 1.0
+	ExpTotal                 int     // Total experience points collected in current level
+	FallDistance             float32
+	HurtTimer                int // Damage immunity cooldown (10 ticks / 0.5s in Minecraft Java Edition)
+	IsAlive                  bool
+	ShieldBlocking           bool
+	ClientDriven             bool
+	GameMode                 int // 0: Survival, 1: Creative, 2: Adventure, 3: Spectator
+	Inventory                *inventory.PlayerInventory
+	ArmorDefense             int
+	ArmorToughness           float32
 }
 
 // FurnaceKey distinguishes the same block coordinates across dimensions.
@@ -3658,14 +3659,13 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	if shelfBounce {
 		ground = false
 	}
-	fallingOntoEggs := !wasOnGround && ground && movingDown && !inCobweb && !slidingOnHoney
-
 	// Check if player is in liquid (water 8/9 or lava 10/11) before acquiring lock
 	bx := int32(math.Floor(resolvedPos.X))
 	by := int32(math.Floor(resolvedPos.Y))
 	bz := int32(math.Floor(resolvedPos.Z))
 	bFeet := e.GetBlock(bx, by, bz)
 	_, _, inLiquid := inventory.FluidStateProperties(bFeet)
+	fallingOntoEggs := !wasOnGround && ground && movingDown && !inLiquid && !inCobweb && !slidingOnHoney
 
 	e.mu.Lock()
 	if p, ok := e.Players[id]; ok && p.IsAlive {
@@ -3696,7 +3696,10 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 		p.OnGround = ground
 		p.Sneaking = sneaking
 		if fallingOntoEggs && impactFallDistance > 0 {
-			e.trampleTurtleEggsUnderPlayerLocked(p, 3)
+			_, attempted := e.trampleTurtleEggsUnderPlayerLocked(p, 3)
+			if attempted {
+				p.TurtleEggFallTrampleTick = e.TickCount + 1
+			}
 		}
 
 		// Vanilla movement exhaustion
@@ -3824,6 +3827,9 @@ func (e *Engine) Tick() {
 		if !p.IsAlive || p.OnGround || p.ClientDriven {
 			continue
 		}
+		oldPos := p.Position
+		wasOnGround := p.OnGround
+		impactFallDistance := p.FallDistance
 		p.Velocity.Y -= 0.08                // Minecraft standard gravity per tick
 		p.Velocity = p.Velocity.Scale(0.98) // Air resistance
 		delta := Vec3{X: p.Velocity.X, Y: p.Velocity.Y, Z: p.Velocity.Z}
@@ -3842,9 +3848,18 @@ func (e *Engine) Tick() {
 		}
 		p.Position = resPos
 		p.OnGround = ground
+		if ground && !wasOnGround && resPos.Y < oldPos.Y && impactFallDistance > 0 {
+			_, attempted := e.trampleTurtleEggsUnderPlayerLocked(p, 3)
+			if attempted {
+				p.TurtleEggFallTrampleTick = e.TickCount
+			}
+		}
 	}
 	for _, p := range e.Players {
-		e.trampleTurtleEggsUnderPlayerLocked(p, 100)
+		if p.TurtleEggFallTrampleTick == e.TickCount {
+			continue
+		}
+		_, _ = e.trampleTurtleEggsUnderPlayerLocked(p, 100)
 	}
 	e.updatePressurePlatesLocked()
 
