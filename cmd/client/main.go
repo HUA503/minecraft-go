@@ -8590,6 +8590,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.screenState == ScreenMultiplayer {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			phase.Store("multiplayer screen rendering")
 			c.serverListButtons = c.framebuf.DrawMultiplayerScreen(c.multiplayerServers, c.selectedServerIdx, c.serverScreenStatus, mx, my)
 			presentFrame()
 			continue
@@ -8601,6 +8602,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			if c.connecting {
 				status = c.serverScreenStatus
 			}
+			phase.Store("server entry screen rendering")
 			c.serverEntryNameRect, c.serverEntryAddressRect, c.serverEntryPrimary, c.serverEntryCancel = c.framebuf.DrawServerEntryScreen(c.serverEntryTitle, c.serverEntryName, c.serverEntryAddress, status, c.serverEntryActiveField, mx, my)
 			presentFrame()
 			continue
@@ -8608,6 +8610,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.screenState == ScreenTitle {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			phase.Store("title screen rendering")
 			titleButtons := c.framebuf.DrawTitleScreenWithActions(mx, my)
 			c.titleSpBtn, c.titleMpBtn, c.titleQuitBtn = titleButtons.Singleplayer, titleButtons.Multiplayer, titleButtons.Quit
 			c.titleOptionsBtn = titleButtons.Options
@@ -8629,6 +8632,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.screenState == ScreenOptions {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			phase.Store("options screen rendering")
 			c.optionsScaleBtn, c.optionsDoneBtn = c.framebuf.DrawOptionsScreen(c.guiScaleChoice, mx, my)
 			presentFrame()
 			continue
@@ -8637,6 +8641,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.screenState == ScreenWorldSelect {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			phase.Store("world selection screen rendering")
 			c.wsPlayBtn, c.wsNewBtn, c.wsBackBtn, c.wsRects = c.framebuf.DrawWorldSelectScreenWithLoading(c.availableWorlds, c.selectedWorldIdx, c.worldScanPending, mx, my)
 			if c.worldStartFailed.Load() {
 				msg := "世界加载失败，请检查日志"
@@ -8650,6 +8655,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.screenState == ScreenNewWorld {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			phase.Store("new world screen rendering")
 			c.nwCreateBtn, c.nwCancelBtn, c.nwModeBtn, c.nwNameBox, c.nwSeedBox = c.framebuf.DrawNewWorldScreen(c.newWorldName, c.newWorldMode, c.newWorldSeedText, c.newWorldActiveBox, mx, my)
 			if c.worldStartFailed.Load() {
 				msg := "世界创建失败，请检查日志"
@@ -8685,8 +8691,10 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			if c.simulationTickFailed.Load() {
+				phase.Store("simulation failure pause menu rendering")
 				c.backBtnRect, c.quitBtnRect = c.framebuf.DrawSimulationFailurePauseMenu(mx, my)
 			} else {
+				phase.Store("pause menu rendering")
 				c.backBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenu(mx, my)
 			}
 			if c.quitSaveFailed.Load() {
