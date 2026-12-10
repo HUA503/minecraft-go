@@ -39,6 +39,34 @@ func TestSculkCatalystCanBeAboveDeathPosition(t *testing.T) {
 	}
 }
 
+func TestSculkCatalystConvertsSurfaceBlocksUpToMobExperienceReward(t *testing.T) {
+	engine := NewEngine()
+	engine.SetBlock(0, 64, 0, inventory.ItemSculkCatalyst)
+	for x := int32(1); x <= 5; x++ {
+		for z := int32(-2); z <= 2; z++ {
+			engine.SetBlock(x, 63, z, inventory.ItemStone)
+		}
+	}
+	mob := engine.SpawnMob(MobZombie, Vec3{X: 3.5, Y: 64, Z: 0.5})
+	if mob == nil {
+		t.Fatal("failed to spawn test zombie")
+	}
+	if _, killed := engine.DamageMob(mob.ID, 100); !killed {
+		t.Fatal("lethal damage did not kill zombie")
+	}
+	converted := 0
+	for x := int32(1); x <= 5; x++ {
+		for z := int32(-2); z <= 2; z++ {
+			if engine.GetBlock(x, 63, z) == inventory.ItemSculk {
+				converted++
+			}
+		}
+	}
+	if converted != 5 {
+		t.Fatalf("zombie death converted %d surface blocks, want 5 XP charges", converted)
+	}
+}
+
 func TestSculkCatalystGrowthIsSavedToRegion(t *testing.T) {
 	dir := t.TempDir()
 	storage, err := world.NewSaveManager(dir)

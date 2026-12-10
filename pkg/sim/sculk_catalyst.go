@@ -58,11 +58,45 @@ func (e *Engine) sculkCatalystBloomLocked(mob *MobEntity) {
 		return
 	}
 
-	// A single converted block consumes one charge. The full Java charge
-	// network spreads across later ticks and is tracked in catalyst block-entity
-	// data; that network is still outstanding.
-	if charges > 0 {
-		e.setBlockLocked(support.X, support.Y, support.Z, inventory.ItemSculk)
+	e.spreadSculkChargesLocked(support, charges)
+}
+
+// spreadSculkChargesLocked converts up to one supported surface block per
+// charge, following connected sculk. This keeps the amount of growth tied to
+// the entity's normal experience reward. Vanilla's delayed cursor movement,
+// vein facings and decay are still not modeled.
+func (e *Engine) spreadSculkChargesLocked(start world.BlockPos, charges int) {
+	if charges <= 0 {
+		return
+	}
+	queue := []world.BlockPos{start}
+	visited := make(map[world.BlockPos]struct{}, charges*8)
+	converted := 0
+	directions := [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}}
+	for len(queue) > 0 && converted < charges && len(visited) < 4096 {
+		pos := queue[0]
+		queue = queue[1:]
+		if _, ok := visited[pos]; ok {
+			continue
+		}
+		visited[pos] = struct{}{}
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+			continue
+		}
+		blockID := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+		if blockID != inventory.ItemSculk && blockID != inventory.ItemSculkVein {
+			if !IsSolidBlock(blockID) || !sculkReplaceableBlock(blockID) {
+				continue
+			}
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemSculk)
+			converted++
+		}
+		for _, direction := range directions {
+			next := world.BlockPos{X: pos.X + direction.X, Y: pos.Y + direction.Y, Z: pos.Z + direction.Z}
+			if _, ok := visited[next]; !ok {
+				queue = append(queue, next)
+			}
+		}
 	}
 }
 
