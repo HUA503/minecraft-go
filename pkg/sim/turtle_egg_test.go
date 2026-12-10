@@ -86,19 +86,36 @@ func TestTurtleEggCrackStagesNeedSandAndUseJavaDefaultChance(t *testing.T) {
 	}
 }
 
-func TestTurtleEggCrackingStopsAtFinalCrackUntilTurtleHatchingExists(t *testing.T) {
-	engine := NewEngine()
-	chunk := world.NewChunk(world.ChunkPos{})
-	chunk.SetBlock(8, 63, 8, 12)
-	chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(2, 2))
-	engine.LoadChunk(world.ChunkPos{}, chunk)
-	engine.mu.Lock()
-	engine.randomTickState = seedForEggTrampleRollModulo(0, 500)
-	changed := engine.randomTickTurtleEggLocked(world.BlockPos{X: 8, Y: 64, Z: 8})
-	state := engine.getBlockLocked(8, 64, 8)
-	engine.mu.Unlock()
-	if changed || state != inventory.TurtleEggBlockState(2, 2) {
-		t.Fatalf("terminal crack changed=%v state=%d; egg should remain intact until turtle spawning is supported", changed, state)
+func TestTurtleEggHatchesAtDefaultChanceAcrossDayAndNight(t *testing.T) {
+	newEngine := func(timeOfDay int64) *Engine {
+		engine := NewEngine()
+		chunk := world.NewChunk(world.ChunkPos{})
+		chunk.SetBlock(8, 63, 8, 12)
+		chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(2, 2))
+		engine.LoadChunk(world.ChunkPos{}, chunk)
+		engine.WorldTime = timeOfDay
+		engine.randomTickState = seedForEggTrampleRollModulo(0, 500)
+		return engine
+	}
+
+	for _, timeOfDay := range []int64{6000, 18000} {
+		engine := newEngine(timeOfDay)
+		engine.mu.Lock()
+		hatched := engine.randomTickTurtleEggLocked(world.BlockPos{X: 8, Y: 64, Z: 8})
+		egg := engine.getBlockLocked(8, 64, 8)
+		engine.mu.Unlock()
+		if !hatched || egg != 0 {
+			t.Fatalf("time=%d egg hatch=%v block=%d; want egg removed", timeOfDay, hatched, egg)
+		}
+		mobs := engine.GetMobs()
+		if len(mobs) < 1 || len(mobs) > 4 {
+			t.Fatalf("time=%d hatched turtles=%d, want 1..4", timeOfDay, len(mobs))
+		}
+		for _, mob := range mobs {
+			if mob.Type != MobTurtle || !mob.IsBaby || mob.Dimension != 0 {
+				t.Fatalf("time=%d hatched entity=%+v; want overworld baby turtle", timeOfDay, mob)
+			}
+		}
 	}
 }
 
@@ -194,6 +211,22 @@ func TestMobTramplesTurtleEggs(t *testing.T) {
 	mob.TickMob(engine)
 	if eggs, _, ok := inventory.TurtleEggStateProperties(engine.GetBlock(8, 64, 8)); !ok || eggs != 1 {
 		t.Fatalf("standing mob left turtle egg state eggs=%d valid=%v, want one egg", eggs, ok)
+	}
+}
+
+func TestTurtleDoesNotTrampleTurtleEggs(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, 12)
+	chunk.SetBlock(8, 64, 8, inventory.TurtleEggBlockState(2, 1))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	turtle := NewMobEntity(9, MobTurtle, Vec3{X: 8.5, Y: 64.5, Z: 8.5})
+	turtle.IsIdle = true
+	turtle.WanderTicks = 20
+	turtle.Dimension = 0
+	turtle.TickMob(engine)
+	if got := engine.GetBlock(8, 64, 8); got != inventory.TurtleEggBlockState(2, 1) {
+		t.Fatalf("turtle trampled egg state to %d", got)
 	}
 }
 

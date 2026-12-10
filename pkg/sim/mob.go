@@ -37,6 +37,7 @@ const (
 	MobSpider
 	MobRabbit
 	MobBat
+	MobTurtle
 )
 
 func (m MobType) String() string {
@@ -63,6 +64,8 @@ func (m MobType) String() string {
 		return "Rabbit"
 	case MobBat:
 		return "Bat"
+	case MobTurtle:
+		return "Turtle"
 	default:
 		return "Unknown"
 	}
@@ -100,6 +103,7 @@ type MobEntity struct {
 	IsAggro           bool      // Hostile aggro state (e.g. Enderman stared at)
 	TeleportTimer     int       // Enderman teleport cooldown
 	WitherEffectTicks int       // Remaining ticks for wither-rose contact damage
+	IsBaby            bool
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -132,6 +136,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 3.0
 	} else if mobType == MobBat {
 		maxHP = 6.0
+	} else if mobType == MobTurtle {
+		maxHP = 30.0
 	}
 	variant := RabbitBrown
 	if mobType == MobRabbit {
@@ -288,12 +294,16 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq))
 	case MobBat:
 		m.tickBatAI(engine)
-	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit:
+	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		m.tickPassiveAI(engine)
 	}
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
 	radius, height := mobMovementDimensions(m.Type)
+	if m.IsBaby {
+		radius *= 0.5
+		height *= 0.5
+	}
 	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, radius, height, engine.GetBlock)
 	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, radius, height, engine.GetBlock)
 	footX := int32(math.Floor(m.Position.X))
@@ -310,7 +320,7 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	if ground {
 		m.Velocity.Y = 0
 	}
-	if ground || wasOnGround {
+	if (ground || wasOnGround) && m.Type != MobTurtle {
 		trampleChance := uint64(100)
 		if !wasOnGround && movingDown && ground {
 			trampleChance = 3
@@ -350,6 +360,8 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 		return 0.25, 0.5
 	case MobBat:
 		return 0.25, 0.9
+	case MobTurtle:
+		return 0.6, 0.4
 	case MobSpider:
 		return 0.7, 0.9
 	case MobEnderman:
@@ -925,6 +937,11 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemRabbitFoot, Count: 1})
 		}
 		return drops
+	case MobTurtle:
+		if count := int(seed % 3); count > 0 {
+			return []inventory.ItemStack{{ItemID: inventory.ItemSeagrass, Count: count}}
+		}
+		return nil
 	default:
 		return nil
 	}

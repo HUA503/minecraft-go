@@ -235,6 +235,7 @@ func TestMonsterHunterAdvancementTriggersForAnySupportedMob(t *testing.T) {
 	for _, mobType := range []sim.MobType{
 		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobCow, sim.MobPig,
 		sim.MobSheep, sim.MobChicken, sim.MobEnderman, sim.MobSpider, sim.MobRabbit, sim.MobBat,
+		sim.MobTurtle,
 	} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordKilledMob(mobType)
@@ -243,7 +244,7 @@ func TestMonsterHunterAdvancementTriggersForAnySupportedMob(t *testing.T) {
 		}
 	}
 
-	for _, mobType := range []sim.MobType{sim.MobType(-1), sim.MobType(sim.MobBat + 1)} {
+	for _, mobType := range []sim.MobType{sim.MobType(-1), sim.MobType(sim.MobTurtle + 1)} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordKilledMob(mobType)
 		if client.advancements["minecraft:adventure/kill_a_mob"] {

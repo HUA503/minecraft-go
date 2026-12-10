@@ -3299,7 +3299,7 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobBat {
+	if mobType < sim.MobZombie || mobType > sim.MobTurtle {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -4344,6 +4344,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobRabbit, true
 	case "bat":
 		return sim.MobBat, true
+	case "turtle":
+		return sim.MobTurtle, true
 	default:
 		return 0, false
 	}
@@ -5034,6 +5036,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage(rabbitTexturePath(m.RabbitVariant))
 	case sim.MobBat:
 		mobTex, _ = render.GetOfficialImage("entity/bat/bat.png")
+	case sim.MobTurtle:
+		mobTex, _ = render.GetOfficialImage("entity/turtle/turtle.png")
 	}
 
 	tint := uint32(0)
@@ -5380,6 +5384,29 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		c.renderTextured3DBox(pos.X+0.30*cosY, pos.Y+0.31, pos.Z-0.30*sinY, 0.23, 0.025, 0.11, yaw, -wingFlap, mobTex, batWingUV, batFur, batTint)
 		c.render3DBox(pos.X-0.035*cosY+0.14*sinY, pos.Y+0.44, pos.Z+0.035*sinY+0.14*cosY, 0.012, 0.01, 0.01, yaw, batPitch, 0xFFFF2525, 0xFFFF2525, 0xFFFF2525)
 		c.render3DBox(pos.X+0.035*cosY+0.14*sinY, pos.Y+0.44, pos.Z-0.035*sinY+0.14*cosY, 0.012, 0.01, 0.01, yaw, batPitch, 0xFFFF2525, 0xFFFF2525, 0xFFFF2525)
+
+	case sim.MobTurtle:
+		scale := 1.0
+		if m.IsBaby {
+			scale = 0.5
+		}
+		shellUV := makeUniformFaceUV(128, 64, 0, 0, 14, 10)
+		bodyUV := makeUniformFaceUV(128, 64, 30, 0, 10, 8)
+		flipperUV := makeUniformFaceUV(128, 64, 0, 20, 10, 8)
+		shell := [6]uint32{0xFF4A743C, 0xFF344C2E, 0xFF4A743C, 0xFF4A743C, 0xFF4A743C, 0xFF4A743C}
+		body := [6]uint32{0xFF6E9A58, 0xFF547642, 0xFF6E9A58, 0xFF6E9A58, 0xFF6E9A58, 0xFF6E9A58}
+		frontX, frontZ := 0.44*sinY*scale, 0.44*cosY*scale
+		c.renderTextured3DBox(pos.X, pos.Y+0.23*scale, pos.Z, 0.30*scale, 0.15*scale, 0.40*scale, yaw, 0, mobTex, shellUV, shell, tint)
+		c.renderTextured3DBox(pos.X, pos.Y+0.13*scale, pos.Z, 0.24*scale, 0.09*scale, 0.33*scale, yaw, 0, mobTex, bodyUV, body, tint)
+		c.renderTextured3DBox(pos.X+frontX, pos.Y+0.17*scale, pos.Z+frontZ, 0.10*scale, 0.09*scale, 0.13*scale, yaw, 0, mobTex, bodyUV, body, tint)
+		for side := -1.0; side <= 1.0; side += 2.0 {
+			for _, forward := range []float64{-1.0, 1.0} {
+				offsetX := (side*0.28*cosY + forward*0.18*sinY) * scale
+				offsetZ := (-side*0.28*sinY + forward*0.18*cosY) * scale
+				flipperYaw := yaw + side*32
+				c.renderTextured3DBox(pos.X+offsetX, pos.Y+0.08*scale, pos.Z+offsetZ, 0.18*scale, 0.045*scale, 0.10*scale, flipperYaw, 0, mobTex, flipperUV, body, tint)
+			}
+		}
 	}
 
 	// Health bar above mob if damaged
@@ -5395,6 +5422,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			headH = 0.85
 		} else if m.Type == sim.MobBat {
 			headH = 0.75
+		} else if m.Type == sim.MobTurtle {
+			headH = 0.55
 		}
 		sp, ok := c.camera.ProjectToScreen(pos.X, pos.Y+headH, pos.Z, c.framebuf.Width, c.framebuf.Height)
 		if ok && sp.Depth > 0.2 {

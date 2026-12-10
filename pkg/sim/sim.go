@@ -505,7 +505,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobBat
+	return mobType >= MobZombie && mobType <= MobTurtle
 }
 
 func validMobState(mob *MobEntity) bool {
@@ -4772,7 +4772,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		switch m.Type {
 		case MobZombie, MobSkeleton, MobCreeper, MobSpider, MobEnderman:
 			hostileCount++
-		case MobCow, MobPig, MobSheep, MobChicken, MobRabbit:
+		case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 			passiveCount++
 		case MobBat:
 			ambientCount++

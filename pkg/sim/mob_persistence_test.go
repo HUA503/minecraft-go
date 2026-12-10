@@ -32,6 +32,7 @@ func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	}
 	mob.Health = 2
 	mob.RabbitVariant = RabbitToast
+	mob.IsBaby = true
 	mob.Velocity = Vec3{X: 0.12, Y: 0.03, Z: -0.04}
 	mob.Yaw = 123.5
 	mob.Pitch = -5.25
@@ -52,7 +53,7 @@ func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 		t.Fatalf("reloaded mobs = %+v, want one", mobs)
 	}
 	got := mobs[0]
-	if got.ID != mob.ID || got.Dimension != 0 || got.Type != MobRabbit || got.RabbitVariant != RabbitToast ||
+	if got.ID != mob.ID || got.Dimension != 0 || got.Type != MobRabbit || got.RabbitVariant != RabbitToast || got.IsBaby != mob.IsBaby ||
 		got.Position != mob.Position || got.Velocity != mob.Velocity || got.Yaw != mob.Yaw || got.Pitch != mob.Pitch || got.Health != mob.Health {
 		t.Fatalf("restored mob = %+v, want ID/type/state from %+v", got, *mob)
 	}

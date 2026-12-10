@@ -13,13 +13,30 @@ import (
 // model. The caller owns Engine.mu.
 func (e *Engine) randomTickTurtleEggLocked(pos world.BlockPos) bool {
 	eggs, hatch, ok := inventory.TurtleEggStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
-	if !ok || hatch >= 2 || !turtleEggHasHatchableSupportLocked(e, pos) {
+	if !ok || !turtleEggHasHatchableSupportLocked(e, pos) {
 		return false
 	}
 	// The current simulation does not yet store environment attributes. Use
 	// Java 26.3's default minecraft:gameplay/turtle_egg_hatch_chance (0.002).
 	if e.nextRandomTickValueLocked()%500 != 0 {
 		return false
+	}
+	if hatch == 2 {
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, 0)
+		turtleCount := 1 + int(e.nextRandomTickValueLocked()%4)
+		for index := 0; index < turtleCount; index++ {
+			offsetX := (float64(e.nextRandomTickValueLocked()%5) - 2) * 0.12
+			offsetZ := (float64(e.nextRandomTickValueLocked()%5) - 2) * 0.12
+			turtle := e.spawnMobLocked(MobTurtle, Vec3{
+				X: float64(pos.X) + 0.5 + offsetX,
+				Y: float64(pos.Y),
+				Z: float64(pos.Z) + 0.5 + offsetZ,
+			})
+			if turtle != nil {
+				turtle.IsBaby = true
+			}
+		}
+		return true
 	}
 	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.TurtleEggBlockState(eggs, hatch+1))
 	return true

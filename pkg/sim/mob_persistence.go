@@ -33,6 +33,8 @@ func mobRegistryName(kind MobType) (string, bool) {
 		return "minecraft:rabbit", true
 	case MobBat:
 		return "minecraft:bat", true
+	case MobTurtle:
+		return "minecraft:turtle", true
 	default:
 		return "", false
 	}
@@ -62,6 +64,11 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	entity.Put("MinecraftGoMobType", &nbt.IntTag{Value: int32(mob.Type)})
 	entity.Put("MinecraftGoMobDimension", &nbt.IntTag{Value: int32(mob.Dimension)})
 	entity.Put("MinecraftGoMobMaxHealth", &nbt.FloatTag{Value: mob.MaxHealth})
+	baby := int8(0)
+	if mob.IsBaby {
+		baby = 1
+	}
+	entity.Put("MinecraftGoMobIsBaby", &nbt.ByteTag{Value: baby})
 	if mob.Type == MobRabbit {
 		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
 	}
@@ -119,6 +126,13 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 	mob.Pitch = pitchTag.Value
 	mob.Health = healthTag.Value
 	mob.MaxHealth = maxHealthTag.Value
+	if rawBaby := entity.Get("MinecraftGoMobIsBaby"); rawBaby != nil {
+		babyTag, ok := rawBaby.(*nbt.ByteTag)
+		if !ok || babyTag == nil || (babyTag.Value != 0 && babyTag.Value != 1) {
+			return nil, true, fmt.Errorf("invalid saved mob age state")
+		}
+		mob.IsBaby = babyTag.Value == 1
+	}
 	if kind == MobRabbit {
 		variant, ok := entity.Get("MinecraftGoRabbitVariant").(*nbt.ByteTag)
 		if !ok || variant == nil || variant.Value < 0 || RabbitVariant(variant.Value) >= rabbitVariantCount {
