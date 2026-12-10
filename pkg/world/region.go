@@ -346,8 +346,12 @@ func (r *Region) WriteChunkData(chunkX, chunkZ int32, chunkNBT *nbt.CompoundTag)
 	}
 	oldOffset := (int(oldLocation[0]) << 16) | (int(oldLocation[1]) << 8) | int(oldLocation[2])
 	oldSectors := int(oldLocation[3])
-	if oldOffset >= 2 && oldSectors > 0 {
-		if existing, err := r.readChunkDataLocked(chunkX, chunkZ); err == nil && reflect.DeepEqual(existing, chunkNBT) {
+	if oldOffset != 0 || oldSectors != 0 {
+		existing, err := r.readChunkDataLocked(chunkX, chunkZ)
+		if err != nil {
+			return fmt.Errorf("refuse to replace unreadable existing chunk at %d,%d: %w", chunkX, chunkZ, err)
+		}
+		if reflect.DeepEqual(existing, chunkNBT) {
 			// Identical writes need no new sector allocation. Keep the timestamp
 			// current while avoiding region-file growth on redundant saves.
 			now := uint32(time.Now().Unix())

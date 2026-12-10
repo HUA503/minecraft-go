@@ -549,6 +549,51 @@ func TestLoadChunkDoesNotTreatCorruptOriginCoordinatesAsNewChunk(t *testing.T) {
 	}
 }
 
+func TestWriteChunkRefusesToReplaceUnreadableExistingPayload(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.0.0.mca")
+	region, err := OpenRegion(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer region.Close()
+
+	const chunkX, chunkZ = 1, 1
+	if err := region.WriteChunkData(chunkX, chunkZ, testChunkTag("keep-corrupt-data")); err != nil {
+		t.Fatalf("write original chunk: %v", err)
+	}
+	index := chunkIndex(chunkX, chunkZ)
+	var location [4]byte
+	if _, err := region.file.ReadAt(location[:], int64(index*4)); err != nil {
+		t.Fatal(err)
+	}
+	sectorOffset := int64(location[0])<<16 | int64(location[1])<<8 | int64(location[2])
+	if sectorOffset < 2 || location[3] == 0 {
+		t.Fatalf("invalid test chunk location: %v", location)
+	}
+	// Damage the compressed payload without changing the MCA location header.
+	if _, err := region.file.WriteAt([]byte{0xff}, sectorOffset*SectorSize+5); err != nil {
+		t.Fatal(err)
+	}
+	if err := region.file.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := region.WriteChunkData(chunkX, chunkZ, testChunkTag("replacement")); err == nil {
+		t.Fatal("WriteChunkData replaced an unreadable existing chunk")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, before) {
+		t.Fatal("refusing the replacement still modified the region file")
+	}
+}
+
 func TestPalettedContainerPacking(t *testing.T) {
 	pc := NewPalettedContainer(4096, 0)
 	pc.Set(0, 1)
