@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/render"
 )
@@ -31,5 +32,28 @@ func TestGraphicalWindowCreationFailureDoesNotFallBackToCLI(t *testing.T) {
 	}
 	if !strings.Contains(string(contents), "GRAPHICAL WINDOW INITIALIZATION FAILED: open native graphical window: native window unavailable") {
 		t.Fatalf("crash log missing actionable graphical startup error: %s", contents)
+	}
+}
+
+func TestNativeWindowCreationStallCapturesPhaseAndStacks(t *testing.T) {
+	configRoot := t.TempDir()
+	setTestUserConfigDir(t, configRoot)
+
+	client := &Client{username: "Test"}
+	gotErr := runGraphicalWindowWithFactory(client, 800, 600, func(string, int, int) (*render.Window, error) {
+		time.Sleep(3500 * time.Millisecond)
+		return nil, errors.New("simulated delayed native window")
+	})
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "simulated delayed native window") {
+		t.Fatalf("delayed native window error = %v", gotErr)
+	}
+	contents, err := os.ReadFile(filepath.Join(configRoot, "minecraft-go", "crash.log"))
+	if err != nil {
+		t.Fatalf("read crash log: %v", err)
+	}
+	for _, want := range []string{"CLIENT UI STALL: phase=native window creation", "Goroutine stacks:", "GRAPHICAL WINDOW INITIALIZATION FAILED"} {
+		if !strings.Contains(string(contents), want) {
+			t.Errorf("crash log missing %q: %s", want, contents)
+		}
 	}
 }

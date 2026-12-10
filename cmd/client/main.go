@@ -7222,6 +7222,52 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 	}()
 
+	var loopHeartbeat atomic.Int64
+	loopHeartbeat.Store(time.Now().UnixNano())
+	var phase atomic.Value
+	phase.Store("native window creation")
+	var hangReported atomic.Bool
+	watchdogDone := make(chan struct{})
+	watchdogStopped := make(chan struct{})
+	go func() {
+		defer close(watchdogStopped)
+		_ = runClientTaskWithPanicLog("UI stall watchdog", func() {
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-watchdogDone:
+					return
+				case <-ticker.C:
+					lastProgress := time.Unix(0, loopHeartbeat.Load())
+					stalledFor := time.Since(lastProgress)
+					// Capture the blocked phase and goroutine stacks before Windows
+					// terminates an unresponsive native window without diagnostics.
+					if stalledFor < 3*time.Second {
+						hangReported.Store(false)
+						continue
+					}
+					if !hangReported.CompareAndSwap(false, true) {
+						continue
+					}
+					stacks := make([]byte, 1<<20)
+					n := runtime.Stack(stacks, true)
+					msg := fmt.Sprintf("CLIENT UI STALL: phase=%s; no main-loop progress for %s\n\nGoroutine stacks:\n%s", phase.Load(), stalledFor.Round(time.Second), stacks[:n])
+					log.Print(msg)
+					writeCrashLog(msg)
+				}
+			}
+		})
+	}()
+	var stopWatchdogOnce sync.Once
+	stopWatchdog := func() {
+		stopWatchdogOnce.Do(func() {
+			stopClientStallWatchdog(watchdogDone, watchdogStopped)
+		})
+	}
+	// The early defer also stops the monitor if native window construction fails.
+	defer stopWatchdog()
+
 	title := fmt.Sprintf("Minecraft-Go - %s", c.username)
 	wnd, err := createWindow(title, w, h)
 	if err != nil {
@@ -7230,6 +7276,8 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		writeCrashLog("GRAPHICAL WINDOW INITIALIZATION FAILED: " + failure.Error())
 		return failure
 	}
+	phase.Store("native window setup")
+	loopHeartbeat.Store(time.Now().UnixNano())
 	c.wndRef = wnd
 	wnd.SetPanicHandler(func(message string, recovered any, stack []byte) {
 		msg := fmt.Sprintf("CLIENT WINDOW CALLBACK PANIC (%s): %v\n\nStack:\n%s", message, recovered, stack)
@@ -7243,7 +7291,6 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		default:
 		}
 	})
-	watchdogDone := make(chan struct{})
 	defer func() {
 		if c.worldStartDone != nil {
 			<-c.worldStartDone
@@ -7260,46 +7307,10 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 	// This keeps Windows from treating an intentionally saving process as a
 	// window that stopped responding.
 	defer wnd.Close()
-	var loopHeartbeat atomic.Int64
-	loopHeartbeat.Store(time.Now().UnixNano())
-	var hangReported atomic.Bool
-	watchdogStopped := make(chan struct{})
-	go func() {
-		defer close(watchdogStopped)
-		_ = runClientTaskWithPanicLog("UI stall watchdog", func() {
-			ticker := time.NewTicker(time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-watchdogDone:
-					return
-				case <-ticker.C:
-					lastProgress := time.Unix(0, loopHeartbeat.Load())
-					stalledFor := time.Since(lastProgress)
-					// Capture a stack before Windows' longer AppHang detection window
-					// can terminate the process without leaving useful diagnostics.
-					if stalledFor < 3*time.Second {
-						hangReported.Store(false)
-						continue
-					}
-					if !hangReported.CompareAndSwap(false, true) {
-						continue
-					}
-					stacks := make([]byte, 1<<20)
-					n := runtime.Stack(stacks, true)
-					msg := fmt.Sprintf("CLIENT UI STALL: no main-loop progress for %s\n\nGoroutine stacks:\n%s", stalledFor.Round(time.Second), stacks[:n])
-					log.Print(msg)
-					writeCrashLog(msg)
-				}
-			}
-		})
-	}()
 	// Stop and join the monitor before destroying the window or performing the
 	// potentially slow final save. Otherwise a normal multi-second flush can be
 	// misreported as a frozen UI and pollute the crash log with a false alarm.
-	defer func() {
-		stopClientStallWatchdog(watchdogDone, watchdogStopped)
-	}()
+	defer stopWatchdog()
 
 	if c.screenState == ScreenTitle {
 		wnd.SetMouseCaptured(false)
@@ -8409,6 +8420,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 	mouseSensitivity := 0.15
 	lastTime := time.Now()
 	lastAutosave := lastTime
+	phase.Store("main UI loop")
 
 	for {
 		loopHeartbeat.Store(time.Now().UnixNano())
