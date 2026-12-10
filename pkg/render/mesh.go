@@ -320,6 +320,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addPointedDripstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
 					continue
 				}
+				if facing, ok := inventory.IceCrystalStateProperties(blockID); ok {
+					addIceCrystalMesh(mesh, originX+x, originY+y, originZ+z, blockID, facing)
+					continue
+				}
 				if boxes, ok := blockCollisionBoxes(blockID); ok && !isOpaque(blockID) {
 					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
@@ -381,6 +385,46 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 	}
 
 	return mesh
+}
+
+func addIceCrystalMesh(mesh *Mesh, x, y, z, state int32, facing inventory.AmethystBudFacing) {
+	rotate := func(point [3]float32) [3]float32 {
+		x, y, z := point[0]-.5, point[1]-.5, point[2]-.5
+		rotateX := facing >= inventory.AmethystBudNorth
+		if facing == inventory.AmethystBudDown {
+			y, z = -y, -z
+		} else if rotateX {
+			y, z = -z, y
+		}
+		if rotateX {
+			switch facing {
+			case inventory.AmethystBudEast:
+				x, z = z, -x
+			case inventory.AmethystBudSouth:
+				x, z = -x, -z
+			case inventory.AmethystBudWest:
+				x, z = -z, x
+			}
+		}
+		return [3]float32{x + .5, y + .5, z + .5}
+	}
+	planes := [2][4][3]float32{
+		{{0, 0, 0}, {0, 1, 0}, {1, 1, 1}, {1, 0, 1}},
+		{{1, 0, 0}, {1, 1, 0}, {0, 1, 1}, {0, 0, 1}},
+	}
+	uvs := [4][2]float32{{0, 1}, {0, 0}, {1, 0}, {1, 1}}
+	textureID := inventory.BlockTextureForState(state)
+	for _, plane := range planes {
+		base := uint32(len(mesh.Vertices))
+		for index, point := range plane {
+			point = rotate(point)
+			mesh.Vertices = append(mesh.Vertices, Vertex{
+				X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
+				U: uvs[index][0], V: uvs[index][1], BlockID: textureID, FaceIndex: 6, LightingMult: 1,
+			})
+		}
+		mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
+	}
 }
 
 func addPointedDripstoneMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32) {

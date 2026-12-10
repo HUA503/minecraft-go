@@ -33,6 +33,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if IsPointedDripstone(state) {
 		name, ok = "minecraft:pointed_dripstone", true
 	}
+	if _, exists := IceCrystalStateProperties(state); exists {
+		name, ok = "minecraft:ice_crystal", true
+	}
 	if !ok {
 		return "", nil, false
 	}
@@ -51,7 +54,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		return "north"
 	}
 
-	if _, facing, waterlogged, exists := AmethystBudStateProperties(state); exists {
+	if facing, exists := IceCrystalStateProperties(state); exists {
+		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
+	} else if _, facing, waterlogged, exists := AmethystBudStateProperties(state); exists {
 		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
 		put("waterlogged", boolString(waterlogged))
 	} else if down, thickness, waterlogged, exists := PointedDripstoneStateProperties(state); exists {
@@ -326,6 +331,14 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		thickness, thicknessOK := thicknesses[get("thickness", "tip")]
 		waterlogged, wetOK := parseBool("waterlogged")
 		return PointedDripstoneBlockState(down, thickness, waterlogged), directionOK && thicknessOK && wetOK && stateProps("vertical_direction", "thickness", "waterlogged")
+	}
+	if itemID == ItemIceCrystal {
+		facingNames := map[string]AmethystBudFacing{
+			"down": AmethystBudDown, "up": AmethystBudUp, "north": AmethystBudNorth,
+			"south": AmethystBudSouth, "west": AmethystBudWest, "east": AmethystBudEast,
+		}
+		facing, facingOK := facingNames[get("facing", "up")]
+		return IceCrystalBlockState(facing), facingOK && stateProps("facing")
 	}
 	if IsAmethystBudItem(itemID) {
 		facingNames := map[string]AmethystBudFacing{

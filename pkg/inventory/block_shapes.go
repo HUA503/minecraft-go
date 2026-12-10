@@ -204,6 +204,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if box, ok := AmethystBudModelBox(blockID); ok {
 		return []BlockBox{box}, true
 	}
+	if box, ok := IceCrystalModelBox(blockID); ok {
+		return []BlockBox{box}, true
+	}
 	if box, ok := PointedDripstoneModelBox(blockID); ok {
 		return []BlockBox{box}, true
 	}
@@ -550,6 +553,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if itemID, _, _, ok := AmethystBudStateProperties(blockID); ok {
 		return itemID
+	}
+	if _, ok := IceCrystalStateProperties(blockID); ok {
+		return ItemIceCrystal
 	}
 	if IsPointedDripstone(blockID) {
 		return ItemPointedDripstone

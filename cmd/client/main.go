@@ -3755,6 +3755,9 @@ func (c *Client) PlaceBlockInFront() bool {
 			placedBlockID = state
 		}
 	}
+	if state, ok := inventory.IceCrystalPlacementState(res.FaceX, res.FaceY, res.FaceZ); selected.ItemID == inventory.ItemIceCrystal && ok {
+		placedBlockID = state
+	}
 	localHitY := res.HitPos.Y - math.Floor(res.HitPos.Y)
 	mergeSlab := false
 	stackCandle := false

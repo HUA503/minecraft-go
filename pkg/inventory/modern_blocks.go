@@ -178,6 +178,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		RequiresHarvestTool: true, DropRuntimeID: ItemChiseledSoulshale,
 	})
 	extendedBlockDisplayNames["minecraft:chiseled_soulshale"] = "雕纹灵魂页岩"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemIceCrystal, Name: "minecraft:ice_crystal",
+		TextureTop: "ice_crystal", TextureBottom: "ice_crystal", TextureSide: "ice_crystal", TextureItem: "ice_crystal",
+		Category: CreativeNatural, Hardness: 0.2, DropRuntimeID: ItemIceCrystal,
+	})
+	extendedBlockDisplayNames["minecraft:ice_crystal"] = "冰晶"
 	for _, block := range []struct {
 		id       int32
 		name     string
@@ -1974,6 +1980,7 @@ func ExtendedBlockItemTextureName(runtimeID int32) string {
 }
 
 var extendedBlockDisplayNames = map[string]string{
+	"minecraft:ice_crystal":             "冰晶",
 	"minecraft:chiseled_soulshale":      "雕纹灵魂页岩",
 	"minecraft:packed_ice_bricks":       "浮冰砖",
 	"minecraft:snow_bricks":             "雪砖",

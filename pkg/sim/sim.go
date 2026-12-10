@@ -1570,6 +1570,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.spawnItemDropLocked(drop.itemID, drop.count, Vec3{X: float64(drop.pos.X) + 0.5, Y: float64(drop.pos.Y) + 0.5, Z: float64(drop.pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
+	for _, crystal := range e.removeUnsupportedIceCrystals(pos) {
+		e.mu.Lock()
+		e.spawnItemDropLocked(inventory.ItemIceCrystal, 1, Vec3{X: float64(crystal.X) + 0.5, Y: float64(crystal.Y) + 0.5, Z: float64(crystal.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
+		e.mu.Unlock()
+	}
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSculkVein(pos)
 	e.removeUnsupportedSnowLayer(pos)
@@ -1873,6 +1878,11 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		e.giveItemOrDropLocked(playerID, drop.itemID, drop.count, drop.pos)
 		e.mu.Unlock()
 	}
+	for _, crystal := range e.removeUnsupportedIceCrystals(pos) {
+		e.mu.Lock()
+		e.giveItemOrDropLocked(playerID, inventory.ItemIceCrystal, 1, crystal)
+		e.mu.Unlock()
+	}
 	e.removeUnsupportedGlowLichen(pos)
 	e.removeUnsupportedSculkVein(pos)
 	e.removeUnsupportedSnowLayer(pos)
@@ -2162,6 +2172,41 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	iceCrystalFacing, isIceCrystalState := inventory.IceCrystalStateProperties(blockID)
+	if isIceCrystalState || blockID == inventory.ItemIceCrystal {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		if !isIceCrystalState {
+			iceCrystalFacing = inventory.AmethystBudUp
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !inventory.IsReplaceableBlock(existing) {
+			return false
+		}
+		var dx, dy, dz int32
+		switch iceCrystalFacing {
+		case inventory.AmethystBudDown:
+			dy = 1
+		case inventory.AmethystBudUp:
+			dy = -1
+		case inventory.AmethystBudNorth:
+			dz = 1
+		case inventory.AmethystBudSouth:
+			dz = -1
+		case inventory.AmethystBudWest:
+			dx = 1
+		case inventory.AmethystBudEast:
+			dx = -1
+		default:
+			return false
+		}
+		if !IsSolidBlock(e.GetBlock(pos.X+dx, pos.Y+dy, pos.Z+dz)) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.IceCrystalBlockState(iceCrystalFacing)) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemIceCrystal)
+		return true
+	}
 	budItem, facing, waterlogged, isBudState := inventory.AmethystBudStateProperties(blockID)
 	if isBudState || inventory.IsAmethystBudItem(blockID) {
 		if !isBudState {
@@ -2984,6 +3029,40 @@ func (e *Engine) removeUnsupportedAmethystBuds(support world.BlockPos) []unsuppo
 			continue
 		}
 		drops = append(drops, drop)
+	}
+	return drops
+}
+
+func (e *Engine) removeUnsupportedIceCrystals(support world.BlockPos) []world.BlockPos {
+	candidates := [...]world.BlockPos{{Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}, {X: 1}, {X: -1}}
+	drops := make([]world.BlockPos, 0, len(candidates))
+	for _, offset := range candidates {
+		pos := world.BlockPos{X: support.X + offset.X, Y: support.Y + offset.Y, Z: support.Z + offset.Z}
+		facing, ok := inventory.IceCrystalStateProperties(e.GetBlock(pos.X, pos.Y, pos.Z))
+		if !ok {
+			continue
+		}
+		var dx, dy, dz int32
+		switch facing {
+		case inventory.AmethystBudDown:
+			dy = 1
+		case inventory.AmethystBudUp:
+			dy = -1
+		case inventory.AmethystBudNorth:
+			dz = 1
+		case inventory.AmethystBudSouth:
+			dz = -1
+		case inventory.AmethystBudWest:
+			dx = 1
+		case inventory.AmethystBudEast:
+			dx = -1
+		}
+		if pos.X+dx != support.X || pos.Y+dy != support.Y || pos.Z+dz != support.Z {
+			continue
+		}
+		if e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+			drops = append(drops, pos)
+		}
 	}
 	return drops
 }
