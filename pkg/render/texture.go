@@ -1054,6 +1054,10 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	for hatch := 0; hatch <= 2; hatch++ {
+		name := [...]string{"turtle_egg", "turtle_egg_slightly_cracked", "turtle_egg_very_cracked"}[hatch]
+		loadSingle(inventory.TurtleEggTextureBase+int32(hatch), name)
+	}
 	for down := 0; down < 2; down++ {
 		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
 			for _, wet := range []bool{false, true} {

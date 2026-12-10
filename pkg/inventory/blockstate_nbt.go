@@ -27,6 +27,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if IsSeaPickleBlock(state) {
 		name, ok = "minecraft:sea_pickle", true
 	}
+	if IsTurtleEggBlock(state) {
+		name, ok = "minecraft:turtle_egg", true
+	}
 	if IsPointedDripstone(state) {
 		name, ok = "minecraft:pointed_dripstone", true
 	}
@@ -66,6 +69,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	} else if count, waterlogged, exists := SeaPickleStateProperties(state); exists {
 		put("pickles", strconv.Itoa(count))
 		put("waterlogged", boolString(waterlogged))
+	} else if eggs, hatch, exists := TurtleEggStateProperties(state); exists {
+		put("eggs", strconv.Itoa(eggs))
+		put("hatch", strconv.Itoa(hatch))
 	} else if moisture, exists := FarmlandMoisture(state); exists {
 		put("moisture", strconv.Itoa(moisture))
 	} else if kind, age, exists := CropStateProperties(state); exists {
@@ -370,6 +376,11 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		count, countOK := parseInt("pickles", 1)
 		waterlogged, wetOK := parseBool("waterlogged")
 		return SeaPickleBlockState(count, waterlogged), countOK && wetOK && count >= 1 && count <= 4 && stateProps("pickles", "waterlogged")
+	}
+	if itemID == ItemTurtleEgg {
+		eggs, eggsOK := parseInt("eggs", 1)
+		hatch, hatchOK := parseInt("hatch", 0)
+		return TurtleEggBlockState(eggs, hatch), eggsOK && hatchOK && eggs >= 1 && eggs <= 4 && hatch >= 0 && hatch <= 2 && stateProps("eggs", "hatch")
 	}
 	if IsShelfMushroom(itemID) {
 		faceNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}

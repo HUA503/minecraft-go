@@ -600,6 +600,9 @@ func (inv *PlayerInventory) SwapSelectedWithOffhand() bool {
 
 // GetMaxStackSize returns the canonical maximum stack size for the given item.
 func GetMaxStackSize(itemID int32) int {
+	if itemID == ItemTurtleEgg {
+		return 16
+	}
 	if IsBedItem(itemID) {
 		return 1
 	}

@@ -212,6 +212,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if count, _, ok := SeaPickleStateProperties(blockID); ok {
 		return SeaPickleModelBoxes(count), true
 	}
+	if eggs, _, ok := TurtleEggStateProperties(blockID); ok {
+		return TurtleEggModelBoxes(eggs), true
+	}
 	if box, ok := CocoaPodModelBox(blockID); ok {
 		return []BlockBox{box}, true
 	}
@@ -555,6 +558,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if IsSeaPickleBlock(blockID) {
 		return ItemSeaPickle
+	}
+	if IsTurtleEggBlock(blockID) {
+		return ItemTurtleEgg
 	}
 	if IsFarmland(blockID) {
 		return 60

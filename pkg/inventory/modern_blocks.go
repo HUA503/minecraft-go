@@ -251,6 +251,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 0, DropRuntimeID: ItemSeaPickle,
 	})
 	extendedBlockDisplayNames["minecraft:sea_pickle"] = "海泡菜"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemTurtleEgg, Name: "minecraft:turtle_egg",
+		TextureTop: "turtle_egg", TextureBottom: "turtle_egg", TextureSide: "turtle_egg", TextureItem: "turtle_egg",
+		Category: CreativeNatural, Hardness: 0.5, DropsNothing: true,
+	})
+	extendedBlockDisplayNames["minecraft:turtle_egg"] = "海龟蛋"
 	definitions = append(definitions, woodSlabBlockDefinitions()...)
 	definitions = append(definitions, colorSlabBlockDefinitions()...)
 	definitions = append(definitions, colorStairBlockDefinitions()...)
@@ -1538,6 +1544,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, hatch, ok := TurtleEggStateProperties(blockID); ok {
+		return TurtleEggTextureBase + int32(hatch)
+	}
 	if itemID, _, _, ok := AmethystBudStateProperties(blockID); ok {
 		return itemID
 	}
@@ -1871,6 +1880,9 @@ func IsFlowerSoilBlock(blockID int32) bool {
 }
 
 func ExtendedBlockItemTextureName(runtimeID int32) string {
+	if runtimeID >= TurtleEggTextureBase && runtimeID <= TurtleEggTextureBase+2 {
+		return [...]string{"turtle_egg", "turtle_egg_slightly_cracked", "turtle_egg_very_cracked"}[runtimeID-TurtleEggTextureBase]
+	}
 	if texture := TallFlowerItemTextureName(runtimeID); texture != "" {
 		return texture
 	}

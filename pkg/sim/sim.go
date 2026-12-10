@@ -2333,6 +2333,35 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		e.consumePlacedBlockItem(playerID, blockID)
 		return true
 	}
+	if blockID == inventory.ItemTurtleEgg {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
+		eggs, hatch, isEgg := inventory.TurtleEggStateProperties(existing)
+		if isEgg {
+			if eggs >= 4 {
+				return false
+			}
+			eggs++
+		} else {
+			if !inventory.IsReplaceableBlock(existing) {
+				return false
+			}
+			below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+			supportName, _ := inventory.ItemRegistryName(inventory.BlockItemForState(below))
+			if supportName != "minecraft:sand" && supportName != "minecraft:red_sand" {
+				return false
+			}
+			eggs, hatch = 1, 0
+		}
+		state := inventory.TurtleEggBlockState(eggs, hatch)
+		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemTurtleEgg)
+		return true
+	}
 	if inventory.IsSeagrass(blockID) {
 		existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || (existing != 8 && existing != 9) {

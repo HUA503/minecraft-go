@@ -175,6 +175,9 @@ func IsSolidBlock(blockID int32) bool {
 	if inventory.IsSeaPickleBlock(blockID) {
 		return false
 	}
+	if inventory.IsTurtleEggBlock(blockID) {
+		return true
+	}
 	if inventory.IsGlowLichenBlock(blockID) {
 		return false
 	}
