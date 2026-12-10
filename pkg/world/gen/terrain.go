@@ -1123,6 +1123,72 @@ func (g *Generator) generateEnd(c *world.Chunk, cp world.ChunkPos) {
 		c.SetBlock(0, 65, 1, BlockEndPortal)
 		c.SetBlock(0, 65, -1, BlockEndPortal)
 	}
+
+	g.generateEndOuterIslands(c, cp)
+}
+
+// generateEndOuterIslands makes deterministic, separated End-stone masses
+// outside the central End. It is a compact local terrain approximation: the
+// vanilla density function, End biomes, cities, and chorus features are not
+// represented here yet.
+func (g *Generator) generateEndOuterIslands(c *world.Chunk, cp world.ChunkPos) {
+	const (
+		spacing             = 160.0
+		minimumCenterRadius = 1000.0
+		candidateSearch     = 1
+	)
+	startX, startZ := cp.X*16, cp.Z*16
+	for localX := int32(0); localX < 16; localX++ {
+		for localZ := int32(0); localZ < 16; localZ++ {
+			worldX, worldZ := startX+localX, startZ+localZ
+			columnRadius := math.Hypot(float64(worldX), float64(worldZ))
+			if columnRadius < minimumCenterRadius-128 {
+				continue
+			}
+			cellX := int(math.Floor(float64(worldX) / spacing))
+			cellZ := int(math.Floor(float64(worldZ) / spacing))
+			bottom, top, found := int32(0), int32(0), false
+			for dx := -candidateSearch; dx <= candidateSearch; dx++ {
+				for dz := -candidateSearch; dz <= candidateSearch; dz++ {
+					gridX, gridZ := cellX+dx, cellZ+dz
+					gx, gz := float64(gridX), float64(gridZ)
+					existence := g.noise.Noise2D(gx*1.71+17.0, gz*1.71-31.0)
+					if existence < -0.25 {
+						continue
+					}
+					centerX := (gx+0.5)*spacing + g.noise.Noise2D(gx*2.13+9.0, gz*2.13+41.0)*42
+					centerZ := (gz+0.5)*spacing + g.noise.Noise2D(gx*2.13-53.0, gz*2.13+7.0)*42
+					if math.Hypot(centerX, centerZ) < minimumCenterRadius {
+						continue
+					}
+					radiusNoise := g.noise.Noise2D(gx*0.83+101.0, gz*0.83-73.0)
+					radius := 24.0 + (existence+1.0)*12.0 + math.Abs(radiusNoise)*8.0
+					distance := math.Hypot(float64(worldX)-centerX, float64(worldZ)-centerZ)
+					distance += g.noise.Noise2D(float64(worldX)*0.035+19.0, float64(worldZ)*0.035-23.0) * 4.0
+					if distance >= radius {
+						continue
+					}
+					interior := 1.0 - math.Max(0, distance)/radius
+					heightNoise := g.noise.Noise2D(centerX*0.009+3.0, centerZ*0.009+29.0)
+					islandTop := int32(math.Round(62.0 + heightNoise*9.0 + g.noise.Noise2D(float64(worldX)*0.018, float64(worldZ)*0.018)*2.0))
+					thickness := int32(math.Round(3.0 + interior*28.0 + g.noise.Noise2D(float64(worldX)*0.027+61.0, float64(worldZ)*0.027-13.0)*2.0))
+					islandBottom := islandTop - max(int32(1), thickness)
+					if !found || islandBottom < bottom {
+						bottom = islandBottom
+					}
+					if !found || islandTop > top {
+						top = islandTop
+					}
+					found = true
+				}
+			}
+			if found {
+				for y := bottom; y <= top; y++ {
+					c.SetBlock(worldX, y, worldZ, BlockEndStone)
+				}
+			}
+		}
+	}
 }
 
 func toI32(v float64) int32 {
