@@ -553,21 +553,44 @@ func (w *Window) SetMouseCaptured(capture bool) {
 	}
 	w.MouseCaptured = capture
 	if capture {
-		for {
-			count, _, _ := procShowCursor.Call(0)
-			if int32(count) < 0 {
-				break
+		if !adjustCursorVisibility(false, func(visible bool) int32 {
+			show := uintptr(0)
+			if visible {
+				show = 1
 			}
+			count, _, _ := procShowCursor.Call(show)
+			return int32(count)
+		}) {
+			log.Printf("[Window] ShowCursor(FALSE) did not hide the cursor after %d adjustments", maxCursorVisibilityAdjustments)
 		}
 		w.recenterMouse()
 	} else {
-		for {
-			count, _, _ := procShowCursor.Call(1)
-			if int32(count) >= 0 {
-				break
+		if !adjustCursorVisibility(true, func(visible bool) int32 {
+			show := uintptr(0)
+			if visible {
+				show = 1
 			}
+			count, _, _ := procShowCursor.Call(show)
+			return int32(count)
+		}) {
+			log.Printf("[Window] ShowCursor(TRUE) did not show the cursor after %d adjustments", maxCursorVisibilityAdjustments)
 		}
 	}
+}
+
+const maxCursorVisibilityAdjustments = 128
+
+// adjustCursorVisibility applies the normal ShowCursor threshold semantics but
+// bounds calls made on the native window thread in case the API counter behaves
+// unexpectedly. The callback returns the display counter after each adjustment.
+func adjustCursorVisibility(visible bool, showCursor func(visible bool) int32) bool {
+	for i := 0; i < maxCursorVisibilityAdjustments; i++ {
+		count := showCursor(visible)
+		if visible && count >= 0 || !visible && count < 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *Window) SetPanicHandler(handler func(message string, recovered any, stack []byte)) {
