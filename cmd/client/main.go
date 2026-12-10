@@ -8442,6 +8442,17 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 	lastTime := time.Now()
 	lastAutosave := lastTime
 	phase.Store("main UI loop")
+	renderFrame := func() bool {
+		phase.Store("software frame rendering")
+		ok := c.renderFrameSafely()
+		phase.Store("main UI loop")
+		return ok
+	}
+	presentFrame := func() {
+		phase.Store("native framebuffer presentation")
+		wnd.Present(c.framebuf)
+		phase.Store("main UI loop")
+	}
 
 	for {
 		loopHeartbeat.Store(time.Now().UnixNano())
@@ -8453,7 +8464,10 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			return failure
 		default:
 		}
-		if !wnd.PollEvents() {
+		phase.Store("native event polling")
+		polling := wnd.PollEvents()
+		phase.Store("main UI loop")
+		if !polling {
 			break
 		}
 		if c.connecting {
@@ -8477,7 +8491,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			text := "正在加载世界，请稍候..."
 			textWidth := render.MeasureText5x7(text, 1)
 			c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height/2, text, 0xFFFFFFFF, 1)
-			wnd.Present(c.framebuf)
+			presentFrame()
 			time.Sleep(16 * time.Millisecond)
 			continue
 		}
@@ -8489,14 +8503,16 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			textWidth := render.MeasureText5x7(text, 1)
 			c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height/2, text, 0xFFFFFFFF, 1)
-			wnd.Present(c.framebuf)
+			presentFrame()
 			time.Sleep(16 * time.Millisecond)
 			continue
 		}
 		if c.worldStartCapturePending.Swap(false) {
 			wnd.SetMouseCaptured(true)
 		}
+		phase.Store("saved-world scan update")
 		c.pollSavedWorldScan()
+		phase.Store("main UI loop")
 		// Detect window resize (Fullscreen toggle or maximize) and clamp internal software rasterizer resolution
 		// Internal CPU rasterizer target is optimized to max 960x540 (or 800x600 for 4:3), preserving exact window aspect ratio.
 		// Windows GDI's StretchDIBits hardware-upscales seamlessly to full 1080p/2K/4K display with zero CPU overhead.
@@ -8534,7 +8550,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 		lastTime = now
 		if !c.connecting {
+			phase.Store("simulation update")
 			c.AdvanceSimulation(dt)
+			phase.Store("main UI loop")
 		}
 		if !c.quitSaving.Load() && !c.worldStarting.Load() && !c.simulationTickFailed.Load() && c.isLocal && c.screenState == ScreenPlaying && c.engine != nil && c.saveMgr != nil &&
 			c.player != nil && c.player.Health > 0 && now.Sub(lastAutosave) >= time.Minute &&
@@ -8573,7 +8591,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			c.serverListButtons = c.framebuf.DrawMultiplayerScreen(c.multiplayerServers, c.selectedServerIdx, c.serverScreenStatus, mx, my)
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 		if c.screenState == ScreenServerEntry {
@@ -8584,7 +8602,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				status = c.serverScreenStatus
 			}
 			c.serverEntryNameRect, c.serverEntryAddressRect, c.serverEntryPrimary, c.serverEntryCancel = c.framebuf.DrawServerEntryScreen(c.serverEntryTitle, c.serverEntryName, c.serverEntryAddress, status, c.serverEntryActiveField, mx, my)
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 		if c.screenState == ScreenTitle {
@@ -8605,14 +8623,14 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				textWidth := render.MeasureText5x7(msg, 1)
 				c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height-60, msg, 0xFFFF7777, 1)
 			}
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 		if c.screenState == ScreenOptions {
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			c.optionsScaleBtn, c.optionsDoneBtn = c.framebuf.DrawOptionsScreen(c.guiScaleChoice, mx, my)
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
@@ -8625,7 +8643,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				textWidth := render.MeasureText5x7(msg, 1)
 				c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height-60, msg, 0xFFFF7777, 1)
 			}
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
@@ -8638,7 +8656,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				textWidth := render.MeasureText5x7(msg, 1)
 				c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height-18, msg, 0xFFFF7777, 1)
 			}
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
@@ -8646,20 +8664,20 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.player != nil && c.player.Health <= 0 {
 			wnd.SetMouseCaptured(false)
 			time.Sleep(16 * time.Millisecond)
-			if !c.renderFrameSafely() {
+			if !renderFrame() {
 				if c.renderPanicCount >= 3 {
 					break
 				}
 				continue
 			}
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
 		// If Pause Menu is open, freeze world controls and display interactive Pause Menu
 		if c.showPauseMenu {
 			time.Sleep(16 * time.Millisecond)
-			if !c.renderFrameSafely() {
+			if !renderFrame() {
 				if c.renderPanicCount >= 3 {
 					break
 				}
@@ -8676,46 +8694,46 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				textWidth := render.MeasureText5x7(msg, 1)
 				c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, c.framebuf.Height-42, msg, 0xFFFF7777, 1)
 			}
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
 		if c.showAdvancementsGUI {
 			time.Sleep(16 * time.Millisecond)
-			if !c.renderFrameSafely() {
+			if !renderFrame() {
 				if c.renderPanicCount >= 3 {
 					break
 				}
 				continue
 			}
 			c.framebuf.DrawAdvancementScreen(c.advancementNodes(), c.advancementTab)
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
 		// If Inventory / Crafting Table / Furnace GUI is open
 		if c.showInventoryGUI || c.isFurnaceOpen {
 			time.Sleep(16 * time.Millisecond)
-			if !c.renderFrameSafely() {
+			if !renderFrame() {
 				if c.renderPanicCount >= 3 {
 					break
 				}
 				continue
 			}
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
 		// If Chat / Command input is open, freeze world controls and display chat overlay
 		if c.isChatOpen {
 			time.Sleep(16 * time.Millisecond)
-			if !c.renderFrameSafely() {
+			if !renderFrame() {
 				if c.renderPanicCount >= 3 {
 					break
 				}
 				continue
 			}
-			wnd.Present(c.framebuf)
+			presentFrame()
 			continue
 		}
 
@@ -8781,13 +8799,13 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 
 		// 3. Render frame and present directly to native window
-		if !c.renderFrameSafely() {
+		if !renderFrame() {
 			if c.renderPanicCount >= 3 {
 				break
 			}
 			continue
 		}
-		wnd.Present(c.framebuf)
+		presentFrame()
 
 		// Brief yield to avoid pegging 100% CPU while delivering maximum smoothness
 		time.Sleep(1 * time.Millisecond)
