@@ -5,7 +5,7 @@ Last catalog audit: 2026-12-10 against the project's `vanillaCreativeTabOrder`; 
 ## Current batch
 
 - Commits `972fc9c`, `5c895a0` and `a269906` add chunk persistence for simulated mobs, dimension-scoped mob simulation/interactions, and a first turtle hatch path. Terminal cracked eggs now hatch with the Java 26.1+ default 0.002 random-tick chance, remove the egg block, and create one baby turtle per egg; turtle spawn eggs resolve, babies use the bundled 128×64 turtle texture and basic cuboid rendering, turtles do not trample turtle eggs, and turtle mobs survive save/unload/reload. Full tests, vet and build pass without launching the graphical client. Still missing: per-position environment-attribute overrides, exact turtle model/UVs and hitbox, swimming/home-beach navigation, breeding/egg laying, baby growth/scutes, archaeology, silk-touch drops, and turtle egg sound/particle behavior. Mob saves currently preserve identity, dimension, position, velocity, health, rotation, rabbit variant and baby flag, but reset most AI/animation timers on reload.
-- Current creative registry audit: 1,345 local entries leave 148 of 1,545 Java tab references unmapped. Current missing-reference counts are Decoration 11 (10 family selectors), Natural 14, Functional 90 (2 selectors), Redstone 30 (1 selector), and Food 3 (3 selectors). The local crash log currently ends at 2026-12-10 18:10 with `cli multiplayer` startup and normal shutdown records, so it still gives no graphical crash trace.
+- Current creative registry audit: 1,345 local entries leave 148 of 1,545 Java tab references unmapped. Current missing-reference counts are Decoration 11 (10 family selectors), Natural 14, Functional 90 (2 selectors), Redstone 30 (1 selector), and Food 3 (3 selectors). The local crash log's latest records are 2026-12-10 18:58 CLI multiplayer startup and normal shutdown; the latest graphical evidence remains the 2026-11-23 UI-stall stack, so no recent graphical crash has been captured.
 - Region saves now refuse to replace an allocated chunk when its existing payload cannot be decoded. Previously `WriteChunkData` ignored that read error and could overwrite the only damaged copy; a regression corrupts a saved payload, attempts a replacement, and asserts the region file remains byte-for-byte unchanged. Full tests, `go vet`, native build, and Windows/amd64 build pass. GUI behavior remains untested because the game was not opened.
 - Added the Java `minecraft:adventure/totem_of_undying` (Postmortal) advancement to the Adventure tab. Totem activation now emits a player-scoped world event, and the local client unlocks the criterion only when its own player consumes the totem; the criterion is included in the normal advancement save snapshot. Simulation and client regressions cover both hands and reject another player's event. The local graph now has 23 nodes; most Java 26.3 advancements, complete criteria, toast/reward behavior and exact UI remain unimplemented.
 - Windows frame presentation now checks framebuffer bounds and `StretchDIBits` results. A missing GDI context, invalid framebuffer, or failed blit triggers a one-shot callback; the client logs the cause to `crash.log`, exits the render loop, and runs its normal save/cleanup path instead of silently showing a blank window. A Windows-only headless test verifies missing-context failures are reported once. Actual GDI failure injection and on-device rendering remain unverified; GUI was not opened.
@@ -118,24 +118,21 @@ Last catalog audit: 2026-12-10 against the project's `vanillaCreativeTabOrder`; 
 
 ## Direct creative-tab mapping gaps
 
-The table counts Java 26.3 tab references; entries that appear in more than one tab count more than once. The 150 unmapped references consist of 16 dynamic family selectors and 134 concrete names absent from those tabs. The selector count is not a count of missing concrete item variants. This measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
+The table counts Java 26.3 tab references; entries that appear in more than one tab count more than once. The 148 unmapped references consist of 16 dynamic family selectors and 132 concrete names absent from those tabs. The selector count is not a count of missing concrete item variants. This measures catalog mapping only; it does not establish correct textures, behavior or stack limits.
 
 | Category | Java 26.3 entries | Unmapped references |
 |---|---:|---:|
 | Building Blocks | 387 | 0 |
 | Colored Blocks | 177 | 11 |
-| Natural | 254 | 15 |
-| Functional | 164 | 91 |
+| Natural | 254 | 14 |
+| Functional | 164 | 90 |
 | Redstone | 67 | 30 |
 | Tools & Utilities | 133 | 0 |
 | Combat | 78 | 0 |
 | Food & Drinks | 45 | 3 |
 | Ingredients | 151 | 0 |
 | Spawn Eggs | 89 | 0 |
-| Food & Drinks | 45 | 3 |
-| Ingredients | 151 | 0 |
-| Spawn Eggs | 89 | 0 |
-| **Total references** | **1,545** | **178** |
+| **Total references** | **1,545** | **148** |
 
 ## UI and runtime gaps
 
@@ -143,7 +140,7 @@ The table counts Java 26.3 tab references; entries that appear in more than one 
 - Creative inventory panel, representative tab textures, status-effect panel and icons use Java 26.3 assets; tab positions and hit regions have source-level checks. A full Java-client screenshot comparison at matching resolution and UI scale has not been completed, so pixel parity is unverified.
 - Search/catalog counts, mouse behavior, tooltips, scrolling, player preview, other inventory screens, fonts and UI scaling still need visual and interaction comparison against 26.3.
 - Rendering, items and blocks still have the tab-mapping gaps above; registered items are not necessarily behavior-complete.
-- The local `%APPDATA%/minecraft-go/crash.log` ends at 2026-11-23 and records a 3-second client UI stall: `Engine.Tick` held the engine mutex while natural spawning called the public mutex-taking `SpawnMob`. Current tick code uses the lock-aware `spawnMobLocked`; its deadlock regression passed 100 consecutive runs. Region corruption/interrupted-commit recovery cases passed 20 consecutive runs. These checks verify the logged failure path and deterministic storage cases, not all gameplay crashes or long-session stability.
+- The local `%APPDATA%/minecraft-go/crash.log` contains a 2026-11-23 3-second client UI-stall stack: `Engine.Tick` held the engine mutex while natural spawning re-entered the public mutex-taking `SpawnMob`. Current tick code uses the lock-aware `spawnMobLocked`. `TestTickNaturalMobSpawnDoesNotReacquireEngineLock` now executes the actual 60th `Engine.Tick`; this strengthened regression passed 50 consecutive runs. Region corruption/interrupted-commit recovery cases passed 20 consecutive runs. These checks verify the logged failure path and deterministic storage cases, not all gameplay crashes or long-session stability.
 - Added fuzz targets for uncompressed NBT, zlib-compressed NBT, and chunk schema decoding, all on world-save load paths. Three 15-second Windows runs exercised approximately 652,000, 3,412,000, and 1,352,000 inputs without a panic or failing case. This improves coverage of malformed saves; it does not prove long-session stability or race freedom.
 - Go's race detector could not run in this Windows environment: `CGO_ENABLED=0`, with no `gcc` available on `PATH`. Race-level verification remains open.
 - Save recovery beyond tested region scenarios, renderer stability and long-session behavior remain open verification areas.
