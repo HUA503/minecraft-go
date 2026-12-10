@@ -25,6 +25,13 @@ It is not a claim of vanilla parity.
 - Exercise chunk streaming, mesh updates, save/quit, and long-running ticks as separate crash paths when a reproducible runtime session is available.
 - Run race detection when a CGO C compiler is available; the current Windows environment cannot run `go test -race`.
 
+### Headless stability audit (2026-12-11)
+
+- `go test ./...`, `go build ./...`, and `go vet ./...` pass with `APPDATA` and `XDG_CONFIG_HOME` redirected to a temporary directory.
+- Bounded fuzz runs completed without crashes: chunk NBT decoding (~784k inputs), region transaction journal decoding (~2.1m), NBT unmarshalling (~637k), and arbitrary block-state mesh generation (~431k).
+- The fuzz corpus exercises malformed data and arbitrary block IDs; it does not reproduce the historical native-window hang or establish gameplay stability.
+- No graphical client was launched per the user's instruction. The actual hang root cause, race-detector run, and in-game long-session verification remain open.
+
 ### Vanilla parity
 
 - The Java 26.3 creative-tab audit still reports 127 unmatched direct references (111 concrete registry names and 16 family selectors). The audit is tracked by `TestCreativeTabDirectNameMappingAudit`.
