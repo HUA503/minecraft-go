@@ -1198,6 +1198,17 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 	if existing := chunks[cp]; existing == nil {
 		chunks[cp] = c
 	} else if existing != c {
+		if !existing.IsDirty && existing.HasPersistedContent() {
+			// A clean non-empty chunk is already a saved/loaded authority. A
+			// stale generation result must never replace its full section data.
+			e.scheduleConcretePowderChunkLocked(dim, existing)
+			e.scheduleFluidChunkLocked(dim, existing)
+			return
+		}
+		if err := c.MergePreservedMetadataFrom(existing); err != nil {
+			log.Printf("[World] Refusing to replace chunk %v in dimension %d after metadata merge failed: %v", cp, dim, err)
+			return
+		}
 		for pos, state := range existing.ModifiedBlocks {
 			c.SetBlock(pos.X, pos.Y, pos.Z, state)
 		}

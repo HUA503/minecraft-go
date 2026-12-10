@@ -267,6 +267,89 @@ func (c *Chunk) Clone() *Chunk {
 	return clone
 }
 
+// HasPersistedContent reports whether a clean chunk contains anything that a
+// generator must not replace: blocks, non-default biomes, tracked edits, or
+// preserved root NBT. A freshly allocated empty chunk returns false.
+func (c *Chunk) HasPersistedContent() bool {
+	if c == nil {
+		return false
+	}
+	if len(c.ModifiedBlocks) > 0 || len(c.extraNBT) > 0 {
+		return true
+	}
+	for _, section := range c.Sections {
+		if section == nil {
+			continue
+		}
+		if !section.IsEmpty() {
+			return true
+		}
+		if len(section.extraNBT) > 0 {
+			return true
+		}
+		if section.Biomes != nil {
+			for index := 0; index < 64; index++ {
+				if section.Biomes.Get(index) != 1 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// MergePreservedMetadataFrom copies opaque root/section NBT and biome palettes
+// from an already installed chunk into a regenerated candidate. Existing data
+// wins on key collisions because it came from the chunk already visible to the
+// running world.
+func (c *Chunk) MergePreservedMetadataFrom(source *Chunk) error {
+	if c == nil || source == nil {
+		return nil
+	}
+	root, err := cloneChunkExtraNBT(source.extraNBT)
+	if err != nil {
+		return fmt.Errorf("clone source chunk metadata: %w", err)
+	}
+	if len(root) > 0 {
+		if c.extraNBT == nil {
+			c.extraNBT = make(map[string]nbt.Tag, len(root))
+		}
+		for name, tag := range root {
+			c.extraNBT[name] = tag
+		}
+	}
+	for index, sourceSection := range source.Sections {
+		if sourceSection == nil {
+			continue
+		}
+		if c.Sections[index] == nil {
+			c.Sections[index] = NewSection(index)
+		}
+		targetSection := c.Sections[index]
+		if sourceSection.Biomes != nil {
+			targetSection.Biomes = &PalettedContainer{
+				Capacity: sourceSection.Biomes.Capacity,
+				Palette:  append([]int32(nil), sourceSection.Biomes.Palette...),
+				Data:     append([]int32(nil), sourceSection.Biomes.Data...),
+			}
+		}
+		sectionExtras, err := cloneChunkExtraNBT(sourceSection.extraNBT)
+		if err != nil {
+			return fmt.Errorf("clone source section %d metadata: %w", index, err)
+		}
+		if len(sectionExtras) == 0 {
+			continue
+		}
+		if targetSection.extraNBT == nil {
+			targetSection.extraNBT = make(map[string]nbt.Tag, len(sectionExtras))
+		}
+		for name, tag := range sectionExtras {
+			targetSection.extraNBT[name] = tag
+		}
+	}
+	return nil
+}
+
 // GetBlock returns the block state ID at absolute world coordinates.
 func (c *Chunk) GetBlock(x, y, z int32) int32 {
 	if c == nil || !ValidBlockCoordinates(x, y, z) || (BlockPos{X: x, Y: y, Z: z}).ToChunkPos() != c.Pos {
