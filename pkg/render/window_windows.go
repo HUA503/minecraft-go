@@ -737,6 +737,9 @@ func (w *Window) PollEvents() bool {
 		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
+		if w.Closed {
+			return false
+		}
 	}
 	return !w.Closed
 }
