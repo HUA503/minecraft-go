@@ -67,3 +67,49 @@ func TestBrittleIceCracksAndBreaksWhilePlayerStandsOnIt(t *testing.T) {
 		t.Fatalf("breaking brittle ice without Silk Touch created %d drops", len(engine.ItemDrops))
 	}
 }
+
+func TestBlueIceConvertsAdjacentSourceAndFlowingWater(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 64, 8, inventory.FluidBlockState(false, 0))
+	chunk.SetBlock(8, 64, 10, inventory.FluidBlockState(false, 3))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+
+	if !engine.SetBlockChecked(9, 64, 8, inventory.ItemBlueIce) {
+		t.Fatal("failed to place blue ice beside source water")
+	}
+	if got := engine.GetBlock(8, 64, 8); !inventory.IsBrittleIce(got) {
+		t.Fatalf("source water beside newly placed blue ice = %d, want brittle ice", got)
+	}
+
+	// Check both flowing water and a chunk-border neighbor when water arrives
+	// after the blue ice is already present.
+	neighborChunk := world.NewChunk(world.ChunkPos{X: 1})
+	engine.LoadChunk(world.ChunkPos{X: 1}, neighborChunk)
+	if !engine.SetBlockChecked(16, 64, 10, inventory.ItemBlueIce) {
+		t.Fatal("failed to place blue ice at the neighboring chunk edge")
+	}
+	if !engine.SetBlockChecked(15, 64, 10, inventory.FluidBlockState(false, 7)) {
+		t.Fatal("failed to set flowing water beside blue ice across a chunk edge")
+	}
+	if got := engine.GetBlock(15, 64, 10); !inventory.IsBrittleIce(got) {
+		t.Fatalf("flowing water beside blue ice = %d, want brittle ice", got)
+	}
+	if got := engine.GetBlock(8, 64, 10); got != inventory.FluidBlockState(false, 3) {
+		t.Fatalf("water separated from blue ice changed to %d", got)
+	}
+}
+
+func TestWaterFlowTickConvertsWaterLoadedBesideBlueIce(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 64, 8, inventory.ItemBlueIce)
+	chunk.SetBlock(9, 64, 8, inventory.FluidBlockState(false, 0))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	for tick := 0; tick < 5; tick++ {
+		engine.Tick()
+	}
+	if got := engine.GetBlock(9, 64, 8); !inventory.IsBrittleIce(got) {
+		t.Fatalf("loaded source water beside blue ice = %d, want brittle ice", got)
+	}
+}

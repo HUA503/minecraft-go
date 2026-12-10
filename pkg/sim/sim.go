@@ -1337,6 +1337,9 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	if !world.ValidBlockCoordinates(x, y, z) || state < 0 {
 		return
 	}
+	if lava, _, isFluid := inventory.FluidStateProperties(state); isFluid && !lava && e.waterTouchesBlueIceLocked(x, y, z) {
+		state = inventory.ItemBrittleIce
+	}
 	cp := world.BlockPos{X: x, Y: y, Z: z}.ToChunkPos()
 	chunk := e.World[cp]
 	storage := e.DimensionStorage[e.CurrentDimension]
@@ -1371,6 +1374,9 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 				e.concretePowderTicks[dim][neighbor] = struct{}{}
 			}
 		}
+	}
+	if state == inventory.ItemBlueIce {
+		e.convertWaterAroundBlueIceLocked(world.BlockPos{X: x, Y: y, Z: z})
 	}
 
 	// Broadcast block update event
@@ -1454,7 +1460,15 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 		}
 	}
 	e.setBlockLocked(x, y, z, effectiveState)
-	return e.World[cp] != nil && e.World[cp].GetBlock(x, y, z) == effectiveState
+	if e.World[cp] == nil {
+		return false
+	}
+	actualState := e.World[cp].GetBlock(x, y, z)
+	if actualState == effectiveState {
+		return true
+	}
+	_, _, isFluid := inventory.FluidStateProperties(effectiveState)
+	return isFluid && actualState == inventory.ItemBrittleIce
 }
 
 // UnloadChunk purges a distant chunk from active simulation, saving it to disk if dirty.

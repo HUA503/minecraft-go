@@ -53,6 +53,40 @@ func (e *Engine) scheduleFluidAtAndAroundLocked(dim int, pos world.BlockPos) {
 	}
 }
 
+var horizontalFluidNeighbors = [4][3]int32{{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}}
+
+// waterTouchesBlueIceLocked reports whether a source or flowing water block
+// borders blue ice horizontally. The caller holds Engine.mu; lookups only
+// inspect resident chunks, so this path never performs lazy disk I/O.
+func (e *Engine) waterTouchesBlueIceLocked(x, y, z int32) bool {
+	for _, offset := range horizontalFluidNeighbors {
+		if e.getBlockLocked(x+offset[0], y, z+offset[2]) == inventory.ItemBlueIce {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) convertWaterAroundBlueIceLocked(pos world.BlockPos) {
+	for _, offset := range horizontalFluidNeighbors {
+		x, z := pos.X+offset[0], pos.Z+offset[2]
+		state := e.getBlockLocked(x, pos.Y, z)
+		lava, _, isFluid := inventory.FluidStateProperties(state)
+		if isFluid && !lava {
+			e.setBlockLocked(x, pos.Y, z, inventory.ItemBrittleIce)
+		}
+	}
+}
+
+func (e *Engine) convertWaterNextToBlueIceLocked(pos world.BlockPos) bool {
+	lava, _, isFluid := inventory.FluidStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !isFluid || lava || !e.waterTouchesBlueIceLocked(pos.X, pos.Y, pos.Z) {
+		return false
+	}
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemBrittleIce)
+	return e.getBlockLocked(pos.X, pos.Y, pos.Z) == inventory.ItemBrittleIce
+}
+
 // scheduleFluidChunkLocked restores transient fluid tick state after a chunk
 // load. The caller must hold Engine.mu.
 func (e *Engine) scheduleFluidChunkLocked(dim int, chunk *world.Chunk) {
@@ -141,6 +175,9 @@ func (e *Engine) tickFluidBlocksLocked() {
 		state := e.blockAtDimensionLocked(dim, tick.pos)
 		lava, _, ok := inventory.FluidStateProperties(state)
 		if !ok {
+			continue
+		}
+		if !lava && e.convertWaterNextToBlueIceLocked(tick.pos) {
 			continue
 		}
 		fluid := worldfluid.FluidWater
