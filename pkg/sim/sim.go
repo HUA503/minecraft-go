@@ -29,6 +29,7 @@ type PlayerEntity struct {
 	Yaw            float32
 	Pitch          float32
 	OnGround       bool
+	Sneaking       bool
 	Health         float32 // 0.0 to 20.0
 	Hunger         int     // 0 to 20
 	Saturation     float32 // 0.0 to 20.0 (canonical vanilla saturation)
@@ -3689,6 +3690,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 		p.Yaw = yaw
 		p.Pitch = pitch
 		p.OnGround = ground
+		p.Sneaking = sneaking
 
 		// Vanilla movement exhaustion
 		horizDist := math.Sqrt(delta.X*delta.X + delta.Z*delta.Z)
@@ -3833,6 +3835,9 @@ func (e *Engine) Tick() {
 		}
 		p.Position = resPos
 		p.OnGround = ground
+	}
+	for _, p := range e.Players {
+		e.trampleTurtleEggsUnderPlayerLocked(p)
 	}
 	e.updatePressurePlatesLocked()
 
