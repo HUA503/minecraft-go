@@ -2313,10 +2313,69 @@ func (c *Client) meshUpdateLoop() {
 				}
 				return batch[i].key[0] < batch[j].key[0]
 			})
-			for _, job := range batch {
-				c.processMeshJob(job)
-			}
+			runSectionMeshBatch(batch, meshBuildWorkerCount(), c.processMeshJobSafely)
 		}
+	}
+}
+
+const maxConcurrentMeshBuilds = 4
+
+func meshBuildWorkerCount() int {
+	workers := runtime.GOMAXPROCS(0) - 1 // Leave one logical processor for the simulation and UI.
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > maxConcurrentMeshBuilds {
+		workers = maxConcurrentMeshBuilds
+	}
+	return workers
+}
+
+// runSectionMeshBatch builds the already priority-sorted batch with bounded
+// parallelism. Block snapshots and mesh caches are synchronized independently,
+// so CPU-heavy geometry work can progress without holding world or mesh locks.
+func runSectionMeshBatch(batch []sectionMeshJob, workers int, process func(sectionMeshJob)) {
+	if len(batch) == 0 {
+		return
+	}
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > len(batch) {
+		workers = len(batch)
+	}
+	if workers == 1 {
+		for _, job := range batch {
+			process(job)
+		}
+		return
+	}
+	var next atomic.Int64
+	var wait sync.WaitGroup
+	wait.Add(workers)
+	for worker := 0; worker < workers; worker++ {
+		go func() {
+			defer wait.Done()
+			for {
+				index := int(next.Add(1) - 1)
+				if index >= len(batch) {
+					return
+				}
+				process(batch[index])
+			}
+		}()
+	}
+	wait.Wait()
+}
+
+func (c *Client) processMeshJobSafely(job sectionMeshJob) {
+	if err := runClientTaskWithPanicLog("section mesh job", func() { c.processMeshJob(job) }); err != nil {
+		c.meshJobsMu.Lock()
+		if running, exists := c.meshJobsRunning[job.key]; exists && running.generation == job.generation && running.revision == job.revision {
+			delete(c.meshJobsRunning, job.key)
+		}
+		c.meshJobsMu.Unlock()
+		c.chunkStreamFailed.Store(true)
 	}
 }
 
