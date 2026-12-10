@@ -2192,6 +2192,34 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	beeItem, beeFacing, beeHoney, isBeeState := inventory.BeeHiveStateProperties(blockID)
+	if isBeeState || blockID == inventory.ItemBeeNest || blockID == inventory.ItemBeehive {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+			return false
+		}
+		itemID := blockID
+		if isBeeState {
+			itemID = beeItem
+		} else {
+			yaw := float32(0)
+			e.mu.RLock()
+			if player := e.Players[playerID]; player != nil {
+				yaw = player.Yaw
+			}
+			e.mu.RUnlock()
+			beeFacing = int(math.Round(float64(yaw)/90)) % 4
+			if beeFacing < 0 {
+				beeFacing += 4
+			}
+			beeHoney = 0
+		}
+		if !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) ||
+			!e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BeeHiveBlockState(itemID, beeFacing, beeHoney)) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, itemID)
+		return true
+	}
 	iceCrystalFacing, isIceCrystalState := inventory.IceCrystalStateProperties(blockID)
 	if isIceCrystalState || blockID == inventory.ItemIceCrystal {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {

@@ -363,6 +363,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:pointed_dripstone"] = "滴水石锥"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSulfurSpike, Name: "minecraft:sulfur_spike", TextureTop: "sulfur_spike_up_tip", TextureBottom: "sulfur_spike_down_tip", TextureSide: "sulfur_spike_up_middle", TextureItem: "sulfur_spike", Category: CreativeNatural, Hardness: 0.8, DropRuntimeID: ItemSulfurSpike})
 	extendedBlockDisplayNames["minecraft:sulfur_spike"] = "硫磺尖刺"
+	definitions = append(definitions,
+		ExtendedBlockDefinition{RuntimeID: ItemBeeNest, Name: "minecraft:bee_nest", TextureTop: "bee_nest_top", TextureBottom: "bee_nest_bottom", TextureSide: "bee_nest_side", TextureItem: "bee_nest_front", Category: CreativeNatural, Hardness: 0.3, HarvestTool: ToolAxe, DropRuntimeID: ItemBeeNest},
+		ExtendedBlockDefinition{RuntimeID: ItemBeehive, Name: "minecraft:beehive", TextureTop: "beehive_end", TextureBottom: "beehive_end", TextureSide: "beehive_side", TextureItem: "beehive_front", Category: CreativeFunctional, Hardness: 0.6, HarvestTool: ToolAxe, DropRuntimeID: ItemBeehive},
+	)
+	extendedBlockDisplayNames["minecraft:bee_nest"] = "蜂巢"
+	extendedBlockDisplayNames["minecraft:beehive"] = "蜂箱"
 	definitions = append(definitions, ControlBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
@@ -1618,6 +1624,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, _, _, ok := BeeHiveStateProperties(blockID); ok {
+		return blockID
+	}
 	if _, hatch, ok := TurtleEggStateProperties(blockID); ok {
 		return TurtleEggTextureBase + int32(hatch)
 	}

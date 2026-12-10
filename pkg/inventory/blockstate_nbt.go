@@ -36,6 +36,10 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if IsSulfurSpike(state) {
 		name, ok = "minecraft:sulfur_spike", true
 	}
+	if itemID, _, _, exists := BeeHiveStateProperties(state); exists {
+		name, _ = ItemRegistryName(itemID)
+		ok = true
+	}
 	if IsIcicle(state) {
 		name, ok = "minecraft:icicle", true
 	}
@@ -81,6 +85,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("vertical_direction", verticalDirection)
 		put("thickness", [...]string{"tip", "tip_merge", "frustum", "middle", "base"}[thickness])
 		put("waterlogged", boolString(waterlogged))
+	} else if _, facing, honey, exists := BeeHiveStateProperties(state); exists {
+		put("facing", horizontal[facing])
+		put("honey_level", strconv.Itoa(honey))
 	} else if down, thickness, attached, exists := IcicleStateProperties(state); exists {
 		verticalDirection := "up"
 		if down {
@@ -369,6 +376,14 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		thickness, thicknessOK := thicknesses[get("thickness", "tip")]
 		attached, attachedOK := parseBool("attached")
 		return IcicleBlockState(down, thickness, attached), directionOK && thicknessOK && attachedOK && stateProps("vertical_direction", "thickness", "attached")
+	}
+	if itemID == ItemBeeNest || itemID == ItemBeehive {
+		facing, facingOK := parseFacing(0)
+		honey, err := strconv.Atoi(get("honey_level", "0"))
+		if err != nil || honey < 0 || honey > 5 || !stateProps("facing", "honey_level") {
+			return 0, false
+		}
+		return BeeHiveBlockState(itemID, facing, honey), facingOK
 	}
 	if itemID == ItemIceCrystal {
 		facingNames := map[string]AmethystBudFacing{

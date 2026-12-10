@@ -1069,6 +1069,37 @@ func initOfficialBlockTextures() {
 			}
 		}
 	}
+	for _, itemID := range []int32{inventory.ItemBeeNest, inventory.ItemBeehive} {
+		frontName, honeyName := "bee_nest_front", "bee_nest_front_honey"
+		if itemID == inventory.ItemBeehive {
+			frontName, honeyName = "beehive_front", "beehive_front_honey"
+		}
+		for facing := 0; facing < 4; facing++ {
+			for honey := 0; honey <= 5; honey++ {
+				state := inventory.BeeHiveBlockState(itemID, facing, honey)
+				block, ok := inventory.ExtendedBlockByID(itemID)
+				if !ok {
+					continue
+				}
+				top, topOK := GetOfficialTexture("block", block.TextureTop)
+				bottom, bottomOK := GetOfficialTexture("block", block.TextureBottom)
+				side, sideOK := GetOfficialTexture("block", block.TextureSide)
+				frontTextureName := frontName
+				if honey > 0 {
+					frontTextureName = honeyName
+				}
+				front, frontOK := GetOfficialTexture("block", frontTextureName)
+				if !topOK || !bottomOK || !sideOK || !frontOK {
+					continue
+				}
+				textures := &BlockFaceTextures{Top: top, Bottom: bottom, Side: side}
+				frontFace := [...]int{5, 0, 4, 1}[facing] // north, east, south, west
+				frontTexture := BlockTexture(front)
+				textures.SideFaces[frontFace] = &frontTexture
+				Textures[state] = textures
+			}
+		}
+	}
 	for down := 0; down < 2; down++ {
 		for thickness := inventory.DripstoneTip; thickness <= inventory.DripstoneBase; thickness++ {
 			for _, wet := range []bool{false, true} {
