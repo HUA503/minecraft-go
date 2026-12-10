@@ -1,0 +1,37 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/sim"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func TestJumpBoostAndWeaknessAffectPlayerCombat(t *testing.T) {
+	player := &sim.PlayerEntity{}
+	if got := playerJumpVelocity(player); got != 8.4 {
+		t.Fatalf("base jump velocity = %v, want 8.4", got)
+	}
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 80}
+	player.EffectCount = 1
+	if got := playerJumpVelocity(player); got != 10.4 {
+		t.Fatalf("Jump Boost I velocity = %v, want 10.4", got)
+	}
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 80, Amplifier: 1}
+	if got := playerJumpVelocity(player); got != 12.4 {
+		t.Fatalf("Jump Boost II velocity = %v, want 12.4", got)
+	}
+
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectWeakness, DurationTicks: 80}
+	if got := applyWeaknessDamage(player, 7); got != 3 {
+		t.Fatalf("Weakness I reduced 7 damage to %v, want 3", got)
+	}
+	if got := applyWeaknessDamage(player, 1); got != 0 {
+		t.Fatalf("Weakness I left bare-hand damage at %v, want 0", got)
+	}
+	player.ActiveEffects[0].DurationTicks = 0
+	if got := applyWeaknessDamage(player, 7); got != 7 {
+		t.Fatalf("expired Weakness affected damage: %v", got)
+	}
+}

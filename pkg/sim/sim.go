@@ -4019,6 +4019,9 @@ func (e *Engine) applyPlayerDamageLocked(player *PlayerEntity, amount float32, r
 	if player.GameMode == 1 && reason != "void" && reason != "command" {
 		return false
 	}
+	if hasFireResistance(player) && isFireDamage(reason) {
+		return false
+	}
 	if player.HurtTimer > 0 && reason != "void" && reason != "command" && reason != "fatal" {
 		return false
 	}
@@ -4059,6 +4062,27 @@ func (e *Engine) applyPlayerDamageLocked(player *PlayerEntity, amount float32, r
 	default:
 	}
 	return true
+}
+
+func hasFireResistance(player *PlayerEntity) bool {
+	if player == nil {
+		return false
+	}
+	for index := 0; index < player.EffectCount && index < len(player.ActiveEffects); index++ {
+		if player.ActiveEffects[index].ID == inventory.EffectFireResistance && player.ActiveEffects[index].DurationTicks > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func isFireDamage(reason string) bool {
+	switch reason {
+	case "fire", "on_fire", "in_fire", "lava", "hot_floor", "campfire":
+		return true
+	default:
+		return false
+	}
 }
 
 func (e *Engine) DamagePlayer(id int32, amount float32, reason string) {

@@ -1772,6 +1772,24 @@ func TestSuspiciousStewConsumptionUsesFlowerEffect(t *testing.T) {
 	}
 }
 
+func TestFireResistancePreventsFireAndLavaDamage(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("FireResistant", [16]byte{20}, Vec3{X: 8, Y: 64, Z: 8})
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 80}
+	player.EffectCount = 1
+	for _, reason := range []string{"fire", "on_fire", "in_fire", "lava", "hot_floor", "campfire"} {
+		engine.DamagePlayer(player.ID, 3, reason)
+		if player.Health != 20 {
+			t.Fatalf("fire resistance did not prevent %s damage: health=%v", reason, player.Health)
+		}
+		player.HurtTimer = 0
+	}
+	engine.DamagePlayer(player.ID, 3, "fall")
+	if player.Health != 17 {
+		t.Fatalf("fire resistance incorrectly blocked fall damage: health=%v", player.Health)
+	}
+}
+
 func TestMobWanderingAndObstacleJump(t *testing.T) {
 	eng := NewEngine()
 	// Place flat floor at Y=64, with 1-block step at X=6, Y=65, Z=5

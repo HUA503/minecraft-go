@@ -2822,7 +2822,7 @@ func (c *Client) PhysicsStep(fwdInput, strafeInput float64, jumpRequested bool, 
 		// 2. Air / Land Physics
 		// Jumping: Authentic Minecraft initial upward impulse of 8.4 m/s (0.42 blocks/tick * 20)
 		if jumpRequested && c.player.OnGround {
-			c.player.Velocity.Y = 8.4
+			c.player.Velocity.Y = playerJumpVelocity(c.player)
 			c.player.OnGround = false
 			if c.isSprinting {
 				c.player.Exhaustion += 0.2
@@ -4840,6 +4840,17 @@ func (c *Client) RenderFrame() {
 			c.framebuf.DrawUnderwaterOverlay()
 		}
 	}
+	if c.player != nil {
+		effectActive := func(id string) bool { return clientEffectIndex(c.player, id) >= 0 }
+		if effectActive(inventory.EffectBlindness) {
+			c.framebuf.DrawBlindnessOverlay()
+		} else if effectActive(inventory.EffectNightVision) {
+			c.framebuf.DrawNightVisionOverlay()
+		}
+		if effectActive(inventory.EffectNausea) {
+			c.framebuf.DrawNauseaOverlay(float64(time.Now().UnixNano()) * 1e-9)
+		}
+	}
 	if c.isUsingSpyglass {
 		c.framebuf.DrawSpyglassScope()
 	}
@@ -5969,6 +5980,33 @@ func (c *Client) DropHeldItem(dropAll bool) {
 	c.swingProgress = 0.0
 }
 
+func clientEffectIndex(player *sim.PlayerEntity, effectID string) int {
+	if player == nil || effectID == "" {
+		return -1
+	}
+	for index := 0; index < player.EffectCount && index < len(player.ActiveEffects); index++ {
+		if player.ActiveEffects[index].ID == effectID && player.ActiveEffects[index].DurationTicks > 0 {
+			return index
+		}
+	}
+	return -1
+}
+
+func applyWeaknessDamage(player *sim.PlayerEntity, damage float32) float32 {
+	if index := clientEffectIndex(player, inventory.EffectWeakness); index >= 0 {
+		damage -= 4 * float32(player.ActiveEffects[index].Amplifier+1)
+	}
+	return max(0, damage)
+}
+
+func playerJumpVelocity(player *sim.PlayerEntity) float64 {
+	velocity := 8.4
+	if index := clientEffectIndex(player, inventory.EffectJumpBoost); index >= 0 {
+		velocity += 2 * float64(player.ActiveEffects[index].Amplifier+1)
+	}
+	return velocity
+}
+
 func (c *Client) AttackMob() bool {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return false
@@ -5987,6 +6025,7 @@ func (c *Client) AttackMob() bool {
 		if tool, ok := inventory.GetToolProperties(sel.ItemID); ok {
 			dmg = tool.AttackDamage
 		}
+		dmg = applyWeaknessDamage(c.player, dmg)
 		camPos := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
 		lx, ly, lz := c.camera.GetLookVector()
 		look := sim.Vec3{X: lx, Y: ly, Z: lz}
@@ -6033,6 +6072,7 @@ func (c *Client) AttackMob() bool {
 		smashBonus = maceSmashBonus(c.player.FallDistance, c.player.OnGround)
 		dmg += smashBonus
 	}
+	dmg = applyWeaknessDamage(c.player, dmg)
 
 	camPos := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
 	lx, ly, lz := c.camera.GetLookVector()
