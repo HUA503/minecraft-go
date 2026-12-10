@@ -526,6 +526,7 @@ func validMobType(mobType MobType) bool {
 func validMobState(mob *MobEntity) bool {
 	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
+		mob.AgeTicks <= 0 && mob.AgeTicks >= -24000 && (!mob.AgeLocked || (mob.IsBaby && mobCanAge(mob.Type))) &&
 		validPlayerKinematics(mob.Position, mob.Yaw, mob.Pitch) && finiteMovementDelta(mob.Velocity) &&
 		!math.IsNaN(float64(mob.Health)) && !math.IsInf(float64(mob.Health), 0) &&
 		!math.IsNaN(float64(mob.MaxHealth)) && !math.IsInf(float64(mob.MaxHealth), 0) &&
@@ -620,6 +621,60 @@ func (e *Engine) GetMobs() []MobEntity {
 		}
 	}
 	return res
+}
+
+// UseGoldenDandelionInFront toggles aging for the nearest ageable baby mob in
+// front of the player. The caller provides the camera ray; survival consumes
+// one selected golden dandelion, while creative mode does not.
+func (e *Engine) UseGoldenDandelionInFront(playerID int32, origin, look Vec3, reach float64) (int32, bool) {
+	if e == nil || !validPlayerKinematics(origin, 0, 0) || !finiteVec3(look) ||
+		math.IsNaN(reach) || math.IsInf(reach, 0) || reach <= 0 {
+		return 0, false
+	}
+	e.mobMu.Lock()
+	defer e.mobMu.Unlock()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil || player.GameMode == 3 {
+		return 0, false
+	}
+	slotIndex := player.Inventory.SelectedHotbar
+	if slotIndex < 0 || slotIndex >= len(player.Inventory.Slots) ||
+		player.Inventory.Slots[slotIndex].ItemID != inventory.ItemGoldenDandelion || player.Inventory.Slots[slotIndex].Count <= 0 {
+		return 0, false
+	}
+	look = look.Normalize()
+	var closest *MobEntity
+	closestDistance := reach
+	for _, mob := range e.Mobs {
+		if !validMobState(mob) || mob.Dimension != e.CurrentDimension || !mob.IsBaby || !mobCanAge(mob.Type) {
+			continue
+		}
+		center := mob.Position.Add(Vec3{Y: 0.35})
+		toMob := center.Sub(origin)
+		distance := toMob.Length()
+		if distance > reach || distance <= 1e-9 {
+			continue
+		}
+		direction := toMob.Normalize()
+		if direction.X*look.X+direction.Y*look.Y+direction.Z*look.Z < 0.8 {
+			continue
+		}
+		if distance < closestDistance {
+			closest, closestDistance = mob, distance
+		}
+	}
+	if closest == nil {
+		return 0, false
+	}
+	closest.AgeLocked = !closest.AgeLocked
+	closest.AgeTicks = -24000
+	e.markMobChunkDirtyLocked(closest.Dimension, closest.Position)
+	if player.GameMode != 1 {
+		_ = player.Inventory.RemoveItem(slotIndex, 1)
+	}
+	return closest.ID, true
 }
 
 func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float32) (int32, bool, bool, Vec3, MobType) {

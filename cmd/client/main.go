@@ -4411,6 +4411,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	// 2. Block Placement or Interactive Block Clicking (when Right Click is held)
 	if isRightDown {
 		if c.placeCooldown <= 0 {
+			if c.useGoldenDandelionOnMob() {
+				return
+			}
 			// Check if clicking on Crafting Table or Furnace
 			if targetLoaded {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
@@ -6133,6 +6136,41 @@ func (c *Client) AttackMob() bool {
 		return true
 	}
 	return false
+}
+
+func (c *Client) useGoldenDandelionOnMob() bool {
+	if c == nil || c.player == nil || c.player.Inventory == nil || c.engine == nil || c.camera == nil ||
+		c.player.Inventory.GetSelectedItem().ItemID != inventory.ItemGoldenDandelion {
+		return false
+	}
+	lx, ly, lz := c.camera.GetLookVector()
+	id, used := c.engine.UseGoldenDandelionInFront(
+		c.player.ID,
+		sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z},
+		sim.Vec3{X: lx, Y: ly, Z: lz},
+		4.5,
+	)
+	if !used {
+		return false
+	}
+	for _, mob := range c.engine.GetMobs() {
+		if mob.ID != id {
+			continue
+		}
+		for i := 0; i < 6; i++ {
+			c.particles = append(c.particles, render.Particle{
+				X:  mob.Position.X + (randFloat()-0.5)*0.35,
+				Y:  mob.Position.Y + 0.45 + randFloat()*0.25,
+				Z:  mob.Position.Z + (randFloat()-0.5)*0.35,
+				Vx: (randFloat() - 0.5) * 0.25, Vy: 0.5 + randFloat()*0.35, Vz: (randFloat() - 0.5) * 0.25,
+				Color: 0xFF55DD55, Life: 0.7, MaxLife: 0.7,
+			})
+		}
+		break
+	}
+	sound.PlayHardwareFeedback("minecraft:entity.item.pickup")
+	c.placeCooldown = 0.25
+	return true
 }
 
 func (c *Client) TryQuickCraft(recipeIndex int) bool {
@@ -8099,6 +8137,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				c.swingProgress = 0.0
 			}
 		} else if btn == 2 {
+			if c.useGoldenDandelionOnMob() {
+				return
+			}
 			if c.hasTarget && c.engine != nil {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if targetID == 58 { // Crafting Table

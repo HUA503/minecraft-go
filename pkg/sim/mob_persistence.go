@@ -69,6 +69,16 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 		baby = 1
 	}
 	entity.Put("MinecraftGoMobIsBaby", &nbt.ByteTag{Value: baby})
+	ageTicks := mob.AgeTicks
+	if mob.IsBaby && ageTicks == 0 {
+		ageTicks = -24000
+	}
+	entity.Put("MinecraftGoMobAgeTicks", &nbt.IntTag{Value: ageTicks})
+	locked := int8(0)
+	if mob.AgeLocked {
+		locked = 1
+	}
+	entity.Put("MinecraftGoMobAgeLocked", &nbt.ByteTag{Value: locked})
 	if mob.Type == MobRabbit {
 		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
 	}
@@ -132,6 +142,23 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved mob age state")
 		}
 		mob.IsBaby = babyTag.Value == 1
+		if mob.IsBaby {
+			mob.AgeTicks = -24000 // Older minecraft-go saves stored only the baby flag.
+		}
+	}
+	if rawAge := entity.Get("MinecraftGoMobAgeTicks"); rawAge != nil {
+		ageTag, ok := rawAge.(*nbt.IntTag)
+		if !ok || ageTag == nil || ageTag.Value > 0 || ageTag.Value < -24000 || (!mob.IsBaby && ageTag.Value != 0) {
+			return nil, true, fmt.Errorf("invalid saved mob age timer")
+		}
+		mob.AgeTicks = ageTag.Value
+	}
+	if rawLocked := entity.Get("MinecraftGoMobAgeLocked"); rawLocked != nil {
+		lockedTag, ok := rawLocked.(*nbt.ByteTag)
+		if !ok || lockedTag == nil || (lockedTag.Value != 0 && lockedTag.Value != 1) || (lockedTag.Value == 1 && !mob.IsBaby) {
+			return nil, true, fmt.Errorf("invalid saved mob age lock")
+		}
+		mob.AgeLocked = lockedTag.Value == 1
 	}
 	if kind == MobRabbit {
 		variant, ok := entity.Get("MinecraftGoRabbitVariant").(*nbt.ByteTag)

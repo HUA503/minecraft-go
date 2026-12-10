@@ -33,6 +33,7 @@ func (e *Engine) randomTickTurtleEggLocked(pos world.BlockPos) bool {
 			})
 			if turtle != nil {
 				turtle.IsBaby = true
+				turtle.AgeTicks = -24000
 			}
 		}
 		return true

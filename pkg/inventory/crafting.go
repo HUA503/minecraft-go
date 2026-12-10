@@ -24,6 +24,17 @@ func NewCraftingManager() *CraftingManager {
 }
 
 func (cm *CraftingManager) registerDefaults() {
+	// Eight gold nuggets surrounding a dandelion make one golden dandelion.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemGoldNugget, ItemGoldNugget, ItemGoldNugget,
+			ItemGoldNugget, ItemDandelion, ItemGoldNugget,
+			ItemGoldNugget, ItemGoldNugget, ItemGoldNugget,
+		},
+		Output: ItemStack{ItemID: ItemGoldenDandelion, Count: 1},
+	})
+
 	// Item frames use eight sticks around leather; glow item frames combine a
 	// normal frame with a glow ink sac in any two-slot arrangement.
 	cm.Recipes = append(cm.Recipes,

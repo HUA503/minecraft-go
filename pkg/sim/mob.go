@@ -104,6 +104,8 @@ type MobEntity struct {
 	TeleportTimer     int       // Enderman teleport cooldown
 	WitherEffectTicks int       // Remaining ticks for wither-rose contact damage
 	IsBaby            bool
+	AgeTicks          int32 // Negative ticks remaining before an ageable baby becomes an adult
+	AgeLocked         bool  // Golden dandelion prevents AgeTicks from advancing
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -184,6 +186,15 @@ func horizontalDirection(dx, dz float64) (float64, float64) {
 func (m *MobEntity) TickMob(engine *Engine) {
 	if !m.IsAlive {
 		return
+	}
+	if m.IsBaby && mobCanAge(m.Type) && !m.AgeLocked {
+		if m.AgeTicks < 0 {
+			m.AgeTicks++
+		}
+		if m.AgeTicks >= 0 {
+			m.AgeTicks = 0
+			m.IsBaby = false
+		}
 	}
 
 	if m.AttackCooldown > 0 {
@@ -329,6 +340,15 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	}
 	m.Velocity.X *= 0.546 // Air / ground drag
 	m.Velocity.Z *= 0.546
+}
+
+func mobCanAge(mobType MobType) bool {
+	switch mobType {
+	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
+		return true
+	default:
+		return false
+	}
 }
 
 func mobTouchesWitherRose(engine *Engine, mob *MobEntity) bool {
