@@ -77,6 +77,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 					e.randomTickNetherVineLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
 				}
+				if inventory.IsCaveVines(blockID) {
+					e.randomTickCaveVinesLocked(world.BlockPos{X: x, Y: y, Z: z})
+					continue
+				}
 				if inventory.IsBambooBlock(blockID) {
 					e.randomTickBambooLocked(world.BlockPos{X: x, Y: y, Z: z})
 					continue
@@ -366,6 +370,34 @@ func (e *Engine) randomTickNetherVineLocked(pos world.BlockPos) bool {
 	}
 	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.NetherVineState(itemID, false))
 	e.setBlockLocked(pos.X, nextY, pos.Z, inventory.NetherVineState(itemID, true))
+	return true
+}
+
+// randomTickCaveVinesLocked extends the cave vine tip down by one block.
+// A newly grown tip may bear glow berries, matching the plant's slow random growth.
+func (e *Engine) randomTickCaveVinesLocked(pos world.BlockPos) bool {
+	head, _, ok := inventory.CaveVinesStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !ok || !head || pos.Y <= world.MinWorldY || e.nextRandomTickValueLocked()%4 != 0 {
+		return false
+	}
+	next := world.BlockPos{X: pos.X, Y: pos.Y - 1, Z: pos.Z}
+	if e.getBlockLocked(next.X, next.Y, next.Z) != inventory.ItemAir || e.World[next.ToChunkPos()] == nil {
+		return false
+	}
+	length := 0
+	for y := pos.Y; y >= world.MinWorldY; y-- {
+		if !inventory.IsCaveVines(e.getBlockLocked(pos.X, y, pos.Z)) {
+			break
+		}
+		length++
+	}
+	if length >= 25 {
+		return false
+	}
+	_, existingBerries, _ := inventory.CaveVinesStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	berries := e.nextRandomTickValueLocked()%4 == 0
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CaveVinesState(false, existingBerries))
+	e.setBlockLocked(next.X, next.Y, next.Z, inventory.CaveVinesState(true, berries))
 	return true
 }
 

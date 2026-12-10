@@ -9,6 +9,13 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if head, berries, ok := CaveVinesStateProperties(state); ok {
+		name := "minecraft:cave_vines_plant"
+		if head {
+			name = "minecraft:cave_vines"
+		}
+		return name, map[string]string{"berries": strconv.FormatBool(berries)}, true
+	}
 	if itemID, facing, upper, waterlogged, ok := SmallDripleafStateProperties(state); ok {
 		facingNames := [...]string{"north", "east", "south", "west"}
 		half := "lower"
@@ -284,6 +291,13 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:cave_vines" || name == "minecraft:cave_vines_plant" {
+		berries, ok := parseRequiredBool(props, "berries")
+		if !ok || !onlyBlockStateProperties(props, "berries") {
+			return 0, false
+		}
+		return CaveVinesState(name == "minecraft:cave_vines", berries), true
+	}
 	if name == "minecraft:big_dripleaf_stem" {
 		facing, facingOK := parseHorizontalFacing(props["facing"])
 		waterlogged, waterOK := parseRequiredBool(props, "waterlogged")

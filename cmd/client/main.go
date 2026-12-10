@@ -4291,6 +4291,27 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 
 	sel := c.player.Inventory.GetSelectedItem()
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
+		inventory.IsCaveVines(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
+		state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		_, hasBerries, _ := inventory.CaveVinesStateProperties(state)
+		changed := false
+		if hasBerries {
+			changed = c.engine.HarvestCaveVineBerries(c.player.ID, c.targetedPos)
+		} else if sel.ItemID == inventory.ItemGlowBerries {
+			changed = c.engine.ApplyGlowBerriesToCaveVine(c.player.ID, c.targetedPos)
+		}
+		if changed {
+			c.RebuildAffectedMeshes(c.targetedPos)
+			updated := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: updated})
+			}
+			sound.PlayHardwareFeedback("minecraft:block.cave_vines.pick_berries")
+			c.placeCooldown = 0.3
+		}
+		return
+	}
 	if sel.ItemID == inventory.ItemCocoaBeans {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 			podPos, placed := c.engine.UseCocoaBeansOnLog(c.player.ID, c.targetedPos, c.targetedFace)

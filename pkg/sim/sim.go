@@ -1896,6 +1896,13 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 			dropItem = e.tallGrassDrop(inventory.BlockItemForState(origBlock), toolID)
 		}
+		if inventory.IsCaveVines(origBlock) {
+			_, hasBerries, _ := inventory.CaveVinesStateProperties(origBlock)
+			dropItem = inventory.ItemAir
+			if hasBerries {
+				dropItem = inventory.ItemGlowBerries
+			}
+		}
 
 		if dropItem != inventory.ItemAir {
 			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
@@ -2220,6 +2227,13 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 		dropItem = e.tallGrassDrop(inventory.BlockItemForState(origBlock), inventory.ItemAir)
 	}
+	if inventory.IsCaveVines(origBlock) {
+		_, hasBerries, _ := inventory.CaveVinesStateProperties(origBlock)
+		dropItem = inventory.ItemAir
+		if hasBerries {
+			dropItem = inventory.ItemGlowBerries
+		}
+	}
 	switch origBlock {
 	case 14, 15, 16, 56, 73, 74, 129:
 		toolID := inventory.ItemAir
@@ -2350,6 +2364,17 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if blockID == inventory.ItemGlowBerries {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y+1, pos.Z)) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CaveVinesState(true, true)) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemGlowBerries)
+		return true
+	}
 	if inventory.IsChorusBlock(blockID) || blockID == inventory.ItemChorusPlant || blockID == inventory.ItemChorusFlower {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
 			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
@@ -3106,6 +3131,30 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		e.furnaces[FurnaceKey{Dimension: e.CurrentDimension, Position: pos}] = inventory.NewFurnaceBlockEntity()
 		e.mu.Unlock()
 	}
+	return true
+}
+
+// HarvestCaveVineBerries collects one glow berry without breaking the vine.
+func (e *Engine) HarvestCaveVineBerries(playerID int32, pos world.BlockPos) bool {
+	state := e.GetBlock(pos.X, pos.Y, pos.Z)
+	head, berries, ok := inventory.CaveVinesStateProperties(state)
+	if !ok || !berries || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CaveVinesState(head, false)) {
+		return false
+	}
+	e.mu.Lock()
+	e.giveItemOrDropLocked(playerID, inventory.ItemGlowBerries, 1, pos)
+	e.mu.Unlock()
+	return true
+}
+
+// ApplyGlowBerriesToCaveVine adds berries to an existing unfruited vine.
+func (e *Engine) ApplyGlowBerriesToCaveVine(playerID int32, pos world.BlockPos) bool {
+	state := e.GetBlock(pos.X, pos.Y, pos.Z)
+	head, berries, ok := inventory.CaveVinesStateProperties(state)
+	if !ok || berries || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CaveVinesState(head, true)) {
+		return false
+	}
+	e.consumePlacedBlockItem(playerID, inventory.ItemGlowBerries)
 	return true
 }
 

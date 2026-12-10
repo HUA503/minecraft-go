@@ -49,7 +49,7 @@ func IsNetherVine(state int32) bool {
 }
 
 func IsClimbableBlock(state int32) bool {
-	return state == 65 || IsVineBlock(state) || IsNetherVine(state)
+	return state == 65 || IsVineBlock(state) || IsNetherVine(state) || IsCaveVines(state)
 }
 
 func IsNetherVineItem(itemID int32) bool {
