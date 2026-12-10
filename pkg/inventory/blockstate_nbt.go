@@ -114,6 +114,14 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("west", boolString(faces&LichenFaceWest != 0))
 		put("east", boolString(faces&LichenFaceEast != 0))
 		put("waterlogged", boolString(waterlogged))
+	} else if faces, waterlogged, exists := SculkVeinStateProperties(state); exists {
+		put("down", boolString(faces&LichenFaceDown != 0))
+		put("up", boolString(faces&LichenFaceUp != 0))
+		put("north", boolString(faces&LichenFaceNorth != 0))
+		put("south", boolString(faces&LichenFaceSouth != 0))
+		put("west", boolString(faces&LichenFaceWest != 0))
+		put("east", boolString(faces&LichenFaceEast != 0))
+		put("waterlogged", boolString(waterlogged))
 	} else if layers, exists := SnowLayerStateProperties(state); exists {
 		put("layers", strconv.Itoa(layers))
 	} else if faces, exists := VineStateProperties(state); exists {
@@ -346,6 +354,23 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		}
 		waterlogged, wetOK := parseBool("waterlogged")
 		return GlowLichenBlockState(faces, waterlogged), valid && wetOK && faces != 0
+	}
+	if itemID == ItemSculkVein {
+		faces := uint8(0)
+		properties := []struct {
+			name string
+			bit  uint8
+		}{{"down", LichenFaceDown}, {"up", LichenFaceUp}, {"north", LichenFaceNorth}, {"south", LichenFaceSouth}, {"west", LichenFaceWest}, {"east", LichenFaceEast}}
+		valid := stateProps("down", "up", "north", "south", "west", "east", "waterlogged")
+		for _, property := range properties {
+			value, valueOK := parseBool(property.name)
+			valid = valid && valueOK
+			if value {
+				faces |= property.bit
+			}
+		}
+		waterlogged, wetOK := parseBool("waterlogged")
+		return SculkVeinBlockState(faces, waterlogged), valid && wetOK && faces != 0
 	}
 	if itemID == ItemSnowLayer {
 		layers, valid := parseInt("layers", 1)

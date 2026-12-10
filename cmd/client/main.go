@@ -3792,6 +3792,11 @@ func (c *Client) PlaceBlockInFront() bool {
 			placedBlockID = inventory.GlowLichenBlockState(face, false)
 		}
 	}
+	if selected.ItemID == inventory.ItemSculkVein {
+		if face, valid := inventory.SculkVeinPlacementFace(res.FaceX, res.FaceY, res.FaceZ); valid {
+			placedBlockID = inventory.SculkVeinBlockState(face, false)
+		}
+	}
 	if selected.ItemID == inventory.ItemSnowLayer {
 		placedBlockID = inventory.SnowLayerBlockState(1)
 		if inventory.IsSnowLayerBlock(hitBlockID) && res.FaceY > 0 {

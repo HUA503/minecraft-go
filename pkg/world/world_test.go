@@ -1213,6 +1213,46 @@ func TestPointedDripstoneStatesSurviveRegionSaveAndReload(t *testing.T) {
 	}
 }
 
+func TestSculkVeinStatesSurviveRegionSaveAndReload(t *testing.T) {
+	dir := t.TempDir()
+	manager, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatalf("create save manager: %v", err)
+	}
+	chunk := NewChunk(ChunkPos{})
+	expected := []struct {
+		pos   [3]int32
+		state int32
+	}{
+		{[3]int32{2, 64, 3}, inventory.SculkVeinBlockState(inventory.LichenFaceUp, false)},
+		{[3]int32{4, 64, 5}, inventory.SculkVeinBlockState(inventory.LichenFaceDown|inventory.LichenFaceNorth|inventory.LichenFaceEast, true)},
+	}
+	for _, entry := range expected {
+		chunk.SetBlock(entry.pos[0], entry.pos[1], entry.pos[2], entry.state)
+	}
+	if err := manager.SaveChunk(chunk); err != nil {
+		t.Fatalf("save chunk: %v", err)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatalf("close initial save manager: %v", err)
+	}
+
+	reopened, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatalf("reopen save manager: %v", err)
+	}
+	defer reopened.Close()
+	loaded, err := reopened.LoadChunk(ChunkPos{})
+	if err != nil {
+		t.Fatalf("reload chunk: %v", err)
+	}
+	for _, entry := range expected {
+		if got := loaded.GetBlock(entry.pos[0], entry.pos[1], entry.pos[2]); got != entry.state {
+			t.Errorf("sculk vein at %v reloaded as %d, want %d", entry.pos, got, entry.state)
+		}
+	}
+}
+
 func TestRegionInPlaceOverwriteNoBloat(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "region_bloat_test")
 	if err != nil {

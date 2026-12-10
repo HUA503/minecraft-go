@@ -181,6 +181,9 @@ func IsSolidBlock(blockID int32) bool {
 	if inventory.IsGlowLichenBlock(blockID) {
 		return false
 	}
+	if inventory.IsSculkVeinBlock(blockID) {
+		return false
+	}
 	if inventory.IsVineBlock(blockID) {
 		return false
 	}
