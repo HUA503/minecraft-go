@@ -1735,6 +1735,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
 	e.removeUnsupportedNetherVines(pos)
+	e.removeUnsupportedCaveVines(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(lantern, 1, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -2071,6 +2072,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	e.removeUnsupportedSnowLayer(pos)
 	e.removeUnsupportedVine(pos)
 	e.removeUnsupportedNetherVines(pos)
+	e.removeUnsupportedCaveVines(pos)
 	if lantern := e.removeUnsupportedLantern(pos); lantern != 0 {
 		e.mu.Lock()
 		e.giveItemOrDropLocked(playerID, lantern, 1, pos)
@@ -2313,6 +2315,21 @@ func (e *Engine) removeUnsupportedNetherVines(support world.BlockPos) {
 			}
 			_ = e.SetBlockChecked(support.X, y, support.Z, inventory.ItemAir)
 		}
+	}
+}
+
+// removeUnsupportedCaveVines clears the hanging stalk below a segment or a
+// removed ceiling block. Cave vines have no support property on each segment,
+// so the chain must be removed when its attachment point disappears.
+func (e *Engine) removeUnsupportedCaveVines(support world.BlockPos) {
+	if support.Y <= world.MinWorldY || IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+		return
+	}
+	for y := support.Y - 1; y >= world.MinWorldY; y-- {
+		if !inventory.IsCaveVines(e.GetBlock(support.X, y, support.Z)) {
+			return
+		}
+		_ = e.SetBlockChecked(support.X, y, support.Z, inventory.ItemAir)
 	}
 }
 

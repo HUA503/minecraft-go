@@ -93,3 +93,20 @@ func TestBreakingCaveVinesDropsOnlyAttachedBerries(t *testing.T) {
 		t.Fatalf("fruiting vine drop = %+v, want one glow berry", got)
 	}
 }
+
+func TestBreakingCaveVineCeilingClearsUnsupportedStalk(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{X: 0, Z: 0})
+	chunk.SetBlock(8, 70, 8, inventory.ItemStone)
+	chunk.SetBlock(8, 69, 8, inventory.CaveVinesState(true, false))
+	chunk.SetBlock(8, 68, 8, inventory.CaveVinesState(false, true))
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	player := engine.AddPlayer("tester", [16]byte{}, Vec3{X: 8.5, Y: 66, Z: 8.5})
+
+	engine.BreakBlock(player.ID, world.BlockPos{X: 8, Y: 70, Z: 8})
+	for _, y := range []int32{69, 68} {
+		if got := engine.GetBlock(8, y, 8); got != inventory.ItemAir {
+			t.Errorf("unsupported vine at y=%d remains as state %d", y, got)
+		}
+	}
+}
