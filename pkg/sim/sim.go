@@ -4833,7 +4833,11 @@ func (e *Engine) RestoreFurnaces(saved []world.SavedFurnace) error {
 func (e *Engine) tickNaturalMobSpawningLocked() {
 	// 1. Despawn distant mobs (> 128 blocks from all alive players)
 	for id, m := range e.Mobs {
-		if m != nil && m.Dimension != e.CurrentDimension {
+		if m == nil {
+			delete(e.Mobs, id)
+			continue
+		}
+		if m.Dimension != e.CurrentDimension {
 			continue
 		}
 		if !m.IsAlive {
@@ -4859,7 +4863,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 	passiveCount := 0
 	ambientCount := 0
 	for _, m := range e.Mobs {
-		if !m.IsAlive || m.Dimension != e.CurrentDimension {
+		if m == nil || !m.IsAlive || m.Dimension != e.CurrentDimension {
 			continue
 		}
 		switch m.Type {

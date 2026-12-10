@@ -245,6 +245,17 @@ func TestGetMobsAndTickIgnoreCorruptedMobStates(t *testing.T) {
 	}
 }
 
+func TestNaturalMobSpawningDropsNilEntriesWithoutPanicking(t *testing.T) {
+	engine := NewEngine()
+	engine.Mobs[42] = nil
+	engine.mu.Lock()
+	engine.tickNaturalMobSpawningLocked()
+	engine.mu.Unlock()
+	if _, exists := engine.Mobs[42]; exists {
+		t.Fatal("natural mob spawning left a nil map entry behind")
+	}
+}
+
 func TestHostileMobAIHandlesExactPlayerOverlap(t *testing.T) {
 	position := Vec3{X: 0.5, Y: 64, Z: 0.5}
 	for _, mobType := range []MobType{MobZombie, MobSkeleton, MobCreeper, MobEnderman, MobSpider} {
