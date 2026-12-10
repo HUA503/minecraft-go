@@ -7100,31 +7100,33 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 	watchdogStopped := make(chan struct{})
 	go func() {
 		defer close(watchdogStopped)
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-watchdogDone:
-				return
-			case <-ticker.C:
-				lastProgress := time.Unix(0, loopHeartbeat.Load())
-				stalledFor := time.Since(lastProgress)
-				// Capture a stack before Windows' longer AppHang detection window
-				// can terminate the process without leaving useful diagnostics.
-				if stalledFor < 3*time.Second {
-					hangReported.Store(false)
-					continue
+		_ = runClientTaskWithPanicLog("UI stall watchdog", func() {
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-watchdogDone:
+					return
+				case <-ticker.C:
+					lastProgress := time.Unix(0, loopHeartbeat.Load())
+					stalledFor := time.Since(lastProgress)
+					// Capture a stack before Windows' longer AppHang detection window
+					// can terminate the process without leaving useful diagnostics.
+					if stalledFor < 3*time.Second {
+						hangReported.Store(false)
+						continue
+					}
+					if !hangReported.CompareAndSwap(false, true) {
+						continue
+					}
+					stacks := make([]byte, 1<<20)
+					n := runtime.Stack(stacks, true)
+					msg := fmt.Sprintf("CLIENT UI STALL: no main-loop progress for %s\n\nGoroutine stacks:\n%s", stalledFor.Round(time.Second), stacks[:n])
+					log.Print(msg)
+					writeCrashLog(msg)
 				}
-				if !hangReported.CompareAndSwap(false, true) {
-					continue
-				}
-				stacks := make([]byte, 1<<20)
-				n := runtime.Stack(stacks, true)
-				msg := fmt.Sprintf("CLIENT UI STALL: no main-loop progress for %s\n\nGoroutine stacks:\n%s", stalledFor.Round(time.Second), stacks[:n])
-				log.Print(msg)
-				writeCrashLog(msg)
 			}
-		}
+		})
 	}()
 	// Stop and join the monitor before destroying the window or performing the
 	// potentially slow final save. Otherwise a normal multi-second flush can be
