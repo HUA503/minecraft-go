@@ -2272,16 +2272,59 @@ func (c *Client) enqueueMeshJobs(jobs []sectionMeshJob) {
 		return
 	}
 	for _, job := range jobs {
-		if _, exists := c.meshJobsPending[job.key]; !exists && len(c.meshJobsPending) >= 128 {
-			continue
-		}
-		c.meshJobsPending[job.key] = job
+		queuePrioritizedSectionMeshJob(c.meshJobsPending, job, maxPendingSectionMeshJobs)
 	}
 	c.meshJobsMu.Unlock()
 	select {
 	case c.meshJobsWake <- struct{}{}:
 	default:
 	}
+}
+
+const maxPendingSectionMeshJobs = 128
+
+// queuePrioritizedSectionMeshJob keeps the bounded queue biased toward sections
+// nearest the camera. A full queue must not let distant stale work exclude a
+// newly invalidated section beside the player.
+func queuePrioritizedSectionMeshJob(pending map[[3]int32]sectionMeshJob, job sectionMeshJob, limit int) bool {
+	if pending == nil || limit <= 0 {
+		return false
+	}
+	if _, exists := pending[job.key]; exists {
+		pending[job.key] = job
+		return true
+	}
+	if len(pending) < limit {
+		pending[job.key] = job
+		return true
+	}
+	var worstKey [3]int32
+	var worst sectionMeshJob
+	first := true
+	for key, queued := range pending {
+		if first || sectionMeshJobLess(worst, queued) {
+			worstKey, worst, first = key, queued, false
+		}
+	}
+	if first || !sectionMeshJobLess(job, worst) {
+		return false
+	}
+	delete(pending, worstKey)
+	pending[job.key] = job
+	return true
+}
+
+func sectionMeshJobLess(a, b sectionMeshJob) bool {
+	if a.priority != b.priority {
+		return a.priority < b.priority
+	}
+	if a.key[1] != b.key[1] {
+		return a.key[1] < b.key[1]
+	}
+	if a.key[2] != b.key[2] {
+		return a.key[2] < b.key[2]
+	}
+	return a.key[0] < b.key[0]
 }
 
 func (c *Client) meshUpdateLoop() {
