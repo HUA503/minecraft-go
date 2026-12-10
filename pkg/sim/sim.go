@@ -909,6 +909,15 @@ func (e *Engine) SetStorage(s *world.SaveManager) error {
 
 // SaveAll flushes all dirty loaded chunks across all dimensions to storage.
 func (e *Engine) SaveAll() error {
+	return e.saveAllWithChunkWriter(func(storage *world.SaveManager, snapshot *world.Chunk) error {
+		return storage.SaveChunk(snapshot)
+	})
+}
+
+// saveAllWithChunkWriter keeps storage I/O injectable for lock-contract tests.
+// The writer receives a detached snapshot and therefore must never require the
+// live world or mob locks to stay held.
+func (e *Engine) saveAllWithChunkWriter(writeChunk func(*world.SaveManager, *world.Chunk) error) error {
 	e.saveMu.Lock()
 	defer e.saveMu.Unlock()
 	if e.tickFailed.Load() {
@@ -1006,8 +1015,11 @@ func (e *Engine) SaveAll() error {
 			continue
 		}
 		e.mu.RUnlock()
-		if err := item.storage.SaveChunk(snapshot); err != nil {
-			e.mobMu.Unlock()
+		// Tick holds mobMu while mutating entities and blocks. The chunk and its
+		// block-entity snapshots are detached now, so release the simulation lock
+		// before touching disk; otherwise slow region writes stall the client loop.
+		e.mobMu.Unlock()
+		if err := writeChunk(item.storage, snapshot); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -1019,7 +1031,6 @@ func (e *Engine) SaveAll() error {
 			item.live.IsDirty = false
 		}
 		e.mu.Unlock()
-		e.mobMu.Unlock()
 	}
 	return firstErr
 }
