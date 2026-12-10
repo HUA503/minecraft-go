@@ -39,6 +39,46 @@ func TestSculkCatalystCanBeAboveDeathPosition(t *testing.T) {
 	}
 }
 
+func TestDaylightBurningMobDeathTriggersSculkCatalyst(t *testing.T) {
+	engine := NewEngine()
+	engine.SetBlock(0, 64, 0, inventory.ItemSculkCatalyst)
+	engine.SetBlock(3, 63, 0, inventory.ItemStone)
+	mob := engine.SpawnMob(MobZombie, Vec3{X: 3.5, Y: 64, Z: 0.5})
+	if mob == nil {
+		t.Fatal("failed to spawn test zombie")
+	}
+	mob.Health = 1
+	engine.WorldTime = 1000
+	engine.TickCount = 20
+	mob.TickMob(engine)
+	if mob.IsAlive {
+		t.Fatal("daylight burning did not kill low-health zombie")
+	}
+	if got := engine.GetBlock(3, 63, 0); got != inventory.ItemSculk {
+		t.Fatalf("daylight death left support block %d, want sculk", got)
+	}
+}
+
+func TestTridentKillTriggersSculkCatalyst(t *testing.T) {
+	engine := NewEngine()
+	engine.SetWorldTime(18000)
+	engine.SetBlock(0, 64, 3, inventory.ItemSculkCatalyst)
+	engine.SetBlock(0, 63, 3, inventory.ItemStone)
+	mob := engine.SpawnMob(MobZombie, Vec3{Y: 64, Z: 3})
+	if mob == nil {
+		t.Fatal("failed to spawn test zombie")
+	}
+	mob.Health = 8
+	engine.SpawnTridentProjectile(1, inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, Vec3{Y: 65}, Vec3{Z: 3}, false)
+	engine.Tick()
+	if mob.IsAlive {
+		t.Fatal("trident did not kill low-health zombie")
+	}
+	if got := engine.GetBlock(0, 63, 3); got != inventory.ItemSculk {
+		t.Fatalf("trident death left support block %d, want sculk", got)
+	}
+}
+
 func TestSculkCatalystConvertsSurfaceBlocksUpToMobExperienceReward(t *testing.T) {
 	engine := NewEngine()
 	engine.SetBlock(0, 64, 0, inventory.ItemSculkCatalyst)

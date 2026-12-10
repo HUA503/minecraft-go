@@ -549,6 +549,7 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 					}
 				}
 			}
+			engine.applyMobDeathWorldEffects(m)
 		}
 	}
 }

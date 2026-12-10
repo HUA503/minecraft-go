@@ -541,7 +541,15 @@ func (e *Engine) mobDeathDropsLocked(mob *MobEntity) []inventory.ItemStack {
 func (e *Engine) mobDeathDrops(mob *MobEntity) []inventory.ItemStack {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.mobDeathDropsLocked(mob)
+	return e.resolveMobDeathLocked(mob)
+}
+
+// applyMobDeathWorldEffects applies death-triggered effects for deaths that
+// intentionally do not produce ordinary loot, such as a creeper's own fuse.
+func (e *Engine) applyMobDeathWorldEffects(mob *MobEntity) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.sculkCatalystBloomLocked(mob)
 }
 
 // resolveMobDeathLocked collects ordinary drops and applies death-triggered
