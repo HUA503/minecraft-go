@@ -91,6 +91,9 @@ const (
 	ItemSnowBricks            int32 = 16605
 	ItemPolishedCalcite       int32 = 16606
 	ItemPolishedCalciteBricks int32 = 16607
+	ItemFrogspawn             int32 = 16619
+	ItemSnifferEgg            int32 = 16620
+	ItemDriedGhast            int32 = 16621
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
 	ItemWeepingVines          int32 = 16528
@@ -330,6 +333,28 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 0.5, DropsNothing: true,
 	})
 	extendedBlockDisplayNames["minecraft:turtle_egg"] = "海龟蛋"
+	definitions = append(definitions,
+		ExtendedBlockDefinition{
+			RuntimeID: ItemFrogspawn, Name: "minecraft:frogspawn",
+			TextureTop: "frogspawn", TextureBottom: "frogspawn", TextureSide: "frogspawn", TextureItem: "frogspawn",
+			Category: CreativeNatural, Hardness: 0, DropsNothing: true,
+		},
+		ExtendedBlockDefinition{
+			RuntimeID: ItemSnifferEgg, Name: "minecraft:sniffer_egg",
+			TextureTop: "sniffer_egg_not_cracked_top", TextureBottom: "sniffer_egg_not_cracked_bottom",
+			TextureSide: "sniffer_egg_not_cracked_north", TextureItem: "sniffer_egg",
+			Category: CreativeNatural, Hardness: 0.5, DropsNothing: true,
+		},
+		ExtendedBlockDefinition{
+			RuntimeID: ItemDriedGhast, Name: "minecraft:dried_ghast",
+			TextureTop: "dried_ghast_hydration_0_top", TextureBottom: "dried_ghast_hydration_0_bottom",
+			TextureSide: "dried_ghast_hydration_0_north", TextureItem: "dried_ghast_hydration_0_north",
+			Category: CreativeNatural, Hardness: 0.2, DropRuntimeID: ItemDriedGhast,
+		},
+	)
+	extendedBlockDisplayNames["minecraft:frogspawn"] = "蛙卵"
+	extendedBlockDisplayNames["minecraft:sniffer_egg"] = "嗅探兽蛋"
+	extendedBlockDisplayNames["minecraft:dried_ghast"] = "干恶魂"
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemSuspiciousSand, Name: "minecraft:suspicious_sand",
 		TextureTop: "suspicious_sand_0", TextureBottom: "sandstone_bottom", TextureSide: "suspicious_sand_0", TextureItem: "suspicious_sand_0",

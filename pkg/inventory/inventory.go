@@ -198,6 +198,9 @@ func IsPlaceableBlock(itemID int32) bool {
 
 // IsReplaceableBlock reports whether a block can be replaced by placing another block into its space.
 func IsReplaceableBlock(blockID int32) bool {
+	if blockID == ItemFrogspawn {
+		return false
+	}
 	if _, ok := ChorusFlowerAge(blockID); ok {
 		return true
 	}
@@ -645,6 +648,9 @@ func (inv *PlayerInventory) SwapSelectedWithOffhand() bool {
 
 // GetMaxStackSize returns the canonical maximum stack size for the given item.
 func GetMaxStackSize(itemID int32) int {
+	if itemID == ItemSnifferEgg {
+		return 1
+	}
 	if itemID == ItemTurtleEgg {
 		return 16
 	}

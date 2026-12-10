@@ -4114,7 +4114,7 @@ func (c *Client) PlaceBlockInFront() bool {
 
 	getTargetBlock := func(x, y, z int32) int32 {
 		b := c.engine.GetBlockIfLoaded(x, y, z)
-		if _, _, isFluid := inventory.FluidStateProperties(b); isFluid {
+		if _, _, isFluid := inventory.FluidStateProperties(b); isFluid && selected.ItemID != inventory.ItemFrogspawn {
 			return 0
 		}
 		return b
@@ -4142,6 +4142,10 @@ func (c *Client) PlaceBlockInFront() bool {
 	mergeSlab := false
 	stackCandle := false
 	stackSnow := false
+	placeFrogspawn := selected.ItemID == inventory.ItemFrogspawn
+	if placeFrogspawn && (res.FaceY != 1 || !inventory.IsWaterBlock(hitBlockID)) {
+		return false
+	}
 	if itemID, count, _, isCandle := inventory.CandleStateProperties(hitBlockID); isCandle && itemID == selected.ItemID && count < 4 {
 		targetPos = world.BlockPos{X: res.BlockX, Y: res.BlockY, Z: res.BlockZ}
 		stackCandle = true
@@ -4215,7 +4219,10 @@ func (c *Client) PlaceBlockInFront() bool {
 	if shelfState, isShelfMushroom := inventory.ShelfMushroomPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ); isShelfMushroom {
 		placedBlockID = shelfState
 	}
-	if stackCandle {
+	if placeFrogspawn {
+		// Frogspawn occupies the air block immediately above the targeted water surface.
+		targetPos = world.BlockPos{X: res.BlockX, Y: res.BlockY + 1, Z: res.BlockZ}
+	} else if stackCandle {
 		// The engine adds one matching candle to the clicked cluster.
 	} else if stackSnow {
 		// The engine adds one snow layer to the clicked top surface.

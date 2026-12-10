@@ -198,6 +198,12 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if blockID == ItemFrogspawn {
+		return []BlockBox{{MinY: 0, MaxX: 1, MaxY: 2.0 / 16, MaxZ: 1}}, true
+	}
+	if blockID == ItemSnifferEgg {
+		return []BlockBox{{MinX: 1.0 / 16, MinY: 0, MinZ: 1.0 / 16, MaxX: 15.0 / 16, MaxY: 12.0 / 16, MaxZ: 15.0 / 16}}, true
+	}
 	if _, _, ok := BigDripleafStemStateProperties(blockID); ok {
 		return nil, true
 	}

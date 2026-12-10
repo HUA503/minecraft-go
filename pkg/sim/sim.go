@@ -2394,6 +2394,28 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if blockID == inventory.ItemRedstoneTorch {
 		blockID = 76 // Store the vanilla lit block state; inventory retains its item runtime ID.
 	}
+	if blockID == inventory.ItemFrogspawn {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) ||
+			!inventory.IsWaterBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemFrogspawn) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemFrogspawn)
+		return true
+	}
+	if blockID == inventory.ItemSnifferEgg {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: inventory.ItemSnifferEgg}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemSnifferEgg) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemSnifferEgg)
+		return true
+	}
 	if blockID == inventory.ItemGlowBerries {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
 			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y+1, pos.Z)) {
