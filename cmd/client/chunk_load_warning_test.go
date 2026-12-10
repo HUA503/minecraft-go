@@ -6,12 +6,12 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/render"
 )
 
-func TestChunkLoadFailureWarningIsVisibleDuringGameplay(t *testing.T) {
+func TestChunkStreamFailureWarningIsVisibleDuringGameplay(t *testing.T) {
 	client := &Client{
 		framebuf:    render.NewFramebuffer(640, 120),
 		screenState: ScreenPlaying,
 	}
-	client.chunkLoadFailed.Store(true)
+	client.chunkStreamFailed.Store(true)
 	client.drawStatusWarnings()
 
 	for y := 0; y < 60; y++ {
@@ -21,15 +21,15 @@ func TestChunkLoadFailureWarningIsVisibleDuringGameplay(t *testing.T) {
 			}
 		}
 	}
-	t.Fatal("unreadable chunk warning did not draw its red foreground text")
+	t.Fatal("chunk stream warning did not draw its red foreground text")
 }
 
-func TestChunkLoadFailureWarningDoesNotDrawOnTitleScreen(t *testing.T) {
+func TestChunkStreamFailureWarningDoesNotDrawOnTitleScreen(t *testing.T) {
 	client := &Client{
 		framebuf:    render.NewFramebuffer(640, 120),
 		screenState: ScreenTitle,
 	}
-	client.chunkLoadFailed.Store(true)
+	client.chunkStreamFailed.Store(true)
 	client.drawStatusWarnings()
 	for _, pixel := range client.framebuf.Color {
 		if pixel != 0 {

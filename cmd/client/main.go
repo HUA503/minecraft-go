@@ -147,7 +147,7 @@ type Client struct {
 	quitSaveFailed           atomic.Bool
 	autosaveFailed           atomic.Bool
 	simulationTickFailed     atomic.Bool
-	chunkLoadFailed          atomic.Bool
+	chunkStreamFailed        atomic.Bool
 	quitSaveDone             chan struct{}
 	worldStarting            atomic.Bool
 	worldStartFailed         atomic.Bool
@@ -1814,6 +1814,7 @@ func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 			msg := fmt.Sprintf("CLIENT CHUNK STREAM PANIC at %v (dimension %d): %v\n\nStack:\n%s", job.pos, job.dimension, recovered, stack)
 			log.Print(msg)
 			writeCrashLog(msg)
+			c.chunkStreamFailed.Store(true)
 		}
 	}()
 	if job.engine == nil {
@@ -1846,7 +1847,7 @@ func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 		msg := fmt.Sprintf("CHUNK DATA LOAD FAILED at %v (dimension %d); original region data was preserved: %v", job.pos, job.dimension, loadErr)
 		log.Printf("[Client] %s", msg)
 		writeCrashLog(msg)
-		c.chunkLoadFailed.Store(true)
+		c.chunkStreamFailed.Store(true)
 		return
 	}
 	if !c.meshGenerationIs(job.generation) || !c.chunkWithinCurrentRadius(job.pos, 1) {
@@ -1864,6 +1865,7 @@ func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 		chunk = generateChunkSafely(job.generator, job.pos)
 		if chunk == nil {
 			c.suppressChunkStreamRetry(job)
+			c.chunkStreamFailed.Store(true)
 			return
 		}
 		if !c.meshGenerationIs(job.generation) || !c.chunkWithinCurrentRadius(job.pos, 1) {
@@ -2397,7 +2399,7 @@ func (c *Client) resetMeshCache(resetLoadedChunks bool) {
 	c.meshRevisions = make(map[[3]int32]uint64)
 	if resetLoadedChunks {
 		c.loadedChunks = make(map[world.ChunkPos]bool)
-		c.chunkLoadFailed.Store(false)
+		c.chunkStreamFailed.Store(false)
 	}
 	c.meshMu.Unlock()
 	c.streamJobsMu.Lock()
@@ -2416,7 +2418,7 @@ func (c *Client) RebuildMeshes() {
 }
 
 func (c *Client) Connect() error {
-	c.chunkLoadFailed.Store(false)
+	c.chunkStreamFailed.Store(false)
 	var err error
 	c.conn, err = net.DialTimeout("tcp", c.serverAddr, 5*time.Second)
 	if err != nil {
@@ -4474,8 +4476,8 @@ func (c *Client) drawStatusWarnings() {
 		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, warningY, msg, 0xFFFF7777, 1)
 		warningY += 10
 	}
-	if c.chunkLoadFailed.Load() && c.screenState == ScreenPlaying {
-		msg := "区块数据读取失败，原存档已保留，详情见 crash.log"
+	if c.chunkStreamFailed.Load() && c.screenState == ScreenPlaying {
+		msg := "区块处理异常，详情见 crash.log"
 		textWidth := render.MeasureText5x7(msg, 1)
 		c.framebuf.DrawText5x7((c.framebuf.Width-textWidth)/2, warningY, msg, 0xFFFF7777, 1)
 		warningY += 10
