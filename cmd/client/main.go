@@ -937,10 +937,8 @@ func (c *Client) beginSingleplayerWorldStart(worldDirName string, isNew bool, ne
 							log.Printf("[Client] Cleanup after world-start panic also failed: %v", cleanupPanic)
 						}
 					}()
-					if c.engine != nil {
-						if err := c.SaveAndQuitToTitle(); err != nil {
-							log.Printf("[Client] Cleanup after world-start panic had save errors: %v", err)
-						}
+					if err := c.discardFailedWorldStart(); err != nil {
+						log.Printf("[Client] Cleanup after world-start panic had close errors: %v", err)
 					}
 				}()
 			}
@@ -953,6 +951,41 @@ func (c *Client) beginSingleplayerWorldStart(worldDirName string, isNew bool, ne
 			c.worldStartFailed.Store(true)
 		}
 	}()
+}
+
+// discardFailedWorldStart closes a partially initialized world without
+// writing its in-memory state. A panic during load/generation can leave player,
+// chunk, or metadata state incomplete; saving here could replace a valid save
+// with that partial state.
+func (c *Client) discardFailedWorldStart() error {
+	var closeErrors []error
+	if c.engine != nil {
+		c.resetMeshCache(true)
+		c.waitForChunkStreamIdle()
+		c.engine.Stop()
+		if err := c.engine.CloseStorage(); err != nil {
+			closeErrors = append(closeErrors, fmt.Errorf("close failed-start world storage: %w", err))
+		}
+		c.engine = nil
+	} else if c.saveMgr != nil {
+		if err := c.saveMgr.Close(); err != nil {
+			closeErrors = append(closeErrors, fmt.Errorf("close failed-start save manager: %w", err))
+		}
+	}
+	c.saveMgr = nil
+	c.player = nil
+	c.currentWorldDir = ""
+	c.currentWorldName = ""
+	c.resetMeshCache(true)
+	c.showPauseMenu = false
+	c.showInventoryGUI = false
+	c.isCraftingTableOpen = false
+	c.isFurnaceOpen = false
+	c.screenState = ScreenTitle
+	if len(closeErrors) > 0 {
+		return errors.Join(closeErrors...)
+	}
+	return nil
 }
 
 // RespawnLocalPlayer resurrects the local player at a safe spawn location, resets vital stats, and reloads surrounding chunks.
