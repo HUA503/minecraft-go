@@ -7411,7 +7411,41 @@ func stopClientStallWatchdog(done chan<- struct{}, stopped <-chan struct{}) {
 const (
 	uiStallWatchdogInterval = 250 * time.Millisecond
 	uiStallReportAfter      = 1500 * time.Millisecond
+	uiStallStackInitialSize = 1 << 20
+	uiStallStackMaxSize     = 16 << 20
 )
+
+func captureAllGoroutineStacks() []byte {
+	return captureGoroutineStacks(runtime.Stack, uiStallStackInitialSize, uiStallStackMaxSize)
+}
+
+func captureGoroutineStacks(stack func([]byte, bool) int, initialSize, maxSize int) []byte {
+	if initialSize < 1 {
+		initialSize = 1
+	}
+	if maxSize < initialSize {
+		maxSize = initialSize
+	}
+	for size := initialSize; ; {
+		buffer := make([]byte, size)
+		n := stack(buffer, true)
+		if n < 0 {
+			n = 0
+		} else if n > len(buffer) {
+			n = len(buffer)
+		}
+		if n < len(buffer) {
+			return buffer[:n]
+		}
+		if size == maxSize {
+			return append(buffer[:n], []byte("\n[goroutine stack capture reached its size limit; output may be truncated]\n")...)
+		}
+		size *= 2
+		if size > maxSize {
+			size = maxSize
+		}
+	}
+}
 
 func runClientTaskWithPanicLog(taskName string, task func()) (taskErr error) {
 	defer func() {
@@ -7506,9 +7540,8 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					if !hangReported.CompareAndSwap(false, true) {
 						continue
 					}
-					stacks := make([]byte, 1<<20)
-					n := runtime.Stack(stacks, true)
-					msg := fmt.Sprintf("CLIENT UI STALL: phase=%s; no main-loop progress for %s\n\nGoroutine stacks:\n%s", phase.Load(), stalledFor.Round(time.Second), stacks[:n])
+					stacks := captureAllGoroutineStacks()
+					msg := fmt.Sprintf("CLIENT UI STALL: phase=%s; no main-loop progress for %s\n\nGoroutine stacks:\n%s", phase.Load(), stalledFor.Round(time.Second), stacks)
 					log.Print(msg)
 					writeCrashLog(msg)
 				}
