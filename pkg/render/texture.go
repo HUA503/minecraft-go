@@ -1059,6 +1059,12 @@ func initOfficialBlockTextures() {
 		definition, _ := inventory.ExtendedBlockByID(inventory.ItemComposter)
 		loadBlock(state, inventory.ComposterTopTexture(level), definition.TextureBottom, definition.TextureSide)
 	}
+	for facing := 0; facing < 5; facing++ {
+		for _, enabled := range []bool{false, true} {
+			state := inventory.HopperBlockState(facing, enabled)
+			loadBlock(state, "hopper_top", "hopper_outside", "hopper_outside")
+		}
+	}
 	// The vanilla dried-ghast and sniffer-egg block models have a different
 	// texture on each horizontal face. ExtendedBlockDefinition currently stores
 	// one generic side texture, so install the four directional overrides here.

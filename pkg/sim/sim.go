@@ -2446,6 +2446,21 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		e.consumePlacedBlockItem(playerID, inventory.ItemComposter)
 		return true
 	}
+	if blockID == inventory.ItemHopper || inventory.IsHopperState(blockID) {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		state := blockID
+		if blockID == inventory.ItemHopper {
+			state = inventory.HopperBlockState(inventory.HopperFacingDown, true)
+		}
+		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemHopper)
+		return true
+	}
 	if blockID == inventory.ItemRedstoneTorch {
 		blockID = 76 // Store the vanilla lit block state; inventory retains its item runtime ID.
 	}

@@ -1,0 +1,60 @@
+package inventory
+
+import "testing"
+
+func TestHopperStatesRegistryAndJavaNBT(t *testing.T) {
+	name, ok := ItemRegistryName(ItemHopper)
+	if !ok || name != "minecraft:hopper" || !IsPlaceableBlock(ItemHopper) {
+		t.Fatalf("hopper registry name=%q valid=%v placeable=%v", name, ok, IsPlaceableBlock(ItemHopper))
+	}
+	for facing := HopperFacingDown; facing <= HopperFacingEast; facing++ {
+		for _, enabled := range []bool{false, true} {
+			state := HopperBlockState(facing, enabled)
+			gotFacing, gotEnabled, valid := HopperStateProperties(state)
+			if !valid || gotFacing != facing || gotEnabled != enabled || BlockItemForState(state) != ItemHopper || BlockTextureForState(state) != state {
+				t.Fatalf("state %d decoded to facing=%d enabled=%v valid=%v", state, gotFacing, gotEnabled, valid)
+			}
+			name, props, valid := BlockStateNBT(state)
+			if !valid || name != "minecraft:hopper" || props["facing"] != hopperFacingName(facing) || props["enabled"] != map[bool]string{true: "true", false: "false"}[enabled] {
+				t.Fatalf("state %d NBT=(%q,%v,%v)", state, name, props, valid)
+			}
+			if restored, valid := BlockStateFromNBT(name, props); !valid || restored != state {
+				t.Fatalf("state %d NBT roundtrip=(%d,%v)", state, restored, valid)
+			}
+		}
+	}
+	name, props, valid := BlockStateNBT(ItemHopper)
+	if !valid || name != "minecraft:hopper" || props["facing"] != "down" || props["enabled"] != "true" {
+		t.Fatalf("default hopper NBT=(%q,%v,%v)", name, props, valid)
+	}
+	for _, props := range []map[string]string{
+		{"facing": "up", "enabled": "true"},
+		{"facing": "down", "enabled": "yes"},
+		{"facing": "north", "enabled": "true", "waterlogged": "false"},
+	} {
+		if _, valid := BlockStateFromNBT("minecraft:hopper", props); valid {
+			t.Errorf("accepted invalid hopper properties %v", props)
+		}
+	}
+}
+
+func TestHopperPlacementAndCollisionShape(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		x, y, z int32
+		want    int
+	}{{"top face defaults downward", 0, 1, 0, HopperFacingDown}, {"north face feeds toward block", 0, 0, -1, HopperFacingSouth}, {"south face feeds toward block", 0, 0, 1, HopperFacingNorth}, {"west face feeds toward block", -1, 0, 0, HopperFacingEast}, {"east face feeds toward block", 1, 0, 0, HopperFacingWest}} {
+		t.Run(tc.name, func(t *testing.T) {
+			facing, enabled, ok := HopperStateProperties(HopperPlacementState(tc.x, tc.y, tc.z))
+			if !ok || facing != tc.want || !enabled {
+				t.Fatalf("placement state=(%d,%v,%v), want facing %d enabled", facing, enabled, ok, tc.want)
+			}
+		})
+	}
+	for facing := HopperFacingDown; facing <= HopperFacingEast; facing++ {
+		boxes, ok := BlockCollisionBoxes(HopperBlockState(facing, true))
+		if !ok || len(boxes) != 6 && facing == HopperFacingDown || len(boxes) != 7 && facing != HopperFacingDown {
+			t.Fatalf("facing %d collision boxes=%d valid=%v", facing, len(boxes), ok)
+		}
+	}
+}

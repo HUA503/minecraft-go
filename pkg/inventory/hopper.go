@@ -1,0 +1,97 @@
+package inventory
+
+// Hopper uses five vanilla output directions and the redstone-enabled bit.
+// This project-local range does not overlap the other encoded block states.
+const (
+	HopperStateBase int32 = 60200
+)
+
+const (
+	HopperFacingDown = iota
+	HopperFacingNorth
+	HopperFacingSouth
+	HopperFacingWest
+	HopperFacingEast
+)
+
+func HopperBlockState(facing int, enabled bool) int32 {
+	if facing < HopperFacingDown || facing > HopperFacingEast {
+		return 0
+	}
+	state := HopperStateBase + int32(facing*2)
+	if !enabled {
+		state++
+	}
+	return state
+}
+
+func HopperStateProperties(state int32) (facing int, enabled bool, ok bool) {
+	offset := state - HopperStateBase
+	if offset < 0 || offset >= 10 {
+		return 0, false, false
+	}
+	return int(offset / 2), offset%2 == 0, true
+}
+
+func IsHopperState(state int32) bool {
+	_, _, ok := HopperStateProperties(state)
+	return ok
+}
+
+// HopperPlacementState points a newly placed hopper along the face normal.
+// A top-face click keeps vanilla's default downward output.
+func HopperPlacementState(faceX, faceY, faceZ int32) int32 {
+	facing := HopperFacingDown
+	switch {
+	case faceX < 0:
+		facing = HopperFacingEast
+	case faceX > 0:
+		facing = HopperFacingWest
+	case faceZ < 0:
+		facing = HopperFacingSouth
+	case faceZ > 0:
+		facing = HopperFacingNorth
+	}
+	return HopperBlockState(facing, true)
+}
+
+func hopperFacingName(facing int) string {
+	return [...]string{"down", "north", "south", "west", "east"}[facing]
+}
+
+func parseHopperFacing(value string) (int, bool) {
+	for facing := HopperFacingDown; facing <= HopperFacingEast; facing++ {
+		if value == hopperFacingName(facing) {
+			return facing, true
+		}
+	}
+	return 0, false
+}
+
+// HopperModelBoxes approximate the visible basin, throat, and output spout.
+// The mesher still renders this as a cube; detailed hopper geometry is a later
+// renderer task.
+func HopperModelBoxes(facing int) []BlockBox {
+	const wall = float32(2.0 / 16)
+	// Hollow the basin collision by using four rim walls and a thin floor.
+	boxes := []BlockBox{
+		{MinX: wall, MinY: 10.0 / 16, MinZ: wall, MaxX: 1 - wall, MaxY: 11.0 / 16, MaxZ: 1 - wall},
+		{MinX: 0, MinY: 11.0 / 16, MinZ: 0, MaxX: wall, MaxY: 1, MaxZ: 1},
+		{MinX: 1 - wall, MinY: 11.0 / 16, MinZ: 0, MaxX: 1, MaxY: 1, MaxZ: 1},
+		{MinX: wall, MinY: 11.0 / 16, MinZ: 0, MaxX: 1 - wall, MaxY: 1, MaxZ: wall},
+		{MinX: wall, MinY: 11.0 / 16, MinZ: 1 - wall, MaxX: 1 - wall, MaxY: 1, MaxZ: 1},
+		{MinX: 6.0 / 16, MinY: 0, MinZ: 6.0 / 16, MaxX: 10.0 / 16, MaxY: 10.0 / 16, MaxZ: 10.0 / 16},
+	}
+	const spout = float32(6.0 / 16)
+	switch facing {
+	case HopperFacingNorth:
+		boxes = append(boxes, BlockBox{MinX: 6.0 / 16, MinY: 2.0 / 16, MinZ: 0, MaxX: 10.0 / 16, MaxY: 6.0 / 16, MaxZ: spout})
+	case HopperFacingSouth:
+		boxes = append(boxes, BlockBox{MinX: 6.0 / 16, MinY: 2.0 / 16, MinZ: 1 - spout, MaxX: 10.0 / 16, MaxY: 6.0 / 16, MaxZ: 1})
+	case HopperFacingWest:
+		boxes = append(boxes, BlockBox{MinX: 0, MinY: 2.0 / 16, MinZ: 6.0 / 16, MaxX: spout, MaxY: 6.0 / 16, MaxZ: 10.0 / 16})
+	case HopperFacingEast:
+		boxes = append(boxes, BlockBox{MinX: 1 - spout, MinY: 2.0 / 16, MinZ: 6.0 / 16, MaxX: 1, MaxY: 6.0 / 16, MaxZ: 10.0 / 16})
+	}
+	return boxes
+}

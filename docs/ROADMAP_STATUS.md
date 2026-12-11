@@ -3,6 +3,13 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Latest batch: hopper placement and state foundation
+
+- Added the hopper's five supported output directions (`down`, `north`, `south`, `west`, `east`) and `enabled` property with strict Java block-state NBT conversion. Side-face placement points the outlet back toward the clicked block; top-face placement defaults downward. Survival placement checks solid support, prevents player overlap, and consumes one hopper.
+- Hopper blocks now use bundled vanilla hopper textures and a partial basin/throat/spout mesh with matching basic collision boxes. The mesh and collision profile are approximations; exact vanilla UV mapping and model geometry remain to be validated.
+- Targeted tests passed for inventory state/serialization, supported placement, mesh shape/textures, and client compilation. Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` also passed with temporary config paths. No GUI was opened.
+- Hopper container persistence, GUI, pickup/input/output slot rules, redstone activation, item entity pickup, and transfer scheduling are still missing, so hopper-to-composter automation does not work yet.
+
 ## Earlier batch: frogspawn, sniffer egg, and dried ghast
 
 - Registered all three missing Natural creative entries with bundled official textures and canonical names; the catalog has 1,385 entries and the tracked direct-name audit now has 124 gaps (108 direct names and 16 family selectors), with no missing direct Natural-tab names.

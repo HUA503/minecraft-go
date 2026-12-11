@@ -12,6 +12,12 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if level, ok := ComposterStateProperties(state); ok {
 		return "minecraft:composter", map[string]string{"level": strconv.Itoa(level)}, true
 	}
+	if facing, enabled, ok := HopperStateProperties(state); ok {
+		return "minecraft:hopper", map[string]string{"facing": hopperFacingName(facing), "enabled": strconv.FormatBool(enabled)}, true
+	}
+	if state == ItemHopper {
+		return "minecraft:hopper", map[string]string{"facing": "down", "enabled": "true"}, true
+	}
 	if itemID, facing, lit, ok := FurnaceStateProperties(state); ok {
 		name := "minecraft:furnace"
 		if itemID == ItemSmoker {
@@ -319,6 +325,14 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 			return 0, false
 		}
 		return ComposterBlockState(level), true
+	}
+	if name == "minecraft:hopper" {
+		facing, facingOK := parseHopperFacing(props["facing"])
+		enabled, enabledOK := parseRequiredBool(props, "enabled")
+		if !facingOK || !enabledOK || !onlyBlockStateProperties(props, "facing", "enabled") {
+			return 0, false
+		}
+		return HopperBlockState(facing, enabled), true
 	}
 	if name == "minecraft:furnace" || name == "minecraft:smoker" || name == "minecraft:blast_furnace" {
 		itemID := ItemFurnace

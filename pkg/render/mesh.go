@@ -354,6 +354,13 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addComposterMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
+				if facing, _, isHopper := inventory.HopperStateProperties(blockID); isHopper || blockID == inventory.ItemHopper {
+					if !isHopper {
+						facing = inventory.HopperFacingDown
+					}
+					addHopperMesh(mesh, originX+x, originY+y, originZ+z, blockID, facing, getBlock, isOpaque)
+					continue
+				}
 				if inventory.IsPointedDripstone(blockID) {
 					addPointedDripstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
 					continue
@@ -453,6 +460,10 @@ func addComposterMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int
 		vertex.Y = float32(y) + height
 		vertex.U, vertex.V = localX*.75, localZ*.75
 	}
+}
+
+func addHopperMesh(mesh *Mesh, x, y, z, state int32, facing int, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	addBlockBoxesMesh(mesh, x, y, z, state, inventory.HopperModelBoxes(facing), getBlock, isOpaque)
 }
 
 func addIceCrystalMesh(mesh *Mesh, x, y, z, state int32, facing inventory.AmethystBudFacing) {

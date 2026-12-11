@@ -57,6 +57,7 @@ const (
 	ItemGoldBlock      int32 = 41
 	ItemDiamondBlock   int32 = 57
 	ItemChest          int32 = 54
+	ItemHopper         int32 = 154
 	ItemRawPorkchop    int32 = 319
 	ItemCookedPorkchop int32 = 320
 	ItemRawBeef        int32 = 363
