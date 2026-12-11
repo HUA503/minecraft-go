@@ -92,6 +92,15 @@ It is not a claim of vanilla parity.
 - Furnace state, texture, simulation transition, advancement, and full-package headless checks passed: `go test ./...`, `go build ./...`, and `go vet ./...`.
 - Validation used temporary `APPDATA`/`XDG_CONFIG_HOME`; the GUI was not launched.
 
+## Current batch: campfires and soul campfires
+
+- Added the campfire and soul campfire to Functional creative search with the bundled Mojang item and block textures.
+- Added project-local states for facing, lit, signal-fire, and waterlogged properties, including rejection of the invalid lit+waterlogged combination and Java block-state NBT round trips.
+- Added survival placement with support checks and item consumption, non-full collision bounds, and a log-grate/flame mesh. Flame quads select the correct campfire or soul-fire texture.
+- Headless state, placement, mesh, and bundled asset tests were added. Campfire cooking slots/timers, smoke and light simulation, shovel/water interaction, rain extinguishing, signal-fire propagation above the hay bale, and exact vanilla geometry/UVs remain incomplete; placement currently sets the signal-fire bit only when a hay bale is directly underneath, and the rendering uses a compact grate approximation.
+- Creative catalog size is now 1,388. Audit updated to 120 unmapped Java 26.3 references (104 concrete names and 16 family selectors); this change maps the two Functional campfire entries.
+- GUI was not opened.
+
 ## Remaining work
 
 ### Stability

@@ -262,6 +262,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	}
 	definitions = append(definitions, functionalWorkstationDefinitions()...)
 	definitions = append(definitions, composterBlockDefinition())
+	if campfire, ok := CampfireBlockDefinition(ItemCampfire); ok {
+		definitions = append(definitions, campfire)
+	}
+	if campfire, ok := CampfireBlockDefinition(ItemSoulCampfire); ok {
+		definitions = append(definitions, campfire)
+	}
 	definitions = append(definitions, additionalSpecialCubeDefinitions()...)
 	definitions = append(definitions,
 		ExtendedBlockDefinition{
@@ -1689,6 +1695,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if itemID, _, _, _, _, ok := CampfireStateProperties(blockID); ok {
+		return int32(itemID)
+	}
 	if _, _, ok := HopperStateProperties(blockID); ok {
 		return blockID
 	}

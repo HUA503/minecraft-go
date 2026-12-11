@@ -9,6 +9,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if name, props, ok := CampfireStateNBT(state); ok {
+		return name, props, true
+	}
 	if level, ok := ComposterStateProperties(state); ok {
 		return "minecraft:composter", map[string]string{"level": strconv.Itoa(level)}, true
 	}
@@ -312,6 +315,21 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:campfire" || name == "minecraft:soul_campfire" {
+		facing, facingOK := parseHorizontalFacing(props["facing"])
+		lit, litOK := parseRequiredBool(props, "lit")
+		signal, signalOK := parseRequiredBool(props, "signal_fire")
+		waterlogged, waterOK := parseRequiredBool(props, "waterlogged")
+		if !facingOK || !litOK || !signalOK || !waterOK || !onlyBlockStateProperties(props, "facing", "lit", "signal_fire", "waterlogged") {
+			return 0, false
+		}
+		itemID := ItemCampfire
+		if name == "minecraft:soul_campfire" {
+			itemID = ItemSoulCampfire
+		}
+		state := CampfireBlockState(itemID, facing, lit, signal, waterlogged)
+		return state, state != 0
+	}
 	if name == "minecraft:composter" {
 		level := 0
 		if value, exists := props["level"]; exists {

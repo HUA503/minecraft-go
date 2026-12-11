@@ -985,6 +985,10 @@ func initOfficialBlockTextures() {
 	loadSingle := func(id int32, name string) {
 		loadBlock(id, name, name, name)
 	}
+	loadSingle(inventory.CampfireFireTextureID, "campfire_fire")
+	loadSingle(inventory.SoulCampfireFireTextureID, "soul_campfire_fire")
+	loadSingle(inventory.CampfireUnlitTextureID, "campfire_log")
+	loadSingle(inventory.SoulCampfireUnlitTextureID, "soul_campfire_log_lit")
 
 	loadSingle(1, "stone")
 	loadBlock(2, "grass_block_top", "dirt", "grass_block_side")

@@ -368,6 +368,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addComposterMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
+				if itemID, facing, lit, _, _, isCampfire := inventory.CampfireStateProperties(blockID); isCampfire {
+					addCampfireMesh(mesh, originX+x, originY+y, originZ+z, itemID, facing, lit, getBlock, isOpaque)
+					continue
+				}
 				if facing, _, isHopper := inventory.HopperStateProperties(blockID); isHopper || blockID == inventory.ItemHopper {
 					if !isHopper {
 						facing = inventory.HopperFacingDown
@@ -496,6 +500,31 @@ func addComposterMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int
 
 func addHopperMesh(mesh *Mesh, x, y, z, state int32, facing int, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
 	addBlockBoxesMesh(mesh, x, y, z, state, inventory.HopperModelBoxes(facing), getBlock, isOpaque)
+}
+
+func addCampfireMesh(mesh *Mesh, x, y, z int32, itemID int32, facing int, lit bool, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	// Four short logs arranged as a crossed cooking grate; rotation follows facing.
+	boxes := []inventory.BlockBox{{MinX: .125, MinY: 0, MinZ: .375, MaxX: .875, MaxY: .25, MaxZ: .625}, {MinX: .375, MinY: 0, MinZ: .125, MaxX: .625, MaxY: .25, MaxZ: .875}, {MinX: .25, MinY: .25, MinZ: .25, MaxX: .75, MaxY: .4375, MaxZ: .75}}
+	logTexture := inventory.CampfireUnlitTextureID
+	if itemID == inventory.ItemSoulCampfire {
+		logTexture = inventory.SoulCampfireUnlitTextureID
+	}
+	if lit {
+		if itemID == inventory.ItemSoulCampfire {
+			logTexture = inventory.ItemSoulCampfire
+		} else {
+			logTexture = inventory.ItemCampfire
+		}
+	}
+	addBlockBoxesMesh(mesh, x, y, z, logTexture, boxes, getBlock, isOpaque)
+	if lit {
+		texture := inventory.CampfireFireTextureID
+		if itemID == inventory.ItemSoulCampfire {
+			texture = inventory.SoulCampfireFireTextureID
+		}
+		addCrossedQuads(mesh, x, y, z, texture)
+	}
+	_ = facing // The grate is rotationally symmetric in this low-poly representation.
 }
 
 func addIceCrystalMesh(mesh *Mesh, x, y, z, state int32, facing inventory.AmethystBudFacing) {
