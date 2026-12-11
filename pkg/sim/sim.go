@@ -1361,36 +1361,14 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 		if existing := chunks[cp]; existing != nil {
 			chunk = existing
 		} else {
-			if err := e.restoreFurnacesFromChunkLocked(dim, loaded); err != nil {
+			runtimeSnapshot := snapshotChunkRestoreStateLocked(e, dim, cp)
+			if err := e.restoreChunkRuntimeEntitiesLocked(dim, cp, loaded); err != nil {
+				runtimeSnapshot.rollbackLocked(e)
 				e.mu.Unlock()
-				return nil, fmt.Errorf("load furnace block entities for chunk %v: %w", cp, err)
-			}
-			if err := e.restoreHoppersFromChunkLocked(dim, loaded); err != nil {
-				e.mu.Unlock()
-				return nil, fmt.Errorf("load hopper block entities for chunk %v: %w", cp, err)
-			}
-			if err := e.restoreCampfiresFromChunkLocked(dim, loaded); err != nil {
-				e.mu.Unlock()
-				return nil, fmt.Errorf("load campfire block entities for chunk %v: %w", cp, err)
-			}
-			if err := e.restoreItemFramesFromChunkLocked(dim, loaded); err != nil {
-				e.mu.Unlock()
-				return nil, fmt.Errorf("load item frame entities for chunk %v: %w", cp, err)
-			}
-			if err := e.restoreItemDropsFromChunkLocked(dim, loaded); err != nil {
-				e.mu.Unlock()
-				return nil, fmt.Errorf("load item entities for chunk %v: %w", cp, err)
-			}
-			if err := e.restoreMobsFromChunkLocked(dim, loaded); err != nil {
-				e.mu.Unlock()
-				return nil, fmt.Errorf("load mob entities for chunk %v: %w", cp, err)
+				return nil, err
 			}
 			if e.composterReadyAt == nil {
 				e.composterReadyAt = make(map[composterRuntimeKey]int64)
-			}
-			if err := e.restoreComposterTicksFromChunkLocked(dim, loaded); err != nil {
-				e.mu.Unlock()
-				return nil, fmt.Errorf("load composter ticks for chunk %v: %w", cp, err)
 			}
 			chunks[cp] = loaded
 			chunk = loaded
@@ -1401,6 +1379,33 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 	}
 	e.mu.Unlock()
 	return chunk, nil
+}
+
+// restoreChunkRuntimeEntitiesLocked validates and installs all persisted
+// runtime entities before the chunk becomes visible in the world maps.
+func (e *Engine) restoreChunkRuntimeEntitiesLocked(dim int, cp world.ChunkPos, chunk *world.Chunk) error {
+	if err := e.restoreFurnacesFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load furnace block entities for chunk %v: %w", cp, err)
+	}
+	if err := e.restoreHoppersFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load hopper block entities for chunk %v: %w", cp, err)
+	}
+	if err := e.restoreCampfiresFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load campfire block entities for chunk %v: %w", cp, err)
+	}
+	if err := e.restoreItemFramesFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load item frame entities for chunk %v: %w", cp, err)
+	}
+	if err := e.restoreItemDropsFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load item entities for chunk %v: %w", cp, err)
+	}
+	if err := e.restoreMobsFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load mob entities for chunk %v: %w", cp, err)
+	}
+	if err := e.restoreComposterTicksFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load composter ticks for chunk %v: %w", cp, err)
+	}
+	return nil
 }
 
 func (e *Engine) getBlockLocked(x, y, z int32) int32 {

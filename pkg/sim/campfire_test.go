@@ -41,6 +41,133 @@ func TestCampfirePlacementUsesValidStateAndConsumesItem(t *testing.T) {
 	}
 }
 
+func TestFailedChunkEntityRestoreRollsBackCampfireRuntimeState(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("attach storage: %v", err)
+	}
+	defer engine.CloseStorage()
+
+	first := world.BlockPos{X: 1, Y: 64, Z: 1}
+	second := world.BlockPos{X: 2, Y: 64, Z: 2}
+	makeChunk := func(secondCampfireMalformed, firstCampfireHasFood, malformedItemEntity bool) *world.Chunk {
+		chunk := world.NewChunk(first.ToChunkPos())
+		for _, pos := range []world.BlockPos{first, second} {
+			chunk.SetBlock(pos.X, pos.Y, pos.Z, inventory.CampfireBlockState(
+				inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false))
+		}
+		makeEntity := func(pos world.BlockPos, withFood, malformedTimer bool) *nbt.CompoundTag {
+			entity := nbt.NewCompound()
+			entity.Put("id", &nbt.StringTag{Value: "minecraft:campfire"})
+			entity.Put("x", &nbt.IntTag{Value: pos.X})
+			entity.Put("y", &nbt.IntTag{Value: pos.Y})
+			entity.Put("z", &nbt.IntTag{Value: pos.Z})
+			items := &nbt.ListTag{ElementType: nbt.TagCompound}
+			progress := []int32{0, 0, 0, 0}
+			totals := []int32{0, 0, 0, 0}
+			if withFood {
+				name, ok := inventory.ItemRegistryName(inventory.ItemRawBeef)
+				if !ok {
+					t.Fatal("raw beef has no registry name")
+				}
+				item := nbt.NewCompound()
+				item.Put("Slot", &nbt.ByteTag{Value: 0})
+				item.Put("id", &nbt.StringTag{Value: name})
+				item.Put("count", &nbt.IntTag{Value: 1})
+				items.Elements = append(items.Elements, item)
+				progress[0] = 37
+				totals[0] = inventory.CampfireCookTime
+			}
+			if malformedTimer {
+				progress = []int32{0, 0, 0}
+			}
+			entity.Put("Items", items)
+			entity.Put("CookingTimes", &nbt.IntArrayTag{Value: progress})
+			entity.Put("CookingTotalTimes", &nbt.IntArrayTag{Value: totals})
+			return entity
+		}
+		entities := []*nbt.CompoundTag{
+			makeEntity(first, firstCampfireHasFood, false),
+			makeEntity(second, false, secondCampfireMalformed),
+		}
+		if err := chunk.SetBlockEntities(entities); err != nil {
+			t.Fatalf("set campfire entities: %v", err)
+		}
+		if malformedItemEntity {
+			malformed := nbt.NewCompound()
+			malformed.Put("id", &nbt.StringTag{Value: "minecraft:item"})
+			malformed.Put("Pos", &nbt.ListTag{ElementType: nbt.TagDouble, Elements: []nbt.Tag{
+				&nbt.DoubleTag{Value: float64(first.X) + 0.5},
+				&nbt.DoubleTag{Value: float64(first.Y) + 0.5},
+				&nbt.DoubleTag{Value: float64(first.Z) + 0.5},
+			}})
+			if err := chunk.SetEntities([]*nbt.CompoundTag{malformed}); err != nil {
+				t.Fatalf("set malformed item entity: %v", err)
+			}
+		}
+		return chunk
+	}
+	if err := storage.SaveChunk(makeChunk(true, true, false)); err != nil {
+		t.Fatalf("save malformed campfire chunk fixture: %v", err)
+	}
+	if _, err := engine.GetChunkInDimensionWithError(0, first.ToChunkPos()); err == nil {
+		t.Fatal("loaded chunk with a malformed later campfire")
+	}
+	if len(engine.campfires) != 0 {
+		t.Fatalf("failed restore leaked campfire runtime entries: %+v", engine.campfires)
+	}
+	if engine.World[first.ToChunkPos()] != nil {
+		t.Fatal("failed restore installed the corrupt chunk")
+	}
+
+	// A separate chunk load gets through the campfire restorer before the later
+	// item-entity restorer rejects malformed data. The transaction must undo it.
+	if err := storage.SaveChunk(makeChunk(false, true, true)); err != nil {
+		t.Fatalf("save malformed item chunk fixture: %v", err)
+	}
+	if _, err := engine.GetChunkInDimensionWithError(0, first.ToChunkPos()); err == nil {
+		t.Fatal("loaded chunk with a malformed item entity")
+	}
+	if len(engine.campfires) != 0 || engine.World[first.ToChunkPos()] != nil {
+		t.Fatalf("later restore failure leaked earlier campfire state: campfires=%+v chunk=%v", engine.campfires, engine.World[first.ToChunkPos()])
+	}
+
+	if err := storage.SaveChunk(makeChunk(false, false, false)); err != nil {
+		t.Fatalf("save repaired chunk fixture: %v", err)
+	}
+	if _, err := engine.GetChunkInDimensionWithError(0, first.ToChunkPos()); err != nil {
+		t.Fatalf("load repaired chunk: %v", err)
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save repaired chunk: %v", err)
+	}
+	saved, err := storage.LoadChunk(first.ToChunkPos())
+	if err != nil {
+		t.Fatalf("read repaired saved chunk: %v", err)
+	}
+	entities, err := saved.BlockEntities()
+	if err != nil {
+		t.Fatalf("read saved block entities: %v", err)
+	}
+	for _, entity := range entities {
+		if entity.GetString("id") != "minecraft:campfire" {
+			continue
+		}
+		items, ok := entity.Get("Items").(*nbt.ListTag)
+		if !ok || len(items.Elements) != 0 {
+			t.Fatalf("repaired campfire item data resurrected: %#v", entity.Get("Items"))
+		}
+		progress, ok := entity.Get("CookingTimes").(*nbt.IntArrayTag)
+		if !ok || len(progress.Value) != 4 || progress.Value[0] != 0 {
+			t.Fatalf("repaired campfire progress resurrected: %#v", entity.Get("CookingTimes"))
+		}
+	}
+}
+
 func TestLoadedCampfiresNearReturnsOnlyLoadedLitCampfiresInStableOrder(t *testing.T) {
 	engine := NewEngine()
 	positions := []world.BlockPos{{X: 2, Y: 64, Z: 1}, {X: -2, Y: 64, Z: 1}}
