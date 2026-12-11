@@ -89,3 +89,9 @@ It is not a claim of vanilla parity.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.
 - A local smoke pass must still verify creative placement, furnace interaction, breaking/drops, and save/reload in the actual client. This pass is pending because the user asked not to open the GUI.
+
+### Renderer follow-up (2026-12-11)
+
+- The perspective rasterizer now normalizes barycentric edge weights once per scanline and advances them by their constant horizontal gradients. This removes three per-covered-pixel float64 multiplications while keeping the existing float32 attribute interpolation, depth test, texture sampling, alpha handling, and fog path.
+- `go test ./pkg/render`, `go test ./...`, `go build ./...`, and `go vet ./...` pass with the GUI closed.
+- The prepared-world benchmark still renders 80 sections / 54,696 triangles. Timings in this session varied from 9.1 to 53.0 ms/frame across repeated 200-frame runs (a separate 300-frame run was 18.5 ms/frame), so they are too noisy to establish a speedup. Re-run on a quiet machine before claiming a performance gain.

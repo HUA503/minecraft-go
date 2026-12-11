@@ -860,6 +860,15 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 		w0 := w0Row
 		w1 := w1Row
 		w2 := w2Row
+		// Edge functions change by a constant amount for each pixel. Normalize
+		// once at the start of each row, then step the barycentric weights with
+		// additions instead of multiplying all three edge values per pixel.
+		nw0 := w0 * invArea
+		nw1 := w1 * invArea
+		nw2 := w2 * invArea
+		dnw0dx := dy12 * invArea
+		dnw1dx := dy20 * invArea
+		dnw2dx := dy01 * invArea
 
 		for x := minX; x <= maxX; x++ {
 			inside := false
@@ -870,20 +879,20 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 			}
 
 			if inside {
-				nw0 := float32(w0 * invArea)
-				nw1 := float32(w1 * invArea)
-				nw2 := float32(w2 * invArea)
+				nw0f := float32(nw0)
+				nw1f := float32(nw1)
+				nw2f := float32(nw2)
 
 				// Interpolate 1/Z linearly in screen space
-				invZ := nw0*v0.InvZ + nw1*v1.InvZ + nw2*v2.InvZ
+				invZ := nw0f*v0.InvZ + nw1f*v1.InvZ + nw2f*v2.InvZ
 				depth := 1.0 / invZ // Recover true perspective depth
 
 				idx := rowOffset + x
 				if depth < fb.Depth[idx] {
 					// Perspective-correct UV interpolation: (U/Z) / (1/Z)
-					u := (nw0*v0.UOverZ + nw1*v1.UOverZ + nw2*v2.UOverZ) * depth
-					v := (nw0*v0.VOverZ + nw1*v1.VOverZ + nw2*v2.VOverZ) * depth
-					light := nw0*v0.LightMult + nw1*v1.LightMult + nw2*v2.LightMult
+					u := (nw0f*v0.UOverZ + nw1f*v1.UOverZ + nw2f*v2.UOverZ) * depth
+					v := (nw0f*v0.VOverZ + nw1f*v1.VOverZ + nw2f*v2.VOverZ) * depth
+					light := nw0f*v0.LightMult + nw1f*v1.LightMult + nw2f*v2.LightMult
 
 					pixelCol := uint32(0)
 					if hasTexture {
@@ -946,6 +955,9 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 			w0 += dy12
 			w1 += dy20
 			w2 += dy01
+			nw0 += dnw0dx
+			nw1 += dnw1dx
+			nw2 += dnw2dx
 		}
 
 		w0Row -= dx12
