@@ -196,7 +196,35 @@ const (
 	ItemBlackBundle     int32 = 16464
 )
 
+const FirstSignItem int32 = 16700
+
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
+	{FirstSignItem + 0, "minecraft:oak_sign", "橡木告示牌", "oak_sign", CreativeFunctional, 16},
+	{FirstSignItem + 1, "minecraft:oak_hanging_sign", "橡木悬挂式告示牌", "oak_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 2, "minecraft:spruce_sign", "云杉木告示牌", "spruce_sign", CreativeFunctional, 16},
+	{FirstSignItem + 3, "minecraft:spruce_hanging_sign", "云杉木悬挂式告示牌", "spruce_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 4, "minecraft:birch_sign", "白桦木告示牌", "birch_sign", CreativeFunctional, 16},
+	{FirstSignItem + 5, "minecraft:birch_hanging_sign", "白桦木悬挂式告示牌", "birch_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 6, "minecraft:jungle_sign", "丛林木告示牌", "jungle_sign", CreativeFunctional, 16},
+	{FirstSignItem + 7, "minecraft:jungle_hanging_sign", "丛林木悬挂式告示牌", "jungle_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 8, "minecraft:acacia_sign", "金合欢木告示牌", "acacia_sign", CreativeFunctional, 16},
+	{FirstSignItem + 9, "minecraft:acacia_hanging_sign", "金合欢木悬挂式告示牌", "acacia_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 10, "minecraft:dark_oak_sign", "深色橡木告示牌", "dark_oak_sign", CreativeFunctional, 16},
+	{FirstSignItem + 11, "minecraft:dark_oak_hanging_sign", "深色橡木悬挂式告示牌", "dark_oak_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 12, "minecraft:mangrove_sign", "红树木告示牌", "mangrove_sign", CreativeFunctional, 16},
+	{FirstSignItem + 13, "minecraft:mangrove_hanging_sign", "红树木悬挂式告示牌", "mangrove_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 14, "minecraft:cherry_sign", "樱花木告示牌", "cherry_sign", CreativeFunctional, 16},
+	{FirstSignItem + 15, "minecraft:cherry_hanging_sign", "樱花木悬挂式告示牌", "cherry_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 16, "minecraft:pale_oak_sign", "苍白橡木告示牌", "pale_oak_sign", CreativeFunctional, 16},
+	{FirstSignItem + 17, "minecraft:pale_oak_hanging_sign", "苍白橡木悬挂式告示牌", "pale_oak_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 18, "minecraft:poplar_sign", "杨木告示牌", "poplar_sign", CreativeFunctional, 16},
+	{FirstSignItem + 19, "minecraft:poplar_hanging_sign", "杨木悬挂式告示牌", "poplar_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 20, "minecraft:bamboo_sign", "竹告示牌", "bamboo_sign", CreativeFunctional, 16},
+	{FirstSignItem + 21, "minecraft:bamboo_hanging_sign", "竹悬挂式告示牌", "bamboo_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 22, "minecraft:crimson_sign", "绯红菌柄告示牌", "crimson_sign", CreativeFunctional, 16},
+	{FirstSignItem + 23, "minecraft:crimson_hanging_sign", "绯红菌柄悬挂式告示牌", "crimson_hanging_sign", CreativeFunctional, 16},
+	{FirstSignItem + 24, "minecraft:warped_sign", "诡异菌柄告示牌", "warped_sign", CreativeFunctional, 16},
+	{FirstSignItem + 25, "minecraft:warped_hanging_sign", "诡异菌柄悬挂式告示牌", "warped_hanging_sign", CreativeFunctional, 16},
 	{ItemRedstoneTorch, "minecraft:redstone_torch", "红石火把", "redstone_torch", CreativeRedstone, 64},
 	{ItemBamboo, "minecraft:bamboo", "竹子", "bamboo", CreativeNatural, 64},
 	{ItemFrame, "minecraft:item_frame", "物品展示框", "item_frame", CreativeFunctional, 64},

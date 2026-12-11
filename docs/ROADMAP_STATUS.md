@@ -3,6 +3,11 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Sign catalog increment (2026-12-11)
+
+- Added all 26 wood sign and hanging sign entries to the Functional creative catalog, with canonical names, localized names, bundled vanilla item icons, and vanilla stack size 16. The searchable catalog now has 1,415 items; the 1,565-reference audit has 92 unmapped entries (76 direct registry names plus 16 dynamic-family selectors).
+- These entries are inventory icons only. Placement, sign text editor, sign block state/NBT, support behavior, hanging model rendering, and multiplayer synchronization are not implemented yet. GUI was not opened.
+
 ## Stability batch: world session locks (2026-12-11)
 
 - Save managers now hold an OS-backed exclusive lock on the world's `session.lock` for their lifetime, write the Java-compatible UTF-8 snowman marker, and reject a second independent process opening the same save. Dimension managers share a ref-counted lock so closing one dimension cannot release the save while another remains active.

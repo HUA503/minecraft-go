@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1389
+const expectedCreativeCatalogSize = 1415
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -36,10 +36,37 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	}
 }
 
+func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
+	woods := []string{"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "poplar", "bamboo", "crimson", "warped"}
+	for index, wood := range woods {
+		for hanging := 0; hanging < 2; hanging++ {
+			suffix, texture, label := "_sign", "sign", "告示牌"
+			if hanging == 1 {
+				suffix, texture, label = "_hanging_sign", "hanging_sign", "悬挂式告示牌"
+			}
+			name := "minecraft:" + wood + suffix
+			id := FirstSignItem + int32(index*2+hanging)
+			definition, ok := ModernCreativeItemByID(id)
+			if !ok || definition.Name != name || definition.Texture != wood+"_"+texture || definition.Category != CreativeFunctional || definition.MaxStack != 16 {
+				t.Errorf("sign item %s definition=%+v present=%t", name, definition, ok)
+			}
+			if got, ok := ItemRegistryName(id); !ok || got != name {
+				t.Errorf("sign item %d registry name=(%q,%t), want %q", id, got, ok, name)
+			}
+			if got := CreativeItemDisplayName(id); !strings.Contains(got, label) {
+				t.Errorf("sign item %s display name=%q", name, got)
+			}
+			if IsPlaceableBlock(id) {
+				t.Errorf("sign item %s is exposed as placeable before sign block behavior exists", name)
+			}
+		}
+	}
+}
+
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 0, CreativeFunctional: 81,
+		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 0, CreativeFunctional: 55,
 		CreativeRedstone: 23, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
@@ -80,11 +107,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1565 || missing != 118 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 118 unmapped", total, missing)
+	if total != 1565 || missing != 92 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 92 unmapped", total, missing)
 	}
-	if familySelectors != 16 || missing-familySelectors != 102 {
-		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 118/16/102", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 16 || missing-familySelectors != 76 {
+		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 92/16/76", missing, familySelectors, missing-familySelectors)
 	}
 }
 
