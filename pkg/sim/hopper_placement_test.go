@@ -169,6 +169,154 @@ func TestHopperCollectsItemsAndFeedsComposter(t *testing.T) {
 	})
 }
 
+func TestHopperTransfersToAndFromFurnaces(t *testing.T) {
+	t.Run("top inserts recipe input", func(t *testing.T) {
+		engine := NewEngine()
+		furnacePos := world.BlockPos{X: 8, Y: 64, Z: 8}
+		hopperPos := world.BlockPos{X: 8, Y: 65, Z: 8}
+		engine.SetBlock(furnacePos.X, furnacePos.Y, furnacePos.Z, inventory.FurnaceBlockState(inventory.ItemFurnace, 0, false))
+		engine.SetBlock(hopperPos.X, hopperPos.Y, hopperPos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		if !engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+			hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 2}
+			return hopper
+		}) {
+			t.Fatal("failed to initialize hopper input")
+		}
+
+		engine.Tick()
+		if got := engine.HopperSnapshot(hopperPos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 1}) {
+			t.Fatalf("hopper input remainder=%+v, want one raw iron", got)
+		}
+		if got := engine.FurnaceSnapshot(furnacePos).InputSlot; got != (inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 1}) {
+			t.Fatalf("furnace input=%+v, want one raw iron", got)
+		}
+	})
+
+	t.Run("side inserts fuel but rejects non-fuel", func(t *testing.T) {
+		engine := NewEngine()
+		furnacePos := world.BlockPos{X: 12, Y: 64, Z: 8}
+		hopperPos := world.BlockPos{X: 13, Y: 64, Z: 8}
+		engine.SetBlock(furnacePos.X, furnacePos.Y, furnacePos.Z, inventory.FurnaceBlockState(inventory.ItemFurnace, 0, false))
+		engine.SetBlock(hopperPos.X, hopperPos.Y, hopperPos.Z, inventory.HopperBlockState(inventory.HopperFacingWest, true))
+		if !engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+			hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 2}
+			hopper.Slots[1] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 3}
+			return hopper
+		}) {
+			t.Fatal("failed to initialize hopper contents")
+		}
+
+		engine.Tick()
+		if got := engine.FurnaceSnapshot(furnacePos).FuelSlot; got != (inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1}) {
+			t.Fatalf("furnace fuel=%+v, want one coal", got)
+		}
+		got := engine.HopperSnapshot(hopperPos).Slots
+		if got[0] != (inventory.ItemStack{ItemID: inventory.ItemCoal, Count: 1}) || got[1] != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 3}) {
+			t.Fatalf("hopper after side transfer=%+v, expected one coal and untouched apples", got)
+		}
+	})
+
+	t.Run("bottom pulls output one item", func(t *testing.T) {
+		engine := NewEngine()
+		furnacePos := world.BlockPos{X: 16, Y: 65, Z: 8}
+		hopperPos := world.BlockPos{X: 16, Y: 64, Z: 8}
+		engine.SetBlock(furnacePos.X, furnacePos.Y, furnacePos.Z, inventory.FurnaceBlockState(inventory.ItemFurnace, 0, false))
+		engine.SetBlock(hopperPos.X, hopperPos.Y, hopperPos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+			furnace.OutputSlot = inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 3}
+			return furnace
+		})
+
+		engine.Tick()
+		if got := engine.FurnaceSnapshot(furnacePos).OutputSlot; got != (inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 2}) {
+			t.Fatalf("furnace output after extraction=%+v, want two ingots", got)
+		}
+		if got := engine.HopperSnapshot(hopperPos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemIronIngot, Count: 1}) {
+			t.Fatalf("hopper output=%+v, want one ingot", got)
+		}
+	})
+
+	t.Run("bottom extracts empty lava bucket", func(t *testing.T) {
+		engine := NewEngine()
+		furnacePos := world.BlockPos{X: 18, Y: 65, Z: 8}
+		hopperPos := world.BlockPos{X: 18, Y: 64, Z: 8}
+		engine.SetBlock(furnacePos.X, furnacePos.Y, furnacePos.Z, inventory.FurnaceBlockState(inventory.ItemFurnace, 0, false))
+		engine.SetBlock(hopperPos.X, hopperPos.Y, hopperPos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		engine.UpdateFurnace(furnacePos, func(furnace inventory.FurnaceBlockEntity) inventory.FurnaceBlockEntity {
+			furnace.FuelSlot = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}
+			return furnace
+		})
+
+		engine.Tick()
+		if got := engine.FurnaceSnapshot(furnacePos).FuelSlot; !got.IsEmpty() {
+			t.Fatalf("furnace retained empty bucket after downward extraction: %+v", got)
+		}
+		if got := engine.HopperSnapshot(hopperPos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}) {
+			t.Fatalf("hopper did not extract empty bucket: %+v", got)
+		}
+	})
+
+	t.Run("smoker rejects metal input", func(t *testing.T) {
+		engine := NewEngine()
+		furnacePos := world.BlockPos{X: 20, Y: 64, Z: 8}
+		hopperPos := world.BlockPos{X: 20, Y: 65, Z: 8}
+		engine.SetBlock(furnacePos.X, furnacePos.Y, furnacePos.Z, inventory.FurnaceBlockState(inventory.ItemSmoker, 0, false))
+		engine.SetBlock(hopperPos.X, hopperPos.Y, hopperPos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+			hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 1}
+			return hopper
+		})
+
+		engine.Tick()
+		if got := engine.HopperSnapshot(hopperPos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 1}) {
+			t.Fatalf("smoker incorrectly accepted metal input: %+v", got)
+		}
+		if got := engine.FurnaceSnapshot(furnacePos).InputSlot; !got.IsEmpty() {
+			t.Fatalf("smoker input should remain empty, got %+v", got)
+		}
+	})
+}
+
+func TestHopperFurnaceTransferPersistsBothContainers(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("set storage: %v", err)
+	}
+	furnacePos := world.BlockPos{X: 5, Y: 64, Z: 5}
+	hopperPos := world.BlockPos{X: 5, Y: 65, Z: 5}
+	engine.SetBlock(furnacePos.X, furnacePos.Y, furnacePos.Z, inventory.FurnaceBlockState(inventory.ItemFurnace, 0, false))
+	engine.SetBlock(hopperPos.X, hopperPos.Y, hopperPos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+	if !engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 2}
+		return hopper
+	}) {
+		t.Fatal("failed to initialize hopper input")
+	}
+	engine.Tick()
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save hopper/furnace transfer: %v", err)
+	}
+
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("set reload storage: %v", err)
+	}
+	if _, err := reloaded.GetChunkInDimensionWithError(0, furnacePos.ToChunkPos()); err != nil {
+		t.Fatalf("reload hopper/furnace chunk: %v", err)
+	}
+	if got := reloaded.HopperSnapshot(hopperPos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 1}) {
+		t.Fatalf("reloaded hopper remainder=%+v", got)
+	}
+	if got := reloaded.FurnaceSnapshot(furnacePos).InputSlot; got != (inventory.ItemStack{ItemID: inventory.ItemRawIron, Count: 1}) {
+		t.Fatalf("reloaded furnace input=%+v", got)
+	}
+}
+
 func TestHopperTransfersBetweenContainersAndDropsContentsOnBreak(t *testing.T) {
 	t.Run("hopper chain", func(t *testing.T) {
 		engine := NewEngine()

@@ -62,7 +62,8 @@ func (e *Engine) tickHoppersLocked() {
 				continue
 			}
 		}
-		if e.transferHopperOutputLocked(key, hopper, facing) || e.pullComposterOutputLocked(key, hopper) || e.pickupItemIntoHopperLocked(key, hopper) {
+		if e.transferHopperOutputLocked(key, hopper, facing) || e.pullFurnaceOutputLocked(key, hopper) ||
+			e.pullComposterOutputLocked(key, hopper) || e.pickupItemIntoHopperLocked(key, hopper) {
 			hopper.TransferCooldown = 8
 			e.markChunkDirtyLocked(key.Dimension, key.Position)
 		}
@@ -92,6 +93,9 @@ func (e *Engine) transferHopperOutputLocked(key HopperKey, hopper *inventory.Hop
 			return true
 		}
 		return false
+	}
+	if inventory.IsFurnaceBlock(targetState) {
+		return e.transferHopperItemToFurnaceLocked(key, hopper, targetPos, facing)
 	}
 	if facing != inventory.HopperFacingDown {
 		return false
@@ -126,6 +130,86 @@ func (e *Engine) transferHopperOutputLocked(key HopperKey, hopper *inventory.Hop
 		return true
 	}
 	return false
+}
+
+func (e *Engine) furnaceAtLocked(dimension int, pos world.BlockPos, blockState int32) *inventory.FurnaceBlockEntity {
+	if !inventory.IsFurnaceBlock(blockState) {
+		return nil
+	}
+	key := FurnaceKey{Dimension: dimension, Position: pos}
+	if furnace := e.furnaces[key]; furnace != nil {
+		return furnace
+	}
+	if e.furnaces == nil {
+		e.furnaces = make(map[FurnaceKey]*inventory.FurnaceBlockEntity)
+	}
+	furnace := inventory.NewFurnaceBlockEntity()
+	furnace.Kind = inventory.FurnaceKindForBlock(blockState)
+	if furnace.Kind != inventory.FurnaceNormal {
+		furnace.CookTimeTotal = 100
+	}
+	e.furnaces[key] = furnace
+	return furnace
+}
+
+func (e *Engine) transferHopperItemToFurnaceLocked(key HopperKey, hopper *inventory.HopperBlockEntity, target world.BlockPos, facing int) bool {
+	blockState := e.getBlockLocked(target.X, target.Y, target.Z)
+	furnace := e.furnaceAtLocked(key.Dimension, target, blockState)
+	if furnace == nil {
+		return false
+	}
+	for slot := range hopper.Slots {
+		stack := hopper.Slots[slot]
+		if stack.IsEmpty() {
+			continue
+		}
+		inserted := false
+		if facing == inventory.HopperFacingDown {
+			inserted = furnace.InsertInputOne(stack)
+		} else {
+			inserted = furnace.InsertFuelOne(stack)
+		}
+		if !inserted {
+			continue
+		}
+		hopper.TakeOne(slot)
+		e.markChunkDirtyLocked(key.Dimension, target)
+		return true
+	}
+	return false
+}
+
+func (e *Engine) pullFurnaceOutputLocked(key HopperKey, hopper *inventory.HopperBlockEntity) bool {
+	above := key.Position
+	above.Y++
+	blockState := e.getBlockLocked(above.X, above.Y, above.Z)
+	if !inventory.IsFurnaceBlock(blockState) {
+		return false
+	}
+	furnace := e.furnaces[FurnaceKey{Dimension: key.Dimension, Position: above}]
+	if furnace == nil {
+		return false
+	}
+	if !furnace.OutputSlot.IsEmpty() && hopper.InsertOne(furnace.OutputSlot) {
+		furnace.OutputSlot.Count--
+		if furnace.OutputSlot.Count <= 0 {
+			furnace.OutputSlot = inventory.ItemStack{}
+		}
+		e.markChunkDirtyLocked(key.Dimension, above)
+		return true
+	}
+	// Furnace inventories expose the fuel slot to downward extraction only for
+	// the empty bucket left by a lava bucket, not for ordinary fuel.
+	if furnace.FuelSlot.ItemID != inventory.ItemBucket || furnace.FuelSlot.Count <= 0 ||
+		!hopper.InsertOne(furnace.FuelSlot) {
+		return false
+	}
+	furnace.FuelSlot.Count--
+	if furnace.FuelSlot.Count <= 0 {
+		furnace.FuelSlot = inventory.ItemStack{}
+	}
+	e.markChunkDirtyLocked(key.Dimension, above)
+	return true
 }
 
 func (e *Engine) pullComposterOutputLocked(key HopperKey, hopper *inventory.HopperBlockEntity) bool {

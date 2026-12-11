@@ -158,6 +158,48 @@ func (f *FurnaceBlockEntity) IsBurning() bool {
 	return f.BurnTimeRemaining > 0
 }
 
+// InsertInputOne places one compatible recipe item into the furnace input slot.
+func (f *FurnaceBlockEntity) InsertInputOne(stack ItemStack) bool {
+	if f == nil || stack.IsEmpty() || stack.Count <= 0 {
+		return false
+	}
+	recipe, ok := MatchSmelting(stack.ItemID)
+	if !ok || !f.acceptsRecipe(recipe) || !canInsertFurnaceStack(&f.InputSlot, stack) {
+		return false
+	}
+	insertFurnaceStackOne(&f.InputSlot, stack)
+	return true
+}
+
+// InsertFuelOne places one valid fuel item into the furnace fuel slot.
+func (f *FurnaceBlockEntity) InsertFuelOne(stack ItemStack) bool {
+	if f == nil || stack.IsEmpty() || stack.Count <= 0 || GetFuelBurnTime(stack.ItemID) <= 0 ||
+		!canInsertFurnaceStack(&f.FuelSlot, stack) {
+		return false
+	}
+	insertFurnaceStackOne(&f.FuelSlot, stack)
+	return true
+}
+
+func canInsertFurnaceStack(slot *ItemStack, incoming ItemStack) bool {
+	if slot == nil || incoming.IsEmpty() || incoming.Count <= 0 {
+		return false
+	}
+	if slot.IsEmpty() {
+		return true
+	}
+	return slot.ItemID == incoming.ItemID && slot.Damage == incoming.Damage &&
+		slot.Count > 0 && slot.Count < GetMaxStackSize(slot.ItemID)
+}
+
+func insertFurnaceStackOne(slot *ItemStack, incoming ItemStack) {
+	if slot.IsEmpty() {
+		*slot = ItemStack{ItemID: incoming.ItemID, Count: 1, Damage: incoming.Damage}
+		return
+	}
+	slot.Count++
+}
+
 // Tick processes one game tick (1/20 second) of furnace operation.
 // Returns true if state changed (e.g. cooked item or fuel consumed).
 func (f *FurnaceBlockEntity) Tick() bool {
