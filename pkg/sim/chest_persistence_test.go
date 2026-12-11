@@ -123,6 +123,51 @@ func TestChestPartnerUsesOnlyAdjacentLoadedChest(t *testing.T) {
 	}
 }
 
+func TestChestPartnerPairsAreReciprocalInMalformedLayouts(t *testing.T) {
+	tests := []struct {
+		name      string
+		positions []world.BlockPos
+		pairs     [][2]world.BlockPos
+	}{
+		{
+			name: "three in a row",
+			positions: []world.BlockPos{
+				{X: 0, Y: 64, Z: 0}, {X: 1, Y: 64, Z: 0}, {X: 2, Y: 64, Z: 0},
+			},
+			pairs: [][2]world.BlockPos{{{X: 1, Y: 64, Z: 0}, {X: 2, Y: 64, Z: 0}}},
+		},
+		{
+			name: "T layout",
+			positions: []world.BlockPos{
+				{X: 0, Y: 64, Z: 0}, {X: 1, Y: 64, Z: 0}, {X: 2, Y: 64, Z: 0}, {X: 1, Y: 64, Z: 1},
+			},
+			pairs: [][2]world.BlockPos{{{X: 1, Y: 64, Z: 0}, {X: 2, Y: 64, Z: 0}}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			engine := NewEngine()
+			for _, pos := range tt.positions {
+				if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemChest) {
+					t.Fatalf("place chest at %v", pos)
+				}
+			}
+			want := make(map[world.BlockPos]world.BlockPos)
+			for _, pair := range tt.pairs {
+				want[pair[0]] = pair[1]
+				want[pair[1]] = pair[0]
+			}
+			for _, pos := range tt.positions {
+				got, ok := engine.ChestPartner(pos)
+				partner, paired := want[pos]
+				if ok != paired || (ok && got != partner) {
+					t.Errorf("ChestPartner(%v)=(%v,%v), want (%v,%v)", pos, got, ok, partner, paired)
+				}
+			}
+		})
+	}
+}
+
 func TestDoubleChestInventoriesPersistIndependentlyAcrossChunkBoundary(t *testing.T) {
 	worldDir := t.TempDir()
 	storage, err := world.NewSaveManager(worldDir)

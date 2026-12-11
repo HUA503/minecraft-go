@@ -325,6 +325,20 @@ func (e *Engine) ChestPartner(pos world.BlockPos) (world.BlockPos, bool) {
 	if worldChunks == nil {
 		return world.BlockPos{}, false
 	}
+	partner, ok := chestPartnerInChunks(worldChunks, pos)
+	if !ok {
+		return world.BlockPos{}, false
+	}
+	// A chest can belong to only one pair. Require the candidate to choose
+	// this chest too, so a three-chest row or T does not expose overlapping
+	// double-chest menus depending on which block the player opened.
+	if reciprocal, ok := chestPartnerInChunks(worldChunks, partner); !ok || reciprocal != pos {
+		return world.BlockPos{}, false
+	}
+	return partner, true
+}
+
+func chestPartnerInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world.BlockPos) (world.BlockPos, bool) {
 	if chunk := worldChunks[pos.ToChunkPos()]; chunk == nil || chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemChest {
 		return world.BlockPos{}, false
 	}

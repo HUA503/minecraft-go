@@ -87,6 +87,7 @@ It is not a claim of vanilla parity.
 - Adjacent loaded ordinary chests now open a 54-slot view using the bundled vanilla `generic_54` texture. Slot hit-testing, item clicks, chest-to-player Shift-click, and player-to-chest transfers address the two independent saved block entities; an item stack continues into the second chest if the first one cannot accept it. Partner lookup reads resident chunks only, including across a chunk boundary.
 - Added a cross-chunk save/reload regression with different contents in each half; it confirms both inventories restore independently and breaking one half does not alter the other.
 - The project still lacks Java chest `facing`/`type` states, so pair ordering currently uses deterministic axis priority and cannot enforce all vanilla adjacency/three-chest rules. Lid animation/open-count sounds, custom names and locks, trapped chest redstone behavior, multiplayer menu synchronization, and on-screen comparison remain incomplete.
+- Pairing is now reciprocal: malformed three-chest rows and T layouts cannot show the same chest in overlapping double-chest menus. Tests cover the chosen stable pair and leave the unpaired chest as a single chest.
 
 ## Earlier batch: frogspawn, sniffer egg, and dried ghast
 
