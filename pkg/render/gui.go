@@ -378,6 +378,36 @@ func HitTestChestGUI(w, h, mouseX, mouseY int) GUISlotHit {
 	return GUISlotHit{Type: SlotNone, Index: -1}
 }
 
+// HitTestDoubleChestGUI maps coordinates for the six-row chest and player inventory.
+func HitTestDoubleChestGUI(w, h, mouseX, mouseY int) GUISlotHit {
+	scale := CalculateGUIScaleFromDimensions(w, h)
+	gx, gy := w/2-88*scale, h/2-111*scale
+	slotSize := 18 * scale
+	for slot := 0; slot < 54; slot++ {
+		sx := gx + (8+slot%9*18)*scale
+		sy := gy + (18+slot/9*18)*scale
+		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+			return GUISlotHit{Type: SlotChestItem, Index: slot}
+		}
+	}
+	invStartX, invStartY := gx+8*scale, gy+140*scale
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			sx, sy := invStartX+col*slotSize, invStartY+row*slotSize
+			if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+				return GUISlotHit{Type: SlotInventory, Index: 9 + row*9 + col}
+			}
+		}
+	}
+	for col := 0; col < 9; col++ {
+		sx, sy := invStartX+col*slotSize, gy+198*scale
+		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+			return GUISlotHit{Type: SlotInventory, Index: col}
+		}
+	}
+	return GUISlotHit{Type: SlotNone, Index: -1}
+}
+
 // DrawCraftingGUI renders authentic Minecraft 2x2 player inventory or 3x3 crafting table GUI.
 func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid []inventory.ItemStack, craftResult inventory.ItemStack, is3x3 bool, cursorItem inventory.ItemStack, mouseX, mouseY int) {
 	if inv == nil {
@@ -896,6 +926,74 @@ func (fb *Framebuffer) DrawChestGUI(chest *inventory.ChestBlockEntity, inv *inve
 	}
 	for col := 0; col < 9; col++ {
 		drawSlot(inv.Slots[col], gx+(8+col*18)*scale, gy+142*scale)
+	}
+	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
+		x, y := mouseX-8*scale, mouseY-8*scale
+		fb.DrawItemIconScaled(x, y, cursorItem.ItemID, scale)
+		drawBundleOccupancyBar(fb, cursorItem, x-scale, y-scale, scale)
+		if cursorItem.Count > 1 {
+			fb.DrawNumberScaled(x+16*scale, y+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
+		}
+	}
+}
+
+// DrawDoubleChestGUI renders the vanilla 54-slot chest background and combines
+// two separately persisted single-chest inventories in the visible slot order.
+func (fb *Framebuffer) DrawDoubleChestGUI(first, second *inventory.ChestBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
+	if fb == nil || inv == nil {
+		return
+	}
+	scale := fb.CalculateGUIScale()
+	for y := 0; y < fb.Height; y++ {
+		rowOffset := y * fb.Width
+		for x := 0; x < fb.Width; x++ {
+			color := fb.Color[rowOffset+x]
+			fb.Color[rowOffset+x] = 0xFF000000 | (((color >> 16) & 0xFF) / 3 << 16) | (((color >> 8) & 0xFF) / 3 << 8) | ((color & 0xFF) / 3)
+		}
+	}
+	const guiWidth, guiHeight = 176, 222
+	gx, gy := fb.Width/2-guiWidth*scale/2, fb.Height/2-guiHeight*scale/2
+	background, hasBackground := GetOfficialImage("gui/container/generic_54.png")
+	if hasBackground && background.Width >= guiWidth && background.Height >= guiHeight {
+		drawGUIImageSourceRegion(fb, background, 0, 0, gx, gy, scale, guiWidth, guiHeight)
+	} else {
+		fb.DrawRect(gx, gy, guiWidth*scale, guiHeight*scale, 0xFFC6C6C6)
+		fb.DrawRect(gx, gy, guiWidth*scale, scale, 0xFF404040)
+		fb.DrawRect(gx, gy, scale, guiHeight*scale, 0xFF404040)
+		fb.DrawRect(gx+(guiWidth-1)*scale, gy, scale, guiHeight*scale, 0xFFFFFFFF)
+		fb.DrawRect(gx, gy+(guiHeight-1)*scale, guiWidth*scale, scale, 0xFFFFFFFF)
+	}
+	fb.DrawText5x7(gx+8*scale, gy+6*scale, "大型箱子", 0xFF404040, scale)
+	fb.DrawText5x7(gx+8*scale, gy+128*scale, "物品栏", 0xFF404040, scale)
+	drawSlot := func(item inventory.ItemStack, slotX, slotY int) {
+		if !item.IsEmpty() {
+			fb.DrawItemIconScaled(slotX+scale, slotY+scale, item.ItemID, scale)
+			drawBundleOccupancyBar(fb, item, slotX, slotY, scale)
+			if item.Count > 1 {
+				fb.DrawNumberScaled(slotX+17*scale, slotY+10*scale, item.Count, 0xFFFFFFFF, scale)
+			}
+		}
+		if mouseX >= slotX && mouseX < slotX+18*scale && mouseY >= slotY && mouseY < slotY+18*scale {
+			fb.DrawRect(slotX+scale, slotY+scale, 16*scale, 16*scale, 0x40FFFFFF)
+		}
+	}
+	for slot := 0; slot < 54; slot++ {
+		var item inventory.ItemStack
+		if slot < 27 && first != nil {
+			item = first.Slots[slot]
+		} else if slot >= 27 && second != nil {
+			item = second.Slots[slot-27]
+		}
+		drawSlot(item, gx+(8+slot%9*18)*scale, gy+(18+slot/9*18)*scale)
+	}
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			index := 9 + row*9 + col
+			drawSlot(inv.Slots[index], gx+(8+col*18)*scale, gy+(140+row*18)*scale)
+		}
+	}
+	for col := 0; col < 9; col++ {
+		drawSlot(inv.Slots[col], gx+(8+col*18)*scale, gy+198*scale)
 	}
 	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
 		x, y := mouseX-8*scale, mouseY-8*scale

@@ -41,3 +41,19 @@ func TestChestSlotClicksCommitOrRestoreCursor(t *testing.T) {
 		t.Fatalf("cursor after rejected click=%+v, want original bundle %+v", client.cursorItem, wantCursor)
 	}
 }
+
+func TestDoubleChestSlotRoutingPreservesBothBlockEntitySlots(t *testing.T) {
+	primary := world.BlockPos{X: 15, Y: 64, Z: 0}
+	partner := world.BlockPos{X: 16, Y: 64, Z: 0}
+	for _, test := range []struct {
+		index    int
+		position world.BlockPos
+		slot     int
+		valid    bool
+	}{{0, primary, 0, true}, {26, primary, 26, true}, {27, partner, 0, true}, {53, partner, 26, true}, {54, world.BlockPos{}, -1, false}, {-1, world.BlockPos{}, -1, false}} {
+		position, slot, valid := chestSlotLocation(primary, partner, true, test.index)
+		if position != test.position || slot != test.slot || valid != test.valid {
+			t.Errorf("chestSlotLocation(index=%d)=(%v,%d,%v), want (%v,%d,%v)", test.index, position, slot, valid, test.position, test.slot, test.valid)
+		}
+	}
+}

@@ -110,6 +110,19 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 	if hitChestInventory.Type != SlotInventory || hitChestInventory.Index != 9 {
 		t.Fatalf("expected chest GUI main inventory slot 9, got %+v", hitChestInventory)
 	}
+	doubleGX, doubleGY := 320/2-88*chestScale, 240/2-111*chestScale
+	hitDoubleFirst := HitTestDoubleChestGUI(320, 240, doubleGX+8*chestScale+2, doubleGY+18*chestScale+2)
+	if hitDoubleFirst.Type != SlotChestItem || hitDoubleFirst.Index != 0 {
+		t.Fatalf("expected double chest slot 0, got %+v", hitDoubleFirst)
+	}
+	hitDoubleLast := HitTestDoubleChestGUI(320, 240, doubleGX+(8+8*18)*chestScale+2, doubleGY+(18+5*18)*chestScale+2)
+	if hitDoubleLast.Type != SlotChestItem || hitDoubleLast.Index != 53 {
+		t.Fatalf("expected double chest slot 53, got %+v", hitDoubleLast)
+	}
+	hitDoubleInventory := HitTestDoubleChestGUI(320, 240, doubleGX+8*chestScale+2, doubleGY+140*chestScale+2)
+	if hitDoubleInventory.Type != SlotInventory || hitDoubleInventory.Index != 9 {
+		t.Fatalf("expected double chest player slot 9, got %+v", hitDoubleInventory)
+	}
 
 	// 3. Test Drawing without panics
 	craftGrid := make([]inventory.ItemStack, 4)
@@ -150,6 +163,14 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 		t.Fatalf("chest GUI background pixel=%08X, want exact texture pixel %08X", got, want)
 	}
 	fb.DrawChestGUI(nil, inv, inventory.ItemStack{}, 120, 120) // Empty blocks remain safe to draw.
+	doubleChest := inventory.NewChestBlockEntity()
+	doubleChest.Slots[26] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 2}
+	fb.DrawDoubleChestGUI(chest, doubleChest, inv, inventory.ItemStack{}, 120, 120)
+	doubleChestX := fb.Width/2 - 176*chestScale/2
+	doubleChestY := fb.Height/2 - 222*chestScale/2
+	if got, want := fb.Color[(doubleChestY+10)*fb.Width+doubleChestX+150], chestBackground.Pixels[10*chestBackground.Width+150]; got != want {
+		t.Fatalf("double chest GUI background pixel=%08X, want exact texture pixel %08X", got, want)
+	}
 
 	spBtn, mpBtn, qBtn := fb.DrawTitleScreen(50, 50)
 	if spBtn[2] <= 0 || mpBtn[2] <= 0 || qBtn[2] <= 0 {

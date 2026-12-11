@@ -80,7 +80,12 @@ It is not a claim of vanilla parity.
 
 - Ordinary chests now create runtime inventories when placed, save their 27 slots in Java-compatible `minecraft:chest` block-entity NBT, restore them transactionally with the chunk, and write current contents before save/unload. Project-only item-ID and damage extensions retain items outside the vanilla registry and durability state. Invalid chest updates are rejected without changing the saved inventory; breaking a chest spills its contents before the chest item.
 - The client opens the single-chest screen, supports left/right stack handling and Shift-click transfers both ways, and closes it with Escape or E. The background uses the bundled vanilla `generic_54` chest texture and hit-testing follows the 27-slot plus player-inventory layout. Headless tests check first/last slots, player slot mapping, and exact texture sampling.
-- This does not yet implement double-chest pairing, lid animation/open-count sounds, lock/name metadata, multiplayer menu synchronization, or runtime comparison on screen. No game window was opened. Targeted sim/render/client tests, full `go test ./...`, `go build ./...`, `go vet ./...`, repeated save/restore concurrency regressions, and `git diff --check` pass. A race-detector run could not start because this Windows environment has no C compiler for cgo.
+- This does not yet implement facing-accurate double-chest pairing, lid animation/open-count sounds, lock/name metadata, multiplayer menu synchronization, or runtime comparison on screen. No game window was opened. Targeted sim/render/client tests, full `go test ./...`, `go build ./...`, `go vet ./...`, repeated save/restore concurrency regressions, and `git diff --check` pass. A race-detector run could not start because this Windows environment has no C compiler for cgo.
+
+## Chest parity follow-up: adjacent double-chest view (2026-12-11)
+
+- Adjacent loaded ordinary chests now open a 54-slot view using the bundled vanilla `generic_54` texture. Slot hit-testing, item clicks, chest-to-player Shift-click, and player-to-chest transfers address the two independent saved block entities; an item stack continues into the second chest if the first one cannot accept it. Partner lookup reads resident chunks only, including across a chunk boundary.
+- The project still lacks Java chest `facing`/`type` states, so pair ordering currently uses deterministic axis priority and cannot enforce all vanilla adjacency/three-chest rules. Lid animation/open-count sounds, custom names and locks, trapped chest redstone behavior, multiplayer menu synchronization, and on-screen comparison remain incomplete.
 
 ## Earlier batch: frogspawn, sniffer egg, and dried ghast
 

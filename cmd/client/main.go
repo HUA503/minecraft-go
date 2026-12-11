@@ -134,6 +134,8 @@ type Client struct {
 	currentHopperPos         world.BlockPos
 	isChestOpen              bool
 	currentChestPos          world.BlockPos
+	currentChestPartner      world.BlockPos
+	hasCurrentChestPartner   bool
 	serverAddr               string
 	username                 string
 	uuid                     [16]byte
@@ -411,6 +413,43 @@ func (c *Client) clickChestSlot(pos world.BlockPos, slot, button int) bool {
 		c.cursorItem = cursorBefore
 	}
 	return committed
+}
+
+func (c *Client) openChest(pos world.BlockPos) {
+	c.currentChestPos = pos
+	c.currentChestPartner, c.hasCurrentChestPartner = world.BlockPos{}, false
+	if c.engine != nil {
+		c.currentChestPartner, c.hasCurrentChestPartner = c.engine.ChestPartner(pos)
+	}
+	c.showInventoryGUI = false
+	c.isCraftingTableOpen = false
+	c.isFurnaceOpen = false
+	c.isHopperOpen = false
+	c.isChestOpen = true
+}
+
+func chestSlotCount(double bool) int {
+	if double {
+		return 54
+	}
+	return 27
+}
+
+func chestContainerPositions(primary, partner world.BlockPos, hasPartner bool) []world.BlockPos {
+	if hasPartner {
+		return []world.BlockPos{primary, partner}
+	}
+	return []world.BlockPos{primary}
+}
+
+func chestSlotLocation(primary, partner world.BlockPos, hasPartner bool, index int) (world.BlockPos, int, bool) {
+	if index < 0 || index >= chestSlotCount(hasPartner) {
+		return world.BlockPos{}, -1, false
+	}
+	if index >= 27 {
+		return partner, index - 27, true
+	}
+	return primary, index, true
 }
 
 func consumeCraftingInput(slot *inventory.ItemStack, remainderID int32) int32 {
@@ -4931,12 +4970,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					return
 				}
 				if targetID == inventory.ItemChest {
-					c.showInventoryGUI = false
-					c.isCraftingTableOpen = false
-					c.isFurnaceOpen = false
-					c.isHopperOpen = false
-					c.isChestOpen = true
-					c.currentChestPos = c.targetedPos
+					c.openChest(c.targetedPos)
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
 					}
@@ -5449,7 +5483,12 @@ func (c *Client) RenderFrame() {
 			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		}
 		chest := c.engine.ChestSnapshot(c.currentChestPos)
-		c.framebuf.DrawChestGUI(&chest, c.player.Inventory, c.cursorItem, mx, my)
+		if c.hasCurrentChestPartner {
+			partner := c.engine.ChestSnapshot(c.currentChestPartner)
+			c.framebuf.DrawDoubleChestGUI(&chest, &partner, c.player.Inventory, c.cursorItem, mx, my)
+		} else {
+			c.framebuf.DrawChestGUI(&chest, c.player.Inventory, c.cursorItem, mx, my)
+		}
 	}
 
 	// 7. Draw F3 Debug Screen overlay if toggled (F3 key)
@@ -8788,29 +8827,51 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 		if c.isChestOpen && c.engine != nil && c.player != nil && c.player.Inventory != nil {
 			chestPos := c.currentChestPos
-			hit := render.HitTestChestGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
+			var hit render.GUISlotHit
+			if c.hasCurrentChestPartner {
+				hit = render.HitTestDoubleChestGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
+			} else {
+				hit = render.HitTestChestGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
+			}
 			if hit.Type == render.SlotNone {
 				return
 			}
 			if wnd.IsKeyDown(0x10) { // Shift-click quick-move, as in vanilla containers.
-				if hit.Type == render.SlotChestItem && hit.Index >= 0 && hit.Index < 27 {
+				if hit.Type == render.SlotChestItem {
+					var slot int
+					var valid bool
+					chestPos, slot, valid = chestSlotLocation(c.currentChestPos, c.currentChestPartner, c.hasCurrentChestPartner, hit.Index)
+					if !valid {
+						return
+					}
 					c.engine.UpdateChest(chestPos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
-						chest.QuickMoveToPlayer(hit.Index, c.player.Inventory)
+						chest.QuickMoveToPlayer(slot, c.player.Inventory)
 						return chest
 					})
 					return
 				}
 				if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
-					c.engine.UpdateChest(chestPos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
-						chest.QuickMoveToChest(&c.player.Inventory.Slots[hit.Index])
-						return chest
-					})
+					for _, targetPos := range chestContainerPositions(chestPos, c.currentChestPartner, c.hasCurrentChestPartner) {
+						if c.player.Inventory.Slots[hit.Index].IsEmpty() {
+							break
+						}
+						c.engine.UpdateChest(targetPos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+							chest.QuickMoveToChest(&c.player.Inventory.Slots[hit.Index])
+							return chest
+						})
+					}
 					return
 				}
 				return
 			}
-			if hit.Type == render.SlotChestItem && hit.Index >= 0 && hit.Index < 27 {
-				c.clickChestSlot(chestPos, hit.Index, btn)
+			if hit.Type == render.SlotChestItem {
+				var slot int
+				var valid bool
+				chestPos, slot, valid = chestSlotLocation(c.currentChestPos, c.currentChestPartner, c.hasCurrentChestPartner, hit.Index)
+				if !valid {
+					return
+				}
+				c.clickChestSlot(chestPos, slot, btn)
 				return
 			}
 			if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
@@ -8871,12 +8932,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					return
 				}
 				if targetID == inventory.ItemChest {
-					c.showInventoryGUI = false
-					c.isCraftingTableOpen = false
-					c.isFurnaceOpen = false
-					c.isHopperOpen = false
-					c.isChestOpen = true
-					c.currentChestPos = c.targetedPos
+					c.openChest(c.targetedPos)
 					wnd.SetMouseCaptured(false)
 					return
 				}

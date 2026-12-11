@@ -102,6 +102,27 @@ func TestChestUpdateRejectsInvalidContentsWithoutChangingState(t *testing.T) {
 	}
 }
 
+func TestChestPartnerUsesOnlyAdjacentLoadedChest(t *testing.T) {
+	engine := NewEngine()
+	primary := world.BlockPos{X: 15, Y: 64, Z: 0}
+	partner := world.BlockPos{X: 16, Y: 64, Z: 0}
+	for _, pos := range []world.BlockPos{primary, partner} {
+		if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemChest) {
+			t.Fatalf("place chest at %v", pos)
+		}
+	}
+	got, ok := engine.ChestPartner(primary)
+	if !ok || got != partner {
+		t.Fatalf("ChestPartner(%v)=(%v,%v), want adjacent %v", primary, got, ok, partner)
+	}
+	if _, ok := engine.ChestPartner(world.BlockPos{X: 13, Y: 64, Z: 0}); ok {
+		t.Fatal("paired a chest across a gap")
+	}
+	if !engine.IsChunkLoadedInDimension(0, partner.ToChunkPos()) {
+		t.Fatal("partner lookup changed chunk residency unexpectedly")
+	}
+}
+
 func TestBreakingChestSpillsContents(t *testing.T) {
 	engine := NewEngine()
 	pos := world.BlockPos{X: 8, Y: 64, Z: 8}

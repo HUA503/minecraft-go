@@ -310,6 +310,39 @@ func (e *Engine) ChestSnapshot(pos world.BlockPos) inventory.ChestBlockEntity {
 	return inventory.ChestBlockEntity{}
 }
 
+// ChestPartner returns one adjacent, already-loaded ordinary chest. It avoids
+// triggering chunk I/O from an interaction or rendering callback.
+func (e *Engine) ChestPartner(pos world.BlockPos) (world.BlockPos, bool) {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return world.BlockPos{}, false
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) {
+		return world.BlockPos{}, false
+	}
+	worldChunks := e.DimensionWorlds[e.CurrentDimension]
+	if worldChunks == nil {
+		return world.BlockPos{}, false
+	}
+	if chunk := worldChunks[pos.ToChunkPos()]; chunk == nil || chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemChest {
+		return world.BlockPos{}, false
+	}
+	// Java pairs only one chest along one horizontal axis. Prefer X so a
+	// malformed three-chest arrangement still resolves consistently.
+	for _, offset := range [][2]int32{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+		candidate := world.BlockPos{X: pos.X + offset[0], Y: pos.Y, Z: pos.Z + offset[1]}
+		if !world.ValidBlockCoordinates(candidate.X, candidate.Y, candidate.Z) {
+			continue
+		}
+		neighbor := worldChunks[candidate.ToChunkPos()]
+		if neighbor != nil && neighbor.GetBlock(candidate.X, candidate.Y, candidate.Z) == inventory.ItemChest {
+			return candidate, true
+		}
+	}
+	return world.BlockPos{}, false
+}
+
 func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBlockEntity) inventory.ChestBlockEntity) bool {
 	if e == nil || update == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
 		return false
