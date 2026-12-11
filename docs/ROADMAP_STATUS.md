@@ -3,11 +3,12 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
-## Latest batch: software renderer camera transforms
+## Latest batch: software renderer hot path
 
 - The terrain render path now snapshots camera rotation and projection coefficients once per frame and reuses them across opaque and translucent terrain passes. This removes repeated `sin`, `cos`, and `tan` calls for each mesh vertex while preserving the existing projection formulas.
+- Each rasterized triangle now resolves its block texture and directional face once; pixel sampling keeps the same UV clamp, alpha, and lighting behavior without querying the global texture map per covered pixel.
 - `CameraTransform` tests compare view-space coordinates and screen projection against the original camera methods at multiple angles, FOV values, and framebuffer dimensions.
-- On this Windows machine, two baseline headless runs rendered 80 terrain sections / 54,696 triangles at 27.64 and 30.35 FPS. Two runs after the change measured 37.76 and 40.86 FPS (about 36% higher by mean). This is a local CPU/software-renderer benchmark, not an in-game visual comparison or a guarantee on other hardware.
+- Added a warmed-scene headless `BenchmarkRenderFramePreparedWorld` that can capture a CPU profile after world generation and meshing finish. On this Windows machine, the same 80-section / 54,696-triangle render loop measured 28.52 ms/frame before and 19.81 ms/frame after hoisting texture lookup (about 31% faster). This is a local CPU/software-renderer measurement, not an in-game visual comparison or a guarantee on other hardware.
 - Full tests, `go build ./...`, `go vet ./...`, and a Windows client build passed. No GUI was opened.
 
 ## Latest batch: hopper storage and basic automation

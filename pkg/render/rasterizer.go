@@ -851,6 +851,9 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 	w2Row := (px0-v0x)*dy01 - (py0-v0y)*dx01
 
 	isPositiveArea := area > 0
+	// Texture identity and block-face selection are constant for the entire
+	// triangle. Resolve them once instead of doing a global map lookup per pixel.
+	textureFace, hasTexture := blockTextureFace(v0.BlockID, v0.FaceIndex)
 
 	for y := minY; y <= maxY; y++ {
 		rowOffset := y * fb.Width
@@ -882,7 +885,12 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 					v := (nw0*v0.VOverZ + nw1*v1.VOverZ + nw2*v2.VOverZ) * depth
 					light := nw0*v0.LightMult + nw1*v1.LightMult + nw2*v2.LightMult
 
-					pixelCol := SampleBlockColor(v0.BlockID, v0.FaceIndex, u, v, light)
+					pixelCol := uint32(0)
+					if hasTexture {
+						pixelCol = sampleBlockTextureFace(textureFace, u, v, light)
+					} else {
+						pixelCol = ApplyLighting(0xFF808080, light)
+					}
 					alpha := (pixelCol >> 24) & 0xFF
 					if alpha == 0 {
 						// Full alpha cutout for leaves and clear glass

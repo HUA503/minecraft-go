@@ -1231,16 +1231,16 @@ func initOfficialBlockTextures() {
 		for _, wet := range []bool{false, true} {
 			stemState := inventory.BigDripleafStemBlockState(facing, wet)
 			Textures[stemState] = &BlockFaceTextures{
-				Top: Textures[inventory.BigDripleafStemTextureID].Top,
+				Top:    Textures[inventory.BigDripleafStemTextureID].Top,
 				Bottom: Textures[inventory.BigDripleafTipTextureID].Bottom,
-				Side: Textures[inventory.BigDripleafStemTextureID].Side,
+				Side:   Textures[inventory.BigDripleafStemTextureID].Side,
 			}
 			for tilt := inventory.BigDripleafTiltNone; tilt <= inventory.BigDripleafTiltFull; tilt++ {
 				headState := inventory.BigDripleafHeadBlockState(facing, tilt, wet)
 				Textures[headState] = &BlockFaceTextures{
-					Top: Textures[inventory.BigDripleafTopTextureID].Top,
+					Top:    Textures[inventory.BigDripleafTopTextureID].Top,
 					Bottom: Textures[inventory.BigDripleafTipTextureID].Bottom,
-					Side: Textures[inventory.BigDripleafSideTextureID].Side,
+					Side:   Textures[inventory.BigDripleafSideTextureID].Side,
 				}
 			}
 		}
@@ -1423,27 +1423,26 @@ func initOfficialBlockTextures() {
 	}
 }
 
-// SampleBlockColor samples pixel color from block texture and applies directional lighting.
-func SampleBlockColor(blockID int32, faceIndex int, u, v float32, lightMult float32) uint32 {
+func blockTextureFace(blockID int32, faceIndex int) (*BlockTexture, bool) {
 	tex, ok := Textures[blockID]
 	if !ok || tex == nil {
-		// Fallback for unregistered blocks
-		return ApplyLighting(0xFF808080, lightMult)
+		return nil, false
 	}
 
-	var face *BlockTexture
 	switch faceIndex {
 	case 2: // +Y (Top)
-		face = &tex.Top
+		return &tex.Top, true
 	case 3: // -Y (Bottom)
-		face = &tex.Bottom
+		return &tex.Bottom, true
 	default: // Sides
-		face = &tex.Side
 		if faceIndex >= 0 && faceIndex < len(tex.SideFaces) && tex.SideFaces[faceIndex] != nil {
-			face = tex.SideFaces[faceIndex]
+			return tex.SideFaces[faceIndex], true
 		}
+		return &tex.Side, true
 	}
+}
 
+func sampleBlockTextureFace(face *BlockTexture, u, v float32, lightMult float32) uint32 {
 	// Sample UV coordinates mapped to 16x16 texels with boundary clamping
 	if u < 0 {
 		u = 0
@@ -1470,6 +1469,16 @@ func SampleBlockColor(blockID int32, faceIndex int, u, v float32, lightMult floa
 
 	pixel := face[ty][tx]
 	return ApplyLighting(pixel, lightMult)
+}
+
+// SampleBlockColor samples pixel color from block texture and applies directional lighting.
+func SampleBlockColor(blockID int32, faceIndex int, u, v float32, lightMult float32) uint32 {
+	face, ok := blockTextureFace(blockID, faceIndex)
+	if !ok {
+		// Fallback for unregistered blocks
+		return ApplyLighting(0xFF808080, lightMult)
+	}
+	return sampleBlockTextureFace(face, u, v, lightMult)
 }
 
 // ApplyLighting scales color channels by directional light multiplier in 0xAARRGGBB format.
