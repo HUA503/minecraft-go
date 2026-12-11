@@ -1173,6 +1173,13 @@ func (e *Engine) LoadChunkInDimension(dim int, cp world.ChunkPos, c *world.Chunk
 		e.DimensionWorlds[dim] = chunks
 	}
 	if chunks[cp] == nil {
+		if e.composterReadyAt == nil {
+			e.composterReadyAt = make(map[composterRuntimeKey]int64)
+		}
+		if err := e.restoreComposterTicksFromChunkLocked(dim, c); err != nil {
+			log.Printf("[World] Refusing to install chunk %v with invalid composter tick data: %v", cp, err)
+			return
+		}
 		chunks[cp] = c
 		e.scheduleConcretePowderChunkLocked(dim, c)
 		e.scheduleFluidChunkLocked(dim, c)
@@ -1206,6 +1213,13 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 		e.DimensionWorlds[dim] = chunks
 	}
 	if existing := chunks[cp]; existing == nil {
+		if e.composterReadyAt == nil {
+			e.composterReadyAt = make(map[composterRuntimeKey]int64)
+		}
+		if err := e.restoreComposterTicksFromChunkLocked(dim, c); err != nil {
+			log.Printf("[World] Refusing to install generated chunk %v with invalid composter tick data: %v", cp, err)
+			return
+		}
 		chunks[cp] = c
 	} else if existing != c {
 		if !existing.IsDirty && existing.HasPersistedContent() {
@@ -1221,6 +1235,13 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 		}
 		for pos, state := range existing.ModifiedBlocks {
 			c.SetBlock(pos.X, pos.Y, pos.Z, state)
+		}
+		if e.composterReadyAt == nil {
+			e.composterReadyAt = make(map[composterRuntimeKey]int64)
+		}
+		if err := e.restoreComposterTicksFromChunkLocked(dim, c); err != nil {
+			log.Printf("[World] Refusing to replace chunk %v with invalid composter tick data: %v", cp, err)
+			return
 		}
 		chunks[cp] = c
 	}
@@ -1302,6 +1323,13 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 			if err := e.restoreMobsFromChunkLocked(dim, loaded); err != nil {
 				e.mu.Unlock()
 				return nil, fmt.Errorf("load mob entities for chunk %v: %w", cp, err)
+			}
+			if e.composterReadyAt == nil {
+				e.composterReadyAt = make(map[composterRuntimeKey]int64)
+			}
+			if err := e.restoreComposterTicksFromChunkLocked(dim, loaded); err != nil {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("load composter ticks for chunk %v: %w", cp, err)
 			}
 			chunks[cp] = loaded
 			chunk = loaded

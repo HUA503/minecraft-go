@@ -298,6 +298,63 @@ func (c *Chunk) HasPersistedContent() bool {
 	return false
 }
 
+// ExtraNBT returns a detached copy of an opaque root-level chunk tag. Callers
+// use this for namespaced data the engine understands while preserving all
+// unrelated vanilla and third-party chunk fields.
+func (c *Chunk) ExtraNBT(name string) (nbt.Tag, bool, error) {
+	if c == nil || c.extraNBT == nil {
+		return nil, false, nil
+	}
+	tag, ok := c.extraNBT[name]
+	if !ok {
+		return nil, false, nil
+	}
+	budget := maxChunkExtraNBTNodes
+	copyTag, err := cloneChunkNBTTag(tag, 0, &budget)
+	if err != nil {
+		return nil, false, err
+	}
+	return copyTag, true, nil
+}
+
+// SetExtraNBT replaces or removes an opaque root-level chunk tag. Reserved
+// fields are written by Chunk.ToNBT and cannot be overridden through this API.
+func (c *Chunk) SetExtraNBT(name string, tag nbt.Tag) error {
+	if c == nil {
+		return errors.New("cannot set extra NBT on a nil chunk")
+	}
+	if name == "" {
+		return errors.New("extra NBT name cannot be empty")
+	}
+	switch name {
+	case "DataVersion", "xPos", "yPos", "zPos", "Status", "sections", "ModifiedBlocks",
+		"block_entities", "entities", "block_ticks", "fluid_ticks", "structures", "Heightmaps",
+		"CarvingMasks", "below_zero_retrogen", "isLightOn", "InhabitedTime", "LastUpdate",
+		"PostProcessing", "ToBeTicked", "LiquidTicks", "UpgradeData", "blending_data":
+		return fmt.Errorf("cannot replace reserved chunk NBT field %q", name)
+	}
+	var copied nbt.Tag
+	if tag != nil {
+		budget := maxChunkExtraNBTNodes
+		var err error
+		copied, err = cloneChunkNBTTag(tag, 0, &budget)
+		if err != nil {
+			return fmt.Errorf("clone extra chunk tag %q: %w", name, err)
+		}
+	}
+	if c.extraNBT == nil {
+		c.extraNBT = make(map[string]nbt.Tag)
+	}
+	if copied == nil {
+		delete(c.extraNBT, name)
+	} else {
+		c.extraNBT[name] = copied
+	}
+	c.IsDirty = true
+	c.Revision++
+	return nil
+}
+
 // MergePreservedMetadataFrom copies opaque root/section NBT and biome palettes
 // from an already installed chunk into a regenerated candidate. Existing data
 // wins on key collisions because it came from the chunk already visible to the

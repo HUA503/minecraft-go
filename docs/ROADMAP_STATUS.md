@@ -15,7 +15,7 @@ It is not a claim of vanilla parity.
 - Added the Functional creative entry, item/block identity, level 0–8 state encoding and Java block-state NBT round trip for the composter. Survival placement consumes the item and requires solid support; the open-sided collision and compost-surface mesh use bundled vanilla textures.
 - Added seven-slab crafting recipes for each supported wood family, chance-tier composting for the compostable items currently represented in the local registry, 20-tick maturation from level 7 to 8, bone-meal collection, and ready-composter drops. The exact compostable-item list is intentionally limited to locally registered items; this is not full vanilla item/ecology parity.
 - Catalog now contains 1,386 entries. The 1,565-reference Java 26.3 creative-tab audit has 122 unmapped references (106 direct names and 16 family selectors): Decoration 11, Functional 84, Redstone 24, Food 3. The composter itself is mapped in Functional and Redstone.
-- Block level is saved, but an in-progress maturation deadline is held only in memory and will restart after reload. Hopper automation, villager farming, exact model/UV comparison and graphical verification remain incomplete. GUI was not opened.
+- In-progress maturation deadlines now persist in a bounded, namespaced chunk-root NBT list and restore after load; the scheduler retains ticks while their chunk is unloaded. This project extension is not a vanilla block-entity field. Hopper automation, villager farming, exact model/UV comparison and graphical verification remain incomplete. GUI was not opened.
 
 ## Remaining work
 
