@@ -15,6 +15,7 @@ func TestLocalClientCanPlaceAndDrawItemFrameWithoutWindow(t *testing.T) {
 	chunk := world.NewChunk(world.ChunkPos{})
 	chunk.SetBlock(0, 64, 2, inventory.ItemStone)
 	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	loadClientTestChunkNeighborhood(engine)
 	player := engine.AddPlayer("client-frame-test", [16]byte{}, sim.Vec3{X: 10, Y: 64, Z: 10})
 	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemFrame, Count: 1}
 	client := &Client{
@@ -116,6 +117,7 @@ func TestLocalClientCanInsertRotateAndBreakTargetedItemFrame(t *testing.T) {
 	chunk := world.NewChunk(world.ChunkPos{})
 	chunk.SetBlock(0, 64, 2, inventory.ItemStone)
 	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	loadClientTestChunkNeighborhood(engine)
 	player := engine.AddPlayer("frame-input-test", [16]byte{}, sim.Vec3{X: 10, Y: 64, Z: 10})
 	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemFrame, Count: 1}
 	client := &Client{
@@ -153,5 +155,17 @@ func TestLocalClientCanInsertRotateAndBreakTargetedItemFrame(t *testing.T) {
 	}
 	if drops := engine.GetItemDrops(); len(drops) != 2 {
 		t.Fatalf("breaking frame with displayed item produced drops %+v, want frame and diamond", drops)
+	}
+}
+
+func loadClientTestChunkNeighborhood(engine *sim.Engine) {
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dz := int32(-1); dz <= 1; dz++ {
+			if dx == 0 && dz == 0 {
+				continue
+			}
+			pos := world.ChunkPos{X: dx, Z: dz}
+			engine.LoadGeneratedChunk(pos, world.NewChunk(pos))
+		}
 	}
 }

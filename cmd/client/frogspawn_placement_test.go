@@ -14,6 +14,15 @@ func TestLocalClientCanPlaceFrogspawnOnWaterSurface(t *testing.T) {
 	chunk := world.NewChunk(world.ChunkPos{})
 	chunk.SetBlock(0, 64, 2, inventory.FluidBlockState(false, 0))
 	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dz := int32(-1); dz <= 1; dz++ {
+			if dx == 0 && dz == 0 {
+				continue
+			}
+			pos := world.ChunkPos{X: dx, Z: dz}
+			engine.LoadGeneratedChunk(pos, world.NewChunk(pos))
+		}
+	}
 	player := engine.AddPlayer("frogspawn-client-test", [16]byte{1}, sim.Vec3{X: 12, Y: 64, Z: 12})
 	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemFrogspawn, Count: 1}
 	camera := render.NewCamera(.5, 66, .5)

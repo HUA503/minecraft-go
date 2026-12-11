@@ -17,6 +17,12 @@ It is not a claim of vanilla parity.
 - Added a headless regression that stores a neighboring chunk on disk, moves a player toward it with the client movement API, and verifies that movement stops at the unloaded boundary without loading the stored chunk.
 - Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` pass. No GUI was opened. In-game feel at chunk-streaming edges remains unverified.
 
+## Stability batch: client block actions stay within resident terrain (2026-12-11)
+
+- Mining, block placement, and item-frame placement now require the target chunk and its surrounding 3×3 chunk neighborhood to be resident before calling simulation actions. This prevents support checks, multi-block placement, or break logic from synchronously loading a neighboring region on the UI thread.
+- Added a headless test for the neighborhood gate and updated windowless frogspawn/item-frame interaction fixtures to load the same surrounding terrain that normal client streaming provides.
+- Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` pass. No GUI was opened. Other client-side item interactions and live edge-of-chunk behavior remain to be audited.
+
 ## Latest batch: software renderer hot path
 
 - The terrain render path now snapshots camera rotation and projection coefficients once per frame and reuses them across opaque and translucent terrain passes. This removes repeated `sin`, `cos`, and `tan` calls for each mesh vertex while preserving the existing projection formulas.

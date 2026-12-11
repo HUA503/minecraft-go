@@ -4082,8 +4082,26 @@ func (c *Client) blockTargetChunkLoaded() bool {
 	return c.engine.IsChunkLoadedInDimension(c.engine.GetDimension(), chunkPos)
 }
 
+// blockNeighborhoodLoaded prevents client-side block actions from falling
+// through simulation APIs that lazily read adjacent chunks from disk.
+func (c *Client) blockNeighborhoodLoaded(pos world.BlockPos) bool {
+	if c == nil || c.engine == nil {
+		return false
+	}
+	dimension := c.engine.GetDimension()
+	center := pos.ToChunkPos()
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dz := int32(-1); dz <= 1; dz++ {
+			if !c.engine.IsChunkLoadedInDimension(dimension, world.ChunkPos{X: center.X + dx, Z: center.Z + dz}) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (c *Client) MineTargetedBlock() (int32, bool) {
-	if !c.blockTargetChunkLoaded() || c.player == nil || c.player.Inventory == nil {
+	if !c.blockTargetChunkLoaded() || !c.blockNeighborhoodLoaded(c.targetedPos) || c.player == nil || c.player.Inventory == nil {
 		return 0, false
 	}
 	heldToolID := int32(0)
@@ -4296,6 +4314,9 @@ func (c *Client) PlaceBlockInFront() bool {
 		}
 	}
 
+	if !c.blockNeighborhoodLoaded(targetPos) {
+		return false
+	}
 	ok := c.engine.PlaceBlock(c.player.ID, targetPos, placedBlockID)
 	if ok {
 		sound.PlayHardwareFeedback(sound.GetBlockPlaceSound(selected.ItemID))
@@ -4349,7 +4370,7 @@ func (c *Client) placeItemFrameInFront() bool {
 		Y: result.BlockY + result.FaceY,
 		Z: result.BlockZ + result.FaceZ,
 	}
-	if !world.ValidBlockCoordinates(position.X, position.Y, position.Z) || !c.engine.PlaceItemFrame(c.player.ID, position, facing) {
+	if !world.ValidBlockCoordinates(position.X, position.Y, position.Z) || !c.blockNeighborhoodLoaded(position) || !c.engine.PlaceItemFrame(c.player.ID, position, facing) {
 		return false
 	}
 	c.isSwinging = true
