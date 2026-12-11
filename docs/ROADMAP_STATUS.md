@@ -38,6 +38,8 @@ It is not a claim of vanilla parity.
 - Future test commands must point `APPDATA` and `XDG_CONFIG_HOME` at a temporary directory so test diagnostics cannot mix with the user's runtime log. Preserve the existing log; use a new real crash entry or WER dump for diagnosis.
 - The headless lifecycle soak now covers chunk streaming, player movement, 100 simulation ticks, software rendering, save, and reload. The native window/event loop and multi-minute interactive sessions remain unverified because the GUI is not to be opened.
 - Run race detection when a CGO C compiler is available; the current Windows environment cannot run `go test -race`.
+- Read-only recheck on 2026-12-11 found no newer client hang/crash event: the only matching Windows Application event in the last 90 days is the 2026-11-18 Event 1002. The latest `crash.log` entries are CLI multiplayer startup/shutdown, not a graphical session. This does not verify the reported gameplay crash; no client was launched.
+- Autosave lock-contract tests passed 50 repetitions, and the region-coordinate/NBT identity regressions passed 100 repetitions. These are headless concurrency/persistence checks; they do not exercise the native window or prove the user's crash is fixed.
 
 ### Headless stability audit (2026-12-11)
 
@@ -56,7 +58,7 @@ It is not a claim of vanilla parity.
 
 ### Vanilla parity
 
-- The Java 26.3 creative-tab audit still reports 127 unmatched direct references (111 concrete registry names and 16 family selectors). The audit is tracked by `TestCreativeTabDirectNameMappingAudit`.
+- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 124 unmapped entries (108 concrete registry names and 16 family selectors): Decoration 11, Functional 85, Redstone 25, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
 - Furnace variants now render facing/lit block states, but their shared screen, particles, smoke, light emission, exact block model and save compatibility still need comparison against current vanilla behavior.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.
