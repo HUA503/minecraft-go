@@ -46,6 +46,7 @@ func TestBlockStateNBTPropertyRoundTrip(t *testing.T) {
 		{"chain axis", chain},
 		{"candle count and light", candle},
 		{"pointed dripstone", dripstone},
+		{"composter level", ComposterBlockState(6)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

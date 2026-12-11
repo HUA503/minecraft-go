@@ -41,6 +41,7 @@ const (
 	ItemSmithingTable    int32 = 14503
 	ItemSmoker           int32 = 14504
 	ItemBlastFurnace     int32 = 14505
+	ItemComposter        int32 = 14506
 
 	FirstCushionBlock         int32 = 16200
 	LastCushionBlock          int32 = FirstCushionBlock + 15
@@ -260,6 +261,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		extendedBlockDisplayNames["minecraft:"+bud.name] = bud.display
 	}
 	definitions = append(definitions, functionalWorkstationDefinitions()...)
+	definitions = append(definitions, composterBlockDefinition())
 	definitions = append(definitions, additionalSpecialCubeDefinitions()...)
 	definitions = append(definitions,
 		ExtendedBlockDefinition{
@@ -1687,6 +1689,12 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, ok := ComposterStateProperties(blockID); ok {
+		return blockID
+	}
+	if blockID == ItemComposter {
+		return ItemComposter
+	}
 	if itemID, facing, lit, ok := FurnaceStateProperties(blockID); ok {
 		return FurnaceBlockState(itemID, facing, lit)
 	}

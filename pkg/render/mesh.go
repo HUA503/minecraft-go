@@ -350,6 +350,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addCakeBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
+				if _, isComposter := inventory.ComposterStateProperties(blockID); isComposter || blockID == inventory.ItemComposter {
+					addComposterMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
 				if inventory.IsPointedDripstone(blockID) {
 					addPointedDripstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock)
 					continue
@@ -427,6 +431,28 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 	}
 
 	return mesh
+}
+
+func addComposterMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	boxes := inventory.ComposterModelBoxes()
+	addBlockBoxesMesh(mesh, x, y, z, state, boxes, getBlock, isOpaque)
+	level, ok := inventory.ComposterStateProperties(state)
+	if !ok || level == 0 {
+		return
+	}
+	// Compost is visible through the open center and rises with each layer.
+	base := len(mesh.Vertices)
+	addFaceQuad(mesh, x, y, z, 2, state, getBlock, isOpaque)
+	height := float32(2.0/16 + float64(level)*0.75/8)
+	for index := base; index < len(mesh.Vertices); index++ {
+		vertex := &mesh.Vertices[index]
+		localX := vertex.X - float32(x)
+		localZ := vertex.Z - float32(z)
+		vertex.X = float32(x) + .125 + localX*.75
+		vertex.Z = float32(z) + .125 + localZ*.75
+		vertex.Y = float32(y) + height
+		vertex.U, vertex.V = localX*.75, localZ*.75
+	}
 }
 
 func addIceCrystalMesh(mesh *Mesh, x, y, z, state int32, facing inventory.AmethystBudFacing) {

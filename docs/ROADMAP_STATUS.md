@@ -3,12 +3,19 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
-## Latest batch: frogspawn, sniffer egg, and dried ghast
+## Earlier batch: frogspawn, sniffer egg, and dried ghast
 
 - Registered all three missing Natural creative entries with bundled official textures and canonical names; the catalog has 1,385 entries and the tracked direct-name audit now has 124 gaps (108 direct names and 16 family selectors), with no missing direct Natural-tab names.
 - Frogspawn placement now targets water in the client placement ray, places above the water surface, preserves the supporting water, uses a shallow selection shape without blocking player movement, and rejects unsupported simulation placement.
 - Sniffer eggs now have a stack limit of one, require solid support, use a partial collision shape and official directional side textures, and round-trip through the Java-named block save representation. Dried ghast is currently only a placeable hydration-0 block with its official six face textures and self-drop.
 - Validation passed: `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check`. Tests included an actual client placement path without a window. Temporary test config paths were used; no graphical client was started.
+
+## Latest batch: composters
+
+- Added the Functional creative entry, item/block identity, level 0–8 state encoding and Java block-state NBT round trip for the composter. Survival placement consumes the item and requires solid support; the open-sided collision and compost-surface mesh use bundled vanilla textures.
+- Added seven-slab crafting recipes for each supported wood family, chance-tier composting for the compostable items currently represented in the local registry, 20-tick maturation from level 7 to 8, bone-meal collection, and ready-composter drops. The exact compostable-item list is intentionally limited to locally registered items; this is not full vanilla item/ecology parity.
+- Catalog now contains 1,386 entries. The 1,565-reference Java 26.3 creative-tab audit has 122 unmapped references (106 direct names and 16 family selectors): Decoration 11, Functional 84, Redstone 24, Food 3. The composter itself is mapped in Functional and Redstone.
+- Block level is saved, but an in-progress maturation deadline is held only in memory and will restart after reload. Hopper automation, villager farming, exact model/UV comparison and graphical verification remain incomplete. GUI was not opened.
 
 ## Remaining work
 
@@ -58,7 +65,7 @@ It is not a claim of vanilla parity.
 
 ### Vanilla parity
 
-- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 124 unmapped entries (108 concrete registry names and 16 family selectors): Decoration 11, Functional 85, Redstone 25, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
+- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 122 unmapped entries (106 concrete registry names and 16 family selectors): Decoration 11, Functional 84, Redstone 24, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
 - Furnace variants now render facing/lit block states, but their shared screen, particles, smoke, light emission, exact block model and save compatibility still need comparison against current vanilla behavior.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.

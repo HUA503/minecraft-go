@@ -9,6 +9,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if level, ok := ComposterStateProperties(state); ok {
+		return "minecraft:composter", map[string]string{"level": strconv.Itoa(level)}, true
+	}
 	if itemID, facing, lit, ok := FurnaceStateProperties(state); ok {
 		name := "minecraft:furnace"
 		if itemID == ItemSmoker {
@@ -303,6 +306,20 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:composter" {
+		level := 0
+		if value, exists := props["level"]; exists {
+			parsed, ok := ParseComposterLevel(value)
+			if !ok {
+				return 0, false
+			}
+			level = parsed
+		}
+		if !onlyBlockStateProperties(props, "level") {
+			return 0, false
+		}
+		return ComposterBlockState(level), true
+	}
 	if name == "minecraft:furnace" || name == "minecraft:smoker" || name == "minecraft:blast_furnace" {
 		itemID := ItemFurnace
 		if name == "minecraft:smoker" {

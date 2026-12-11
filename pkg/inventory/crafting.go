@@ -573,6 +573,14 @@ func (cm *CraftingManager) registerDefaults() {
 			Output:  ItemStack{ItemID: slab.ItemID, Count: 6},
 		})
 	}
+	composterSlabs := append([]woodSlabDefinition{{ItemID: ItemOakSlab, PlankBlock: "minecraft:oak_planks"}}, woodSlabDefinitions[:]...)
+	for _, slab := range composterSlabs {
+		cm.Recipes = append(cm.Recipes, Recipe{
+			Width: 3, Height: 3,
+			Pattern: []int32{slab.ItemID, slab.ItemID, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID},
+			Output:  ItemStack{ItemID: ItemComposter, Count: 1},
+		})
+	}
 	for _, slab := range colorSlabDefinitions {
 		var blockID int32
 		for _, item := range CreativeCatalog(CreativeAll) {

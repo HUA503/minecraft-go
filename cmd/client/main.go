@@ -4408,6 +4408,27 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 
 	sel := c.player.Inventory.GetSelectedItem()
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
+		oldState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if _, isComposter := inventory.ComposterStateProperties(oldState); isComposter {
+			newState, used := c.engine.UseComposter(c.player.ID, c.targetedPos)
+			if used {
+				if oldState != newState {
+					c.RebuildAffectedMeshes(c.targetedPos)
+					if c.conn != nil {
+						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+					}
+				}
+				if level, valid := inventory.ComposterStateProperties(newState); oldState != inventory.ComposterBlockState(8) && valid && level > 0 {
+					sound.PlayHardwareFeedback("minecraft:block.composter.fill")
+				} else {
+					sound.PlayHardwareFeedback("minecraft:block.composter.empty")
+				}
+				c.placeCooldown = 0.3
+			}
+			return
+		}
+	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
 		inventory.IsCaveVines(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
 		state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)

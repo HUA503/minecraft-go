@@ -213,6 +213,7 @@ type Engine struct {
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
 	fluidTicks            [3]map[world.BlockPos]int64
 	pressurePlatePowered  map[world.BlockPos]struct{}
+	composterReadyAt      map[composterRuntimeKey]int64
 	IsPaused              bool
 	Difficulty            int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
 }
@@ -255,6 +256,7 @@ func NewEngine() *Engine {
 		bigDripleafTiltAt:     make(map[bigDripleafRuntimeKey]int64),
 		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
+		composterReadyAt:      make(map[composterRuntimeKey]int64),
 	}
 	eng.DimensionWorlds[0] = eng.World
 	eng.DimensionWorlds[1] = make(map[world.ChunkPos]*world.Chunk)
@@ -1665,6 +1667,8 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 // BreakBlockWithTool processes player mining using held tool, enforcing authentic harvest requirements and tool wear.
 func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID int32) (int32, bool) {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	composterLevel, isMatureComposter := inventory.ComposterStateProperties(origBlock)
+	isMatureComposter = isMatureComposter && composterLevel == 8
 	if inventory.IsCocoaPod(origBlock) {
 		return e.breakCocoaPod(playerID, pos, origBlock, false)
 	}
@@ -1943,6 +1947,12 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				e.mu.Unlock()
 			}
 		}
+		if isMatureComposter {
+			e.mu.Lock()
+			e.spawnItemDropLocked(inventory.ItemBoneMeal, 1,
+				Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.4)
+			e.mu.Unlock()
+		}
 	}
 
 	// Apply tool durability loss if player used a tool
@@ -2005,6 +2015,8 @@ func (e *Engine) removeKelpAbove(playerID int32, pos world.BlockPos, collect boo
 // BreakBlock processes player mining, updates block to Air, and adds dropped item to inventory.
 func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	composterLevel, isMatureComposter := inventory.ComposterStateProperties(origBlock)
+	isMatureComposter = isMatureComposter && composterLevel == 8
 	if inventory.IsCocoaPod(origBlock) {
 		itemID, _ := e.breakCocoaPod(playerID, pos, origBlock, true)
 		return itemID
@@ -2274,6 +2286,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	}
 	e.mu.Lock()
 	e.giveItemOrDropLocked(playerID, dropItem, dropCount, pos)
+	if isMatureComposter {
+		e.giveItemOrDropLocked(playerID, inventory.ItemBoneMeal, 1, pos)
+	}
 	e.mu.Unlock()
 
 	return dropItem
@@ -2391,6 +2406,18 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if blockID == inventory.ItemComposter || inventory.IsComposterState(blockID) {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		state := inventory.ComposterBlockState(0)
+		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemComposter)
+		return true
+	}
 	if blockID == inventory.ItemRedstoneTorch {
 		blockID = 76 // Store the vanilla lit block state; inventory retains its item runtime ID.
 	}
@@ -4898,6 +4925,7 @@ func (e *Engine) Tick() {
 	}
 	e.TickCount++
 	e.WorldTime = (e.WorldTime + 1) % 24000
+	e.tickCompostersLocked()
 	for pos, releaseTick := range e.buttonReleaseAt {
 		if e.TickCount < releaseTick {
 			continue
