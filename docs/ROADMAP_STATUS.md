@@ -20,6 +20,11 @@ It is not a claim of vanilla parity.
 
 - The chunk loader now defers releasing the simulation mutex, and the entity-restore transaction converts an unexpected restore panic into a chunk-load error after rolling back the affected chunk's runtime state. This prevents a malformed or unexpectedly shaped block-entity payload from permanently wedging later simulation access.
 - Added an injected-panic regression that mutates campfire runtime state before panicking and verifies both the error result and rollback. This protects the transaction boundary; it does not establish the root cause of the historical native-client hang.
+
+## Chest parity work: inventory primitive (2026-12-11)
+
+- Added a 27-slot ordinary-chest inventory model with compatible-stack merging, bounded extraction, quick transfer to/from player inventory, bundle validation, and rejection of malformed item stacks.
+- This is only the data-model foundation. It is not yet attached to the simulation, chunk NBT, placement/break behavior, container screen, double-chest pairing, or multiplayer synchronization; those remain the next chest work items.
 - Local diagnostics review found one Windows WER `AppHangB1` event for `bin/client.exe` on 2026-11-18 (HangType `Unknown`, application version `0.0.0.0`); its archived `Report.wer` contains no thread stack or crash dump. The user crash log through 2026-12-11 contains normal CLI shutdowns and deliberate panic-test entries, but no real-client panic stack. This confirms a historical unresponsive-client event, not its code-level cause.
 - Follow-up completed below: client movement no longer performs lazy disk loads. Other client-thread loading paths and the historical crash's causal stack still require investigation.
 
