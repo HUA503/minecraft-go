@@ -77,6 +77,27 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 	}
 }
 
+func TestUpdateHopperReportsRejectedTransactions(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: 4, Y: 64, Z: 4}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+	if !engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2}
+		return hopper
+	}) {
+		t.Fatal("valid hopper update was rejected")
+	}
+	if engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1}
+		return hopper
+	}) {
+		t.Fatal("unsupported bundle stack was committed to hopper")
+	}
+	if got := engine.HopperSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2}) {
+		t.Fatalf("rejected update changed hopper contents: %+v", got)
+	}
+}
+
 func TestHopperRestoreRejectsMismatchedRuntimeItemExtension(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {

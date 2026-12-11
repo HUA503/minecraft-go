@@ -262,14 +262,14 @@ func (e *Engine) HopperSnapshot(pos world.BlockPos) inventory.HopperBlockEntity 
 	return inventory.HopperBlockEntity{}
 }
 
-func (e *Engine) UpdateHopper(pos world.BlockPos, update func(inventory.HopperBlockEntity) inventory.HopperBlockEntity) {
+func (e *Engine) UpdateHopper(pos world.BlockPos, update func(inventory.HopperBlockEntity) inventory.HopperBlockEntity) bool {
 	if e == nil || update == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
-		return
+		return false
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !hopperEntityMatchesBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
-		return
+		return false
 	}
 	if e.hoppers == nil {
 		e.hoppers = make(map[HopperKey]*inventory.HopperBlockEntity)
@@ -281,20 +281,21 @@ func (e *Engine) UpdateHopper(pos world.BlockPos, update func(inventory.HopperBl
 	}
 	updated := update(current)
 	if updated.TransferCooldown < 0 || updated.TransferCooldown > 1_000_000 {
-		return
+		return false
 	}
 	for _, stack := range updated.Slots {
 		if stack.IsEmpty() {
 			if stack != (inventory.ItemStack{}) {
-				return
+				return false
 			}
 			continue
 		}
 		if stack.ItemID <= inventory.ItemAir || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) || stack.Damage < 0 || stack.Damage > 32767 ||
 			inventory.IsBundleItem(stack.ItemID) || stack.BundleContentCount != 0 || stack.BundleContents != ([inventory.BundleCapacity]inventory.BundleContentStack{}) {
-			return
+			return false
 		}
 	}
 	e.hoppers[key] = &updated
 	e.markChunkDirtyLocked(key.Dimension, pos)
+	return true
 }

@@ -372,6 +372,25 @@ func handleSlotRightClick(cursor *inventory.ItemStack, slot *inventory.ItemStack
 	inventory.HandleSlotRightClick(cursor, slot)
 }
 
+func (c *Client) clickHopperSlot(pos world.BlockPos, slot, button int) bool {
+	if c == nil || c.engine == nil || slot < 0 || slot >= 5 || (button != 1 && button != 2) {
+		return false
+	}
+	cursorBefore := c.cursorItem
+	committed := c.engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+		if button == 2 {
+			handleSlotRightClick(&c.cursorItem, &hopper.Slots[slot])
+		} else {
+			handleSlotLeftClick(&c.cursorItem, &hopper.Slots[slot])
+		}
+		return hopper
+	})
+	if !committed {
+		c.cursorItem = cursorBefore
+	}
+	return committed
+}
+
 func consumeCraftingInput(slot *inventory.ItemStack, remainderID int32) int32 {
 	if slot == nil || slot.IsEmpty() {
 		return 0
@@ -8580,10 +8599,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				}
 			}
 			if hit.Type == render.SlotHopperItem && hit.Index >= 0 && hit.Index < 5 {
-				c.engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
-					updateSlot(&hopper.Slots[hit.Index], btn == 2)
-					return hopper
-				})
+				c.clickHopperSlot(hopperPos, hit.Index, btn)
 				return
 			}
 			if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
