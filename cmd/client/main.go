@@ -3177,7 +3177,7 @@ func (c *Client) PhysicsStep(fwdInput, strafeInput float64, jumpRequested bool, 
 	}
 
 	delta := sim.Vec3{X: dx, Y: dy, Z: dz}
-	resolvedPos, onGround, hitCeiling := c.engine.MovePlayerRelativeWithSneaking(c.player.ID, delta, float32(c.camera.Yaw), float32(c.camera.Pitch), c.isSneaking)
+	resolvedPos, onGround, hitCeiling := c.engine.MovePlayerRelativeWithSneakingLoaded(c.player.ID, delta, float32(c.camera.Yaw), float32(c.camera.Pitch), c.isSneaking)
 
 	c.player.OnGround = onGround
 	if onGround {

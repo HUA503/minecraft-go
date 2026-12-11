@@ -1482,6 +1482,26 @@ func (e *Engine) GetBlockIfLoaded(x, y, z int32) int32 {
 	return chunk.GetBlock(x, y, z)
 }
 
+// getBlockIfLoadedOrBoundary is for client movement collision only. It avoids
+// lazy chunk loads and treats unknown terrain as a solid boundary until the
+// asynchronous chunk streamer installs that chunk.
+func (e *Engine) getBlockIfLoadedOrBoundary(x, y, z int32) int32 {
+	if !world.ValidBlockCoordinates(x, y, z) {
+		return 0
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	dim := e.CurrentDimension
+	if dim < 0 || dim >= len(e.DimensionWorlds) {
+		return 0
+	}
+	chunk := e.DimensionWorlds[dim][world.BlockPos{X: x, Y: y, Z: z}.ToChunkPos()]
+	if chunk == nil {
+		return 1 // stone boundary; this value is solid in every supported registry.
+	}
+	return chunk.GetBlock(x, y, z)
+}
+
 // IsChunkLoadedInDimension reports whether a chunk is already resident in the
 // selected dimension without triggering the lazy disk load used by GetChunk.
 func (e *Engine) IsChunkLoadedInDimension(dim int, cp world.ChunkPos) bool {
@@ -4863,6 +4883,18 @@ func (e *Engine) MovePlayerRelative(id int32, delta Vec3, yaw, pitch float32) (V
 // MovePlayerRelativeWithSneaking resolves player movement and applies landing
 // mechanics that depend on the sneak key.
 func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch float32, sneaking bool) (Vec3, bool, bool) {
+	return e.movePlayerRelativeWithSneaking(id, delta, yaw, pitch, sneaking, e.GetBlock)
+}
+
+// MovePlayerRelativeWithSneakingLoaded resolves movement using only chunks
+// already resident in memory. Missing chunks act as temporary solid boundaries
+// so client physics cannot trigger a synchronous region-file read or move into
+// terrain that has not finished streaming.
+func (e *Engine) MovePlayerRelativeWithSneakingLoaded(id int32, delta Vec3, yaw, pitch float32, sneaking bool) (Vec3, bool, bool) {
+	return e.movePlayerRelativeWithSneaking(id, delta, yaw, pitch, sneaking, e.getBlockIfLoadedOrBoundary)
+}
+
+func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch float32, sneaking bool, getBlock func(int32, int32, int32) int32) (Vec3, bool, bool) {
 	if !finiteMovementDelta(delta) || !validPlayerKinematics(Vec3{}, yaw, pitch) {
 		e.mu.RLock()
 		p := e.Players[id]
@@ -4905,11 +4937,11 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	movingDown := delta.Y < 0
 	e.mu.Unlock()
 
-	delta, inCobweb := movementThroughCobweb(oldPos, delta, 0.3, 1.8, e.GetBlock)
-	delta, slidingOnHoney := movementOnHoneyBlock(oldPos, delta, 0.3, 1.8, e.GetBlock)
-	resolvedPos, ground, hitCeiling := ResolveMovementCollisionForBlocks(oldPos, delta, e.GetBlock)
+	delta, inCobweb := movementThroughCobweb(oldPos, delta, 0.3, 1.8, getBlock)
+	delta, slidingOnHoney := movementOnHoneyBlock(oldPos, delta, 0.3, 1.8, getBlock)
+	resolvedPos, ground, hitCeiling := ResolveMovementCollisionForBlocks(oldPos, delta, getBlock)
 	shelfBounce := ground && !sneaking && impactVelocityY < -0.5 &&
-		shelfMushroomLandingAt(resolvedPos, e.GetBlock)
+		shelfMushroomLandingAt(resolvedPos, getBlock)
 	if shelfBounce {
 		ground = false
 	}
@@ -4917,7 +4949,7 @@ func (e *Engine) MovePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	bx := int32(math.Floor(resolvedPos.X))
 	by := int32(math.Floor(resolvedPos.Y))
 	bz := int32(math.Floor(resolvedPos.Z))
-	bFeet := e.GetBlock(bx, by, bz)
+	bFeet := getBlock(bx, by, bz)
 	_, _, inLiquid := inventory.FluidStateProperties(bFeet)
 	fallingOntoEggs := !wasOnGround && ground && movingDown && !inLiquid && !inCobweb && !slidingOnHoney
 

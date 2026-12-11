@@ -9,7 +9,13 @@ It is not a claim of vanilla parity.
 - Added Windows `LockFileEx` and Unix `fcntl` record-lock implementations, plus a clear `ErrWorldAlreadyOpen` error and a cross-process regression test. This prevents two project instances from concurrently writing the same save; it does not yet lock non-world standalone caches or provide an automatic stale-lock recovery mechanism (the OS releases locks when a process exits).
 - Engine storage cleanup is now explicit across storage-backed tests, and the restart journey closes dimension storage before reopening the save. This matches production client/server shutdown paths, which already call `CloseStorage`.
 - `go test ./...`, `go build ./...`, `go vet ./...`, `git diff --check`, and Linux cross-compilation of `pkg/world` pass. No GUI was opened.
-- Remaining stability work: investigate the client-thread synchronous disk-load path during physics/chunk-edge movement, then add a deterministic headless regression and remove implicit disk I/O from the render/simulation loop.
+- Follow-up completed below: client movement no longer performs lazy disk loads. Other client-thread loading paths and the historical crash's causal stack still require investigation.
+
+## Stability batch: client movement avoids disk loads (2026-12-11)
+
+- Client-controlled movement now resolves cobweb/honey behavior, block collision, landing effects, and feet-fluid checks through a memory-only block lookup. An absent chunk is treated as a temporary solid boundary; normal simulation APIs retain their existing lazy-load behavior.
+- Added a headless regression that stores a neighboring chunk on disk, moves a player toward it with the client movement API, and verifies that movement stops at the unloaded boundary without loading the stored chunk.
+- Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` pass. No GUI was opened. In-game feel at chunk-streaming edges remains unverified.
 
 ## Latest batch: software renderer hot path
 
