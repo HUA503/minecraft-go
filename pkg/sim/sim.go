@@ -155,6 +155,7 @@ type ItemDrop struct {
 	ItemID             int32
 	Count              int
 	Damage             int
+	Components         *nbt.CompoundTag
 	BundleContents     [inventory.BundleCapacity]inventory.BundleContentStack
 	BundleContentCount uint8
 	Position           Vec3
@@ -409,6 +410,7 @@ func (e *Engine) spawnItemDropStackLocked(stack inventory.ItemStack, pos, vel Ve
 	drop := e.spawnItemDropLocked(stack.ItemID, stack.Count, pos, vel, delay)
 	if drop != nil {
 		drop.Damage = stack.Damage
+		drop.Components = cloneNBTCompound(stack.Components)
 		drop.BundleContents = stack.BundleContents
 		drop.BundleContentCount = stack.BundleContentCount
 	}
@@ -5164,7 +5166,7 @@ func (e *Engine) Tick() {
 				}
 				if dist < 1.8 {
 					rem := p.Inventory.AddItemStack(inventory.ItemStack{
-						ItemID: drop.ItemID, Count: drop.Count, Damage: drop.Damage,
+						ItemID: drop.ItemID, Count: drop.Count, Damage: drop.Damage, Components: drop.Components,
 						BundleContents: drop.BundleContents, BundleContentCount: drop.BundleContentCount,
 					})
 					pickedUp := drop.Count - rem

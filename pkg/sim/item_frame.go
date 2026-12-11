@@ -305,22 +305,29 @@ func itemFrameEntityNBT(frame ItemFrameEntity) (*nbt.CompoundTag, error) {
 		item := nbt.NewCompound()
 		item.Put("id", &nbt.StringTag{Value: itemName})
 		item.Put("count", &nbt.IntTag{Value: 1})
-		if frame.Item.Damage > 0 {
-			components := nbt.NewCompound()
-			components.Put("minecraft:damage", &nbt.IntTag{Value: int32(frame.Item.Damage)})
-			item.Put("components", components)
+		components := cloneNBTCompound(frame.Item.Components)
+		if components == nil && frame.Item.Damage > 0 {
+			components = nbt.NewCompound()
+		}
+		if components != nil {
+			if frame.Item.Damage > 0 {
+				components.Put("minecraft:damage", &nbt.IntTag{Value: int32(frame.Item.Damage)})
+			} else {
+				delete(components.Value, "minecraft:damage")
+			}
 		}
 		if frame.Item.BundleContentCount > 0 {
-			contents := &nbt.ListTag{ElementType: nbt.TagCompound}
-			for index := 0; index < int(frame.Item.BundleContentCount); index++ {
-				entry := frame.Item.BundleContents[index]
-				entryTag := nbt.NewCompound()
-				entryTag.Put("id", &nbt.IntTag{Value: entry.ItemID})
-				entryTag.Put("Count", &nbt.ByteTag{Value: int8(entry.Count)})
-				entryTag.Put("Damage", &nbt.ShortTag{Value: int16(entry.Damage)})
-				contents.Elements = append(contents.Elements, entryTag)
+			contents, err := bundleContentsToNBT(frame.Item.BundleContents, frame.Item.BundleContentCount)
+			if err != nil {
+				return nil, fmt.Errorf("invalid displayed bundle contents: %w", err)
 			}
-			item.Put("MinecraftGoBundleItems", contents)
+			if components == nil {
+				components = nbt.NewCompound()
+			}
+			components.Put("minecraft:bundle_contents", contents)
+		}
+		if components != nil && len(components.Value) > 0 {
+			item.Put("components", components)
 		}
 		item.Put("MinecraftGoRuntimeItemId", &nbt.IntTag{Value: frame.Item.ItemID})
 		entity.Put("Item", item)
@@ -382,16 +389,42 @@ func parseItemFrameEntity(entity *nbt.CompoundTag) (ItemFrameEntity, bool, error
 			return ItemFrameEntity{}, true, fmt.Errorf("unsupported displayed item %q", name.Value)
 		}
 		damage := int32(0)
-		if components, ok := item.Get("components").(*nbt.CompoundTag); ok {
-			if rawDamage, ok := readFurnaceInt(components, "minecraft:damage"); ok {
-				damage = rawDamage
+		components, componentsOK := item.Get("components").(*nbt.CompoundTag)
+		if item.Get("components") != nil && !componentsOK {
+			return ItemFrameEntity{}, true, errors.New("malformed displayed item components")
+		}
+		if components != nil && components.Get("minecraft:damage") != nil {
+			value, ok := readFurnaceInt(components, "minecraft:damage")
+			if !ok || value < 0 || value > 32767 {
+				return ItemFrameEntity{}, true, errors.New("invalid displayed item damage component")
+			}
+			damage = value
+		}
+		var stackComponents *nbt.CompoundTag
+		if components != nil {
+			stackComponents = cloneNBTCompound(components)
+			delete(stackComponents.Value, "minecraft:damage")
+			delete(stackComponents.Value, "minecraft:bundle_contents")
+			if len(stackComponents.Value) == 0 {
+				stackComponents = nil
 			}
 		}
-		if damage < 0 {
-			return ItemFrameEntity{}, true, errors.New("negative displayed item damage")
+		stack := inventory.ItemStack{ItemID: itemID, Count: 1, Damage: int(damage), Components: stackComponents}
+		canonicalBundleContents := false
+		if components != nil {
+			if rawBundle := components.Get("minecraft:bundle_contents"); rawBundle != nil {
+				if !inventory.IsBundleItem(itemID) {
+					return ItemFrameEntity{}, true, errors.New("bundle contents on a non-bundle displayed item")
+				}
+				contents, contentCount, err := bundleContentsFromNBT(rawBundle)
+				if err != nil {
+					return ItemFrameEntity{}, true, fmt.Errorf("malformed displayed bundle contents: %w", err)
+				}
+				stack.BundleContents, stack.BundleContentCount = contents, contentCount
+				canonicalBundleContents = true
+			}
 		}
-		stack := inventory.ItemStack{ItemID: itemID, Count: 1, Damage: int(damage)}
-		if rawContents := item.Get("MinecraftGoBundleItems"); rawContents != nil {
+		if rawContents := item.Get("MinecraftGoBundleItems"); rawContents != nil && !canonicalBundleContents {
 			if !inventory.IsBundleItem(itemID) {
 				return ItemFrameEntity{}, true, errors.New("bundle contents on a non-bundle displayed item")
 			}

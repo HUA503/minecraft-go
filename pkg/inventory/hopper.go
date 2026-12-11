@@ -1,5 +1,7 @@
 package inventory
 
+import "reflect"
+
 // Hopper uses five vanilla output directions and the redstone-enabled bit.
 // This project-local range does not overlap the other encoded block states.
 const (
@@ -126,14 +128,15 @@ func (h *HopperBlockEntity) InsertOne(stack ItemStack) bool {
 	maxStack := GetMaxStackSize(stack.ItemID)
 	for i := range h.Slots {
 		slot := &h.Slots[i]
-		if slot.ItemID == stack.ItemID && slot.Damage == stack.Damage && slot.Count > 0 && slot.Count < maxStack {
+		if slot.ItemID == stack.ItemID && slot.Damage == stack.Damage && reflect.DeepEqual(slot.Components, stack.Components) && slot.Count > 0 && slot.Count < maxStack {
 			slot.Count++
 			return true
 		}
 	}
 	for i := range h.Slots {
 		if h.Slots[i].IsEmpty() {
-			h.Slots[i] = ItemStack{ItemID: stack.ItemID, Count: 1, Damage: stack.Damage}
+			h.Slots[i] = stack
+			h.Slots[i].Count = 1
 			return true
 		}
 	}

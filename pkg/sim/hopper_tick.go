@@ -247,7 +247,7 @@ func (e *Engine) pickupItemIntoHopperLocked(key HopperKey, hopper *inventory.Hop
 		pickedAny := false
 		for range drop.Count {
 			stack := inventory.ItemStack{
-				ItemID: drop.ItemID, Count: 1, Damage: drop.Damage,
+				ItemID: drop.ItemID, Count: 1, Damage: drop.Damage, Components: drop.Components,
 				BundleContents: drop.BundleContents, BundleContentCount: drop.BundleContentCount,
 			}
 			if !hopper.InsertOne(stack) {

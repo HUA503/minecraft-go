@@ -45,9 +45,17 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 	if !engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
 		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 23}
 		hopper.Slots[4] = inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 12}
+		nestedComponents := nbt.NewCompound()
+		customName := nbt.NewCompound()
+		customName.Put("text", &nbt.StringTag{Value: "Preserve me"})
+		nestedComponents.Put("minecraft:custom_name", customName)
+		bundleComponents := nbt.NewCompound()
+		bundleData := nbt.NewCompound()
+		bundleData.Put("test", &nbt.StringTag{Value: "hopper"})
+		bundleComponents.Put("minecraft:custom_data", bundleData)
 		hopper.Slots[2] = inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
-			{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 42},
-		}, BundleContentCount: 1}
+			{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 42, Components: nestedComponents},
+		}, BundleContentCount: 1, Components: bundleComponents}
 		hopper.TransferCooldown = 5
 		return hopper
 	}) {
@@ -82,6 +90,14 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 		if !ok || len(contents.Elements) != 1 {
 			t.Fatalf("saved bundle contents=%#v", components.Get("minecraft:bundle_contents"))
 		}
+		nested, ok := contents.Elements[0].(*nbt.CompoundTag)
+		if !ok {
+			t.Fatal("saved bundle entry is not a compound")
+		}
+		nestedComponents, ok := nested.Get("components").(*nbt.CompoundTag)
+		if !ok || nestedComponents.Get("minecraft:custom_name") == nil {
+			t.Fatal("saved bundle item lost its custom name component")
+		}
 		bundleFound = true
 	}
 	if !bundleFound {
@@ -95,11 +111,14 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 		t.Fatalf("load hopper chunk: %v", err)
 	}
 	got := reloaded.HopperSnapshot(pos)
-	wantBundle := inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
-		{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 42},
-	}, BundleContentCount: 1}
+	wantNestedName := "Preserve me"
+	gotBundle := got.Slots[2]
 	if got.Slots[0] != (inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 23}) ||
-		got.Slots[2] != wantBundle ||
+		gotBundle.ItemID != inventory.ItemBundle || gotBundle.Count != 1 || gotBundle.BundleContentCount != 1 ||
+		gotBundle.Components == nil || gotBundle.Components.Get("minecraft:custom_data").(*nbt.CompoundTag).GetString("test") != "hopper" ||
+		gotBundle.BundleContents[0].ItemID != inventory.ItemIronPickaxe || gotBundle.BundleContents[0].Damage != 42 ||
+		gotBundle.BundleContents[0].Components == nil ||
+		gotBundle.BundleContents[0].Components.Get("minecraft:custom_name").(*nbt.CompoundTag).GetString("text") != wantNestedName ||
 		got.Slots[4] != (inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 12}) || got.TransferCooldown != 5 {
 		t.Fatalf("loaded hopper inventory=%+v", got)
 	}

@@ -29,22 +29,29 @@ func itemDropEntityNBT(drop *ItemDrop) (*nbt.CompoundTag, error) {
 	item := nbt.NewCompound()
 	item.Put("id", &nbt.StringTag{Value: name})
 	item.Put("count", &nbt.IntTag{Value: int32(drop.Count)})
-	if drop.Damage > 0 {
-		components := nbt.NewCompound()
-		components.Put("minecraft:damage", &nbt.IntTag{Value: int32(drop.Damage)})
-		item.Put("components", components)
+	components := cloneNBTCompound(drop.Components)
+	if components == nil && drop.Damage > 0 {
+		components = nbt.NewCompound()
+	}
+	if components != nil {
+		if drop.Damage > 0 {
+			components.Put("minecraft:damage", &nbt.IntTag{Value: int32(drop.Damage)})
+		} else {
+			delete(components.Value, "minecraft:damage")
+		}
 	}
 	if drop.BundleContentCount > 0 {
-		contents := &nbt.ListTag{ElementType: nbt.TagCompound}
-		for index := 0; index < int(drop.BundleContentCount); index++ {
-			entry := drop.BundleContents[index]
-			entryTag := nbt.NewCompound()
-			entryTag.Put("id", &nbt.IntTag{Value: entry.ItemID})
-			entryTag.Put("Count", &nbt.ByteTag{Value: int8(entry.Count)})
-			entryTag.Put("Damage", &nbt.ShortTag{Value: int16(entry.Damage)})
-			contents.Elements = append(contents.Elements, entryTag)
+		contents, err := bundleContentsToNBT(drop.BundleContents, drop.BundleContentCount)
+		if err != nil {
+			return nil, fmt.Errorf("invalid item drop bundle contents: %w", err)
 		}
-		item.Put("MinecraftGoBundleItems", contents)
+		if components == nil {
+			components = nbt.NewCompound()
+		}
+		components.Put("minecraft:bundle_contents", contents)
+	}
+	if components != nil && len(components.Value) > 0 {
+		item.Put("components", components)
 	}
 	item.Put("MinecraftGoRuntimeItemId", &nbt.IntTag{Value: drop.ItemID})
 	entity.Put("Item", item)
@@ -88,22 +95,47 @@ func parseItemDropEntity(entity *nbt.CompoundTag, dimension int) (*ItemDrop, boo
 		return nil, true, fmt.Errorf("unsupported item entity item %q", name.Value)
 	}
 	damage := int32(0)
-	if components, ok := item.Get("components").(*nbt.CompoundTag); ok {
-		if rawDamage, ok := readFurnaceInt(components, "minecraft:damage"); ok {
-			damage = rawDamage
-		}
+	components, componentsOK := item.Get("components").(*nbt.CompoundTag)
+	if item.Get("components") != nil && !componentsOK {
+		return nil, true, fmt.Errorf("malformed item entity components")
 	}
-	if damage < 0 {
-		return nil, true, fmt.Errorf("negative item entity damage")
+	if components != nil && components.Get("minecraft:damage") != nil {
+		value, ok := readFurnaceInt(components, "minecraft:damage")
+		if !ok || value < 0 || value > 32767 {
+			return nil, true, fmt.Errorf("invalid item entity damage component")
+		}
+		damage = value
 	}
 	drop := &ItemDrop{Dimension: dimension, ItemID: itemID, Count: int(count), Damage: int(damage), Position: position, Velocity: velocity}
+	if components != nil {
+		drop.Components = cloneNBTCompound(components)
+		delete(drop.Components.Value, "minecraft:damage")
+		delete(drop.Components.Value, "minecraft:bundle_contents")
+		if len(drop.Components.Value) == 0 {
+			drop.Components = nil
+		}
+	}
 	if rawAge, ok := readFurnaceInt(entity, "Age"); ok {
 		drop.Age = math.Max(0, float64(rawAge)/20)
 	}
 	if rawDelay, ok := readFurnaceInt(entity, "PickupDelay"); ok {
 		drop.PickupDelay = float64(rawDelay) / 20
 	}
-	if rawContents := item.Get("MinecraftGoBundleItems"); rawContents != nil {
+	canonicalBundleContents := false
+	if components != nil {
+		if rawBundle := components.Get("minecraft:bundle_contents"); rawBundle != nil {
+			if !inventory.IsBundleItem(itemID) {
+				return nil, true, fmt.Errorf("bundle contents on a non-bundle item entity")
+			}
+			contents, contentCount, err := bundleContentsFromNBT(rawBundle)
+			if err != nil {
+				return nil, true, fmt.Errorf("malformed bundle contents in item entity: %w", err)
+			}
+			drop.BundleContents, drop.BundleContentCount = contents, contentCount
+			canonicalBundleContents = true
+		}
+	}
+	if rawContents := item.Get("MinecraftGoBundleItems"); rawContents != nil && !canonicalBundleContents {
 		if !inventory.IsBundleItem(itemID) {
 			return nil, true, fmt.Errorf("bundle contents on a non-bundle item entity")
 		}

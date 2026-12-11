@@ -3,7 +3,10 @@ package inventory
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
+
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
 // Item definition.
@@ -371,6 +374,7 @@ type ItemStack struct {
 	ItemID             int32
 	Count              int
 	Damage             int
+	Components         *nbt.CompoundTag
 	BundleContents     [BundleCapacity]BundleContentStack
 	BundleContentCount uint8
 }
@@ -378,11 +382,13 @@ type ItemStack struct {
 const BundleCapacity = 64
 
 // BundleContentStack stores one nested stack inside a bundle. Fixed-size
-// storage keeps ItemStack comparable and value-copyable throughout the UI.
+// storage keeps ItemStack comparable and value-copyable throughout the UI;
+// Components preserves item data not modeled by the gameplay systems.
 type BundleContentStack struct {
-	ItemID int32
-	Count  uint8
-	Damage uint16
+	ItemID     int32
+	Count      uint8
+	Damage     uint16
+	Components *nbt.CompoundTag
 }
 
 func IsBundleItem(itemID int32) bool {
@@ -421,7 +427,8 @@ func BundleOccupancy(bundle ItemStack) int {
 func TryInsertBundleItem(bundle, offered *ItemStack) bool {
 	if bundle == nil || offered == nil || !IsBundleItem(bundle.ItemID) || bundle.Count != 1 ||
 		offered.IsEmpty() || offered.Damage < 0 || offered.Count <= 0 || IsBundleItem(offered.ItemID) ||
-		isShulkerBoxItem(offered.ItemID) || bundle.BundleCountInvalid() {
+		isShulkerBoxItem(offered.ItemID) || offered.BundleContentCount != 0 ||
+		offered.BundleContents != ([BundleCapacity]BundleContentStack{}) || bundle.BundleCountInvalid() {
 		return false
 	}
 	maxStack := GetMaxStackSize(offered.ItemID)
@@ -434,7 +441,7 @@ func TryInsertBundleItem(bundle, offered *ItemStack) bool {
 	}
 	for i := 0; i < int(bundle.BundleContentCount); i++ {
 		entry := &bundle.BundleContents[i]
-		if entry.ItemID == offered.ItemID && int(entry.Damage) == offered.Damage && int(entry.Count) < maxStack {
+		if entry.ItemID == offered.ItemID && int(entry.Damage) == offered.Damage && reflect.DeepEqual(entry.Components, offered.Components) && int(entry.Count) < maxStack {
 			entry.Count++
 			offered.Count--
 			if offered.Count == 0 {
@@ -447,7 +454,7 @@ func TryInsertBundleItem(bundle, offered *ItemStack) bool {
 		return false
 	}
 	bundle.BundleContents[bundle.BundleContentCount] = BundleContentStack{
-		ItemID: offered.ItemID, Count: 1, Damage: uint16(offered.Damage),
+		ItemID: offered.ItemID, Count: 1, Damage: uint16(offered.Damage), Components: offered.Components,
 	}
 	bundle.BundleContentCount++
 	offered.Count--
@@ -466,7 +473,7 @@ func PopBundleItem(bundle *ItemStack) ItemStack {
 	entry := bundle.BundleContents[index]
 	bundle.BundleContents[index] = BundleContentStack{}
 	bundle.BundleContentCount--
-	return ItemStack{ItemID: entry.ItemID, Count: int(entry.Count), Damage: int(entry.Damage)}
+	return ItemStack{ItemID: entry.ItemID, Count: int(entry.Count), Damage: int(entry.Damage), Components: entry.Components}
 }
 
 func (s ItemStack) BundleCountInvalid() bool {
@@ -722,7 +729,7 @@ func (inv *PlayerInventory) AddItemStack(stack ItemStack) int {
 	if maxStack > 1 {
 		for i := 0; i < len(inv.Slots); i++ {
 			slot := &inv.Slots[i]
-			if slot.ItemID == itemID && slot.Damage == stack.Damage && slot.Count < maxStack {
+			if slot.ItemID == itemID && slot.Damage == stack.Damage && reflect.DeepEqual(slot.Components, stack.Components) && slot.Count < maxStack {
 				space := maxStack - slot.Count
 				if remaining <= space {
 					slot.Count += remaining
@@ -793,7 +800,7 @@ func HandleSlotLeftClick(cursor *ItemStack, slot *ItemStack) {
 		return
 	}
 	maxStack := GetMaxStackSize(slot.ItemID)
-	if cursor.ItemID == slot.ItemID && cursor.Damage == slot.Damage {
+	if cursor.ItemID == slot.ItemID && cursor.Damage == slot.Damage && reflect.DeepEqual(cursor.Components, slot.Components) {
 		space := maxStack - slot.Count
 		if space > 0 {
 			toAdd := cursor.Count
@@ -842,9 +849,10 @@ func HandleSlotRightClick(cursor *ItemStack, slot *ItemStack) {
 		if !slot.IsEmpty() {
 			half := (slot.Count + 1) / 2
 			*cursor = ItemStack{
-				ItemID: slot.ItemID,
-				Count:  half,
-				Damage: slot.Damage,
+				ItemID:     slot.ItemID,
+				Count:      half,
+				Damage:     slot.Damage,
+				Components: slot.Components,
 			}
 			slot.Count -= half
 			if slot.Count <= 0 {
@@ -856,9 +864,10 @@ func HandleSlotRightClick(cursor *ItemStack, slot *ItemStack) {
 	maxStack := GetMaxStackSize(cursor.ItemID)
 	if slot.IsEmpty() {
 		*slot = ItemStack{
-			ItemID: cursor.ItemID,
-			Count:  1,
-			Damage: cursor.Damage,
+			ItemID:     cursor.ItemID,
+			Count:      1,
+			Damage:     cursor.Damage,
+			Components: cursor.Components,
 		}
 		cursor.Count--
 		if cursor.Count <= 0 {
@@ -866,7 +875,7 @@ func HandleSlotRightClick(cursor *ItemStack, slot *ItemStack) {
 		}
 		return
 	}
-	if slot.ItemID == cursor.ItemID && slot.Damage == cursor.Damage && slot.Count < maxStack {
+	if slot.ItemID == cursor.ItemID && slot.Damage == cursor.Damage && reflect.DeepEqual(slot.Components, cursor.Components) && slot.Count < maxStack {
 		slot.Count++
 		cursor.Count--
 		if cursor.Count <= 0 {

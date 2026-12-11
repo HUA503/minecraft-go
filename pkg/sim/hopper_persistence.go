@@ -15,7 +15,7 @@ func hopperEntityMatchesBlock(blockID int32) bool {
 	return blockID == inventory.ItemHopper || inventory.IsHopperState(blockID)
 }
 
-func hopperBundleContentsNBT(contents [inventory.BundleCapacity]inventory.BundleContentStack, count uint8) (*nbt.ListTag, error) {
+func bundleContentsToNBT(contents [inventory.BundleCapacity]inventory.BundleContentStack, count uint8) (*nbt.ListTag, error) {
 	if count > inventory.BundleCapacity {
 		return nil, fmt.Errorf("bundle has too many contents")
 	}
@@ -29,9 +29,16 @@ func hopperBundleContentsNBT(contents [inventory.BundleCapacity]inventory.Bundle
 		item := nbt.NewCompound()
 		item.Put("id", &nbt.StringTag{Value: name})
 		item.Put("count", &nbt.IntTag{Value: int32(entry.Count)})
-		if entry.Damage > 0 {
-			components := nbt.NewCompound()
-			components.Put("minecraft:damage", &nbt.IntTag{Value: int32(entry.Damage)})
+		if entry.Components != nil || entry.Damage > 0 {
+			components := cloneNBTCompound(entry.Components)
+			if components == nil {
+				components = nbt.NewCompound()
+			}
+			if entry.Damage > 0 {
+				components.Put("minecraft:damage", &nbt.IntTag{Value: int32(entry.Damage)})
+			} else {
+				delete(components.Value, "minecraft:damage")
+			}
 			item.Put("components", components)
 		}
 		list.Elements = append(list.Elements, item)
@@ -39,7 +46,54 @@ func hopperBundleContentsNBT(contents [inventory.BundleCapacity]inventory.Bundle
 	return list, nil
 }
 
-func parseHopperBundleContents(tag nbt.Tag) ([inventory.BundleCapacity]inventory.BundleContentStack, uint8, error) {
+func cloneNBTCompound(compound *nbt.CompoundTag) *nbt.CompoundTag {
+	if compound == nil {
+		return nil
+	}
+	cloned, _ := cloneNBTTag(compound).(*nbt.CompoundTag)
+	return cloned
+}
+
+func cloneNBTTag(tag nbt.Tag) nbt.Tag {
+	switch value := tag.(type) {
+	case *nbt.ByteTag:
+		return &nbt.ByteTag{Value: value.Value}
+	case *nbt.ShortTag:
+		return &nbt.ShortTag{Value: value.Value}
+	case *nbt.IntTag:
+		return &nbt.IntTag{Value: value.Value}
+	case *nbt.LongTag:
+		return &nbt.LongTag{Value: value.Value}
+	case *nbt.FloatTag:
+		return &nbt.FloatTag{Value: value.Value}
+	case *nbt.DoubleTag:
+		return &nbt.DoubleTag{Value: value.Value}
+	case *nbt.ByteArrayTag:
+		return &nbt.ByteArrayTag{Value: append([]byte(nil), value.Value...)}
+	case *nbt.StringTag:
+		return &nbt.StringTag{Value: value.Value}
+	case *nbt.ListTag:
+		cloned := &nbt.ListTag{ElementType: value.ElementType, Elements: make([]nbt.Tag, len(value.Elements))}
+		for index, element := range value.Elements {
+			cloned.Elements[index] = cloneNBTTag(element)
+		}
+		return cloned
+	case *nbt.CompoundTag:
+		cloned := nbt.NewCompound()
+		for key, element := range value.Value {
+			cloned.Put(key, cloneNBTTag(element))
+		}
+		return cloned
+	case *nbt.IntArrayTag:
+		return &nbt.IntArrayTag{Value: append([]int32(nil), value.Value...)}
+	case *nbt.LongArrayTag:
+		return &nbt.LongArrayTag{Value: append([]int64(nil), value.Value...)}
+	default:
+		return nil
+	}
+}
+
+func bundleContentsFromNBT(tag nbt.Tag) ([inventory.BundleCapacity]inventory.BundleContentStack, uint8, error) {
 	var contents [inventory.BundleCapacity]inventory.BundleContentStack
 	list, ok := tag.(*nbt.ListTag)
 	if !ok || list.ElementType != nbt.TagCompound || len(list.Elements) > inventory.BundleCapacity {
@@ -68,11 +122,6 @@ func parseHopperBundleContents(tag nbt.Tag) ([inventory.BundleCapacity]inventory
 			if !ok {
 				return contents, 0, fmt.Errorf("invalid bundle item components at index %d", index)
 			}
-			for key := range components.Value {
-				if key != "minecraft:damage" {
-					return contents, 0, fmt.Errorf("unsupported bundle item component %q at index %d", key, index)
-				}
-			}
 			if components.Get("minecraft:damage") != nil {
 				value, ok := readFurnaceInt(components, "minecraft:damage")
 				if !ok || value < 0 || value > 32767 {
@@ -81,7 +130,15 @@ func parseHopperBundleContents(tag nbt.Tag) ([inventory.BundleCapacity]inventory
 				damage = value
 			}
 		}
-		contents[index] = inventory.BundleContentStack{ItemID: itemID, Count: uint8(count), Damage: uint16(damage)}
+		components, _ := entry.Get("components").(*nbt.CompoundTag)
+		extraComponents := cloneNBTCompound(components)
+		if extraComponents != nil {
+			delete(extraComponents.Value, "minecraft:damage")
+			if len(extraComponents.Value) == 0 {
+				extraComponents = nil
+			}
+		}
+		contents[index] = inventory.BundleContentStack{ItemID: itemID, Count: uint8(count), Damage: uint16(damage), Components: extraComponents}
 	}
 	return contents, uint8(len(list.Elements)), nil
 }
@@ -125,22 +182,29 @@ func savedHopperBlockEntity(pos world.BlockPos, hopper *inventory.HopperBlockEnt
 		item.Put("Slot", &nbt.ByteTag{Value: int8(slot)})
 		item.Put("id", &nbt.StringTag{Value: name})
 		item.Put("count", &nbt.IntTag{Value: int32(stack.Count)})
-		if stack.Damage > 0 {
-			components := nbt.NewCompound()
-			components.Put("minecraft:damage", &nbt.IntTag{Value: int32(stack.Damage)})
-			item.Put("components", components)
+		components := cloneNBTCompound(stack.Components)
+		if components == nil && stack.Damage > 0 {
+			components = nbt.NewCompound()
+		}
+		if components != nil {
+			if stack.Damage > 0 {
+				components.Put("minecraft:damage", &nbt.IntTag{Value: int32(stack.Damage)})
+			} else {
+				delete(components.Value, "minecraft:damage")
+			}
 		}
 		if inventory.IsBundleItem(stack.ItemID) && stack.BundleContentCount > 0 {
-			contents, err := hopperBundleContentsNBT(stack.BundleContents, stack.BundleContentCount)
+			contents, err := bundleContentsToNBT(stack.BundleContents, stack.BundleContentCount)
 			if err != nil {
 				return nil, fmt.Errorf("invalid hopper bundle in slot %d at %v: %w", slot, pos, err)
 			}
-			components, ok := item.Get("components").(*nbt.CompoundTag)
-			if !ok {
+			if components == nil {
 				components = nbt.NewCompound()
-				item.Put("components", components)
 			}
 			components.Put("minecraft:bundle_contents", contents)
+		}
+		if components != nil && len(components.Value) > 0 {
+			item.Put("components", components)
 		}
 		items.Elements = append(items.Elements, item)
 		runtimeIDs[slot] = stack.ItemID
@@ -307,15 +371,24 @@ func (e *Engine) restoreHoppersFromChunkLocked(dimension int, chunk *world.Chunk
 			}
 			var bundleContents [inventory.BundleCapacity]inventory.BundleContentStack
 			var bundleContentCount uint8
+			var itemComponents *nbt.CompoundTag
 			if components, ok := item.Get("components").(*nbt.CompoundTag); ok {
+				itemComponents = cloneNBTCompound(components)
 				if rawBundle := components.Get("minecraft:bundle_contents"); rawBundle != nil {
 					if !inventory.IsBundleItem(runtimeIDs[slot]) {
 						return fmt.Errorf("bundle contents on a non-bundle hopper item at %v slot %d", pos, slot)
 					}
-					bundleContents, bundleContentCount, err = parseHopperBundleContents(rawBundle)
+					bundleContents, bundleContentCount, err = bundleContentsFromNBT(rawBundle)
 					if err != nil {
 						return fmt.Errorf("invalid hopper bundle at %v slot %d: %w", pos, slot, err)
 					}
+				}
+			}
+			if itemComponents != nil {
+				delete(itemComponents.Value, "minecraft:damage")
+				delete(itemComponents.Value, "minecraft:bundle_contents")
+				if len(itemComponents.Value) == 0 {
+					itemComponents = nil
 				}
 			}
 			if inventory.IsBundleItem(runtimeIDs[slot]) {
@@ -326,7 +399,7 @@ func (e *Engine) restoreHoppersFromChunkLocked(dimension int, chunk *world.Chunk
 				return fmt.Errorf("bundle contents on a non-bundle hopper item at %v slot %d", pos, slot)
 			}
 			canonicalDamages[slot] = damage
-			hopper.Slots[slot] = inventory.ItemStack{ItemID: runtimeIDs[slot], Count: int(count), Damage: int(damage), BundleContents: bundleContents, BundleContentCount: bundleContentCount}
+			hopper.Slots[slot] = inventory.ItemStack{ItemID: runtimeIDs[slot], Count: int(count), Damage: int(damage), Components: itemComponents, BundleContents: bundleContents, BundleContentCount: bundleContentCount}
 		}
 		for slot, runtimeID := range runtimeIDs {
 			if runtimeID == 0 && seenSlots[slot] || runtimeID != 0 && !seenSlots[slot] {

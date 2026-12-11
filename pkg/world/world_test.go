@@ -1362,6 +1362,14 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	defer sm.Close()
 
+	nestedComponents := nbt.NewCompound()
+	customName := nbt.NewCompound()
+	customName.Put("text", &nbt.StringTag{Value: "saved in bundle"})
+	nestedComponents.Put("minecraft:custom_name", customName)
+	bundleComponents := nbt.NewCompound()
+	bundleData := nbt.NewCompound()
+	bundleData.Put("source", &nbt.StringTag{Value: "player inventory"})
+	bundleComponents.Put("minecraft:custom_data", bundleData)
 	original := &LevelData{
 		Seed:      123456789,
 		Time:      5000,
@@ -1395,8 +1403,8 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 				{Slot: 1, ItemID: 4, Count: 64, Damage: 0},
 				{Slot: 9, ItemID: 265, Count: 12, Damage: 0},
 				{Slot: PlayerOffhandInventorySlot, ItemID: 50, Count: 8, Damage: 0},
-				{Slot: 2, ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
-					{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Damage: 17},
+				{Slot: 2, ItemID: inventory.ItemBundle, Count: 1, Components: bundleComponents, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
+					{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Damage: 17, Components: nestedComponents},
 				}, BundleContentCount: 1},
 			},
 			Armor: []SavedItemStack{
@@ -1447,7 +1455,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	bundle := loaded.Player.Inventory[4]
 	if bundle.Slot != 2 || bundle.ItemID != inventory.ItemBundle || bundle.BundleContentCount != 1 ||
-		bundle.BundleContents[0] != (inventory.BundleContentStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Damage: 17}) {
+		bundle.Components == nil || bundle.Components.Get("minecraft:custom_data").(*nbt.CompoundTag).GetString("source") != "player inventory" ||
+		bundle.BundleContents[0].ItemID != inventory.ItemDiamondPickaxe || bundle.BundleContents[0].Count != 1 || bundle.BundleContents[0].Damage != 17 ||
+		bundle.BundleContents[0].Components == nil || bundle.BundleContents[0].Components.Get("minecraft:custom_name").(*nbt.CompoundTag).GetString("text") != "saved in bundle" {
 		t.Errorf("bundle payload round trip mismatch: %+v", bundle)
 	}
 	if got := loaded.Player.Inventory[3]; got.Slot != PlayerOffhandInventorySlot || got.ItemID != 50 || got.Count != 8 {

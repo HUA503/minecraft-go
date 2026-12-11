@@ -3,6 +3,8 @@ package inventory
 import (
 	"strings"
 	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
 func TestCreativeCatalogHasUniqueUsableItems(t *testing.T) {
@@ -81,6 +83,32 @@ func TestBundleNonStackableAndNestingRules(t *testing.T) {
 		fresh := ItemStack{ItemID: ItemBundle, Count: 1}
 		if TryInsertBundleItem(&fresh, &invalid) || invalid.Count != 1 || fresh.BundleContentCount != 0 {
 			t.Fatalf("nested bundle was accepted: nested=%+v outer=%+v", invalid, fresh)
+		}
+	}
+}
+
+func TestBundlePreservesAndDistinguishesNestedComponents(t *testing.T) {
+	makeName := func(value string) *nbt.CompoundTag {
+		name := nbt.NewCompound()
+		name.Put("text", &nbt.StringTag{Value: value})
+		components := nbt.NewCompound()
+		components.Put("minecraft:custom_name", name)
+		return components
+	}
+	bundle := ItemStack{ItemID: ItemBundle, Count: 1}
+	first := ItemStack{ItemID: ItemStone, Count: 1, Components: makeName("first")}
+	second := ItemStack{ItemID: ItemStone, Count: 1, Components: makeName("second")}
+	if !TryInsertBundleItem(&bundle, &first) || !TryInsertBundleItem(&bundle, &second) {
+		t.Fatal("bundle rejected named items")
+	}
+	if bundle.BundleContentCount != 2 || bundle.BundleContents[0].Count != 1 || bundle.BundleContents[1].Count != 1 {
+		t.Fatalf("bundle merged unlike component stacks: %+v", bundle)
+	}
+	for _, want := range []string{"second", "first"} {
+		got := PopBundleItem(&bundle)
+		name, ok := got.Components.Get("minecraft:custom_name").(*nbt.CompoundTag)
+		if got.ItemID != ItemStone || got.Count != 1 || !ok || name.GetString("text") != want {
+			t.Fatalf("popped named item=%+v, want custom name %q", got, want)
 		}
 	}
 }

@@ -21,6 +21,7 @@ type SavedItemStack struct {
 	ItemID             int32
 	Count              int
 	Damage             int
+	Components         *nbt.CompoundTag
 	BundleContents     [inventory.BundleCapacity]inventory.BundleContentStack
 	BundleContentCount uint8
 }
@@ -93,6 +94,17 @@ type SaveManager struct {
 
 func NewSaveManager(worldDir string) (*SaveManager, error) {
 	return NewDimensionSaveManager(worldDir, 0)
+}
+
+func cloneWorldNBTCompound(compound *nbt.CompoundTag) *nbt.CompoundTag {
+	if compound == nil {
+		return nil
+	}
+	cloned := nbt.NewCompound()
+	for key, value := range compound.Value {
+		cloned.Put(key, value)
+	}
+	return cloned
 }
 
 // NewDimensionSaveManager creates a SaveManager rooted in the canonical Minecraft dimension subfolder:
@@ -398,6 +410,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 				itemTag.Put("id", &nbt.IntTag{Value: it.ItemID})
 				itemTag.Put("Count", &nbt.ByteTag{Value: int8(it.Count)})
 				itemTag.Put("Damage", &nbt.ShortTag{Value: int16(it.Damage)})
+				if it.Components != nil {
+					itemTag.Put("components", cloneWorldNBTCompound(it.Components))
+				}
 				if it.BundleContentCount > 0 {
 					bundleList := &nbt.ListTag{ElementType: nbt.TagCompound}
 					for i := 0; i < int(it.BundleContentCount); i++ {
@@ -406,6 +421,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 						contentTag.Put("id", &nbt.IntTag{Value: content.ItemID})
 						contentTag.Put("Count", &nbt.ByteTag{Value: int8(content.Count)})
 						contentTag.Put("Damage", &nbt.ShortTag{Value: int16(content.Damage)})
+						if content.Components != nil {
+							contentTag.Put("components", cloneWorldNBTCompound(content.Components))
+						}
 						bundleList.Elements = append(bundleList.Elements, contentTag)
 					}
 					itemTag.Put("BundleItems", bundleList)
@@ -422,6 +440,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 				itemTag.Put("id", &nbt.IntTag{Value: it.ItemID})
 				itemTag.Put("Count", &nbt.ByteTag{Value: int8(it.Count)})
 				itemTag.Put("Damage", &nbt.ShortTag{Value: int16(it.Damage)})
+				if it.Components != nil {
+					itemTag.Put("components", cloneWorldNBTCompound(it.Components))
+				}
 				armorList.Elements = append(armorList.Elements, itemTag)
 			}
 		}
@@ -877,7 +898,7 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 		// Empty item compounds occur in some vanilla player lists. Ignore them,
 		// but fail closed on partially present stacks so a later save cannot
 		// silently replace unreadable items with an empty or zero-valued stack.
-		if !hasSlot && !hasCount && !hasID && item.Get("Damage") == nil && item.Get("BundleItems") == nil {
+		if !hasSlot && !hasCount && !hasID && item.Get("Damage") == nil && item.Get("BundleItems") == nil && item.Get("components") == nil {
 			continue
 		}
 		if !hasSlot || !hasCount || !hasID {
@@ -891,7 +912,19 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 			return nil, fmt.Errorf("invalid level.dat player inventory: duplicate slot %d", slot)
 		}
 		seenSlots[slot] = struct{}{}
-		savedStack := SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage)}
+		components, componentsOK := item.Get("components").(*nbt.CompoundTag)
+		if item.Get("components") != nil && !componentsOK {
+			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: malformed components", index)
+		}
+		extraComponents := cloneWorldNBTCompound(components)
+		if extraComponents != nil {
+			delete(extraComponents.Value, "minecraft:damage")
+			delete(extraComponents.Value, "minecraft:bundle_contents")
+			if len(extraComponents.Value) == 0 {
+				extraComponents = nil
+			}
+		}
+		savedStack := SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage), Components: extraComponents}
 		if err := loadBundleContents(item, index, &savedStack); err != nil {
 			return nil, err
 		}
@@ -941,7 +974,18 @@ func loadBundleContents(item *nbt.CompoundTag, entryIndex int, stack *SavedItemS
 			}
 			damage = uint16(damageTag.Value)
 		}
-		stack.BundleContents[i] = inventory.BundleContentStack{ItemID: itemID, Count: uint8(countTag.Value), Damage: damage}
+		components, componentsOK := content.Get("components").(*nbt.CompoundTag)
+		if content.Get("components") != nil && !componentsOK {
+			return fmt.Errorf("invalid level.dat player inventory entry %d: BundleItems element %d has malformed components", entryIndex, i)
+		}
+		extraComponents := cloneWorldNBTCompound(components)
+		if extraComponents != nil {
+			delete(extraComponents.Value, "minecraft:damage")
+			if len(extraComponents.Value) == 0 {
+				extraComponents = nil
+			}
+		}
+		stack.BundleContents[i] = inventory.BundleContentStack{ItemID: itemID, Count: uint8(countTag.Value), Damage: damage, Components: extraComponents}
 	}
 	stack.BundleContentCount = uint8(len(list.Elements))
 	return nil
@@ -1010,7 +1054,18 @@ func loadSavedArmor(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 			return nil, fmt.Errorf("invalid level.dat player armor: duplicate slot %d", slot)
 		}
 		seenSlots[slot] = struct{}{}
-		stacks = append(stacks, SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage)})
+		components, componentsOK := item.Get("components").(*nbt.CompoundTag)
+		if item.Get("components") != nil && !componentsOK {
+			return nil, fmt.Errorf("invalid level.dat player armor entry %d: malformed components", index)
+		}
+		extraComponents := cloneWorldNBTCompound(components)
+		if extraComponents != nil {
+			delete(extraComponents.Value, "minecraft:damage")
+			if len(extraComponents.Value) == 0 {
+				extraComponents = nil
+			}
+		}
+		stacks = append(stacks, SavedItemStack{Slot: slot, ItemID: itemID, Count: int(countTag.Value), Damage: int(damage), Components: extraComponents})
 	}
 	return stacks, nil
 }

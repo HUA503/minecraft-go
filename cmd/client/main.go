@@ -612,7 +612,7 @@ func restoreSavedInventory(target *inventory.PlayerInventory, saved []world.Save
 		if item.Slot == world.PlayerOffhandInventorySlot {
 			if target.Offhand.IsEmpty() && item.ItemID > 0 && item.Count > 0 {
 				count := min(item.Count, inventory.GetMaxStackSize(item.ItemID))
-				target.Offhand = inventory.ItemStack{ItemID: item.ItemID, Count: count, Damage: max(0, item.Damage), BundleContents: item.BundleContents, BundleContentCount: item.BundleContentCount}
+				target.Offhand = inventory.ItemStack{ItemID: item.ItemID, Count: count, Damage: max(0, item.Damage), Components: item.Components, BundleContents: item.BundleContents, BundleContentCount: item.BundleContentCount}
 			}
 			continue
 		}
@@ -633,7 +633,7 @@ func restoreSavedInventory(target *inventory.PlayerInventory, saved []world.Save
 		if props, ok := inventory.GetToolProperties(item.ItemID); ok && props.MaxDurability > 0 && damage >= props.MaxDurability {
 			continue
 		}
-		target.Slots[item.Slot] = inventory.ItemStack{ItemID: item.ItemID, Count: count, Damage: damage, BundleContents: item.BundleContents, BundleContentCount: item.BundleContentCount}
+		target.Slots[item.Slot] = inventory.ItemStack{ItemID: item.ItemID, Count: count, Damage: damage, Components: item.Components, BundleContents: item.BundleContents, BundleContentCount: item.BundleContentCount}
 	}
 }
 
@@ -647,7 +647,7 @@ func restoreSavedArmor(target *inventory.PlayerInventory, saved []world.SavedIte
 		}
 		if target.Armor[item.Slot].IsEmpty() {
 			damage := max(0, item.Damage)
-			target.Armor[item.Slot] = inventory.ItemStack{ItemID: item.ItemID, Count: 1, Damage: damage}
+			target.Armor[item.Slot] = inventory.ItemStack{ItemID: item.ItemID, Count: 1, Damage: damage, Components: item.Components}
 		}
 	}
 }
@@ -659,7 +659,7 @@ func savedArmorStacks(inv *inventory.PlayerInventory) []world.SavedItemStack {
 	saved := make([]world.SavedItemStack, 0, len(inv.Armor))
 	for slot, item := range inv.Armor {
 		if !item.IsEmpty() {
-			saved = append(saved, world.SavedItemStack{Slot: slot, ItemID: item.ItemID, Count: 1, Damage: item.Damage})
+			saved = append(saved, world.SavedItemStack{Slot: slot, ItemID: item.ItemID, Count: 1, Damage: item.Damage, Components: item.Components})
 		}
 	}
 	return saved
@@ -1349,10 +1349,10 @@ func savedInventoryStacks(inv *inventory.PlayerInventory) []world.SavedItemStack
 		if stack.IsEmpty() {
 			continue
 		}
-		saved = append(saved, world.SavedItemStack{Slot: slot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage, BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount})
+		saved = append(saved, world.SavedItemStack{Slot: slot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage, Components: stack.Components, BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount})
 	}
 	if stack := inv.Offhand; !stack.IsEmpty() {
-		saved = append(saved, world.SavedItemStack{Slot: world.PlayerOffhandInventorySlot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage, BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount})
+		saved = append(saved, world.SavedItemStack{Slot: world.PlayerOffhandInventorySlot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage, Components: stack.Components, BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount})
 	}
 	return saved
 }

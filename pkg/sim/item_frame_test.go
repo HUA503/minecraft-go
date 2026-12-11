@@ -262,6 +262,10 @@ func TestSaveAllPersistsItemFrameEntityAndRestoresIt(t *testing.T) {
 }
 
 func TestItemFrameBundlePayloadRoundTripsNBT(t *testing.T) {
+	nestedComponents := nbt.NewCompound()
+	name := nbt.NewCompound()
+	name.Put("text", &nbt.StringTag{Value: "Named stone"})
+	nestedComponents.Put("minecraft:custom_name", name)
 	frame := ItemFrameEntity{
 		Position: world.BlockPos{X: 3, Y: 70, Z: -4},
 		Facing:   2,
@@ -271,7 +275,7 @@ func TestItemFrameBundlePayloadRoundTripsNBT(t *testing.T) {
 			BundleContentCount: 2,
 			BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
 				{ItemID: inventory.ItemDiamond, Count: 1},
-				{ItemID: inventory.ItemStone, Count: 1, Damage: 42},
+				{ItemID: inventory.ItemStone, Count: 1, Damage: 42, Components: nestedComponents},
 			},
 		},
 	}
@@ -283,8 +287,11 @@ func TestItemFrameBundlePayloadRoundTripsNBT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode item frame: %v", err)
 	}
-	if !isFrame || decoded != frame {
-		t.Fatalf("round-tripped frame = %+v, want %+v (isFrame=%v)", decoded, frame, isFrame)
+	if !isFrame || decoded.Position != frame.Position || decoded.Facing != frame.Facing || decoded.Rotation != frame.Rotation || decoded.Item.ItemID != frame.Item.ItemID ||
+		decoded.Item.Damage != frame.Item.Damage || decoded.Item.BundleContentCount != frame.Item.BundleContentCount ||
+		decoded.Item.BundleContents[0].ItemID != inventory.ItemDiamond || decoded.Item.BundleContents[1].Damage != 42 || decoded.Item.BundleContents[1].Components == nil ||
+		decoded.Item.BundleContents[1].Components.Get("minecraft:custom_name").(*nbt.CompoundTag).GetString("text") != "Named stone" {
+		t.Fatalf("round-tripped frame = %+v, want %+v with nested item components (isFrame=%v)", decoded, frame, isFrame)
 	}
 
 	invalid := frame

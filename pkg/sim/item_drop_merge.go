@@ -2,6 +2,7 @@ package sim
 
 import (
 	"math"
+	"reflect"
 	"sort"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -106,6 +107,7 @@ func dropMergeCell(drop *ItemDrop) itemDropMergeCell {
 
 func itemDropsCanMerge(a, b *ItemDrop) bool {
 	return a != nil && b != nil && a.Dimension == b.Dimension && a.ItemID == b.ItemID && a.Damage == b.Damage &&
+		reflect.DeepEqual(a.Components, b.Components) &&
 		a.BundleContentCount == 0 && b.BundleContentCount == 0 && a.Age < 300 && b.Age < 300 &&
 		a.PickupDelay != itemDropNeverPickupDelay && b.PickupDelay != itemDropNeverPickupDelay &&
 		a.Count+b.Count <= inventory.GetMaxStackSize(a.ItemID)

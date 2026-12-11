@@ -23,11 +23,15 @@ func TestItemDropsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	}
 	chunk := world.NewChunk(world.ChunkPos{X: -1, Z: 2})
 	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	nestedComponents := nbt.NewCompound()
+	customData := nbt.NewCompound()
+	customData.Put("origin", &nbt.StringTag{Value: "bundle-round-trip"})
+	nestedComponents.Put("minecraft:custom_data", customData)
 	stack := inventory.ItemStack{
 		ItemID: inventory.ItemBundle, Count: 1, Damage: 4, BundleContentCount: 2,
 		BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
 			{ItemID: inventory.ItemDiamond, Count: 2},
-			{ItemID: inventory.ItemStone, Count: 1, Damage: 42},
+			{ItemID: inventory.ItemStone, Count: 1, Damage: 42, Components: nestedComponents},
 		},
 	}
 	drop := engine.SpawnItemDropStack(stack, Vec3{X: -1.5, Y: 65.25, Z: 32.5}, Vec3{X: .1, Y: .2}, .75)
@@ -59,7 +63,10 @@ func TestItemDropsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	}
 	got := drops[0]
 	if got.ID != drop.ID || got.Dimension != 0 || got.ItemID != stack.ItemID || got.Count != 1 || got.Damage != 4 ||
-		got.BundleContents != stack.BundleContents || got.BundleContentCount != 2 || math.Abs(got.Age-drop.Age) > .026 || math.Abs(got.PickupDelay-drop.PickupDelay) > .026 ||
+		got.BundleContentCount != 2 || got.BundleContents[0].ItemID != inventory.ItemDiamond || got.BundleContents[0].Count != 2 ||
+		got.BundleContents[1].ItemID != inventory.ItemStone || got.BundleContents[1].Damage != 42 || got.BundleContents[1].Components == nil ||
+		got.BundleContents[1].Components.Get("minecraft:custom_data").(*nbt.CompoundTag).GetString("origin") != "bundle-round-trip" ||
+		math.Abs(got.Age-drop.Age) > .026 || math.Abs(got.PickupDelay-drop.PickupDelay) > .026 ||
 		got.Position != drop.Position || got.Velocity != drop.Velocity {
 		t.Fatalf("restored drop = %+v, want %+v", got, *drop)
 	}
