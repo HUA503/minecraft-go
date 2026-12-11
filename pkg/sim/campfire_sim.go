@@ -81,6 +81,42 @@ func (e *Engine) ExtinguishCampfireWithShovel(playerID int32, pos world.BlockPos
 	return updated, true
 }
 
+// ExtinguishCampfireWithWaterBucket extinguishes and waterlogs a campfire.
+// Survival players exchange their water bucket for an empty bucket.
+func (e *Engine) ExtinguishCampfireWithWaterBucket(playerID int32, pos world.BlockPos) (int32, bool) {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return 0, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil {
+		return 0, false
+	}
+	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	itemID, facing, lit, signal, waterlogged, ok := inventory.CampfireStateProperties(state)
+	if !ok || waterlogged || !lit {
+		return state, false
+	}
+	hotbar := player.Inventory.SelectedHotbar
+	if hotbar < 0 || hotbar >= len(player.Inventory.Slots) {
+		return state, false
+	}
+	selected := &player.Inventory.Slots[hotbar]
+	if selected.ItemID != inventory.ItemWaterBucket || selected.Count <= 0 {
+		return state, false
+	}
+	updated := inventory.CampfireBlockState(itemID, facing, false, signal, true)
+	if updated == 0 {
+		return state, false
+	}
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, updated)
+	if player.GameMode != 1 {
+		*selected = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}
+	}
+	return updated, true
+}
+
 func (e *Engine) tickCampfiresLocked() {
 	for key, campfire := range e.campfires {
 		if key.Dimension != e.CurrentDimension || campfire == nil {

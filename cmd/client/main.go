@@ -4483,6 +4483,15 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				c.placeCooldown = 0.3
 				return
 			}
+			if newState, extinguished := c.engine.ExtinguishCampfireWithWaterBucket(c.player.ID, c.targetedPos); extinguished {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+				}
+				sound.PlayHardwareFeedback("minecraft:block.fire.extinguish")
+				c.placeCooldown = 0.3
+				return
+			}
 			if newState, extinguished := c.engine.ExtinguishCampfireWithShovel(c.player.ID, c.targetedPos); extinguished {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {

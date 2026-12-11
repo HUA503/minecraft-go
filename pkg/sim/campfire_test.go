@@ -218,3 +218,25 @@ func TestShovelExtinguishesCampfirePreservesPropertiesAndWearsInSurvival(t *test
 		t.Fatalf("creative shovel wear=%d, want 5", player.Inventory.GetSelectedItem().Damage)
 	}
 }
+
+func TestWaterBucketExtinguishesAndWaterlogsCampfire(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("campfire-water", [16]byte{74}, Vec3{X: .5, Y: 70, Z: .5})
+	pos := world.BlockPos{X: 12, Y: 64, Z: 12}
+	state := inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingEast, true, true, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("set lit campfire")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemWaterBucket, Count: 1}
+	updated, used := engine.ExtinguishCampfireWithWaterBucket(player.ID, pos)
+	itemID, facing, lit, signal, water, ok := inventory.CampfireStateProperties(updated)
+	if !used || !ok || itemID != inventory.ItemCampfire || facing != inventory.CampfireFacingEast || lit || !signal || !water {
+		t.Fatalf("watered state=%d props=%d/%d/%t/%t/%t/%t used=%v", updated, itemID, facing, lit, signal, water, ok, used)
+	}
+	if got := player.Inventory.GetSelectedItem(); got.ItemID != inventory.ItemBucket || got.Count != 1 {
+		t.Fatalf("bucket result=%+v", got)
+	}
+	if _, used := engine.ExtinguishCampfireWithWaterBucket(player.ID, pos); used {
+		t.Fatal("waterlogged campfire accepted another water bucket")
+	}
+}
