@@ -212,6 +212,7 @@ type Engine struct {
 	Storage               *world.SaveManager
 	DimensionStorage      [3]*world.SaveManager
 	furnaces              map[FurnaceKey]*inventory.FurnaceBlockEntity
+	campfires             map[FurnaceKey]*inventory.CampfireBlockEntity
 	hoppers               map[HopperKey]*inventory.HopperBlockEntity
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	unloadingChunks       map[chunkRuntimeKey]struct{}
@@ -258,6 +259,7 @@ func NewEngine() *Engine {
 		stopChan:              make(chan struct{}),
 		tickDone:              make(chan struct{}),
 		furnaces:              make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
+		campfires:             make(map[FurnaceKey]*inventory.CampfireBlockEntity),
 		hoppers:               make(map[HopperKey]*inventory.HopperBlockEntity),
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
@@ -1095,6 +1097,14 @@ func (e *Engine) saveAllWithChunkWriter(writeChunk func(*world.SaveManager, *wor
 			}
 			continue
 		}
+		if err := e.syncCampfireBlockEntitiesLocked(item.dimension, snapshot); err != nil {
+			e.mu.RUnlock()
+			e.mobMu.Unlock()
+			if firstErr == nil {
+				firstErr = fmt.Errorf("snapshot campfire block entities for chunk %v: %w", item.position, err)
+			}
+			continue
+		}
 		if err := e.syncItemFrameEntitiesLocked(item.dimension, snapshot); err != nil {
 			e.mu.RUnlock()
 			e.mobMu.Unlock()
@@ -1358,6 +1368,10 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 			if err := e.restoreHoppersFromChunkLocked(dim, loaded); err != nil {
 				e.mu.Unlock()
 				return nil, fmt.Errorf("load hopper block entities for chunk %v: %w", cp, err)
+			}
+			if err := e.restoreCampfiresFromChunkLocked(dim, loaded); err != nil {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("load campfire block entities for chunk %v: %w", cp, err)
 			}
 			if err := e.restoreItemFramesFromChunkLocked(dim, loaded); err != nil {
 				e.mu.Unlock()
@@ -1751,6 +1765,10 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 				e.mu.Unlock()
 				return fmt.Errorf("snapshot hopper block entities for chunk %v: %w", pos, err)
 			}
+			if err := e.syncCampfireBlockEntitiesLocked(dim, snapshot); err != nil {
+				e.mu.Unlock()
+				return fmt.Errorf("snapshot campfire block entities for chunk %v: %w", pos, err)
+			}
 			if err := e.syncItemFrameEntitiesLocked(dim, snapshot); err != nil {
 				e.mu.Unlock()
 				return fmt.Errorf("snapshot item frame entities for chunk %v: %w", pos, err)
@@ -1954,6 +1972,20 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				e.spawnItemDropLocked(f.OutputSlot.ItemID, f.OutputSlot.Count, dropPos, Vec3{Y: 0.1}, 0.2)
 			}
 			delete(e.furnaces, key)
+		}
+		e.mu.Unlock()
+	}
+	if inventory.IsCampfireState(origBlock) {
+		e.mu.Lock()
+		key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+		if campfire := e.campfires[key]; campfire != nil {
+			dropPos := Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}
+			for _, slot := range campfire.Slots {
+				if !slot.Input.IsEmpty() {
+					e.spawnItemDropStackLocked(slot.Input, dropPos, Vec3{Y: .1}, .2)
+				}
+			}
+			delete(e.campfires, key)
 		}
 		e.mu.Unlock()
 	}
@@ -2328,6 +2360,20 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		}
 		e.mu.Unlock()
 	}
+	if inventory.IsCampfireState(origBlock) {
+		e.mu.Lock()
+		key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+		if campfire := e.campfires[key]; campfire != nil {
+			dropPos := Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}
+			for _, slot := range campfire.Slots {
+				if !slot.Input.IsEmpty() {
+					e.spawnItemDropStackLocked(slot.Input, dropPos, Vec3{Y: .1}, .2)
+				}
+			}
+			delete(e.campfires, key)
+		}
+		e.mu.Unlock()
+	}
 	if inventory.IsHopperState(origBlock) || origBlock == inventory.ItemHopper {
 		e.mu.Lock()
 		key := HopperKey{Dimension: e.CurrentDimension, Position: pos}
@@ -2594,6 +2640,12 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
 			return false
 		}
+		e.mu.Lock()
+		if e.campfires == nil {
+			e.campfires = make(map[FurnaceKey]*inventory.CampfireBlockEntity)
+		}
+		e.campfires[FurnaceKey{Dimension: e.CurrentDimension, Position: pos}] = &inventory.CampfireBlockEntity{}
+		e.mu.Unlock()
 		e.consumePlacedBlockItem(playerID, blockID)
 		return true
 	}
@@ -5150,6 +5202,7 @@ func (e *Engine) Tick() {
 	e.TickCount++
 	e.WorldTime = (e.WorldTime + 1) % 24000
 	e.tickCompostersLocked()
+	e.tickCampfiresLocked()
 	for pos, releaseTick := range e.buttonReleaseAt {
 		if e.TickCount < releaseTick {
 			continue

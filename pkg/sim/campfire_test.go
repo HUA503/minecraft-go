@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -37,5 +38,148 @@ func TestCampfirePlacementUsesValidStateAndConsumesItem(t *testing.T) {
 		if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
 			t.Fatal("could not clear test position")
 		}
+	}
+}
+
+func TestCampfireCooksFoodAndPersistsSlotProgress(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("set storage: %v", err)
+	}
+	defer engine.CloseStorage()
+	pos := world.BlockPos{X: 7, Y: 64, Z: 9}
+	chunk := world.NewChunk(pos.ToChunkPos())
+	unknown := nbt.NewCompound()
+	unknown.Put("id", &nbt.StringTag{Value: "minecraft:chest"})
+	unknown.Put("x", &nbt.IntTag{Value: 8})
+	unknown.Put("y", &nbt.IntTag{Value: 64})
+	unknown.Put("z", &nbt.IntTag{Value: 9})
+	unknown.Put("CustomName", &nbt.StringTag{Value: "preserve"})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{unknown}); err != nil {
+		t.Fatal(err)
+	}
+	engine.LoadGeneratedChunk(pos.ToChunkPos(), chunk)
+	state := inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingSouth, true, false, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("set campfire block")
+	}
+	player := engine.AddPlayer("campfire-cook", [16]byte{32}, Vec3{X: 20, Y: 70, Z: 20})
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemRawBeef, Count: 1}
+	if !engine.UseCampfire(player.ID, pos) {
+		t.Fatal("could not insert raw beef")
+	}
+	for i := 0; i < 37; i++ {
+		engine.Tick()
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save campfire: %v", err)
+	}
+	saved, err := storage.LoadChunk(pos.ToChunkPos())
+	if err != nil {
+		t.Fatalf("load saved chunk: %v", err)
+	}
+	entities, err := saved.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var campfireEntity *nbt.CompoundTag
+	preserved := false
+	for _, entity := range entities {
+		switch entity.GetString("id") {
+		case "minecraft:campfire":
+			campfireEntity = entity
+		case "minecraft:chest":
+			preserved = entity.GetString("CustomName") == "preserve"
+		}
+	}
+	if campfireEntity == nil || !preserved {
+		t.Fatalf("saved block entities lost campfire or unrelated entity: %#v", entities)
+	}
+
+	restored := NewEngine()
+	defer restored.CloseStorage()
+	if err := restored.SetStorage(storage); err != nil {
+		t.Fatalf("attach restored engine: %v", err)
+	}
+	if _, err := restored.GetChunkInDimensionWithError(0, pos.ToChunkPos()); err != nil {
+		t.Fatalf("reload campfire chunk: %v", err)
+	}
+	entity := restored.campfires[FurnaceKey{Dimension: 0, Position: pos}]
+	if entity == nil || entity.Slots[0].Input.ItemID != inventory.ItemRawBeef || entity.Slots[0].Progress != 37 {
+		t.Fatalf("restored campfire = %+v", entity)
+	}
+	if !restored.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingSouth, false, false, false)) {
+		t.Fatal("put campfire out")
+	}
+	for i := 0; i < inventory.CampfireCookTime; i++ {
+		restored.Tick()
+	}
+	if drops := restored.GetItemDrops(); len(drops) != 0 {
+		t.Fatalf("unlit campfire cooked food: %+v", drops)
+	}
+}
+
+func TestBreakingCampfireDropsUncookedFood(t *testing.T) {
+	for _, tool := range []int32{inventory.ItemAir, inventory.ItemWoodenAxe} {
+		engine := NewEngine()
+		player := engine.AddPlayer("campfire-break", [16]byte{45}, Vec3{X: .5, Y: 70, Z: .5})
+		pos := world.BlockPos{X: 10, Y: 64, Z: 10}
+		if !engine.SetBlockChecked(pos.X, pos.Y-1, pos.Z, inventory.ItemStone) {
+			t.Fatal("set support")
+		}
+		player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemCampfire, Count: 1}
+		if !engine.PlaceBlock(player.ID, pos, inventory.ItemCampfire) {
+			t.Fatal("place campfire")
+		}
+		player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemRawChicken, Count: 1}
+		if !engine.UseCampfire(player.ID, pos) {
+			t.Fatal("insert raw chicken")
+		}
+		if tool == inventory.ItemAir {
+			if got := engine.BreakBlock(player.ID, pos); got != inventory.ItemCampfire {
+				t.Fatalf("break result=%d", got)
+			}
+		} else if _, ok := engine.BreakBlockWithTool(player.ID, pos, tool); !ok {
+			t.Fatal("tool break failed")
+		}
+		foundFood := false
+		for _, drop := range engine.GetItemDrops() {
+			if drop.ItemID == inventory.ItemRawChicken && drop.Count == 1 {
+				foundFood = true
+			}
+		}
+		if !foundFood {
+			t.Fatalf("breaking campfire with tool %d lost uncooked food", tool)
+		}
+	}
+}
+
+func TestCampfireSimulationDropsCookedOutputAfterThirtySeconds(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("campfire-finish", [16]byte{52}, Vec3{X: .5, Y: 70, Z: .5})
+	pos := world.BlockPos{X: 4, Y: 64, Z: 4}
+	state := inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("set campfire")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemRawBeef, Count: 1}
+	if !engine.UseCampfire(player.ID, pos) {
+		t.Fatal("insert food")
+	}
+	for tick := 0; tick < inventory.CampfireCookTime-1; tick++ {
+		engine.Tick()
+		if len(engine.GetItemDrops()) != 0 {
+			t.Fatalf("food dropped before tick %d", tick+1)
+		}
+	}
+	engine.Tick()
+	drops := engine.GetItemDrops()
+	if len(drops) != 1 || drops[0].ItemID != inventory.ItemSteak || drops[0].Count != 1 {
+		t.Fatalf("cooked output drops=%+v", drops)
 	}
 }

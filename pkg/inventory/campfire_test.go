@@ -42,3 +42,31 @@ func TestCampfireCollisionAndDrops(t *testing.T) {
 		t.Fatalf("campfire shape/drop mapping: %#v %v drops=%d..%d", boxes, ok, minDrop, maxDrop)
 	}
 }
+
+func TestCampfireCookingUsesFourIndependentThirtySecondSlots(t *testing.T) {
+	var campfire CampfireBlockEntity
+	foods := []int32{ItemRawPorkchop, ItemRawBeef, ItemRawChicken, ItemPotato, ItemCod}
+	for slot, food := range foods[:4] {
+		if got, ok := campfire.InsertOne(ItemStack{ItemID: food, Count: 2}); !ok || got != slot {
+			t.Fatalf("insert food %d => slot %d, %v", food, got, ok)
+		}
+	}
+	if _, ok := campfire.InsertOne(ItemStack{ItemID: foods[4], Count: 1}); ok {
+		t.Fatal("fifth item inserted into a full campfire")
+	}
+	for tick := 0; tick < CampfireCookTime-1; tick++ {
+		if cooked := campfire.Tick(true); len(cooked) != 0 {
+			t.Fatalf("food cooked after %d ticks", tick+1)
+		}
+	}
+	cooked := campfire.Tick(true)
+	want := []int32{ItemCookedPorkchop, ItemSteak, ItemCookedChicken, ItemBakedPotato}
+	if len(cooked) != len(want) {
+		t.Fatalf("cooked outputs=%v, want %v", cooked, want)
+	}
+	for index := range want {
+		if cooked[index].ItemID != want[index] || cooked[index].Count != 1 {
+			t.Errorf("output %d=%+v, want item %d", index, cooked[index], want[index])
+		}
+	}
+}

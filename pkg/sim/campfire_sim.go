@@ -1,0 +1,82 @@
+package sim
+
+import (
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+// UseCampfire adds one food item to an available cooking slot.
+func (e *Engine) UseCampfire(playerID int32, pos world.BlockPos) bool {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil {
+		return false
+	}
+	_, _, lit, _, waterlogged, ok := inventory.CampfireStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !ok || !lit || waterlogged {
+		return false
+	}
+	selected := player.Inventory.GetSelectedItem()
+	if !inventory.IsCampfireFood(selected.ItemID) {
+		return false
+	}
+	key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+	campfire := e.campfires[key]
+	if campfire == nil {
+		campfire = &inventory.CampfireBlockEntity{}
+	}
+	slot, inserted := campfire.InsertOne(selected)
+	if !inserted {
+		return false
+	}
+	if player.GameMode != 1 {
+		hotbar := player.Inventory.SelectedHotbar
+		if hotbar < 0 || hotbar >= len(player.Inventory.Slots) || player.Inventory.RemoveItem(hotbar, 1) != nil {
+			campfire.Slots[slot] = inventory.CampfireCookingSlot{}
+			return false
+		}
+	}
+	e.campfires[key] = campfire
+	e.markChunkDirtyLocked(key.Dimension, pos)
+	return true
+}
+
+func (e *Engine) tickCampfiresLocked() {
+	for key, campfire := range e.campfires {
+		if key.Dimension != e.CurrentDimension || campfire == nil {
+			continue
+		}
+		chunks := e.DimensionWorlds[key.Dimension]
+		if chunks == nil || chunks[key.Position.ToChunkPos()] == nil {
+			continue
+		}
+		itemID, _, lit, _, waterlogged, ok := inventory.CampfireStateProperties(e.getBlockLocked(key.Position.X, key.Position.Y, key.Position.Z))
+		if !ok || (itemID != inventory.ItemCampfire && itemID != inventory.ItemSoulCampfire) {
+			delete(e.campfires, key)
+			continue
+		}
+		hasFood := false
+		for _, slot := range campfire.Slots {
+			if !slot.Input.IsEmpty() {
+				hasFood = true
+				break
+			}
+		}
+		cooked := campfire.Tick(lit && !waterlogged)
+		if hasFood {
+			e.markChunkDirtyLocked(key.Dimension, key.Position)
+		}
+		if len(cooked) == 0 {
+			continue
+		}
+		position := Vec3{X: float64(key.Position.X) + .5, Y: float64(key.Position.Y) + .5, Z: float64(key.Position.Z) + .5}
+		for _, stack := range cooked {
+			e.spawnItemDropLocked(stack.ItemID, stack.Count, position, Vec3{Y: .12}, .2)
+		}
+		e.markChunkDirtyLocked(key.Dimension, key.Position)
+	}
+}

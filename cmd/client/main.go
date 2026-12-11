@@ -4477,6 +4477,13 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 			return
 		}
+		if inventory.IsCampfireState(oldState) {
+			if c.engine.UseCampfire(c.player.ID, c.targetedPos) {
+				sound.PlayHardwareFeedback("minecraft:block.campfire.add_food")
+				c.placeCooldown = 0.3
+			}
+			return
+		}
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
 		inventory.IsCaveVines(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
