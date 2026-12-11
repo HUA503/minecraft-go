@@ -333,23 +333,20 @@ func (c *Chunk) SetExtraNBT(name string, tag nbt.Tag) error {
 		"PostProcessing", "ToBeTicked", "LiquidTicks", "UpgradeData", "blending_data":
 		return fmt.Errorf("cannot replace reserved chunk NBT field %q", name)
 	}
-	var copied nbt.Tag
-	if tag != nil {
-		budget := maxChunkExtraNBTNodes
-		var err error
-		copied, err = cloneChunkNBTTag(tag, 0, &budget)
-		if err != nil {
-			return fmt.Errorf("clone extra chunk tag %q: %w", name, err)
-		}
+	candidate := make(map[string]nbt.Tag, len(c.extraNBT)+1)
+	for existingName, existingTag := range c.extraNBT {
+		candidate[existingName] = existingTag
 	}
-	if c.extraNBT == nil {
-		c.extraNBT = make(map[string]nbt.Tag)
-	}
-	if copied == nil {
-		delete(c.extraNBT, name)
+	if tag == nil {
+		delete(candidate, name)
 	} else {
-		c.extraNBT[name] = copied
+		candidate[name] = tag
 	}
+	cloned, err := cloneChunkExtraNBT(candidate)
+	if err != nil {
+		return fmt.Errorf("set extra chunk NBT field %q: %w", name, err)
+	}
+	c.extraNBT = cloned
 	c.IsDirty = true
 	c.Revision++
 	return nil

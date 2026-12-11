@@ -6,6 +6,10 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
+type unsupportedExtraNBTTag struct{}
+
+func (unsupportedExtraNBTTag) Type() nbt.TagType { return nbt.TagEnd }
+
 func TestChunkExtraNBTRoundTripIsDetachedAndProtectsReservedFields(t *testing.T) {
 	chunk := NewChunk(ChunkPos{X: -2, Z: 7})
 	entry := nbt.NewCompound()
@@ -40,6 +44,12 @@ func TestChunkExtraNBTRoundTripIsDetachedAndProtectsReservedFields(t *testing.T)
 	}
 	if err := chunk.SetExtraNBT("sections", &nbt.ListTag{}); err == nil {
 		t.Fatal("allowed replacing reserved sections field")
+	}
+	if err := chunk.SetExtraNBT("MinecraftGoInvalid", unsupportedExtraNBTTag{}); err == nil {
+		t.Fatal("accepted unsupported NBT tag type")
+	}
+	if _, found, err := chunk.ExtraNBT("MinecraftGoInvalid"); err != nil || found {
+		t.Fatalf("failed update partially modified chunk metadata: found=%v err=%v", found, err)
 	}
 	if err := chunk.SetExtraNBT("MinecraftGoTestData", nil); err != nil {
 		t.Fatalf("remove extra NBT: %v", err)

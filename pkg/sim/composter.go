@@ -2,6 +2,7 @@ package sim
 
 import (
 	"fmt"
+	"log"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
@@ -109,6 +110,7 @@ func (e *Engine) writeComposterTicksToChunkLocked(dim int, cp world.ChunkPos, ch
 		entries = append(entries, entry)
 	}
 	if len(entries) > maxComposterTicksPerChunk {
+		log.Printf("[World] Cannot persist %d composter ticks for oversized chunk %v", len(entries), cp)
 		return
 	}
 	var tag nbt.Tag
@@ -116,8 +118,7 @@ func (e *Engine) writeComposterTicksToChunkLocked(dim int, cp world.ChunkPos, ch
 		tag = &nbt.ListTag{ElementType: nbt.TagCompound, Elements: entries}
 	}
 	if err := chunk.SetExtraNBT(composterTickNBTKey, tag); err != nil {
-		// The generated list is bounded and consists only of primitive fields.
-		// Keep the in-memory timer active; a later tick retries persistence.
+		log.Printf("[World] Cannot persist composter ticks for chunk %v: %v", cp, err)
 		return
 	}
 }
