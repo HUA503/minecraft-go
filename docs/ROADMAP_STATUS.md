@@ -7,14 +7,14 @@ It is not a claim of vanilla parity.
 
 - Registered all three missing Natural creative entries with bundled official textures and canonical names; the catalog has 1,385 entries and the tracked direct-name audit now has 124 gaps (108 direct names and 16 family selectors), with no missing direct Natural-tab names.
 - Frogspawn placement now targets water in the client placement ray, places above the water surface, preserves the supporting water, uses a shallow selection shape without blocking player movement, and rejects unsupported simulation placement.
-- Sniffer eggs now have a stack limit of one, require solid support, use a partial collision shape, and round-trip through the Java-named block save representation. Dried ghast is currently only a placeable hydration-0 block with its official texture and self-drop.
+- Sniffer eggs now have a stack limit of one, require solid support, use a partial collision shape and official directional side textures, and round-trip through the Java-named block save representation. Dried ghast is currently only a placeable hydration-0 block with its official six face textures and self-drop.
 - Validation passed: `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check`. Tests included an actual client placement path without a window. Temporary test config paths were used; no graphical client was started.
 
 ## Remaining work
 
 - Frogspawn lifecycle and ecology are still missing: aging, hatching, tadpole spawning, and interactions with nearby water.
 - Sniffer egg crack stages, hatch timing, sniffer spawning, and exact egg model are missing.
-- Dried ghast hydration states, water interaction, Happy Ghast awakening, and face-specific 3D model rendering are missing.
+- Dried ghast hydration states, water interaction, Happy Ghast awakening, exact model geometry, and face textures for higher hydration states are missing.
 - Full Java 26.4 catalog parity, broader gameplay/ecology, visual parity, and the historical native-client hang diagnosis remain open below.
 
 ## Earlier batch: smoker and blast furnace

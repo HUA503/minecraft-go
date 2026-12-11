@@ -1054,6 +1054,32 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	// The vanilla dried-ghast and sniffer-egg block models have a different
+	// texture on each horizontal face. ExtendedBlockDefinition currently stores
+	// one generic side texture, so install the four directional overrides here.
+	for _, directional := range []struct {
+		blockID int32
+		prefix  string
+	}{
+		{inventory.ItemDriedGhast, "dried_ghast_hydration_0"},
+		{inventory.ItemSnifferEgg, "sniffer_egg_not_cracked"},
+	} {
+		textures := Textures[directional.blockID]
+		if textures == nil {
+			continue
+		}
+		for _, side := range []struct {
+			face int
+			name string
+		}{
+			{0, "east"}, {1, "west"}, {4, "south"}, {5, "north"},
+		} {
+			if image, ok := GetOfficialTexture("block", directional.prefix+"_"+side.name); ok {
+				sideTexture := BlockTexture(image)
+				textures.SideFaces[side.face] = &sideTexture
+			}
+		}
+	}
 	if cakeTop, topOK := GetOfficialTexture("block", "cake_top"); topOK {
 		if cakeBottom, bottomOK := GetOfficialTexture("block", "cake_bottom"); bottomOK {
 			if cakeSide, sideOK := GetOfficialTexture("block", "cake_side"); sideOK {

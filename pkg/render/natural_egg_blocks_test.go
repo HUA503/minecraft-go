@@ -39,3 +39,29 @@ func TestModernNaturalEggOfficialTexturesAndMeshes(t *testing.T) {
 		}
 	}
 }
+
+func TestDriedGhastAndSnifferEggUseDirectionalOfficialTextures(t *testing.T) {
+	for _, tc := range []struct {
+		id     int32
+		prefix string
+	}{
+		{inventory.ItemDriedGhast, "dried_ghast_hydration_0"},
+		{inventory.ItemSnifferEgg, "sniffer_egg_not_cracked"},
+	} {
+		textures := Textures[tc.id]
+		if textures == nil {
+			t.Fatalf("block %d has no face texture set", tc.id)
+		}
+		for _, side := range []struct {
+			face int
+			name string
+		}{
+			{0, "east"}, {1, "west"}, {4, "south"}, {5, "north"},
+		} {
+			image, ok := GetOfficialTexture("block", tc.prefix+"_"+side.name)
+			if !ok || textures.SideFaces[side.face] == nil || *textures.SideFaces[side.face] != BlockTexture(image) {
+				t.Errorf("block %d face %d does not use bundled %s texture", tc.id, side.face, side.name)
+			}
+		}
+	}
+}
