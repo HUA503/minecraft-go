@@ -577,7 +577,7 @@ func (cm *CraftingManager) registerDefaults() {
 	for _, slab := range composterSlabs {
 		cm.Recipes = append(cm.Recipes, Recipe{
 			Width: 3, Height: 3,
-			Pattern: []int32{slab.ItemID, slab.ItemID, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID},
+			Pattern: []int32{slab.ItemID, ItemAir, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID, slab.ItemID, slab.ItemID, slab.ItemID},
 			Output:  ItemStack{ItemID: ItemComposter, Count: 1},
 		})
 	}

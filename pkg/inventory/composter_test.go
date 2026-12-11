@@ -48,7 +48,7 @@ func TestComposterStatePropertiesRejectInvalidNBT(t *testing.T) {
 func TestComposterCraftsFromEachWoodSlabFamily(t *testing.T) {
 	manager := NewCraftingManager()
 	for _, slab := range append([]woodSlabDefinition{{ItemID: ItemOakSlab, PlankBlock: "minecraft:oak_planks"}}, woodSlabDefinitions[:]...) {
-		grid := []int32{slab.ItemID, slab.ItemID, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID}
+		grid := []int32{slab.ItemID, ItemAir, slab.ItemID, slab.ItemID, ItemAir, slab.ItemID, slab.ItemID, slab.ItemID, slab.ItemID}
 		got, ok := manager.MatchCrafting(grid, 3)
 		if !ok || got != (ItemStack{ItemID: ItemComposter, Count: 1}) {
 			t.Errorf("slab %d recipe=(%+v,%v)", slab.ItemID, got, ok)
