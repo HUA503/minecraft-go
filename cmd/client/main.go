@@ -3620,20 +3620,30 @@ func (c *Client) updateCampfireSmoke(dt float64) {
 	c.campfireSmokeTimer = .18
 	for _, campfire := range c.engine.LoadedCampfiresNear(c.player.Position.X, c.player.Position.Y, c.player.Position.Z, 20) {
 		base := campfire.Position
-		for i := 0; i < 2; i++ {
-			shade := uint32(0x70 + randFloat()*0x38)
-			c.particles = append(c.particles, render.Particle{
-				X:     float64(base.X) + .5 + (randFloat()-.5)*.18,
-				Y:     float64(base.Y) + .72,
-				Z:     float64(base.Z) + .5 + (randFloat()-.5)*.18,
-				Vx:    (randFloat() - .5) * .16,
-				Vy:    .30 + randFloat()*.24,
-				Vz:    (randFloat() - .5) * .16,
-				Color: 0xFF000000 | shade<<16 | shade<<8 | shade,
-				Life:  .8 + randFloat()*.45, MaxLife: 1.25,
-				NoGravity: true,
-			})
+		life, riseSpeed := 2.6+randFloat()*.4, 3.2+randFloat()*.5
+		if campfire.SignalFire {
+			life, riseSpeed = 4.7+randFloat()*.6, 4.5+randFloat()*.6
 		}
+		shade := uint32(0x73 + randFloat()*0x24)
+		if campfire.ItemID == inventory.ItemSoulCampfire {
+			c.particles = append(c.particles, render.Particle{
+				X:  float64(base.X) + .5 + (randFloat()-.5)*.18,
+				Y:  float64(base.Y) + .72,
+				Z:  float64(base.Z) + .5 + (randFloat()-.5)*.18,
+				Vx: (randFloat() - .5) * .18, Vy: riseSpeed, Vz: (randFloat() - .5) * .18,
+				Color: 0x60889CAD, Life: life, MaxLife: life,
+				NoGravity: true, Translucent: true,
+			})
+			continue
+		}
+		c.particles = append(c.particles, render.Particle{
+			X:  float64(base.X) + .5 + (randFloat()-.5)*.18,
+			Y:  float64(base.Y) + .72,
+			Z:  float64(base.Z) + .5 + (randFloat()-.5)*.18,
+			Vx: (randFloat() - .5) * .18, Vy: riseSpeed, Vz: (randFloat() - .5) * .18,
+			Color: 0x60808080 | shade<<16 | shade<<8 | shade, Life: life, MaxLife: life,
+			NoGravity: true, Translucent: true,
+		})
 	}
 }
 

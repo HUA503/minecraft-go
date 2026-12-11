@@ -1146,12 +1146,13 @@ func (fb *Framebuffer) DrawLine(x0, y0, x1, y1 int, col uint32) {
 
 // Particle represents a 3D textured debris particle emitted during block mining or breaking.
 type Particle struct {
-	X, Y, Z    float64
-	Vx, Vy, Vz float64
-	Color      uint32
-	Life       float64
-	MaxLife    float64
-	NoGravity  bool
+	X, Y, Z     float64
+	Vx, Vy, Vz  float64
+	Color       uint32
+	Life        float64
+	MaxLife     float64
+	NoGravity   bool
+	Translucent bool
 }
 
 // DrawParticles renders 3D physical debris particles with perspective projection.
@@ -1166,12 +1167,51 @@ func (fb *Framebuffer) DrawParticles(cam *Camera, particles []Particle) {
 		}
 		sx := int(sp.X)
 		sy := int(sp.Y)
+		if p.Translucent {
+			alpha := uint32((p.Color >> 24) & 0xFF)
+			if p.MaxLife > 0 {
+				remaining := max(0.0, min(1.0, p.Life/p.MaxLife))
+				alpha = uint32(float64(alpha) * remaining)
+			}
+			color := p.Color&0x00FFFFFF | alpha<<24
+			for dy := -1; dy <= 1; dy++ {
+				for dx := -1; dx <= 1; dx++ {
+					fb.blendParticlePixel(sx+dx, sy+dy, sp.Depth, color)
+				}
+			}
+			continue
+		}
 		for dy := -1; dy <= 1; dy++ {
 			for dx := -1; dx <= 1; dx++ {
 				fb.SetPixel(sx+dx, sy+dy, sp.Depth, p.Color)
 			}
 		}
 	}
+}
+
+// blendParticlePixel draws a translucent effect without writing the depth
+// buffer, allowing terrain behind smoke to remain visible and other particles
+// to compose naturally.
+func (fb *Framebuffer) blendParticlePixel(x, y int, depth float32, src uint32) {
+	if fb == nil || x < 0 || x >= fb.Width || y < 0 || y >= fb.Height {
+		return
+	}
+	idx := y*fb.Width + x
+	if depth >= fb.Depth[idx] {
+		return
+	}
+	alpha := (src >> 24) & 0xFF
+	if alpha == 0 {
+		return
+	}
+	dst := fb.Color[idx]
+	inverse := uint32(255) - alpha
+	blend := func(shift uint) uint32 {
+		source := (src >> shift) & 0xFF
+		destination := (dst >> shift) & 0xFF
+		return (source*alpha + destination*inverse + 127) / 255
+	}
+	fb.Color[idx] = 0xFF000000 | blend(16)<<16 | blend(8)<<8 | blend(0)
 }
 
 // Canonical Minecraft crack lines per stage (0 through 9) in normalized [0, 1] face coordinates.
