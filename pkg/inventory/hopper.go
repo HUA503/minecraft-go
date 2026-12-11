@@ -126,6 +126,39 @@ func (h *HopperBlockEntity) InsertOne(stack ItemStack) bool {
 	return false
 }
 
+// QuickMoveToHopper transfers as much of stack as the hopper can accept and
+// leaves any remainder in stack. Bundles and malformed stacks are rejected.
+func (h *HopperBlockEntity) QuickMoveToHopper(stack *ItemStack) int {
+	if h == nil || stack == nil || stack.IsEmpty() || stack.Count < 0 {
+		return 0
+	}
+	initial := stack.Count
+	for stack.Count > 0 && h.InsertOne(*stack) {
+		stack.Count--
+	}
+	if stack.Count == 0 {
+		*stack = ItemStack{}
+	}
+	return initial - stack.Count
+}
+
+// QuickMoveToPlayer transfers a hopper slot into the player's inventory and
+// preserves the uninserted remainder in the hopper when the inventory is full.
+func (h *HopperBlockEntity) QuickMoveToPlayer(slot int, inv *PlayerInventory) int {
+	if h == nil || inv == nil || slot < 0 || slot >= len(h.Slots) || h.Slots[slot].IsEmpty() {
+		return 0
+	}
+	stack := h.Slots[slot]
+	remaining := inv.AddItemStack(stack)
+	moved := stack.Count - remaining
+	if remaining == 0 {
+		h.Slots[slot] = ItemStack{}
+	} else {
+		h.Slots[slot].Count = remaining
+	}
+	return moved
+}
+
 // TakeOne extracts one item from a hopper slot and returns an empty stack for invalid/empty slots.
 func (h *HopperBlockEntity) TakeOne(slot int) ItemStack {
 	if h == nil || slot < 0 || slot >= len(h.Slots) || h.Slots[slot].IsEmpty() {

@@ -74,3 +74,37 @@ func TestHopperInventoryMergesStacksAndTransfersSingleItems(t *testing.T) {
 		t.Fatal("invalid hopper slot did not return empty stack")
 	}
 }
+
+func TestHopperQuickMovePreservesRemainders(t *testing.T) {
+	hopper := NewHopperBlockEntity()
+	inv := NewPlayerInventory()
+	inv.Slots[0] = ItemStack{ItemID: ItemOakPlanks, Count: 60}
+	for slot := 1; slot < len(inv.Slots); slot++ {
+		inv.Slots[slot] = ItemStack{ItemID: ItemStone, Count: 64}
+	}
+	stack := ItemStack{ItemID: ItemOakPlanks, Count: 10}
+	if moved := hopper.QuickMoveToHopper(&stack); moved != 10 || !stack.IsEmpty() {
+		t.Fatalf("quick move into hopper moved=%d remainder=%+v", moved, stack)
+	}
+	if hopper.Slots[0] != (ItemStack{ItemID: ItemOakPlanks, Count: 10}) {
+		t.Fatalf("hopper did not receive moved stack: %+v", hopper.Slots[0])
+	}
+	if moved := hopper.QuickMoveToPlayer(0, inv); moved != 4 {
+		t.Fatalf("quick move to nearly full player stack moved=%d, want 4", moved)
+	}
+	if inv.Slots[0].Count != 64 || hopper.Slots[0].Count != 6 {
+		t.Fatalf("quick move lost items: player=%+v hopper=%+v", inv.Slots[0], hopper.Slots[0])
+	}
+	inv.Slots[1] = ItemStack{}
+	if moved := hopper.QuickMoveToPlayer(0, inv); moved != 6 || !hopper.Slots[0].IsEmpty() {
+		t.Fatalf("quick move into empty inventory slot moved=%d remainder=%+v", moved, hopper.Slots[0])
+	}
+
+	blocked := ItemStack{ItemID: ItemBundle, Count: 1}
+	if moved := hopper.QuickMoveToHopper(&blocked); moved != 0 || blocked.ItemID != ItemBundle {
+		t.Fatalf("hopper accepted unsupported bundle: moved=%d stack=%+v", moved, blocked)
+	}
+	if moved := hopper.QuickMoveToPlayer(-1, inv); moved != 0 {
+		t.Fatalf("invalid hopper slot moved %d items", moved)
+	}
+}

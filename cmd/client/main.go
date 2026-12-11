@@ -8555,6 +8555,23 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			if hit.Type == render.SlotNone {
 				return
 			}
+			if wnd.IsKeyDown(0x10) { // Shift-click quick-move, as in vanilla containers.
+				if hit.Type == render.SlotHopperItem && hit.Index >= 0 && hit.Index < 5 {
+					c.engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+						hopper.QuickMoveToPlayer(hit.Index, c.player.Inventory)
+						return hopper
+					})
+					return
+				}
+				if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+					c.engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+						hopper.QuickMoveToHopper(&c.player.Inventory.Slots[hit.Index])
+						return hopper
+					})
+					return
+				}
+				return
+			}
 			updateSlot := func(slot *inventory.ItemStack, right bool) {
 				if right {
 					handleSlotRightClick(&c.cursorItem, slot)
