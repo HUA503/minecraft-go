@@ -1280,6 +1280,13 @@ func (e *Engine) GetChunkInDimension(dim int, cp world.ChunkPos) *world.Chunk {
 // GetChunkInDimensionWithError distinguishes an absent region slot from an
 // unreadable chunk, so callers never mistake corruption for fresh terrain.
 func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*world.Chunk, error) {
+	return e.getChunkInDimensionWithError(dim, cp, false)
+}
+
+// getChunkInDimensionWithError loads a chunk and restores its persisted entities.
+// mobMuHeld is true only for simulation code already running under mobMu (mob AI
+// can inspect blocks in adjacent persisted chunks while Tick owns that lock).
+func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuHeld bool) (*world.Chunk, error) {
 	e.mu.RLock()
 	if dim < 0 || dim >= len(e.DimensionWorlds) {
 		e.mu.RUnlock()
@@ -1314,8 +1321,10 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 	if loaded.Pos != cp {
 		return nil, fmt.Errorf("storage returned chunk %v for requested position %v", loaded.Pos, cp)
 	}
-	e.mobMu.Lock()
-	defer e.mobMu.Unlock()
+	if !mobMuHeld {
+		e.mobMu.Lock()
+		defer e.mobMu.Unlock()
+	}
 	e.mu.Lock()
 	if dim >= 0 && dim < len(e.DimensionWorlds) {
 		chunks = e.DimensionWorlds[dim]
@@ -1428,6 +1437,25 @@ func (e *Engine) GetBlock(x, y, z int32) int32 {
 	dimension := e.GetDimension()
 	chunk := e.GetChunkInDimension(dimension, world.BlockPos{X: x, Y: y, Z: z}.ToChunkPos())
 	if chunk == nil {
+		return 0
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.CurrentDimension != dimension {
+		return 0
+	}
+	return chunk.GetBlock(x, y, z)
+}
+
+// getBlockDuringMobTick is used only from Engine.Tick while mobMu is held.
+// Unlike GetBlock, its chunk-load path must not try to acquire mobMu again.
+func (e *Engine) getBlockDuringMobTick(x, y, z int32) int32 {
+	if !world.ValidBlockCoordinates(x, y, z) {
+		return 0
+	}
+	dimension := e.GetDimension()
+	chunk, err := e.getChunkInDimensionWithError(dimension, world.BlockPos{X: x, Y: y, Z: z}.ToChunkPos(), true)
+	if err != nil || chunk == nil {
 		return 0
 	}
 	e.mu.RLock()
@@ -5334,7 +5362,7 @@ func (e *Engine) Tick() {
 	// Tick mob AI and behaviors outside the mutex
 	for _, m := range activeMobs {
 		oldPosition := m.Position
-		m.TickMob(e)
+		m.tickMobWithBlockReader(e, e.getBlockDuringMobTick)
 		e.mu.Lock()
 		engineLocked = true
 		if e.Mobs[m.ID] == m {

@@ -2049,7 +2049,7 @@ func TestHostileMobLineOfSightThroughWall(t *testing.T) {
 	skeleton.AttackCooldown = 0
 
 	// Tick AI - Skeleton should NOT be able to damage player through solid wall!
-	skeleton.tickSkeletonAI(eng, p, 2.0)
+	skeleton.tickSkeletonAI(eng, p, 2.0, eng.GetBlock)
 	if p.Health < 20.0 {
 		t.Fatalf("player took damage through solid wall from skeleton: health = %f", p.Health)
 	}
@@ -2060,7 +2060,7 @@ func TestHostileMobLineOfSightThroughWall(t *testing.T) {
 	eng.SetBlock(10, 66, 11, 0)
 
 	skeleton.AttackCooldown = 0
-	skeleton.tickSkeletonAI(eng, p, 2.0)
+	skeleton.tickSkeletonAI(eng, p, 2.0, eng.GetBlock)
 	if p.Health >= 20.0 {
 		t.Fatalf("player should have taken damage after wall removed, health = %f", p.Health)
 	}

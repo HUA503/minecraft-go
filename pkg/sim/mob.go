@@ -184,6 +184,10 @@ func horizontalDirection(dx, dz float64) (float64, float64) {
 
 // TickMob processes one simulation tick (20 TPS) for mob AI and movement.
 func (m *MobEntity) TickMob(engine *Engine) {
+	m.tickMobWithBlockReader(engine, engine.GetBlock)
+}
+
+func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, int32, int32) int32) {
 	if !m.IsAlive {
 		return
 	}
@@ -210,7 +214,7 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		m.HopCooldown--
 	}
 	if m.Type != MobZombie && m.Type != MobSkeleton {
-		if m.WitherEffectTicks == 0 && mobTouchesWitherRose(engine, m) {
+		if m.WitherEffectTicks == 0 && mobTouchesWitherRose(engine, m, getBlock) {
 			m.WitherEffectTicks = 41
 		}
 		if m.WitherEffectTicks > 0 {
@@ -228,12 +232,12 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		footZ := int32(math.Floor(m.Position.Z))
 		underSky := true
 		for y := footY + 2; y <= footY+30; y++ {
-			if IsSolidBlock(engine.GetBlock(footX, y, footZ)) {
+			if IsSolidBlock(getBlock(footX, y, footZ)) {
 				underSky = false
 				break
 			}
 		}
-		inLiquid := inventory.IsWaterBlock(engine.GetBlock(footX, footY, footZ))
+		inLiquid := inventory.IsWaterBlock(getBlock(footX, footY, footZ))
 		if underSky && !inLiquid {
 			m.BurningTicks = 20
 			if engine.TickCount%20 == 0 {
@@ -257,7 +261,7 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		footX := int32(math.Floor(m.Position.X))
 		footY := int32(math.Floor(m.Position.Y - 0.1))
 		footZ := int32(math.Floor(m.Position.Z))
-		onGround := engine.GetBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
+		onGround := getBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
 		if !onGround {
 			m.Velocity.Y -= 0.08 // Minecraft gravity
 			if m.Velocity.Y < -3.92 {
@@ -294,19 +298,19 @@ func (m *MobEntity) TickMob(engine *Engine) {
 	// 3. AI Behavior Dispatch
 	switch m.Type {
 	case MobZombie:
-		m.tickZombieAI(engine, closestPlayer, math.Sqrt(closestDistSq))
+		m.tickZombieAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSkeleton:
-		m.tickSkeletonAI(engine, closestPlayer, math.Sqrt(closestDistSq))
+		m.tickSkeletonAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobCreeper:
-		m.tickCreeperAI(engine, closestPlayer, math.Sqrt(closestDistSq))
+		m.tickCreeperAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobEnderman:
-		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq))
+		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSpider:
-		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq))
+		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobBat:
-		m.tickBatAI(engine)
+		m.tickBatAI(engine, getBlock)
 	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
-		m.tickPassiveAI(engine)
+		m.tickPassiveAI(engine, getBlock)
 	}
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
@@ -315,15 +319,15 @@ func (m *MobEntity) TickMob(engine *Engine) {
 		radius *= 0.5
 		height *= 0.5
 	}
-	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, radius, height, engine.GetBlock)
-	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, radius, height, engine.GetBlock)
+	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, radius, height, getBlock)
+	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, radius, height, getBlock)
 	footX := int32(math.Floor(m.Position.X))
 	footY := int32(math.Floor(m.Position.Y - 0.1))
 	footZ := int32(math.Floor(m.Position.Z))
-	wasOnGround := engine.GetBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
+	wasOnGround := getBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64.0
 	movingDown := m.Velocity.Y < 0
 	previousPosition := m.Position
-	resPos, ground, _ := ResolveMovementCollisionForBlocks(m.Position, m.Velocity, engine.GetBlock)
+	resPos, ground, _ := ResolveMovementCollisionForBlocks(m.Position, m.Velocity, getBlock)
 	m.Position = resPos
 	if ground && resPos != previousPosition {
 		engine.tiltBigDripleafForEntityMove(previousPosition, resPos, radius)
@@ -355,8 +359,8 @@ func mobCanAge(mobType MobType) bool {
 	}
 }
 
-func mobTouchesWitherRose(engine *Engine, mob *MobEntity) bool {
-	if engine == nil || mob == nil {
+func mobTouchesWitherRose(engine *Engine, mob *MobEntity, getBlock func(int32, int32, int32) int32) bool {
+	if engine == nil || mob == nil || getBlock == nil {
 		return false
 	}
 	radius, height := mobMovementDimensions(mob.Type)
@@ -365,7 +369,7 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity) bool {
 	for y := minY; y < maxY; y++ {
 		for z := minZ; z < maxZ; z++ {
 			for x := minX; x < maxX; x++ {
-				if engine.GetBlock(x, y, z) == inventory.ItemWitherRose {
+				if getBlock(x, y, z) == inventory.ItemWitherRose {
 					return true
 				}
 			}
@@ -397,7 +401,7 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 
 // hasLineOfSight tests if an unobstructed direct ray exists between two 3D points.
 // Prevents hostile mobs (skeletons, zombies, creepers) from seeing, shooting, or damaging players through solid voxel blocks.
-func hasLineOfSight(engine *Engine, from, to Vec3) bool {
+func hasLineOfSight(getBlock func(int32, int32, int32) int32, from, to Vec3) bool {
 	dir := to.Sub(from)
 	dist := dir.Length()
 	if dist < 0.2 {
@@ -414,14 +418,14 @@ func hasLineOfSight(engine *Engine, from, to Vec3) bool {
 		bx := int32(math.Floor(curr.X))
 		by := int32(math.Floor(curr.Y))
 		bz := int32(math.Floor(curr.Z))
-		if IsSolidBlock(engine.GetBlock(bx, by, bz)) {
+		if IsSolidBlock(getBlock(bx, by, bz)) {
 			return false
 		}
 	}
 	return true
 }
 
-func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist float64) {
+func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
 	if player == nil || dist > 16.0 {
 		return
 	}
@@ -443,8 +447,8 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 	aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
 	footY := int32(math.Floor(m.Position.Y + 0.1))
 	aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
-	blockAhead := engine.GetBlock(aheadX, footY, aheadZ)
-	blockAbove1 := engine.GetBlock(aheadX, footY+1, aheadZ)
+	blockAhead := getBlock(aheadX, footY, aheadZ)
+	blockAbove1 := getBlock(aheadX, footY+1, aheadZ)
 	if IsSolidBlock(blockAhead) && !IsSolidBlock(blockAbove1) && m.Velocity.Y <= 0 {
 		m.Velocity.Y = 0.38
 	}
@@ -453,14 +457,14 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 	if dist <= 1.5 && m.AttackCooldown <= 0 {
 		mobChest := m.Position.Add(Vec3{Y: 1.2})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
-		if hasLineOfSight(engine, mobChest, playerChest) {
+		if hasLineOfSight(getBlock, mobChest, playerChest) {
 			engine.DamagePlayerFrom(player.ID, 3.0, "zombie", m.Position)
 			m.AttackCooldown = 20 // 1 attack per second
 		}
 	}
 }
 
-func (m *MobEntity) tickSkeletonAI(engine *Engine, player *PlayerEntity, dist float64) {
+func (m *MobEntity) tickSkeletonAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
 	if player == nil || dist > 16.0 {
 		m.IsMoving = false
 		return
@@ -492,8 +496,8 @@ func (m *MobEntity) tickSkeletonAI(engine *Engine, player *PlayerEntity, dist fl
 	aheadX := int32(math.Floor(m.Position.X + m.Velocity.X*3.0))
 	footY := int32(math.Floor(m.Position.Y + 0.1))
 	aheadZ := int32(math.Floor(m.Position.Z + m.Velocity.Z*3.0))
-	blockAhead := engine.GetBlock(aheadX, footY, aheadZ)
-	blockAbove1 := engine.GetBlock(aheadX, footY+1, aheadZ)
+	blockAhead := getBlock(aheadX, footY, aheadZ)
+	blockAbove1 := getBlock(aheadX, footY+1, aheadZ)
 	if IsSolidBlock(blockAhead) && !IsSolidBlock(blockAbove1) && m.Velocity.Y <= 0 {
 		m.Velocity.Y = 0.38
 	}
@@ -502,14 +506,14 @@ func (m *MobEntity) tickSkeletonAI(engine *Engine, player *PlayerEntity, dist fl
 	if m.AttackCooldown <= 0 {
 		mobEye := m.Position.Add(Vec3{Y: 1.6})
 		playerEye := player.Position.Add(Vec3{Y: 1.62})
-		if hasLineOfSight(engine, mobEye, playerEye) {
+		if hasLineOfSight(getBlock, mobEye, playerEye) {
 			engine.DamagePlayerFrom(player.ID, 4.0, "skeleton_arrow", m.Position)
 			m.AttackCooldown = 30
 		}
 	}
 }
 
-func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist float64) {
+func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
 	if player == nil || dist > 16.0 {
 		m.FuseTicks = 0
 		m.IsMoving = false
@@ -523,7 +527,7 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 
 	mobChest := m.Position.Add(Vec3{Y: 1.4})
 	playerChest := player.Position.Add(Vec3{Y: 1.0})
-	hasLOS := hasLineOfSight(engine, mobChest, playerChest)
+	hasLOS := hasLineOfSight(getBlock, mobChest, playerChest)
 
 	if dist > 3.0 || !hasLOS {
 		if m.FuseTicks > 0 {
@@ -544,8 +548,8 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 		aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
 		footY := int32(math.Floor(m.Position.Y + 0.1))
 		aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
-		blockAhead := engine.GetBlock(aheadX, footY, aheadZ)
-		blockAbove1 := engine.GetBlock(aheadX, footY+1, aheadZ)
+		blockAhead := getBlock(aheadX, footY, aheadZ)
+		blockAbove1 := getBlock(aheadX, footY+1, aheadZ)
 		if IsSolidBlock(blockAhead) && !IsSolidBlock(blockAbove1) && m.Velocity.Y <= 0 {
 			m.Velocity.Y = 0.38
 		}
@@ -578,7 +582,7 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 	}
 }
 
-func (m *MobEntity) tickPassiveAI(engine *Engine) {
+func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, int32) int32) {
 	// If recently damaged (hurt), PANIC and flee!
 	if m.HurtTime > 0 {
 		m.IsIdle = false
@@ -595,7 +599,7 @@ func (m *MobEntity) tickPassiveAI(engine *Engine) {
 		aheadX := int32(math.Floor(m.Position.X + fwdX*0.6))
 		footY := int32(math.Floor(m.Position.Y + 0.1))
 		aheadZ := int32(math.Floor(m.Position.Z + fwdZ*0.6))
-		if IsSolidBlock(engine.GetBlock(aheadX, footY, aheadZ)) && !IsSolidBlock(engine.GetBlock(aheadX, footY+1, aheadZ)) && m.Velocity.Y <= 0 {
+		if IsSolidBlock(getBlock(aheadX, footY, aheadZ)) && !IsSolidBlock(getBlock(aheadX, footY+1, aheadZ)) && m.Velocity.Y <= 0 {
 			m.Velocity.Y = 0.38
 		}
 		return
@@ -663,9 +667,9 @@ func (m *MobEntity) tickPassiveAI(engine *Engine) {
 	footY := int32(math.Floor(m.Position.Y + 0.1))
 	aheadZ := int32(math.Floor(m.Position.Z + fwdZ*0.8))
 
-	blockAhead := engine.GetBlock(aheadX, footY, aheadZ)
-	blockAbove1 := engine.GetBlock(aheadX, footY+1, aheadZ)
-	blockAbove2 := engine.GetBlock(aheadX, footY+2, aheadZ)
+	blockAhead := getBlock(aheadX, footY, aheadZ)
+	blockAbove1 := getBlock(aheadX, footY+1, aheadZ)
+	blockAbove2 := getBlock(aheadX, footY+2, aheadZ)
 
 	// If block ahead is solid and above is open air: jump up the 1-block hill!
 	if IsSolidBlock(blockAhead) && !IsSolidBlock(blockAbove1) && !IsSolidBlock(blockAbove2) {
@@ -689,7 +693,7 @@ func (m *MobEntity) rabbitHop() {
 	}
 }
 
-func (m *MobEntity) tickBatAI(engine *Engine) {
+func (m *MobEntity) tickBatAI(engine *Engine, getBlock func(int32, int32, int32) int32) {
 	footX := int32(math.Floor(m.Position.X))
 	footY := int32(math.Floor(m.Position.Y))
 	footZ := int32(math.Floor(m.Position.Z))
@@ -698,8 +702,8 @@ func (m *MobEntity) tickBatAI(engine *Engine) {
 		timeOfDay += 24000
 	}
 	isNight := timeOfDay >= 13000 && timeOfDay <= 23000
-	underCeiling := IsSolidBlock(engine.GetBlock(footX, footY+1, footZ)) ||
-		IsSolidBlock(engine.GetBlock(footX, footY+2, footZ))
+	underCeiling := IsSolidBlock(getBlock(footX, footY+1, footZ)) ||
+		IsSolidBlock(getBlock(footX, footY+2, footZ))
 
 	if m.IsHanging && isNight {
 		m.IsHanging = false
@@ -747,23 +751,23 @@ func (m *MobEntity) tickBatAI(engine *Engine) {
 	m.IsMoving = true
 }
 
-func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist float64) {
+func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
 	// Water damage & panic teleport
 	footX := int32(math.Floor(m.Position.X))
 	footY := int32(math.Floor(m.Position.Y))
 	footZ := int32(math.Floor(m.Position.Z))
-	b := engine.GetBlock(footX, footY, footZ)
+	b := getBlock(footX, footY, footZ)
 	if inventory.IsWaterBlock(b) {
 		m.Health -= 2.0
 		m.HurtTime = 10
 		m.LastHurtTime = time.Now()
-		m.teleportRandomly(engine)
+		m.teleportRandomly(engine, getBlock)
 		return
 	}
 
 	if player == nil || dist > 48.0 {
 		m.IsAggro = false
-		m.tickPassiveAI(engine)
+		m.tickPassiveAI(engine, getBlock)
 		return
 	}
 
@@ -784,7 +788,7 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 	}
 
 	if !m.IsAggro {
-		m.tickPassiveAI(engine)
+		m.tickPassiveAI(engine, getBlock)
 		return
 	}
 
@@ -803,7 +807,7 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 	// Step-climb
 	aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
 	aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
-	if IsSolidBlock(engine.GetBlock(aheadX, footY, aheadZ)) && !IsSolidBlock(engine.GetBlock(aheadX, footY+1, aheadZ)) && m.Velocity.Y <= 0 {
+	if IsSolidBlock(getBlock(aheadX, footY, aheadZ)) && !IsSolidBlock(getBlock(aheadX, footY+1, aheadZ)) && m.Velocity.Y <= 0 {
 		m.Velocity.Y = 0.38
 	}
 
@@ -811,7 +815,7 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 	if dist <= 2.0 && m.AttackCooldown <= 0 {
 		mobEye := m.Position.Add(Vec3{Y: 2.4})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
-		if hasLineOfSight(engine, mobEye, playerChest) {
+		if hasLineOfSight(getBlock, mobEye, playerChest) {
 			engine.DamagePlayerFrom(player.ID, 6.0, "enderman", m.Position)
 			m.AttackCooldown = 20
 		}
@@ -819,12 +823,12 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 
 	// Combat teleport when hurt or at random interval
 	if m.HurtTime == 9 && m.TeleportTimer <= 0 {
-		m.teleportRandomly(engine)
+		m.teleportRandomly(engine, getBlock)
 		m.TeleportTimer = 40
 	}
 }
 
-func (m *MobEntity) teleportRandomly(engine *Engine) {
+func (m *MobEntity) teleportRandomly(engine *Engine, getBlock func(int32, int32, int32) int32) {
 	// Attempt random teleport within 16 blocks
 	for attempt := 0; attempt < 16; attempt++ {
 		ox := float64((int(m.ID*17)+attempt*13)%32 - 16)
@@ -836,10 +840,10 @@ func (m *MobEntity) teleportRandomly(engine *Engine) {
 		bz := int32(math.Floor(targetZ))
 
 		for by := int32(math.Floor(m.Position.Y)) + 4; by >= int32(math.Floor(m.Position.Y))-6; by-- {
-			floor := engine.GetBlock(bx, by-1, bz)
-			body := engine.GetBlock(bx, by, bz)
-			head1 := engine.GetBlock(bx, by+1, bz)
-			head2 := engine.GetBlock(bx, by+2, bz)
+			floor := getBlock(bx, by-1, bz)
+			body := getBlock(bx, by, bz)
+			head1 := getBlock(bx, by+1, bz)
+			head2 := getBlock(bx, by+2, bz)
 
 			if IsSolidBlock(floor) && !IsSolidBlock(body) && !IsSolidBlock(head1) && !IsSolidBlock(head2) &&
 				body != 8 && body != 9 && body != 10 && body != 11 {
@@ -851,13 +855,13 @@ func (m *MobEntity) teleportRandomly(engine *Engine) {
 	}
 }
 
-func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist float64) {
+func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
 	// Spider neutral in bright daylight unless provoked
 	isDay := engine.WorldTime >= 0 && engine.WorldTime <= 12000
 	isHostile := !isDay || m.HurtTime > 0
 
 	if player == nil || dist > 16.0 || !isHostile {
-		m.tickPassiveAI(engine)
+		m.tickPassiveAI(engine, getBlock)
 		return
 	}
 
@@ -877,7 +881,7 @@ func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist floa
 	// Wall climbing: vertical climb if blocked by a solid wall
 	aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
 	aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.6))
-	if IsSolidBlock(engine.GetBlock(aheadX, footY, aheadZ)) || IsSolidBlock(engine.GetBlock(aheadX, footY+1, aheadZ)) {
+	if IsSolidBlock(getBlock(aheadX, footY, aheadZ)) || IsSolidBlock(getBlock(aheadX, footY+1, aheadZ)) {
 		m.Velocity.Y = 0.22 // Wall climb
 	}
 
@@ -892,7 +896,7 @@ func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist floa
 	if dist <= 1.5 && m.AttackCooldown <= 0 {
 		mobChest := m.Position.Add(Vec3{Y: 0.5})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
-		if hasLineOfSight(engine, mobChest, playerChest) {
+		if hasLineOfSight(getBlock, mobChest, playerChest) {
 			engine.DamagePlayerFrom(player.ID, 3.0, "spider", m.Position)
 			m.AttackCooldown = 20
 		}
