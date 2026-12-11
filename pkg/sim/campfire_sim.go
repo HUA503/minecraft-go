@@ -2,6 +2,7 @@ package sim
 
 import (
 	"sort"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -204,4 +205,66 @@ func (e *Engine) tickCampfiresLocked() {
 		}
 		e.markChunkDirtyLocked(key.Dimension, key.Position)
 	}
+}
+
+// tickCampfireContactDamageLocked applies the campfire's half-second contact
+// damage interval. Engine.mu and mobMu are held by Tick when this runs.
+func (e *Engine) tickCampfireContactDamageLocked() {
+	if e == nil || e.TickCount%10 != 0 {
+		return
+	}
+	for key := range e.campfires {
+		if key.Dimension != e.CurrentDimension {
+			continue
+		}
+		chunk := e.DimensionWorlds[key.Dimension][key.Position.ToChunkPos()]
+		if chunk == nil {
+			continue
+		}
+		_, _, lit, _, waterlogged, ok := inventory.CampfireStateProperties(
+			chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z))
+		if !ok || !lit || waterlogged {
+			continue
+		}
+		for _, player := range e.Players {
+			if player != nil && player.GameMode != 3 && campfireContactPosition(player.Position, key.Position) {
+				e.applyPlayerDamageLocked(player, 1, "campfire")
+			}
+		}
+		for id, mob := range e.Mobs {
+			if mob == nil || mob.Dimension != key.Dimension || !validMobState(mob) || !campfireContactPosition(mob.Position, key.Position) || mob.HurtTime > 0 {
+				continue
+			}
+			mob.Health -= 1
+			mob.HurtTime = 10
+			mob.LastHurtTime = time.Now()
+			e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
+			if mob.Health > 0 {
+				continue
+			}
+			mob.Health = 0
+			mob.IsAlive = false
+			for _, stack := range e.resolveMobDeathLocked(mob) {
+				e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{Y: .5}), Vec3{Y: .15}, .2)
+			}
+			delete(e.Mobs, id)
+		}
+	}
+}
+
+func campfireContactPosition(position Vec3, campfire world.BlockPos) bool {
+	if !finiteVec3(position) {
+		return false
+	}
+	// The vanilla grate collision reaches 7/16 block high. Include the tiny
+	// contact overlap around its top so entities resting on it are hurt too.
+	feetY := float64(campfire.Y)
+	if position.Y < feetY+.40 || position.Y > feetY+.60 {
+		return false
+	}
+	halfWidth := .3
+	return position.X+halfWidth > float64(campfire.X)+1.0/16 &&
+		position.X-halfWidth < float64(campfire.X)+15.0/16 &&
+		position.Z+halfWidth > float64(campfire.Z)+1.0/16 &&
+		position.Z-halfWidth < float64(campfire.Z)+15.0/16
 }

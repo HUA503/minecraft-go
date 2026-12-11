@@ -5517,6 +5517,7 @@ func (e *Engine) Tick() {
 	e.mu.Lock()
 	engineLocked = true
 	e.updateBrittleIceContactsLocked()
+	e.tickCampfireContactDamageLocked()
 	e.mu.Unlock()
 	engineLocked = false
 }

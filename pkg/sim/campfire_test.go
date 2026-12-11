@@ -212,6 +212,99 @@ func TestCampfireSimulationDropsCookedOutputAfterThirtySeconds(t *testing.T) {
 	}
 }
 
+func TestLitCampfireContactDamageRespectsStateAndFireResistance(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("campfire-contact", [16]byte{91}, Vec3{X: .5, Y: 64.4375, Z: .5})
+	player.ClientDriven = true
+	player.Hunger = 10
+	player.Saturation = 0
+	pos := world.BlockPos{X: 0, Y: 64, Z: 0}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false)) {
+		t.Fatal("set lit campfire")
+	}
+	engine.mu.Lock()
+	engine.campfires[FurnaceKey{Dimension: 0, Position: pos}] = &inventory.CampfireBlockEntity{}
+	engine.mu.Unlock()
+	for tick := 0; tick < 9; tick++ {
+		engine.Tick()
+	}
+	if player.Health != 20 {
+		t.Fatalf("campfire damaged player before half-second interval: health=%v", player.Health)
+	}
+	engine.Tick()
+	if player.Health != 19 {
+		t.Fatalf("lit campfire health=%v after 10 ticks, want 19", player.Health)
+	}
+	for tick := 0; tick < 10; tick++ {
+		engine.Tick()
+	}
+	if player.Health != 18 {
+		t.Fatalf("continuous campfire contact health=%v after 20 ticks, want 18", player.Health)
+	}
+
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 100, Amplifier: 0}
+	player.EffectCount = 1
+	for tick := 0; tick < 10; tick++ {
+		engine.Tick()
+	}
+	if player.Health != 18 {
+		t.Fatalf("fire resistance did not prevent campfire damage: health=%v", player.Health)
+	}
+
+	player.EffectCount = 0
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, false, false, false)) {
+		t.Fatal("extinguish campfire")
+	}
+	for tick := 0; tick < 10; tick++ {
+		engine.Tick()
+	}
+	if player.Health != 18 {
+		t.Fatalf("unlit campfire dealt contact damage: health=%v", player.Health)
+	}
+
+	player.GameMode = 1
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false)) {
+		t.Fatal("relight creative test campfire")
+	}
+	for tick := 0; tick < 10; tick++ {
+		engine.Tick()
+	}
+	if player.Health != 20 {
+		t.Fatalf("creative player health=%v, want 20", player.Health)
+	}
+	player.GameMode = 3
+	for tick := 0; tick < 10; tick++ {
+		engine.Tick()
+	}
+	if player.Health != 20 {
+		t.Fatalf("spectator player health=%v, want 20", player.Health)
+	}
+}
+
+func TestLitCampfireContactDamageHurtsMobs(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: 0, Y: 64, Z: 0}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false)) {
+		t.Fatal("set lit campfire")
+	}
+	engine.mu.Lock()
+	engine.campfires[FurnaceKey{Dimension: 0, Position: pos}] = &inventory.CampfireBlockEntity{}
+	engine.mu.Unlock()
+	mob := engine.SpawnMob(MobCow, Vec3{X: .5, Y: 64.4375, Z: .5})
+	if mob == nil {
+		t.Fatal("spawn cow")
+	}
+	engine.mobMu.Lock()
+	engine.mu.Lock()
+	engine.TickCount = 10
+	engine.tickCampfireContactDamageLocked()
+	engine.mu.Unlock()
+	engine.mobMu.Unlock()
+	if mob.Health != mob.MaxHealth-1 || mob.HurtTime != 10 {
+		t.Fatalf("mob after campfire contact = health %v, hurt %d; want %v and 10", mob.Health, mob.HurtTime, mob.MaxHealth-1)
+	}
+}
+
 func TestShovelExtinguishesCampfirePreservesPropertiesAndWearsInSurvival(t *testing.T) {
 	engine := NewEngine()
 	player := engine.AddPlayer("campfire-shovel", [16]byte{63}, Vec3{X: .5, Y: 70, Z: .5})
