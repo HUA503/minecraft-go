@@ -123,6 +123,70 @@ func TestChestPartnerUsesOnlyAdjacentLoadedChest(t *testing.T) {
 	}
 }
 
+func TestDoubleChestInventoriesPersistIndependentlyAcrossChunkBoundary(t *testing.T) {
+	worldDir := t.TempDir()
+	storage, err := world.NewSaveManager(worldDir)
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("attach storage: %v", err)
+	}
+	defer engine.CloseStorage()
+	primary := world.BlockPos{X: 15, Y: 64, Z: 0}
+	partner := world.BlockPos{X: 16, Y: 64, Z: 0}
+	for _, pos := range []world.BlockPos{primary, partner} {
+		if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemChest) {
+			t.Fatalf("place chest at %v", pos)
+		}
+	}
+	if !engine.UpdateChest(primary, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[4] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 7}
+		return chest
+	}) {
+		t.Fatal("set primary chest contents")
+	}
+	if !engine.UpdateChest(partner, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[4] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 4}
+		return chest
+	}) {
+		t.Fatal("set partner chest contents")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save paired chests: %v", err)
+	}
+
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("attach reloaded engine: %v", err)
+	}
+	defer reloaded.CloseStorage()
+	for _, cp := range []world.ChunkPos{primary.ToChunkPos(), partner.ToChunkPos()} {
+		if _, err := reloaded.GetChunkInDimensionWithError(0, cp); err != nil {
+			t.Fatalf("reload chunk %v: %v", cp, err)
+		}
+	}
+	if got := reloaded.ChestSnapshot(primary).Slots[4]; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 7}) {
+		t.Fatalf("primary chest after reload=%+v", got)
+	}
+	if got := reloaded.ChestSnapshot(partner).Slots[4]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 4}) {
+		t.Fatalf("partner chest after reload=%+v", got)
+	}
+	if got, ok := reloaded.ChestPartner(primary); !ok || got != partner {
+		t.Fatalf("reloaded ChestPartner(%v)=(%v,%v), want %v", primary, got, ok, partner)
+	}
+
+	player := reloaded.AddPlayer("double-chest-breaker", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})
+	if got := reloaded.BreakBlock(player.ID, primary); got != inventory.ItemChest {
+		t.Fatalf("breaking primary chest returned %d", got)
+	}
+	if got := reloaded.ChestSnapshot(partner).Slots[4]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 4}) {
+		t.Fatalf("breaking primary chest changed partner inventory: %+v", got)
+	}
+}
+
 func TestBreakingChestSpillsContents(t *testing.T) {
 	engine := NewEngine()
 	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
