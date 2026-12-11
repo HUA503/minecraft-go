@@ -9,6 +9,7 @@ It is not a claim of vanilla parity.
 - Added Windows `LockFileEx` and Unix `fcntl` record-lock implementations, plus a clear `ErrWorldAlreadyOpen` error and a cross-process regression test. This prevents two project instances from concurrently writing the same save; it does not yet lock non-world standalone caches or provide an automatic stale-lock recovery mechanism (the OS releases locks when a process exits).
 - Engine storage cleanup is now explicit across storage-backed tests, and the restart journey closes dimension storage before reopening the save. This matches production client/server shutdown paths, which already call `CloseStorage`.
 - `go test ./...`, `go build ./...`, `go vet ./...`, `git diff --check`, and Linux cross-compilation of `pkg/world` pass. No GUI was opened.
+- Local diagnostics review found one Windows WER `AppHangB1` event for `bin/client.exe` on 2026-11-18 (HangType `Unknown`, application version `0.0.0.0`); its archived `Report.wer` contains no thread stack or crash dump. The user crash log through 2026-12-11 contains normal CLI shutdowns and deliberate panic-test entries, but no real-client panic stack. This confirms a historical unresponsive-client event, not its code-level cause.
 - Follow-up completed below: client movement no longer performs lazy disk loads. Other client-thread loading paths and the historical crash's causal stack still require investigation.
 
 ## Stability batch: client movement avoids disk loads (2026-12-11)
