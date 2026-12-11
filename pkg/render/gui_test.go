@@ -112,6 +112,15 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 	hopper := inventory.NewHopperBlockEntity()
 	hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemOakPlanks, Count: 12}
 	fb.DrawHopperGUI(hopper, inv, inventory.ItemStack{}, 120, 120)
+	hopperBackground, hasHopperBackground := GetOfficialImage("gui/container/hopper.png")
+	if !hasHopperBackground || hopperBackground.Width != 256 || hopperBackground.Height != 256 {
+		t.Fatalf("expected bundled vanilla hopper GUI texture, got present=%v image=%+v", hasHopperBackground, hopperBackground)
+	}
+	hopperX := fb.Width/2 - 176*hopperScale/2
+	hopperY := fb.Height/2 - 133*hopperScale/2
+	if got, want := fb.Color[(hopperY+10)*fb.Width+hopperX+150], hopperBackground.Pixels[10*hopperBackground.Width+150]; got != want {
+		t.Fatalf("hopper GUI background pixel=%08X, want exact texture pixel %08X", got, want)
+	}
 
 	spBtn, mpBtn, qBtn := fb.DrawTitleScreen(50, 50)
 	if spBtn[2] <= 0 || mpBtn[2] <= 0 || qBtn[2] <= 0 {

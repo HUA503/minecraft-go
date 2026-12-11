@@ -737,18 +737,23 @@ func (fb *Framebuffer) DrawHopperGUI(hopper *inventory.HopperBlockEntity, inv *i
 	}
 	gw, gh := 176*scale, 133*scale
 	gx, gy := fb.Width/2-gw/2, fb.Height/2-gh/2
-	fb.DrawRect(gx, gy, gw, gh, 0xFFC6C6C6)
-	fb.DrawRect(gx, gy, gw, scale, 0xFF404040)
-	fb.DrawRect(gx, gy, scale, gh, 0xFF404040)
-	fb.DrawRect(gx+gw-scale, gy, scale, gh, 0xFFFFFFFF)
-	fb.DrawRect(gx, gy+gh-scale, gw, scale, 0xFFFFFFFF)
+	background, hasBackground := GetOfficialImage("gui/container/hopper.png")
+	if hasBackground && background.Width >= 176 && background.Height >= 133 {
+		drawGUIImageRegion(fb, background, gx, gy, scale, 176, 133)
+	} else {
+		fb.DrawRect(gx, gy, gw, gh, 0xFFC6C6C6)
+		fb.DrawRect(gx, gy, gw, scale, 0xFF404040)
+		fb.DrawRect(gx, gy, scale, gh, 0xFF404040)
+		fb.DrawRect(gx+gw-scale, gy, scale, gh, 0xFFFFFFFF)
+		fb.DrawRect(gx, gy+gh-scale, gw, scale, 0xFFFFFFFF)
+	}
 	fb.DrawText5x7(gx+8*scale, gy+6*scale, "漏斗", 0xFF404040, scale)
 	fb.DrawText5x7(gx+8*scale, gy+40*scale, "物品栏", 0xFF404040, scale)
 	slotImage, hasSlotImage := GetOfficialImage("gui/sprites/container/slot.png")
 	drawSlot := func(slot int, item inventory.ItemStack, x, y int) {
-		if hasSlotImage {
+		if !hasBackground && hasSlotImage {
 			fb.DrawRawImageScaled(x, y, scale, slotImage)
-		} else {
+		} else if !hasBackground {
 			fb.DrawRect(x, y, 18*scale, 18*scale, 0xFF8B8B8B)
 			fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0xFF373737)
 		}
