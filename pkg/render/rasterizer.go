@@ -1151,6 +1151,7 @@ type Particle struct {
 	Color      uint32
 	Life       float64
 	MaxLife    float64
+	NoGravity  bool
 }
 
 // DrawParticles renders 3D physical debris particles with perspective projection.

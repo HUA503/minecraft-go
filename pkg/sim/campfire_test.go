@@ -41,6 +41,34 @@ func TestCampfirePlacementUsesValidStateAndConsumesItem(t *testing.T) {
 	}
 }
 
+func TestLoadedCampfiresNearReturnsOnlyLoadedLitCampfiresInStableOrder(t *testing.T) {
+	engine := NewEngine()
+	positions := []world.BlockPos{{X: 2, Y: 64, Z: 1}, {X: -2, Y: 64, Z: 1}}
+	for _, pos := range positions {
+		if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false)) {
+			t.Fatalf("set campfire at %+v", pos)
+		}
+	}
+	unlit := world.BlockPos{X: 3, Y: 64, Z: 4}
+	if !engine.SetBlockChecked(unlit.X, unlit.Y, unlit.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, false, false, false)) {
+		t.Fatal("set unlit campfire")
+	}
+	// Block entities are created when placed/used; register the two simulated
+	// campfires as placement does, without depending on test player inventory.
+	engine.mu.Lock()
+	engine.campfires[FurnaceKey{Dimension: 0, Position: positions[0]}] = &inventory.CampfireBlockEntity{}
+	engine.campfires[FurnaceKey{Dimension: 0, Position: positions[1]}] = &inventory.CampfireBlockEntity{}
+	engine.campfires[FurnaceKey{Dimension: 0, Position: unlit}] = &inventory.CampfireBlockEntity{}
+	engine.mu.Unlock()
+	got := engine.LoadedCampfiresNear(0, 64, 0, 4)
+	if len(got) != 2 || got[0].Position != positions[1] || got[1].Position != positions[0] {
+		t.Fatalf("near campfires=%+v, want both lit campfires sorted by position", got)
+	}
+	if distant := engine.LoadedCampfiresNear(0, 64, 0, 1); len(distant) != 0 {
+		t.Fatalf("out-of-range campfires=%+v", distant)
+	}
+}
+
 func TestCampfireCooksFoodAndPersistsSlotProgress(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {

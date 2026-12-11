@@ -1,9 +1,62 @@
 package sim
 
 import (
+	"sort"
+
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
+
+// CampfireSnapshot is a detached view of a loaded campfire for client effects.
+type CampfireSnapshot struct {
+	Position   world.BlockPos
+	ItemID     int32
+	SignalFire bool
+}
+
+// LoadedCampfiresNear returns lit, non-waterlogged campfires in the active
+// dimension. It never triggers chunk loads and returns deterministic results.
+func (e *Engine) LoadedCampfiresNear(x, y, z float64, radius float64) []CampfireSnapshot {
+	if e == nil || radius < 0 {
+		return nil
+	}
+	maxDistanceSq := radius * radius
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	result := make([]CampfireSnapshot, 0)
+	for key := range e.campfires {
+		if key.Dimension != e.CurrentDimension {
+			continue
+		}
+		chunk := e.DimensionWorlds[key.Dimension][key.Position.ToChunkPos()]
+		if chunk == nil {
+			continue
+		}
+		dx := float64(key.Position.X) + .5 - x
+		dy := float64(key.Position.Y) + .5 - y
+		dz := float64(key.Position.Z) + .5 - z
+		if dx*dx+dy*dy+dz*dz > maxDistanceSq {
+			continue
+		}
+		itemID, _, lit, signal, waterlogged, ok := inventory.CampfireStateProperties(
+			chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z))
+		if !ok || !lit || waterlogged {
+			continue
+		}
+		result = append(result, CampfireSnapshot{Position: key.Position, ItemID: itemID, SignalFire: signal})
+	}
+	sort.Slice(result, func(i, j int) bool {
+		a, b := result[i].Position, result[j].Position
+		if a.X != b.X {
+			return a.X < b.X
+		}
+		if a.Y != b.Y {
+			return a.Y < b.Y
+		}
+		return a.Z < b.Z
+	})
+	return result
+}
 
 // UseCampfire adds one food item to an available cooking slot.
 func (e *Engine) UseCampfire(playerID int32, pos world.BlockPos) bool {

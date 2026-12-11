@@ -226,6 +226,7 @@ type Client struct {
 	windChargeCooldown     float64
 	lastHitSoundTime       time.Time
 	placeCooldown          float64
+	campfireSmokeTimer     float64
 	particles              []render.Particle
 	showInventoryGUI       bool
 	creativeTab            inventory.CreativeCategory
@@ -3469,11 +3470,14 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 			p.X += p.Vx * dt
 			p.Y += p.Vy * dt
 			p.Z += p.Vz * dt
-			p.Vy -= 12.0 * dt // Particle gravity
+			if !p.NoGravity {
+				p.Vy -= 12.0 * dt // Particle gravity
+			}
 			activeParticles = append(activeParticles, *p)
 		}
 	}
 	c.particles = activeParticles
+	c.updateCampfireSmoke(dt)
 	if !isLeftMouseDown {
 		c.frameBreakLatch = false
 	} else if c.frameBreakLatch {
@@ -3602,6 +3606,34 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 		c.hasMiningBlock = false
 		c.isMining = false
 		c.RebuildAffectedMeshes(minedPos)
+	}
+}
+
+func (c *Client) updateCampfireSmoke(dt float64) {
+	if c == nil || c.engine == nil || c.player == nil {
+		return
+	}
+	c.campfireSmokeTimer -= dt
+	if c.campfireSmokeTimer > 0 {
+		return
+	}
+	c.campfireSmokeTimer = .18
+	for _, campfire := range c.engine.LoadedCampfiresNear(c.player.Position.X, c.player.Position.Y, c.player.Position.Z, 20) {
+		base := campfire.Position
+		for i := 0; i < 2; i++ {
+			shade := uint32(0x70 + randFloat()*0x38)
+			c.particles = append(c.particles, render.Particle{
+				X:     float64(base.X) + .5 + (randFloat()-.5)*.18,
+				Y:     float64(base.Y) + .72,
+				Z:     float64(base.Z) + .5 + (randFloat()-.5)*.18,
+				Vx:    (randFloat() - .5) * .16,
+				Vy:    .30 + randFloat()*.24,
+				Vz:    (randFloat() - .5) * .16,
+				Color: 0xFF000000 | shade<<16 | shade<<8 | shade,
+				Life:  .8 + randFloat()*.45, MaxLife: 1.25,
+				NoGravity: true,
+			})
+		}
 	}
 }
 
