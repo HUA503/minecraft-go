@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +36,9 @@ var ErrChunkNotFound = errors.New("chunk not generated in region")
 type Region struct {
 	file                        regionFile
 	path                        string
+	regionX                     int32
+	regionZ                     int32
+	hasRegionCoordinates        bool
 	journalPresent              bool
 	journalDirectorySyncPending bool
 	crashHook                   func(stage string) error
@@ -78,6 +83,9 @@ func OpenRegion(path string) (*Region, error) {
 		return nil, fmt.Errorf("corrupt region file: size %d is less than 8192 header bytes", info.Size())
 	}
 	region := &Region{file: file, path: path}
+	if regionX, regionZ, ok := regionCoordinatesFromPath(path); ok {
+		region.regionX, region.regionZ, region.hasRegionCoordinates = regionX, regionZ, true
+	}
 	if _, err := os.Stat(path + ".txn"); err == nil {
 		region.journalPresent = true
 	} else if !os.IsNotExist(err) {
@@ -89,6 +97,30 @@ func OpenRegion(path string) (*Region, error) {
 		return nil, fmt.Errorf("recover region transaction: %w", err)
 	}
 	return region, nil
+}
+
+func regionCoordinatesFromPath(path string) (int32, int32, bool) {
+	name := filepath.Base(path)
+	if !strings.HasPrefix(name, "r.") || !strings.HasSuffix(name, ".mca") {
+		return 0, 0, false
+	}
+	coordinates := strings.Split(strings.TrimSuffix(strings.TrimPrefix(name, "r."), ".mca"), ".")
+	if len(coordinates) != 2 {
+		return 0, 0, false
+	}
+	rx, errX := strconv.ParseInt(coordinates[0], 10, 32)
+	rz, errZ := strconv.ParseInt(coordinates[1], 10, 32)
+	if errX != nil || errZ != nil {
+		return 0, 0, false
+	}
+	return int32(rx), int32(rz), true
+}
+
+func (r *Region) validateChunkCoordinates(chunkX, chunkZ int32) error {
+	if r.hasRegionCoordinates && (chunkX>>5 != r.regionX || chunkZ>>5 != r.regionZ) {
+		return fmt.Errorf("chunk coordinates (%d,%d) do not belong to region (%d,%d)", chunkX, chunkZ, r.regionX, r.regionZ)
+	}
+	return nil
 }
 
 func (r *Region) Close() error {
@@ -227,6 +259,9 @@ func (r *Region) ReadChunkData(chunkX, chunkZ int32) (*nbt.CompoundTag, error) {
 	if r.file == nil {
 		return nil, os.ErrClosed
 	}
+	if err := r.validateChunkCoordinates(chunkX, chunkZ); err != nil {
+		return nil, err
+	}
 	if err := r.recoverPendingJournal(); err != nil {
 		return nil, fmt.Errorf("recover pending region transaction before read: %w", err)
 	}
@@ -313,6 +348,9 @@ func (r *Region) WriteChunkData(chunkX, chunkZ int32, chunkNBT *nbt.CompoundTag)
 	defer r.mu.Unlock()
 	if r.file == nil {
 		return os.ErrClosed
+	}
+	if err := r.validateChunkCoordinates(chunkX, chunkZ); err != nil {
+		return err
 	}
 	if err := r.recoverPendingJournal(); err != nil {
 		return fmt.Errorf("recover prior region transaction: %w", err)
