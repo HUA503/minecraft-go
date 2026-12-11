@@ -968,6 +968,17 @@ func (e *Engine) ApplyMaceSmashKnockback(targetMobID int32, center Vec3, radius,
 func (e *Engine) SetStorage(s *world.SaveManager) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.Storage == s && e.DimensionStorage[0] == s && (s == nil || e.DimensionStorage[1] != nil && e.DimensionStorage[2] != nil) {
+		return nil
+	}
+	for _, storage := range e.DimensionStorage {
+		if storage != nil {
+			return ErrStorageAlreadyConfigured
+		}
+	}
+	if e.Storage != nil {
+		return ErrStorageAlreadyConfigured
+	}
 	var nether, end *world.SaveManager
 	if s != nil {
 		var err error
@@ -987,6 +998,11 @@ func (e *Engine) SetStorage(s *world.SaveManager) error {
 	e.DimensionStorage[2] = end
 	return nil
 }
+
+// ErrStorageAlreadyConfigured is returned when SetStorage would replace
+// storage managers that still own world session-lock references. Call
+// CloseStorage before attaching a different save.
+var ErrStorageAlreadyConfigured = errors.New("engine storage is already configured")
 
 // SaveAll flushes all dirty loaded chunks across all dimensions to storage.
 func (e *Engine) SaveAll() error {
@@ -1428,6 +1444,29 @@ func (e *Engine) NonEmptyChunkSectionsInDimension(dim int, cp world.ChunkPos) ([
 		nonEmpty[index] = !section.IsEmpty()
 	}
 	return nonEmpty, nil
+}
+
+// NonEmptyLoadedChunkSectionsInDimension returns section occupancy only for a
+// chunk already resident in memory. It never falls through to SaveManager, so
+// frame scheduling can safely call it on the UI thread while chunks unload.
+func (e *Engine) NonEmptyLoadedChunkSectionsInDimension(dim int, cp world.ChunkPos) ([world.NumSections]bool, bool) {
+	var nonEmpty [world.NumSections]bool
+	if e == nil {
+		return nonEmpty, false
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if dim < 0 || dim >= len(e.DimensionWorlds) || e.CurrentDimension != dim {
+		return nonEmpty, false
+	}
+	chunk := e.DimensionWorlds[dim][cp]
+	if chunk == nil {
+		return nonEmpty, false
+	}
+	for index, section := range chunk.Sections {
+		nonEmpty[index] = !section.IsEmpty()
+	}
+	return nonEmpty, true
 }
 
 func (e *Engine) GetBlock(x, y, z int32) int32 {

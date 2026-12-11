@@ -2043,9 +2043,9 @@ func (c *Client) benchmarkSceneStats(radius int32) (bool, int, int, error) {
 		if !loaded {
 			return false, sections, triangles, nil
 		}
-		nonEmpty, err := c.engine.NonEmptyChunkSectionsInDimension(dimension, cp)
-		if err != nil {
-			return false, sections, triangles, fmt.Errorf("inspect benchmark chunk %v: %w", cp, err)
+		nonEmpty, resident := c.engine.NonEmptyLoadedChunkSectionsInDimension(dimension, cp)
+		if !resident {
+			return false, sections, triangles, nil
 		}
 		for sectionIndex, nonEmptySection := range nonEmpty {
 			if !nonEmptySection {
@@ -2237,9 +2237,8 @@ func (c *Client) EnsureChunksAroundPlayer(playerX, playerZ float64, radius int32
 		if !loaded {
 			continue
 		}
-		nonEmptySections, err := engine.NonEmptyChunkSectionsInDimension(dimension, cp)
-		if err != nil {
-			log.Printf("[Client] Could not inspect loaded chunk %v for mesh scheduling: %v", cp, err)
+		nonEmptySections, resident := engine.NonEmptyLoadedChunkSectionsInDimension(dimension, cp)
+		if !resident {
 			continue
 		}
 		c.meshMu.Lock()

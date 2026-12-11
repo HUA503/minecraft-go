@@ -24,6 +24,12 @@ It is not a claim of vanilla parity.
 - Added a headless test for the neighborhood gate and updated windowless frogspawn/item-frame interaction fixtures to load the same surrounding terrain that normal client streaming provides.
 - Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` pass. No GUI was opened. Other client-side item interactions and live edge-of-chunk behavior remain to be audited.
 
+## Stability batch: mesh scheduling and storage attachment (2026-12-11)
+
+- Mesh scheduling and the headless scene-readiness probe now obtain section occupancy through an Engine API that atomically checks resident chunks only. If an unload removes a chunk between the client loaded-map snapshot and mesh scheduling, the UI thread skips that chunk instead of falling back to a region-file read.
+- `Engine.SetStorage` now treats attaching the same manager twice as idempotent and rejects replacing an attached manager until `CloseStorage` runs. This prevents overwritten Nether/End manager references from leaking session-lock references.
+- Added regression coverage for querying a persisted-but-not-resident chunk and for repeated/replacement storage attachment. Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` pass. No GUI was opened.
+
 ## Latest batch: software renderer hot path
 
 - The terrain render path now snapshots camera rotation and projection coefficients once per frame and reuses them across opaque and translucent terrain passes. This removes repeated `sin`, `cos`, and `tan` calls for each mesh vertex while preserving the existing projection formulas.
