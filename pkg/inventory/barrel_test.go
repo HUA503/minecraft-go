@@ -16,11 +16,32 @@ func TestBarrelRegistryCreativeAndBlockState(t *testing.T) {
 	if got := ExtendedBlockItemTextureName(ItemBarrel); got != "barrel_side" {
 		t.Fatalf("barrel item texture = %q", got)
 	}
-	if name, props, valid := BlockStateNBT(ItemBarrel); !valid || name != "minecraft:barrel" || len(props) != 0 {
+	if name, props, valid := BlockStateNBT(ItemBarrel); !valid || name != "minecraft:barrel" || props["facing"] != "up" || props["open"] != "false" {
 		t.Fatalf("barrel block state NBT = %q, %v, %v", name, props, valid)
 	}
 	if got, valid := BlockStateFromNBT("minecraft:barrel", nil); !valid || got != ItemBarrel {
 		t.Fatalf("restored barrel block state = %d, %v", got, valid)
+	}
+	facingNames := [...]string{"down", "up", "north", "south", "west", "east"}
+	for facing := BarrelFacingDown; facing <= BarrelFacingEast; facing++ {
+		for _, open := range []bool{false, true} {
+			state := BarrelBlockState(facing, open)
+			if state == 0 || !IsPlaceableBlock(state) || !IsChestOrBarrelBlock(state) || BlockItemForState(state) != ItemBarrel {
+				t.Errorf("barrel state %d is not recognized (facing=%d open=%v)", state, facing, open)
+			}
+			gotFacing, gotOpen, ok := BarrelStateProperties(state)
+			if !ok || gotFacing != facing || gotOpen != open {
+				t.Errorf("barrel state %d properties=(%d,%v,%v)", state, gotFacing, gotOpen, ok)
+			}
+			name, props, ok := BlockStateNBT(state)
+			if !ok || name != "minecraft:barrel" || props["facing"] != facingNames[facing] || props["open"] != map[bool]string{true: "true", false: "false"}[open] {
+				t.Errorf("barrel state %d NBT=(%q,%v,%v)", state, name, props, ok)
+			}
+			restored, ok := BlockStateFromNBT(name, props)
+			if !ok || restored != state {
+				t.Errorf("barrel state %d restored as %d (%v)", state, restored, ok)
+			}
+		}
 	}
 	for _, category := range []CreativeCategory{CreativeFunctional, CreativeRedstone} {
 		found := false
@@ -33,5 +54,31 @@ func TestBarrelRegistryCreativeAndBlockState(t *testing.T) {
 		if !found {
 			t.Errorf("barrel missing from creative tab %d", category)
 		}
+	}
+}
+
+func TestBarrelPlacementFacesClickedSideOrPlayer(t *testing.T) {
+	tests := []struct {
+		name   string
+		face   [3]int32
+		yaw    float64
+		facing BarrelFacing
+	}{
+		{"north wall", [3]int32{0, 0, -1}, 90, BarrelFacingNorth},
+		{"south wall", [3]int32{0, 0, 1}, 90, BarrelFacingSouth},
+		{"west wall", [3]int32{-1, 0, 0}, 90, BarrelFacingWest},
+		{"east wall", [3]int32{1, 0, 0}, 90, BarrelFacingEast},
+		{"floor placement", [3]int32{0, 1, 0}, 0, BarrelFacingNorth},
+		{"ceiling placement", [3]int32{0, -1, 0}, 90, BarrelFacingWest},
+	}
+	for _, test := range tests {
+		state := BarrelPlacementState(test.face[0], test.face[1], test.face[2], test.yaw)
+		facing, open, ok := BarrelStateProperties(state)
+		if !ok || facing != test.facing || open {
+			t.Errorf("%s state=(%d,%v,%v), want facing=%d closed", test.name, facing, open, ok, test.facing)
+		}
+	}
+	if state := BarrelPlacementState(0, 0, 0, 0); state != 0 {
+		t.Fatalf("invalid placement face produced state %d", state)
 	}
 }

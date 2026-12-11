@@ -1058,6 +1058,39 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	barrelFaces := map[inventory.BarrelFacing]int{
+		inventory.BarrelFacingDown: 3, inventory.BarrelFacingUp: 2,
+		inventory.BarrelFacingNorth: 5, inventory.BarrelFacingSouth: 4,
+		inventory.BarrelFacingWest: 1, inventory.BarrelFacingEast: 0,
+	}
+	for facing := inventory.BarrelFacingDown; facing <= inventory.BarrelFacingEast; facing++ {
+		for _, open := range []bool{false, true} {
+			state := inventory.BarrelBlockState(facing, open)
+			loadBlock(state, "barrel_top", "barrel_bottom", "barrel_side")
+			textures := Textures[state]
+			if textures == nil {
+				continue
+			}
+			lidName := "barrel_top"
+			if open {
+				lidName = "barrel_top_open"
+			}
+			lid, ok := GetOfficialTexture("block", lidName)
+			if !ok {
+				continue
+			}
+			faceTexture := BlockTexture(lid)
+			switch facing {
+			case inventory.BarrelFacingUp:
+				textures.Top = faceTexture
+			case inventory.BarrelFacingDown:
+				textures.Bottom = faceTexture
+			default:
+				face := barrelFaces[facing]
+				textures.SideFaces[face] = &faceTexture
+			}
+		}
+	}
 	for level := 0; level <= 8; level++ {
 		state := inventory.ComposterBlockState(level)
 		definition, _ := inventory.ExtendedBlockByID(inventory.ItemComposter)

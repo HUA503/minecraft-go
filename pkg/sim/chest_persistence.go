@@ -10,7 +10,7 @@ import (
 )
 
 func containerBlockEntityID(blockID int32) string {
-	switch blockID {
+	switch inventory.BlockItemForState(blockID) {
 	case inventory.ItemChest:
 		return "minecraft:chest"
 	case inventory.ItemBarrel:

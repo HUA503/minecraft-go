@@ -91,9 +91,9 @@ It is not a claim of vanilla parity.
 
 ## Barrel parity follow-up (2026-12-11)
 
-- Added the barrel to Functional and Redstone creative tabs with the bundled vanilla top, bottom, and side textures. It places as a block, opens a 27-slot inventory labeled “木桶”, saves using the Java `minecraft:barrel` block-entity ID, restores inventory on chunk load, and spills stored items when broken.
-- Headless regressions cover registry/category mapping, block-state save identity, GUI slot interaction, save/reload, and drops. The creative catalog now has 1,389 entries; the 1,565-reference audit has 118 unmapped references (102 concrete names and 16 family selectors).
-- Still missing: barrel facing/open block states, the open-lid texture and animation, exact barrel block/item model, multiplayer menu synchronization, and runtime visual comparison. No game window was opened.
+- Added the barrel to Functional and Redstone creative tabs with bundled vanilla top, bottom, side, and open-lid textures. It places facing the clicked side or player, opens a 27-slot inventory labeled “木桶”, toggles and saves its six-way facing/open states as Java `minecraft:barrel`, restores inventory on chunk load, and spills stored items when broken.
+- Headless regressions cover all twelve block states, directional lid texture selection, placement, menu open/close, save/reload, and drops. The creative catalog has 1,389 entries; the 1,565-reference audit has 118 unmapped references (102 concrete names and 16 family selectors).
+- Still missing: lid animation/open counts, exact barrel block/item model geometry, multiplayer menu synchronization, and runtime visual comparison. No game window was opened.
 
 ## Earlier batch: frogspawn, sniffer egg, and dried ghast
 

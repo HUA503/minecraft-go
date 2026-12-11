@@ -9,6 +9,13 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if facing, open, ok := BarrelStateProperties(state); ok {
+		facingNames := [...]string{"down", "up", "north", "south", "west", "east"}
+		return "minecraft:barrel", map[string]string{
+			"facing": facingNames[facing],
+			"open":   strconv.FormatBool(open),
+		}, true
+	}
 	if name, props, ok := CampfireStateNBT(state); ok {
 		return name, props, true
 	}
@@ -315,6 +322,29 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:barrel" {
+		facingNames := map[string]BarrelFacing{
+			"down": BarrelFacingDown, "up": BarrelFacingUp, "north": BarrelFacingNorth,
+			"south": BarrelFacingSouth, "west": BarrelFacingWest, "east": BarrelFacingEast,
+		}
+		facing := BarrelFacingUp
+		if value, exists := props["facing"]; exists {
+			parsed, ok := facingNames[value]
+			if !ok {
+				return 0, false
+			}
+			facing = parsed
+		}
+		open := false
+		if value, exists := props["open"]; exists {
+			parsed, err := strconv.ParseBool(value)
+			if err != nil {
+				return 0, false
+			}
+			open = parsed
+		}
+		return BarrelBlockState(facing, open), onlyBlockStateProperties(props, "facing", "open")
+	}
 	if name == "minecraft:campfire" || name == "minecraft:soul_campfire" {
 		facing, facingOK := parseHorizontalFacing(props["facing"])
 		lit, litOK := parseRequiredBool(props, "lit")

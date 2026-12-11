@@ -1872,7 +1872,8 @@ func ExtendedBlockByName(name string) (ExtendedBlockDefinition, bool) {
 // IsChestOrBarrelBlock reports the vanilla 27-slot storage blocks currently
 // backed by ChestBlockEntity-compatible inventory state.
 func IsChestOrBarrelBlock(blockID int32) bool {
-	return blockID == ItemChest || blockID == ItemBarrel
+	itemID := BlockItemForState(blockID)
+	return itemID == ItemChest || itemID == ItemBarrel
 }
 
 // BlockDropCountRange returns the base quantity range before enchantment bonuses.

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
@@ -53,11 +54,40 @@ func TestBarrelOpensItsOwn27SlotContainer(t *testing.T) {
 	if !client.isChestOpen || client.currentChestTitle != "木桶" || client.hasCurrentChestPartner {
 		t.Fatalf("barrel open state: open=%v title=%q partner=%v", client.isChestOpen, client.currentChestTitle, client.hasCurrentChestPartner)
 	}
+	if facing, open, ok := inventory.BarrelStateProperties(engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); !ok || facing != inventory.BarrelFacingUp || !open {
+		t.Fatalf("barrel block state while menu is open=(%d,%v,%v)", facing, open, ok)
+	}
 	if !client.clickChestSlot(pos, 26, 1) {
 		t.Fatal("barrel inventory rejected a slot update")
 	}
 	if got := engine.ChestSnapshot(pos).Slots[26]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}) {
 		t.Fatalf("barrel last slot=%+v", got)
+	}
+	client.CloseCurrentGUI()
+	if facing, open, ok := inventory.BarrelStateProperties(engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); !ok || facing != inventory.BarrelFacingUp || open {
+		t.Fatalf("barrel block state after menu closes=(%d,%v,%v)", facing, open, ok)
+	}
+}
+
+func TestLocalClientPlacesBarrelFacingClickedSurface(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(0, 64, 2, inventory.ItemStone)
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	loadClientTestChunkNeighborhood(engine)
+	player := engine.AddPlayer("barrel-placement-test", [16]byte{}, sim.Vec3{X: 12, Y: 64, Z: 12})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBarrel, Count: 1}
+	client := &Client{isLocal: true, engine: engine, player: player, camera: render.NewCamera(.5, 64.5, 0), hasTarget: true}
+	if !client.PlaceBlockInFront() {
+		t.Fatal("placement ray failed to place barrel against stone")
+	}
+	placed := engine.GetBlockIfLoaded(0, 64, 1)
+	facing, open, ok := inventory.BarrelStateProperties(placed)
+	if !ok || facing != inventory.BarrelFacingNorth || open {
+		t.Fatalf("placed barrel state=(%d,%v,%v), want north-facing closed", facing, open, ok)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 0 {
+		t.Fatalf("remaining barrel stack=%d, want 0", got)
 	}
 }
 

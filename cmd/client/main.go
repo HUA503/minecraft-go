@@ -417,12 +417,14 @@ func (c *Client) clickChestSlot(pos world.BlockPos, slot, button int) bool {
 }
 
 func (c *Client) openChest(pos world.BlockPos) {
+	c.closeChest()
 	c.currentChestPos = pos
 	c.currentChestTitle = "箱子"
 	c.currentChestPartner, c.hasCurrentChestPartner = world.BlockPos{}, false
 	if c.engine != nil {
-		if c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z) == inventory.ItemBarrel {
+		if facing, _, ok := inventory.BarrelStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
 			c.currentChestTitle = "木桶"
+			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, true))
 		}
 		c.currentChestPartner, c.hasCurrentChestPartner = c.engine.ChestPartner(pos)
 	}
@@ -431,6 +433,20 @@ func (c *Client) openChest(pos world.BlockPos) {
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
 	c.isChestOpen = true
+}
+
+func (c *Client) closeChest() {
+	if c == nil {
+		return
+	}
+	if c.isChestOpen && c.engine != nil {
+		pos := c.currentChestPos
+		if facing, _, ok := inventory.BarrelStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
+			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, false))
+		}
+	}
+	c.isChestOpen = false
+	c.currentChestTitle = ""
 }
 
 func chestSlotCount(double bool) int {
@@ -513,7 +529,7 @@ func (c *Client) CloseCurrentGUI() {
 		c.isCraftingTableOpen = false
 		c.isFurnaceOpen = false
 		c.isHopperOpen = false
-		c.isChestOpen = false
+		c.closeChest()
 		if c.wndRef != nil {
 			c.wndRef.SetMouseCaptured(true)
 		}
@@ -543,7 +559,7 @@ func (c *Client) CloseCurrentGUI() {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
-	c.isChestOpen = false
+	c.closeChest()
 	if c.wndRef != nil {
 		c.wndRef.SetMouseCaptured(true)
 	}
@@ -1082,7 +1098,7 @@ func (c *Client) discardFailedWorldStart() error {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
-	c.isChestOpen = false
+	c.closeChest()
 	c.screenState = ScreenTitle
 	if len(closeErrors) > 0 {
 		return errors.Join(closeErrors...)
@@ -1129,6 +1145,7 @@ func (c *Client) RespawnLocalPlayer() {
 
 func (c *Client) SaveAndQuitToTitle() error {
 	var closeErrors []error
+	c.closeChest()
 	// Do not close region files while a periodic save still uses them.
 	c.autosaveWG.Wait()
 	if c.conn != nil {
@@ -1227,7 +1244,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
-	c.isChestOpen = false
+	c.closeChest()
 	c.screenState = ScreenTitle
 	if len(closeErrors) > 0 {
 		closeErr := errors.Join(closeErrors...)
@@ -1350,7 +1367,7 @@ func (c *Client) discardFailedWorldToTitle() error {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
-	c.isChestOpen = false
+	c.closeChest()
 	c.screenState = ScreenTitle
 	c.simulationTickFailed.Store(false)
 	c.autosaveFailed.Store(false)
@@ -4291,6 +4308,12 @@ func (c *Client) PlaceBlockInFront() bool {
 	if selected.ItemID == inventory.ItemHopper {
 		placedBlockID = inventory.HopperPlacementState(res.FaceX, res.FaceY, res.FaceZ)
 	}
+	if selected.ItemID == inventory.ItemBarrel {
+		placedBlockID = inventory.BarrelPlacementState(res.FaceX, res.FaceY, res.FaceZ, c.camera.Yaw)
+		if placedBlockID == 0 {
+			return false
+		}
+	}
 	if inventory.IsAmethystBudItem(selected.ItemID) {
 		if state, ok := inventory.AmethystBudPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ, false); ok {
 			placedBlockID = state
@@ -4944,7 +4967,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = true
 					c.isFurnaceOpen = false
 					c.isHopperOpen = false
-					c.isChestOpen = false
+					c.closeChest()
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
 					}
@@ -4956,7 +4979,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true
 					c.isHopperOpen = false
-					c.isChestOpen = false
+					c.closeChest()
 					c.currentFurnacePos = c.targetedPos
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
@@ -4969,7 +4992,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = false
 					c.isHopperOpen = true
-					c.isChestOpen = false
+					c.closeChest()
 					c.currentHopperPos = c.targetedPos
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
@@ -7965,7 +7988,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = false
 					c.isHopperOpen = false
-					c.isChestOpen = false
+					c.closeChest()
 					c.creativeSearch = ""
 					c.creativeSearchCursor = 0
 					c.creativeSearchAnchor = 0
@@ -8915,7 +8938,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = true
 					c.isFurnaceOpen = false
 					c.isHopperOpen = false
-					c.isChestOpen = false
+					c.closeChest()
 					wnd.SetMouseCaptured(false)
 					return
 				}
@@ -8924,7 +8947,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true
 					c.isHopperOpen = false
-					c.isChestOpen = false
+					c.closeChest()
 					c.currentFurnacePos = c.targetedPos
 					wnd.SetMouseCaptured(false)
 					return
@@ -8934,7 +8957,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = false
 					c.isHopperOpen = true
-					c.isChestOpen = false
+					c.closeChest()
 					c.currentHopperPos = c.targetedPos
 					wnd.SetMouseCaptured(false)
 					return

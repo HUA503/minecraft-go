@@ -244,7 +244,8 @@ func TestBarrelInventoryPersistsAndSpillsOnBreak(t *testing.T) {
 	}
 	defer engine.CloseStorage()
 	pos := world.BlockPos{X: -3, Y: 64, Z: 7}
-	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemBarrel) {
+	barrelState := inventory.BarrelBlockState(inventory.BarrelFacingEast, true)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, barrelState) {
 		t.Fatal("place barrel")
 	}
 	if !engine.UpdateChest(pos, func(container inventory.ChestBlockEntity) inventory.ChestBlockEntity {
@@ -264,6 +265,9 @@ func TestBarrelInventoryPersistsAndSpillsOnBreak(t *testing.T) {
 	defer reloaded.CloseStorage()
 	if _, err := reloaded.GetChunkInDimensionWithError(0, pos.ToChunkPos()); err != nil {
 		t.Fatalf("reload barrel chunk: %v", err)
+	}
+	if got := reloaded.GetBlockIfLoaded(pos.X, pos.Y, pos.Z); got != barrelState {
+		t.Fatalf("barrel facing/open state after reload=%d, want %d", got, barrelState)
 	}
 	if got := reloaded.ChestSnapshot(pos).Slots[26]; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 12}) {
 		t.Fatalf("barrel inventory after reload=%+v", got)
