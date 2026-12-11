@@ -17,6 +17,12 @@ It is not a claim of vanilla parity.
 - Added a regression test that builds a single block at the world border and checks its exact world-space bounds remain one block wide, tall, and deep.
 - Targeted renderer/client tests, full `go test ./...`, `go build ./...`, and `go vet ./...` pass. GUI runtime verification remains pending because the user asked not to open the client.
 
+## Windows stability follow-up: bounded message polling (2026-12-11)
+
+- The Win32 event pump previously drained queued messages in an unbounded loop once per frame. It now dispatches at most 512 messages before returning to simulation/rendering, and checks for `WM_QUIT` directly at the limit so shutdown cannot be starved by an ongoing ordinary-message flood.
+- Added headless regressions for a continuously replenished queue, a pending quit at the batch limit, and a quit encountered during normal draining. This prevents one identifiable UI-thread starvation path; it does not establish that this path caused the historical AppHang.
+- On Windows, full `go test ./...`, `go build ./...`, `go vet ./...`, render-package tests, and `git diff --check` pass. No client window was opened; native visual and long-session validation remain pending.
+
 ## Latest batch: hopper storage and basic automation
 
 - Added the hopper's five supported output directions (`down`, `north`, `south`, `west`, `east`) and `enabled` property with strict Java block-state NBT conversion. Side-face placement points the outlet back toward the clicked block; top-face placement defaults downward. Survival placement checks solid support, prevents player overlap, and consumes one hopper.

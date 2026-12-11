@@ -726,20 +726,28 @@ func (w *Window) PollEvents() bool {
 		return false
 	}
 	var msg MSG
-	for {
-		r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, PM_REMOVE)
-		if r == 0 {
-			break
-		}
-		if msg.Message == WM_QUIT {
-			w.Closed = true
-			return false
-		}
-		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
-		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
-		if w.Closed {
-			return false
-		}
+	continuePolling := processWindowMessageBatch(maxWindowMessagesPerPoll,
+		func() (bool, bool) {
+			if w.Closed {
+				return true, true
+			}
+			r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, PM_REMOVE)
+			return r != 0, r != 0 && msg.Message == WM_QUIT
+		},
+		func() {
+			procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
+			procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
+		},
+		func() bool {
+			// If the regular queue remains saturated, remove WM_QUIT directly so
+			// a continuous stream of ordinary messages cannot starve shutdown.
+			r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, WM_QUIT, WM_QUIT, PM_REMOVE)
+			return r != 0
+		},
+	)
+	if !continuePolling {
+		w.Closed = true
+		return false
 	}
 	return !w.Closed
 }
