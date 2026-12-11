@@ -3,12 +3,13 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
-## Latest batch: hopper placement and state foundation
+## Latest batch: hopper storage and basic automation
 
 - Added the hopper's five supported output directions (`down`, `north`, `south`, `west`, `east`) and `enabled` property with strict Java block-state NBT conversion. Side-face placement points the outlet back toward the clicked block; top-face placement defaults downward. Survival placement checks solid support, prevents player overlap, and consumes one hopper.
 - Hopper blocks now use bundled vanilla hopper textures and a partial basin/throat/spout mesh with matching basic collision boxes. The mesh and collision profile are approximations; exact vanilla UV mapping and model geometry remain to be validated.
-- Targeted tests passed for inventory state/serialization, supported placement, mesh shape/textures, and client compilation. Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` also passed with temporary config paths. No GUI was opened.
-- Hopper container persistence, GUI, pickup/input/output slot rules, redstone activation, item entity pickup, and transfer scheduling are still missing, so hopper-to-composter automation does not work yet.
+- Added a five-slot hopper container with vanilla `minecraft:hopper` block-entity NBT, standard `Items`/`TransferCooldown` fields, lossless project item-ID extensions, strict load validation, unload/reload persistence, and item drops when the hopper is broken.
+- Hoppers now collect nearby item entities, transfer into adjacent enabled hoppers, compost eligible items, and extract bone meal from a ready composter below. This is an initial automation path; it does not yet move items from chest/furnace inventories, expose a hopper UI, or respond to redstone power.
+- Targeted tests cover state/NBT, placement, inventory stacks, chunk persistence, malformed runtime-ID rejection, item pickup, hopper chains, composter input, item spilling, and mesh/textures. Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` passed with temporary config paths; no GUI was opened.
 
 ## Earlier batch: frogspawn, sniffer egg, and dried ghast
 
@@ -22,7 +23,7 @@ It is not a claim of vanilla parity.
 - Added the Functional creative entry, item/block identity, level 0–8 state encoding and Java block-state NBT round trip for the composter. Survival placement consumes the item and requires solid support; the open-sided collision and compost-surface mesh use bundled vanilla textures.
 - Added seven-slab crafting recipes for each supported wood family, chance-tier composting for the compostable items currently represented in the local registry, 20-tick maturation from level 7 to 8, bone-meal collection, and ready-composter drops. The exact compostable-item list is intentionally limited to locally registered items; this is not full vanilla item/ecology parity.
 - Catalog now contains 1,386 entries. The 1,565-reference Java 26.3 creative-tab audit has 122 unmapped references (106 direct names and 16 family selectors): Decoration 11, Functional 84, Redstone 24, Food 3. The composter itself is mapped in Functional and Redstone.
-- In-progress maturation deadlines now persist in a bounded, namespaced chunk-root NBT list and restore after load; the scheduler retains ticks while their chunk is unloaded. This project extension is not a vanilla block-entity field. Hopper automation, villager farming, exact model/UV comparison and graphical verification remain incomplete. GUI was not opened.
+- In-progress maturation deadlines now persist in a bounded, namespaced chunk-root NBT list and restore after load; the scheduler retains ticks while their chunk is unloaded. This project extension is not a vanilla block-entity field. Hopper input currently works only from item entities or another hopper; villager farming, exact model/UV comparison and graphical verification remain incomplete. GUI was not opened.
 
 ## Remaining work
 

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -24,4 +25,168 @@ func TestHopperPlacementConsumesItemAndStoresDefaultState(t *testing.T) {
 	if got := player.Inventory.GetSelectedItem(); got.ItemID != inventory.ItemHopper || got.Count != 1 {
 		t.Fatalf("hopper placement inventory=%+v, want one hopper", got)
 	}
+}
+
+func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("set storage: %v", err)
+	}
+	pos := world.BlockPos{X: 7, Y: 64, Z: -2}
+	state := inventory.HopperBlockState(inventory.HopperFacingWest, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("failed to set hopper block")
+	}
+	engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 23}
+		hopper.Slots[4] = inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 12}
+		hopper.TransferCooldown = 5
+		return hopper
+	})
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save hopper chunk: %v", err)
+	}
+	saved, err := storage.LoadChunk(pos.ToChunkPos())
+	if err != nil {
+		t.Fatalf("read saved hopper chunk: %v", err)
+	}
+	entities, err := saved.BlockEntities()
+	if err != nil || len(entities) != 1 || entities[0].GetString("id") != "minecraft:hopper" {
+		t.Fatalf("saved hopper block entities=%#v err=%v", entities, err)
+	}
+	items, ok := entities[0].Get("Items").(*nbt.ListTag)
+	if !ok || len(items.Elements) != 2 {
+		t.Fatalf("saved hopper Items=%#v", entities[0].Get("Items"))
+	}
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("set reloaded storage: %v", err)
+	}
+	if _, err := reloaded.GetChunkInDimensionWithError(0, pos.ToChunkPos()); err != nil {
+		t.Fatalf("load hopper chunk: %v", err)
+	}
+	got := reloaded.HopperSnapshot(pos)
+	if got.Slots[0] != (inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 23}) ||
+		got.Slots[4] != (inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 12}) || got.TransferCooldown != 5 {
+		t.Fatalf("loaded hopper inventory=%+v", got)
+	}
+}
+
+func TestHopperRestoreRejectsMismatchedRuntimeItemExtension(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	pos := world.BlockPos{X: 2, Y: 64, Z: 5}
+	chunk := world.NewChunk(pos.ToChunkPos())
+	chunk.SetBlock(pos.X, pos.Y, pos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:hopper"})
+	entity.Put("x", &nbt.IntTag{Value: pos.X})
+	entity.Put("y", &nbt.IntTag{Value: pos.Y})
+	entity.Put("z", &nbt.IntTag{Value: pos.Z})
+	item := nbt.NewCompound()
+	item.Put("Slot", &nbt.ByteTag{Value: 0})
+	item.Put("id", &nbt.StringTag{Value: "minecraft:wheat_seeds"})
+	item.Put("count", &nbt.IntTag{Value: 1})
+	entity.Put("Items", &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{item}})
+	entity.Put("MinecraftGoRuntimeItemIds", &nbt.IntArrayTag{Value: []int32{inventory.ItemApple, 0, 0, 0, 0}})
+	entity.Put("MinecraftGoItemDamage", &nbt.IntArrayTag{Value: []int32{0, 0, 0, 0, 0}})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{entity}); err != nil {
+		t.Fatalf("set malformed hopper entity: %v", err)
+	}
+	if err := storage.SaveChunk(chunk); err != nil {
+		t.Fatalf("save malformed hopper chunk: %v", err)
+	}
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("set storage: %v", err)
+	}
+	if _, err := reloaded.GetChunkInDimensionWithError(0, pos.ToChunkPos()); err == nil {
+		t.Fatal("accepted a hopper runtime item ID that disagrees with the namespaced item ID")
+	}
+}
+
+func TestHopperCollectsItemsAndFeedsComposter(t *testing.T) {
+	t.Run("item entity pickup", func(t *testing.T) {
+		engine := NewEngine()
+		pos := world.BlockPos{X: 3, Y: 64, Z: 4}
+		engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		engine.SpawnItemDropWithDelay(inventory.ItemWheatSeeds, 3, Vec3{X: 3.5, Y: 65, Z: 4.5}, Vec3{}, 0)
+		engine.Tick()
+		got := engine.HopperSnapshot(pos)
+		if got.Slots[0] != (inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 3}) {
+			t.Fatalf("hopper did not pick up the item entity: %+v", got.Slots)
+		}
+		if len(engine.ItemDrops) != 0 {
+			t.Fatalf("hopper left picked-up item entity: %+v", engine.ItemDrops)
+		}
+	})
+	t.Run("composter input", func(t *testing.T) {
+		engine := NewEngine()
+		hopperPos := world.BlockPos{X: 6, Y: 65, Z: 6}
+		composterPos := world.BlockPos{X: 6, Y: 64, Z: 6}
+		engine.SetBlock(composterPos.X, composterPos.Y, composterPos.Z, inventory.ComposterBlockState(0))
+		engine.SetBlock(hopperPos.X, hopperPos.Y, hopperPos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		engine.UpdateHopper(hopperPos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+			hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 2}
+			return hopper
+		})
+		engine.Tick()
+		if got := engine.GetBlock(composterPos.X, composterPos.Y, composterPos.Z); got != inventory.ComposterBlockState(1) {
+			t.Fatalf("composter state after hopper input=%d, want level one", got)
+		}
+		if got := engine.HopperSnapshot(hopperPos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 1}) {
+			t.Fatalf("hopper stack after composter input=%+v", got)
+		}
+	})
+}
+
+func TestHopperTransfersBetweenContainersAndDropsContentsOnBreak(t *testing.T) {
+	t.Run("hopper chain", func(t *testing.T) {
+		engine := NewEngine()
+		source := world.BlockPos{X: 12, Y: 64, Z: 3}
+		target := world.BlockPos{X: 11, Y: 64, Z: 3}
+		engine.SetBlock(source.X, source.Y, source.Z, inventory.HopperBlockState(inventory.HopperFacingWest, true))
+		engine.SetBlock(target.X, target.Y, target.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		engine.UpdateHopper(source, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+			hopper.Slots[2] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2}
+			return hopper
+		})
+		engine.Tick()
+		if got := engine.HopperSnapshot(source).Slots[2]; got.Count != 1 {
+			t.Fatalf("source hopper retained stack=%+v", got)
+		}
+		if got := engine.HopperSnapshot(target).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 1}) {
+			t.Fatalf("target hopper received stack=%+v", got)
+		}
+	})
+	t.Run("break spills contents", func(t *testing.T) {
+		engine := NewEngine()
+		player := engine.AddPlayer("hopper-break", [16]byte{51}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+		pos := world.BlockPos{X: 9, Y: 64, Z: 2}
+		engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+			hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 4}
+			return hopper
+		})
+		if got := engine.BreakBlock(player.ID, pos); got != inventory.ItemHopper {
+			t.Fatalf("breaking hopper returned %d", got)
+		}
+		found := false
+		for _, drop := range engine.ItemDrops {
+			if drop.ItemID == inventory.ItemApple && drop.Count == 4 {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("breaking hopper did not spill its stored items")
+		}
+	})
 }

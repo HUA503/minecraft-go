@@ -62,6 +62,12 @@ type FurnaceKey struct {
 	Position  world.BlockPos
 }
 
+// HopperKey distinguishes hopper inventories at matching coordinates across dimensions.
+type HopperKey struct {
+	Dimension int
+	Position  world.BlockPos
+}
+
 // ItemFrameKey distinguishes different frame faces at the same position and
 // keeps identically placed frames in separate dimensions independent.
 type ItemFrameKey struct {
@@ -205,6 +211,7 @@ type Engine struct {
 	Storage               *world.SaveManager
 	DimensionStorage      [3]*world.SaveManager
 	furnaces              map[FurnaceKey]*inventory.FurnaceBlockEntity
+	hoppers               map[HopperKey]*inventory.HopperBlockEntity
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
@@ -250,6 +257,7 @@ func NewEngine() *Engine {
 		stopChan:              make(chan struct{}),
 		tickDone:              make(chan struct{}),
 		furnaces:              make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
+		hoppers:               make(map[HopperKey]*inventory.HopperBlockEntity),
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
@@ -1061,6 +1069,14 @@ func (e *Engine) saveAllWithChunkWriter(writeChunk func(*world.SaveManager, *wor
 			}
 			continue
 		}
+		if err := e.syncHopperBlockEntitiesLocked(item.dimension, snapshot); err != nil {
+			e.mu.RUnlock()
+			e.mobMu.Unlock()
+			if firstErr == nil {
+				firstErr = fmt.Errorf("snapshot hopper block entities for chunk %v: %w", item.position, err)
+			}
+			continue
+		}
 		if err := e.syncItemFrameEntitiesLocked(item.dimension, snapshot); err != nil {
 			e.mu.RUnlock()
 			e.mobMu.Unlock()
@@ -1311,6 +1327,10 @@ func (e *Engine) GetChunkInDimensionWithError(dim int, cp world.ChunkPos) (*worl
 			if err := e.restoreFurnacesFromChunkLocked(dim, loaded); err != nil {
 				e.mu.Unlock()
 				return nil, fmt.Errorf("load furnace block entities for chunk %v: %w", cp, err)
+			}
+			if err := e.restoreHoppersFromChunkLocked(dim, loaded); err != nil {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("load hopper block entities for chunk %v: %w", cp, err)
 			}
 			if err := e.restoreItemFramesFromChunkLocked(dim, loaded); err != nil {
 				e.mu.Unlock()
@@ -1574,6 +1594,15 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 		return false
 	}
 	actualState := e.World[cp].GetBlock(x, y, z)
+	key := HopperKey{Dimension: dimension, Position: world.BlockPos{X: x, Y: y, Z: z}}
+	if hopperEntityMatchesBlock(actualState) {
+		if e.hoppers == nil {
+			e.hoppers = make(map[HopperKey]*inventory.HopperBlockEntity)
+		}
+		if e.hoppers[key] == nil {
+			e.hoppers[key] = inventory.NewHopperBlockEntity()
+		}
+	}
 	if actualState == effectiveState {
 		return true
 	}
@@ -1628,6 +1657,10 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 			if err := e.syncFurnaceBlockEntitiesLocked(dim, snapshot); err != nil {
 				e.mu.Unlock()
 				return fmt.Errorf("snapshot furnace block entities for chunk %v: %w", pos, err)
+			}
+			if err := e.syncHopperBlockEntitiesLocked(dim, snapshot); err != nil {
+				e.mu.Unlock()
+				return fmt.Errorf("snapshot hopper block entities for chunk %v: %w", pos, err)
 			}
 			if err := e.syncItemFrameEntitiesLocked(dim, snapshot); err != nil {
 				e.mu.Unlock()
@@ -1832,6 +1865,20 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				e.spawnItemDropLocked(f.OutputSlot.ItemID, f.OutputSlot.Count, dropPos, Vec3{Y: 0.1}, 0.2)
 			}
 			delete(e.furnaces, key)
+		}
+		e.mu.Unlock()
+	}
+	if inventory.IsHopperState(origBlock) || origBlock == inventory.ItemHopper {
+		e.mu.Lock()
+		key := HopperKey{Dimension: e.CurrentDimension, Position: pos}
+		if hopper := e.hoppers[key]; hopper != nil {
+			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
+			for _, stack := range hopper.Slots {
+				if !stack.IsEmpty() {
+					e.spawnItemDropStackLocked(stack, dropPos, Vec3{Y: 0.1}, 0.2)
+				}
+			}
+			delete(e.hoppers, key)
 		}
 		e.mu.Unlock()
 	}
@@ -2192,6 +2239,20 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		}
 		e.mu.Unlock()
 	}
+	if inventory.IsHopperState(origBlock) || origBlock == inventory.ItemHopper {
+		e.mu.Lock()
+		key := HopperKey{Dimension: e.CurrentDimension, Position: pos}
+		if hopper := e.hoppers[key]; hopper != nil {
+			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
+			for _, stack := range hopper.Slots {
+				if !stack.IsEmpty() {
+					e.spawnItemDropStackLocked(stack, dropPos, Vec3{Y: 0.1}, 0.2)
+				}
+			}
+			delete(e.hoppers, key)
+		}
+		e.mu.Unlock()
+	}
 
 	// Determine drop item
 	dropItem := inventory.BlockItemForState(origBlock)
@@ -2458,6 +2519,12 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
 			return false
 		}
+		e.mu.Lock()
+		if e.hoppers == nil {
+			e.hoppers = make(map[HopperKey]*inventory.HopperBlockEntity)
+		}
+		e.hoppers[HopperKey{Dimension: e.CurrentDimension, Position: pos}] = inventory.NewHopperBlockEntity()
+		e.mu.Unlock()
 		e.consumePlacedBlockItem(playerID, inventory.ItemHopper)
 		return true
 	}
@@ -5131,6 +5198,7 @@ func (e *Engine) Tick() {
 		e.markItemDropChunkDirtyLocked(drop.Dimension, drop.Position)
 	}
 	e.mergeNearbyItemDropsLocked()
+	e.tickHoppersLocked()
 	e.tickTridentProjectilesLocked(getBlock)
 	e.tickWindChargeProjectilesLocked(getBlock)
 

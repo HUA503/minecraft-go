@@ -58,3 +58,19 @@ func TestHopperPlacementAndCollisionShape(t *testing.T) {
 		}
 	}
 }
+
+func TestHopperInventoryMergesStacksAndTransfersSingleItems(t *testing.T) {
+	hopper := NewHopperBlockEntity()
+	if !hopper.InsertOne(ItemStack{ItemID: ItemWheatSeeds, Count: 4}) || !hopper.InsertOne(ItemStack{ItemID: ItemWheatSeeds, Count: 1}) {
+		t.Fatal("hopper rejected a stack that should fit")
+	}
+	if got := hopper.Slots[0]; got.ItemID != ItemWheatSeeds || got.Count != 2 {
+		t.Fatalf("hopper merged slot=%+v, want two seeds", got)
+	}
+	if got := hopper.TakeOne(0); got.ItemID != ItemWheatSeeds || got.Count != 1 || hopper.Slots[0].Count != 1 {
+		t.Fatalf("hopper extracted %+v, remaining=%+v", got, hopper.Slots[0])
+	}
+	if !hopper.TakeOne(-1).IsEmpty() || !hopper.TakeOne(5).IsEmpty() {
+		t.Fatal("invalid hopper slot did not return empty stack")
+	}
+}

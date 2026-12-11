@@ -69,8 +69,7 @@ func parseHopperFacing(value string) (int, bool) {
 }
 
 // HopperModelBoxes approximate the visible basin, throat, and output spout.
-// The mesher still renders this as a cube; detailed hopper geometry is a later
-// renderer task.
+// The shape is used for both rendering and player collision.
 func HopperModelBoxes(facing int) []BlockBox {
 	const wall = float32(2.0 / 16)
 	// Hollow the basin collision by using four rim walls and a thin floor.
@@ -94,4 +93,49 @@ func HopperModelBoxes(facing int) []BlockBox {
 		boxes = append(boxes, BlockBox{MinX: 1 - spout, MinY: 2.0 / 16, MinZ: 6.0 / 16, MaxX: 1, MaxY: 6.0 / 16, MaxZ: 10.0 / 16})
 	}
 	return boxes
+}
+
+// HopperBlockEntity contains the five vanilla hopper slots and transfer delay.
+type HopperBlockEntity struct {
+	Slots            [5]ItemStack
+	TransferCooldown int
+}
+
+func NewHopperBlockEntity() *HopperBlockEntity { return &HopperBlockEntity{} }
+
+// InsertOne merges one item into a compatible slot, or places it in an empty slot.
+func (h *HopperBlockEntity) InsertOne(stack ItemStack) bool {
+	if h == nil || stack.IsEmpty() || stack.Damage < 0 || stack.BundleContentCount != 0 ||
+		stack.BundleContents != ([BundleCapacity]BundleContentStack{}) || IsBundleItem(stack.ItemID) {
+		return false
+	}
+	maxStack := GetMaxStackSize(stack.ItemID)
+	for i := range h.Slots {
+		slot := &h.Slots[i]
+		if slot.ItemID == stack.ItemID && slot.Damage == stack.Damage && slot.Count > 0 && slot.Count < maxStack {
+			slot.Count++
+			return true
+		}
+	}
+	for i := range h.Slots {
+		if h.Slots[i].IsEmpty() {
+			h.Slots[i] = ItemStack{ItemID: stack.ItemID, Count: 1, Damage: stack.Damage}
+			return true
+		}
+	}
+	return false
+}
+
+// TakeOne extracts one item from a hopper slot and returns an empty stack for invalid/empty slots.
+func (h *HopperBlockEntity) TakeOne(slot int) ItemStack {
+	if h == nil || slot < 0 || slot >= len(h.Slots) || h.Slots[slot].IsEmpty() {
+		return ItemStack{}
+	}
+	item := h.Slots[slot]
+	item.Count = 1
+	h.Slots[slot].Count--
+	if h.Slots[slot].Count == 0 {
+		h.Slots[slot] = ItemStack{}
+	}
+	return item
 }
