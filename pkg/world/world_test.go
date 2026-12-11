@@ -815,9 +815,13 @@ func (f *injectedRegionFile) Sync() error {
 }
 
 func testChunkTag(status string) *nbt.CompoundTag {
+	return testChunkTagAt(1, 1, status)
+}
+
+func testChunkTagAt(chunkX, chunkZ int32, status string) *nbt.CompoundTag {
 	tag := nbt.NewCompound()
-	tag.Put("xPos", &nbt.IntTag{Value: 1})
-	tag.Put("zPos", &nbt.IntTag{Value: 1})
+	tag.Put("xPos", &nbt.IntTag{Value: chunkX})
+	tag.Put("zPos", &nbt.IntTag{Value: chunkZ})
 	tag.Put("Status", &nbt.StringTag{Value: status})
 	return tag
 }
@@ -908,7 +912,7 @@ func TestRegionRecoveryRollsBackPreparedHeaderAfterCrash(t *testing.T) {
 	if err := region.WriteChunkData(1, 1, testChunkTag("old")); err != nil {
 		t.Fatal(err)
 	}
-	if err := region.WriteChunkData(2, 2, testChunkTag("new")); err != nil {
+	if err := region.WriteChunkData(2, 2, testChunkTagAt(2, 2, "new")); err != nil {
 		t.Fatal(err)
 	}
 	index := chunkIndex(1, 1)
@@ -970,7 +974,7 @@ func TestRegionRecoveryReplaysCommittedHeaderAfterCrash(t *testing.T) {
 	if err := region.WriteChunkData(1, 1, testChunkTag("old")); err != nil {
 		t.Fatal(err)
 	}
-	if err := region.WriteChunkData(2, 2, testChunkTag("new")); err != nil {
+	if err := region.WriteChunkData(2, 2, testChunkTagAt(2, 2, "new")); err != nil {
 		t.Fatal(err)
 	}
 	targetIndex, sourceIndex := chunkIndex(1, 1), chunkIndex(2, 2)

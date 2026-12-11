@@ -352,6 +352,13 @@ func (r *Region) WriteChunkData(chunkX, chunkZ int32, chunkNBT *nbt.CompoundTag)
 	if err := r.validateChunkCoordinates(chunkX, chunkZ); err != nil {
 		return err
 	}
+	if chunkNBT != nil {
+		xPos, hasXPos := chunkNBT.Get("xPos").(*nbt.IntTag)
+		zPos, hasZPos := chunkNBT.Get("zPos").(*nbt.IntTag)
+		if hasXPos && hasZPos && (xPos.Value != chunkX || zPos.Value != chunkZ) {
+			return fmt.Errorf("chunk NBT coordinates (%d,%d) do not match write coordinates (%d,%d)", xPos.Value, zPos.Value, chunkX, chunkZ)
+		}
+	}
 	if err := r.recoverPendingJournal(); err != nil {
 		return fmt.Errorf("recover prior region transaction: %w", err)
 	}
