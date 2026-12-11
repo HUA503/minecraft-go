@@ -134,7 +134,7 @@ It is not a claim of vanilla parity.
 
 ### Vanilla parity
 
-- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 122 unmapped entries (106 concrete registry names and 16 family selectors): Decoration 11, Functional 84, Redstone 24, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
+- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 120 unmapped entries (104 concrete registry names and 16 family selectors): Decoration 11, Functional 82, Redstone 24, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
 - Furnace variants now render facing/lit block states, but their shared screen, particles, smoke, light emission, exact block model and save compatibility still need comparison against current vanilla behavior.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.
