@@ -1,0 +1,396 @@
+package sim
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func savedChestBlockEntity(pos world.BlockPos, chest *inventory.ChestBlockEntity) (*nbt.CompoundTag, error) {
+	if chest == nil {
+		return nil, fmt.Errorf("nil chest at %v", pos)
+	}
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:chest"})
+	entity.Put("x", &nbt.IntTag{Value: pos.X})
+	entity.Put("y", &nbt.IntTag{Value: pos.Y})
+	entity.Put("z", &nbt.IntTag{Value: pos.Z})
+	items := &nbt.ListTag{ElementType: nbt.TagCompound}
+	runtimeIDs := make([]int32, len(chest.Slots))
+	damages := make([]int32, len(chest.Slots))
+	for slot, stack := range chest.Slots {
+		if stack.IsEmpty() {
+			if stack != (inventory.ItemStack{}) {
+				return nil, fmt.Errorf("invalid empty chest slot %d at %v", slot, pos)
+			}
+			continue
+		}
+		if stack.ItemID <= inventory.ItemAir || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) || stack.Damage < 0 || stack.Damage > 32767 {
+			return nil, fmt.Errorf("invalid chest item stack in slot %d at %v", slot, pos)
+		}
+		if inventory.IsBundleItem(stack.ItemID) {
+			if !inventory.ValidateBundleContents(stack.ItemID, stack.Count, stack.BundleContents, stack.BundleContentCount) {
+				return nil, fmt.Errorf("invalid chest bundle in slot %d at %v", slot, pos)
+			}
+		} else if stack.BundleContentCount != 0 || stack.BundleContents != ([inventory.BundleCapacity]inventory.BundleContentStack{}) {
+			return nil, fmt.Errorf("non-bundle chest item has bundle contents in slot %d at %v", slot, pos)
+		}
+		name, ok := inventory.ItemRegistryName(stack.ItemID)
+		if !ok {
+			return nil, fmt.Errorf("chest item runtime ID %d has no Java registry name", stack.ItemID)
+		}
+		item := nbt.NewCompound()
+		item.Put("Slot", &nbt.ByteTag{Value: int8(slot)})
+		item.Put("id", &nbt.StringTag{Value: name})
+		item.Put("count", &nbt.IntTag{Value: int32(stack.Count)})
+		components := cloneNBTCompound(stack.Components)
+		if components == nil && stack.Damage > 0 {
+			components = nbt.NewCompound()
+		}
+		if components != nil {
+			if stack.Damage > 0 {
+				components.Put("minecraft:damage", &nbt.IntTag{Value: int32(stack.Damage)})
+			} else {
+				delete(components.Value, "minecraft:damage")
+			}
+		}
+		if inventory.IsBundleItem(stack.ItemID) && stack.BundleContentCount > 0 {
+			contents, err := bundleContentsToNBT(stack.BundleContents, stack.BundleContentCount)
+			if err != nil {
+				return nil, fmt.Errorf("invalid chest bundle in slot %d at %v: %w", slot, pos, err)
+			}
+			if components == nil {
+				components = nbt.NewCompound()
+			}
+			components.Put("minecraft:bundle_contents", contents)
+		}
+		if components != nil && len(components.Value) > 0 {
+			item.Put("components", components)
+		}
+		items.Elements = append(items.Elements, item)
+		runtimeIDs[slot] = stack.ItemID
+		damages[slot] = int32(stack.Damage)
+	}
+	entity.Put("Items", items)
+	entity.Put("MinecraftGoRuntimeItemIds", &nbt.IntArrayTag{Value: runtimeIDs})
+	entity.Put("MinecraftGoItemDamage", &nbt.IntArrayTag{Value: damages})
+	return entity, nil
+}
+
+func chestItemsFromBlockEntity(entity *nbt.CompoundTag, pos world.BlockPos) (inventory.ChestBlockEntity, error) {
+	var chest inventory.ChestBlockEntity
+	items, ok := entity.Get("Items").(*nbt.ListTag)
+	if !ok || (len(items.Elements) > 0 && items.ElementType != nbt.TagCompound) {
+		return chest, fmt.Errorf("invalid chest Items list at %v", pos)
+	}
+	runtimeIDs := [27]int32{}
+	runtimeExtension := false
+	if raw := entity.Get("MinecraftGoRuntimeItemIds"); raw != nil {
+		extension, ok := raw.(*nbt.IntArrayTag)
+		if !ok || len(extension.Value) != len(runtimeIDs) {
+			return chest, fmt.Errorf("invalid chest runtime item ID extension at %v", pos)
+		}
+		copy(runtimeIDs[:], extension.Value)
+		runtimeExtension = true
+	}
+	seenSlots := [27]bool{}
+	canonicalDamages := [27]int32{}
+	for _, rawItem := range items.Elements {
+		item, ok := rawItem.(*nbt.CompoundTag)
+		if !ok || item == nil {
+			return chest, fmt.Errorf("invalid chest item entry at %v", pos)
+		}
+		slotTag, ok := item.Get("Slot").(*nbt.ByteTag)
+		if !ok || slotTag.Value < 0 || slotTag.Value >= int8(len(chest.Slots)) || seenSlots[slotTag.Value] {
+			return chest, fmt.Errorf("invalid or duplicate chest item slot at %v", pos)
+		}
+		slot := int(slotTag.Value)
+		seenSlots[slot] = true
+		name, ok := item.Get("id").(*nbt.StringTag)
+		if !ok {
+			return chest, fmt.Errorf("invalid chest item registry ID at %v slot %d", pos, slot)
+		}
+		canonicalID, found := inventory.ItemIDByRegistryName(name.Value)
+		if !found {
+			return chest, fmt.Errorf("unsupported chest item %q at %v", name.Value, pos)
+		}
+		if runtimeExtension {
+			canonicalName, known := inventory.ItemRegistryName(runtimeIDs[slot])
+			if !known || canonicalName != name.Value {
+				return chest, fmt.Errorf("chest runtime item ID does not match %q at %v slot %d", name.Value, pos, slot)
+			}
+		} else {
+			runtimeIDs[slot] = canonicalID
+		}
+		count, ok := readFurnaceInt(item, "count")
+		if !ok {
+			count, ok = readFurnaceInt(item, "Count")
+		}
+		if !ok || runtimeIDs[slot] <= inventory.ItemAir || count <= 0 || int(count) > inventory.GetMaxStackSize(runtimeIDs[slot]) {
+			return chest, fmt.Errorf("invalid chest stack count or ID at %v slot %d", pos, slot)
+		}
+		damage := int32(0)
+		var components *nbt.CompoundTag
+		if raw := item.Get("components"); raw != nil {
+			var valid bool
+			components, valid = raw.(*nbt.CompoundTag)
+			if !valid || components == nil {
+				return chest, fmt.Errorf("invalid chest item components at %v slot %d", pos, slot)
+			}
+			if components.Get("minecraft:damage") != nil {
+				value, valid := readFurnaceInt(components, "minecraft:damage")
+				if !valid || value < 0 || value > 32767 {
+					return chest, fmt.Errorf("invalid chest item damage at %v slot %d", pos, slot)
+				}
+				damage = value
+			}
+		}
+		var bundleContents [inventory.BundleCapacity]inventory.BundleContentStack
+		var bundleContentCount uint8
+		itemComponents := cloneNBTCompound(components)
+		if components != nil && components.Get("minecraft:bundle_contents") != nil {
+			if !inventory.IsBundleItem(runtimeIDs[slot]) {
+				return chest, fmt.Errorf("bundle contents on non-bundle chest item at %v slot %d", pos, slot)
+			}
+			var err error
+			bundleContents, bundleContentCount, err = bundleContentsFromNBT(components.Get("minecraft:bundle_contents"))
+			if err != nil {
+				return chest, fmt.Errorf("invalid chest bundle at %v slot %d: %w", pos, slot, err)
+			}
+		}
+		if itemComponents != nil {
+			delete(itemComponents.Value, "minecraft:damage")
+			delete(itemComponents.Value, "minecraft:bundle_contents")
+			if len(itemComponents.Value) == 0 {
+				itemComponents = nil
+			}
+		}
+		if inventory.IsBundleItem(runtimeIDs[slot]) {
+			if count != 1 || !inventory.ValidateBundleContents(runtimeIDs[slot], int(count), bundleContents, bundleContentCount) {
+				return chest, fmt.Errorf("invalid chest bundle at %v slot %d", pos, slot)
+			}
+		} else if bundleContentCount != 0 {
+			return chest, fmt.Errorf("bundle contents on non-bundle chest item at %v slot %d", pos, slot)
+		}
+		canonicalDamages[slot] = damage
+		chest.Slots[slot] = inventory.ItemStack{ItemID: runtimeIDs[slot], Count: int(count), Damage: int(damage), Components: itemComponents, BundleContents: bundleContents, BundleContentCount: bundleContentCount}
+	}
+	for slot, runtimeID := range runtimeIDs {
+		if runtimeID == 0 && seenSlots[slot] || runtimeID != 0 && !seenSlots[slot] {
+			return chest, fmt.Errorf("chest runtime item ID extension mismatches Items at %v slot %d", pos, slot)
+		}
+	}
+	if raw := entity.Get("MinecraftGoItemDamage"); raw != nil {
+		extension, ok := raw.(*nbt.IntArrayTag)
+		if !ok || len(extension.Value) != len(chest.Slots) {
+			return chest, fmt.Errorf("invalid chest item damage extension at %v", pos)
+		}
+		for slot, damage := range extension.Value {
+			if damage < 0 || damage > 32767 || runtimeIDs[slot] == 0 && damage != 0 || runtimeIDs[slot] != 0 && damage != canonicalDamages[slot] {
+				return chest, fmt.Errorf("invalid chest item damage at %v slot %d", pos, slot)
+			}
+		}
+	}
+	return chest, nil
+}
+
+func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk) error {
+	if chunk == nil {
+		return nil
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return err
+	}
+	tracked := make(map[world.BlockPos]*inventory.ChestBlockEntity)
+	for key, chest := range e.chests {
+		if key.Dimension == dimension && key.Position.ToChunkPos() == chunk.Pos && chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z) == inventory.ItemChest {
+			tracked[key.Position] = chest
+		}
+	}
+	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(tracked))
+	for _, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if id == nil || id.Value != "minecraft:chest" {
+			merged = append(merged, entity)
+			continue
+		}
+		x, _ := entity.Get("x").(*nbt.IntTag)
+		y, _ := entity.Get("y").(*nbt.IntTag)
+		z, _ := entity.Get("z").(*nbt.IntTag)
+		if x == nil || y == nil || z == nil {
+			return fmt.Errorf("malformed chest position in chunk %v", chunk.Pos)
+		}
+		pos := world.BlockPos{X: x.Value, Y: y.Value, Z: z.Value}
+		if _, replacing := tracked[pos]; replacing {
+			continue
+		}
+		// Preserve untracked chest block entities and unknown metadata here. A
+		// real chest removal deletes its entry at the time of the block change.
+		merged = append(merged, entity)
+	}
+	positions := make([]world.BlockPos, 0, len(tracked))
+	for pos := range tracked {
+		positions = append(positions, pos)
+	}
+	sort.Slice(positions, func(i, j int) bool {
+		if positions[i].X != positions[j].X {
+			return positions[i].X < positions[j].X
+		}
+		if positions[i].Y != positions[j].Y {
+			return positions[i].Y < positions[j].Y
+		}
+		return positions[i].Z < positions[j].Z
+	})
+	for _, pos := range positions {
+		entity, err := savedChestBlockEntity(pos, tracked[pos])
+		if err != nil {
+			return err
+		}
+		merged = append(merged, entity)
+	}
+	return chunk.SetBlockEntities(merged)
+}
+
+func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk) error {
+	if chunk == nil {
+		return nil
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return err
+	}
+	restored := make(map[ChestKey]*inventory.ChestBlockEntity)
+	for _, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if id == nil || id.Value != "minecraft:chest" {
+			continue
+		}
+		x, xOK := entity.Get("x").(*nbt.IntTag)
+		y, yOK := entity.Get("y").(*nbt.IntTag)
+		z, zOK := entity.Get("z").(*nbt.IntTag)
+		if !xOK || x == nil || !yOK || y == nil || !zOK || z == nil {
+			return fmt.Errorf("malformed chest position in chunk %v", chunk.Pos)
+		}
+		pos := world.BlockPos{X: x.Value, Y: y.Value, Z: z.Value}
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.ToChunkPos() != chunk.Pos {
+			return fmt.Errorf("invalid chest position %v in chunk %v", pos, chunk.Pos)
+		}
+		if chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemChest {
+			continue
+		}
+		chest, err := chestItemsFromBlockEntity(entity, pos)
+		if err != nil {
+			return err
+		}
+		key := ChestKey{Dimension: dimension, Position: pos}
+		if _, duplicate := restored[key]; duplicate {
+			return fmt.Errorf("duplicate chest block entity at %v", pos)
+		}
+		restored[key] = &chest
+	}
+	if e.chests == nil {
+		e.chests = make(map[ChestKey]*inventory.ChestBlockEntity)
+	}
+	for key, chest := range restored {
+		e.chests[key] = chest
+	}
+	return nil
+}
+
+func (e *Engine) ChestSnapshot(pos world.BlockPos) inventory.ChestBlockEntity {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if chest := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]; chest != nil {
+		return *chest
+	}
+	return inventory.ChestBlockEntity{}
+}
+
+func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBlockEntity) inventory.ChestBlockEntity) bool {
+	if e == nil || update == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.getBlockLocked(pos.X, pos.Y, pos.Z) != inventory.ItemChest {
+		return false
+	}
+	if e.chests == nil {
+		e.chests = make(map[ChestKey]*inventory.ChestBlockEntity)
+	}
+	key := ChestKey{Dimension: e.CurrentDimension, Position: pos}
+	current := inventory.ChestBlockEntity{}
+	if existing := e.chests[key]; existing != nil {
+		current = *existing
+	}
+	updated := update(current)
+	for slot, stack := range updated.Slots {
+		if stack.IsEmpty() {
+			if stack != (inventory.ItemStack{}) {
+				return false
+			}
+			continue
+		}
+		if stack.ItemID <= inventory.ItemAir || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) || stack.Damage < 0 || stack.Damage > 32767 {
+			return false
+		}
+		if inventory.IsBundleItem(stack.ItemID) {
+			if !inventory.ValidateBundleContents(stack.ItemID, stack.Count, stack.BundleContents, stack.BundleContentCount) {
+				return false
+			}
+		} else if stack.BundleContentCount != 0 || stack.BundleContents != ([inventory.BundleCapacity]inventory.BundleContentStack{}) {
+			return false
+		}
+		_ = slot
+	}
+	e.chests[key] = &updated
+	e.markChunkDirtyLocked(key.Dimension, pos)
+	return true
+}
+
+// dropChestContentsLocked spills a chest's inventory and removes its runtime entry.
+// The caller must hold Engine.mu.
+func (e *Engine) dropChestContentsLocked(dimension int, pos world.BlockPos) {
+	key := ChestKey{Dimension: dimension, Position: pos}
+	if chest := e.chests[key]; chest != nil {
+		center := Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}
+		for _, stack := range chest.Slots {
+			if !stack.IsEmpty() {
+				e.spawnItemDropStackLocked(stack, center, Vec3{Y: .1}, .2)
+			}
+		}
+		delete(e.chests, key)
+	}
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return
+	}
+	chunk := e.DimensionWorlds[dimension][pos.ToChunkPos()]
+	if chunk == nil {
+		return
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return
+	}
+	filtered := make([]*nbt.CompoundTag, 0, len(entities))
+	removed := false
+	for _, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		x, _ := entity.Get("x").(*nbt.IntTag)
+		y, _ := entity.Get("y").(*nbt.IntTag)
+		z, _ := entity.Get("z").(*nbt.IntTag)
+		if id != nil && id.Value == "minecraft:chest" && x != nil && y != nil && z != nil &&
+			x.Value == pos.X && y.Value == pos.Y && z.Value == pos.Z {
+			removed = true
+			continue
+		}
+		filtered = append(filtered, entity)
+	}
+	if removed {
+		_ = chunk.SetBlockEntities(filtered)
+	}
+}

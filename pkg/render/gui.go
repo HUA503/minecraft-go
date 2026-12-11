@@ -20,6 +20,7 @@ const (
 	SlotFurnaceFuel               // Furnace fuel slot (1)
 	SlotFurnaceOutput             // Furnace smelted output slot (2)
 	SlotHopperItem                // Hopper inventory slot (0..4)
+	SlotChestItem                 // Chest inventory slot (0..26)
 	SlotCreativeItem
 	SlotCreativeTab
 	SlotCreativeScroll
@@ -225,6 +226,21 @@ func drawGUIImageRegion(fb *Framebuffer, image *RawImage, x, y, scale, width, he
 	drawCreativeTextureRegion(fb, x, y, scale, image, width, height)
 }
 
+func drawGUIImageSourceRegion(fb *Framebuffer, image *RawImage, sourceX, sourceY, x, y, scale, width, height int) {
+	if fb == nil || image == nil || scale <= 0 || sourceX < 0 || sourceY < 0 || width <= 0 || height <= 0 ||
+		sourceX+width > image.Width || sourceY+height > image.Height || image.Width <= 0 || image.Height > len(image.Pixels)/image.Width {
+		return
+	}
+	for iy := 0; iy < height; iy++ {
+		for ix := 0; ix < width; ix++ {
+			color := image.Pixels[(sourceY+iy)*image.Width+sourceX+ix]
+			if color>>24 != 0 {
+				fb.DrawRect(x+ix*scale, y+iy*scale, scale, scale, color)
+			}
+		}
+	}
+}
+
 func drawGUIProgressSprite(fb *Framebuffer, texture string, x, y, scale, cropWidth int) {
 	image, ok := GetOfficialImage(texture)
 	if !ok || image.Width <= 0 || image.Height <= 0 || scale <= 0 {
@@ -325,6 +341,36 @@ func HitTestHopperGUI(w, h, mouseX, mouseY int) GUISlotHit {
 	}
 	for col := 0; col < 9; col++ {
 		sx, sy := invStartX+col*slotSize, gy+109*scale
+		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+			return GUISlotHit{Type: SlotInventory, Index: col}
+		}
+	}
+	return GUISlotHit{Type: SlotNone, Index: -1}
+}
+
+// HitTestChestGUI maps coordinates to a 27-slot chest followed by player storage.
+func HitTestChestGUI(w, h, mouseX, mouseY int) GUISlotHit {
+	scale := CalculateGUIScaleFromDimensions(w, h)
+	gx, gy := w/2-88*scale, h/2-83*scale
+	slotSize := 18 * scale
+	for slot := 0; slot < 27; slot++ {
+		sx := gx + (8+slot%9*18)*scale
+		sy := gy + (18+slot/9*18)*scale
+		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+			return GUISlotHit{Type: SlotChestItem, Index: slot}
+		}
+	}
+	invStartX, invStartY := gx+8*scale, gy+84*scale
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			sx, sy := invStartX+col*slotSize, invStartY+row*slotSize
+			if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+				return GUISlotHit{Type: SlotInventory, Index: 9 + row*9 + col}
+			}
+		}
+	}
+	for col := 0; col < 9; col++ {
+		sx, sy := invStartX+col*slotSize, gy+142*scale
 		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
 			return GUISlotHit{Type: SlotInventory, Index: col}
 		}
@@ -783,6 +829,73 @@ func (fb *Framebuffer) DrawHopperGUI(hopper *inventory.HopperBlockEntity, inv *i
 	}
 	for col := 0; col < 9; col++ {
 		drawSlot(col, inv.Slots[col], gx+(8+col*18)*scale, gy+109*scale)
+	}
+	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
+		x, y := mouseX-8*scale, mouseY-8*scale
+		fb.DrawItemIconScaled(x, y, cursorItem.ItemID, scale)
+		drawBundleOccupancyBar(fb, cursorItem, x-scale, y-scale, scale)
+		if cursorItem.Count > 1 {
+			fb.DrawNumberScaled(x+16*scale, y+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
+		}
+	}
+}
+
+// DrawChestGUI draws the Java 26.3 single-chest 176x166 layout from the bundled
+// generic_54 texture, selecting its first three container rows and shared player panel.
+func (fb *Framebuffer) DrawChestGUI(chest *inventory.ChestBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
+	if fb == nil || inv == nil {
+		return
+	}
+	scale := fb.CalculateGUIScale()
+	for y := 0; y < fb.Height; y++ {
+		rowOffset := y * fb.Width
+		for x := 0; x < fb.Width; x++ {
+			color := fb.Color[rowOffset+x]
+			fb.Color[rowOffset+x] = 0xFF000000 | (((color >> 16) & 0xFF) / 3 << 16) | (((color >> 8) & 0xFF) / 3 << 8) | ((color & 0xFF) / 3)
+		}
+	}
+	const guiWidth, guiHeight = 176, 166
+	gx, gy := fb.Width/2-guiWidth*scale/2, fb.Height/2-guiHeight*scale/2
+	background, hasBackground := GetOfficialImage("gui/container/generic_54.png")
+	if hasBackground && background.Width >= guiWidth && background.Height >= 222 {
+		drawGUIImageSourceRegion(fb, background, 0, 0, gx, gy, scale, guiWidth, 71)
+		drawGUIImageSourceRegion(fb, background, 0, 126, gx, gy+70*scale, scale, guiWidth, 96)
+	} else {
+		fb.DrawRect(gx, gy, guiWidth*scale, guiHeight*scale, 0xFFC6C6C6)
+		fb.DrawRect(gx, gy, guiWidth*scale, scale, 0xFF404040)
+		fb.DrawRect(gx, gy, scale, guiHeight*scale, 0xFF404040)
+		fb.DrawRect(gx+(guiWidth-1)*scale, gy, scale, guiHeight*scale, 0xFFFFFFFF)
+		fb.DrawRect(gx, gy+(guiHeight-1)*scale, guiWidth*scale, scale, 0xFFFFFFFF)
+	}
+	fb.DrawText5x7(gx+8*scale, gy+6*scale, "箱子", 0xFF404040, scale)
+	fb.DrawText5x7(gx+8*scale, gy+76*scale, "物品栏", 0xFF404040, scale)
+	drawSlot := func(item inventory.ItemStack, slotX, slotY int) {
+		if !item.IsEmpty() {
+			fb.DrawItemIconScaled(slotX+scale, slotY+scale, item.ItemID, scale)
+			drawBundleOccupancyBar(fb, item, slotX, slotY, scale)
+			if item.Count > 1 {
+				fb.DrawNumberScaled(slotX+17*scale, slotY+10*scale, item.Count, 0xFFFFFFFF, scale)
+			}
+		}
+		if mouseX >= slotX && mouseX < slotX+18*scale && mouseY >= slotY && mouseY < slotY+18*scale {
+			fb.DrawRect(slotX+scale, slotY+scale, 16*scale, 16*scale, 0x40FFFFFF)
+		}
+	}
+	for slot := 0; slot < 27; slot++ {
+		var item inventory.ItemStack
+		if chest != nil {
+			item = chest.Slots[slot]
+		}
+		drawSlot(item, gx+(8+slot%9*18)*scale, gy+(18+slot/9*18)*scale)
+	}
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			index := 9 + row*9 + col
+			drawSlot(inv.Slots[index], gx+(8+col*18)*scale, gy+(84+row*18)*scale)
+		}
+	}
+	for col := 0; col < 9; col++ {
+		drawSlot(inv.Slots[col], gx+(8+col*18)*scale, gy+142*scale)
 	}
 	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
 		x, y := mouseX-8*scale, mouseY-8*scale

@@ -95,6 +95,22 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 		t.Fatalf("expected hopper GUI main inventory slot 9, got %+v", hitHopperInventory)
 	}
 
+	// Single chest: three rows of storage, then the vanilla player inventory.
+	chestScale := CalculateGUIScaleFromDimensions(320, 240)
+	chestGX, chestGY := 320/2-88*chestScale, 240/2-83*chestScale
+	hitChestFirst := HitTestChestGUI(320, 240, chestGX+8*chestScale+2, chestGY+18*chestScale+2)
+	if hitChestFirst.Type != SlotChestItem || hitChestFirst.Index != 0 {
+		t.Fatalf("expected chest slot 0, got %+v", hitChestFirst)
+	}
+	hitChestLast := HitTestChestGUI(320, 240, chestGX+(8+8*18)*chestScale+2, chestGY+(18+2*18)*chestScale+2)
+	if hitChestLast.Type != SlotChestItem || hitChestLast.Index != 26 {
+		t.Fatalf("expected chest slot 26, got %+v", hitChestLast)
+	}
+	hitChestInventory := HitTestChestGUI(320, 240, chestGX+8*chestScale+2, chestGY+84*chestScale+2)
+	if hitChestInventory.Type != SlotInventory || hitChestInventory.Index != 9 {
+		t.Fatalf("expected chest GUI main inventory slot 9, got %+v", hitChestInventory)
+	}
+
 	// 3. Test Drawing without panics
 	craftGrid := make([]inventory.ItemStack, 4)
 	craftGrid[0] = inventory.ItemStack{ItemID: inventory.ItemOakLog, Count: 1}
@@ -121,6 +137,19 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 	if got, want := fb.Color[(hopperY+10)*fb.Width+hopperX+150], hopperBackground.Pixels[10*hopperBackground.Width+150]; got != want {
 		t.Fatalf("hopper GUI background pixel=%08X, want exact texture pixel %08X", got, want)
 	}
+	chest := inventory.NewChestBlockEntity()
+	chest.Slots[26] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}
+	fb.DrawChestGUI(chest, inv, inventory.ItemStack{}, 120, 120)
+	chestBackground, hasChestBackground := GetOfficialImage("gui/container/generic_54.png")
+	if !hasChestBackground || chestBackground.Width != 256 || chestBackground.Height < 222 {
+		t.Fatalf("expected bundled vanilla generic chest GUI texture, got present=%v image=%+v", hasChestBackground, chestBackground)
+	}
+	chestX := fb.Width/2 - 176*chestScale/2
+	chestY := fb.Height/2 - 166*chestScale/2
+	if got, want := fb.Color[(chestY+10)*fb.Width+chestX+150], chestBackground.Pixels[10*chestBackground.Width+150]; got != want {
+		t.Fatalf("chest GUI background pixel=%08X, want exact texture pixel %08X", got, want)
+	}
+	fb.DrawChestGUI(nil, inv, inventory.ItemStack{}, 120, 120) // Empty blocks remain safe to draw.
 
 	spBtn, mpBtn, qBtn := fb.DrawTitleScreen(50, 50)
 	if spBtn[2] <= 0 || mpBtn[2] <= 0 || qBtn[2] <= 0 {

@@ -12,6 +12,7 @@ type chunkRestoreRuntimeSnapshot struct {
 	position       world.ChunkPos
 	furnaces       map[FurnaceKey]*inventory.FurnaceBlockEntity
 	hoppers        map[HopperKey]*inventory.HopperBlockEntity
+	chests         map[ChestKey]*inventory.ChestBlockEntity
 	campfires      map[FurnaceKey]*inventory.CampfireBlockEntity
 	itemFrames     map[ItemFrameKey]ItemFrameEntity
 	itemDrops      map[int32]*ItemDrop
@@ -27,6 +28,7 @@ func snapshotChunkRestoreStateLocked(e *Engine, dimension int, position world.Ch
 		dimension: dimension, position: position,
 		furnaces:       make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
 		hoppers:        make(map[HopperKey]*inventory.HopperBlockEntity),
+		chests:         make(map[ChestKey]*inventory.ChestBlockEntity),
 		campfires:      make(map[FurnaceKey]*inventory.CampfireBlockEntity),
 		itemFrames:     make(map[ItemFrameKey]ItemFrameEntity),
 		itemDrops:      make(map[int32]*ItemDrop),
@@ -43,6 +45,11 @@ func snapshotChunkRestoreStateLocked(e *Engine, dimension int, position world.Ch
 	for key, value := range e.hoppers {
 		if key.Dimension == dimension && key.Position.ToChunkPos() == position {
 			snapshot.hoppers[key] = value
+		}
+	}
+	for key, value := range e.chests {
+		if key.Dimension == dimension && key.Position.ToChunkPos() == position {
+			snapshot.chests[key] = value
 		}
 	}
 	for key, value := range e.campfires {
@@ -90,6 +97,14 @@ func (s chunkRestoreRuntimeSnapshot) rollbackLocked(e *Engine) {
 	}
 	for key, value := range s.hoppers {
 		e.hoppers[key] = value
+	}
+	for key := range e.chests {
+		if key.Dimension == s.dimension && key.Position.ToChunkPos() == s.position {
+			delete(e.chests, key)
+		}
+	}
+	for key, value := range s.chests {
+		e.chests[key] = value
 	}
 	for key := range e.campfires {
 		if key.Dimension == s.dimension && key.Position.ToChunkPos() == s.position {

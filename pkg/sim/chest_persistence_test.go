@@ -1,0 +1,149 @@
+package sim
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func TestChestBlockEntitySaveLoadAndDetachedSnapshot(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("attach storage: %v", err)
+	}
+	defer engine.CloseStorage()
+	pos := world.BlockPos{X: -17, Y: 65, Z: 49}
+	cp := pos.ToChunkPos()
+	engine.LoadGeneratedChunk(cp, world.NewChunk(cp))
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemChest) {
+		t.Fatal("place chest block")
+	}
+	if !engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemCobblestone, Count: 62}
+		chest.Slots[8] = inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 37}
+		custom := nbt.NewCompound()
+		custom.Put("owner", &nbt.StringTag{Value: "test"})
+		chest.Slots[12] = inventory.ItemStack{
+			ItemID: inventory.ItemBundle, Count: 1, Components: custom,
+			BundleContents:     [inventory.BundleCapacity]inventory.BundleContentStack{{ItemID: inventory.ItemDiamond, Count: 3}},
+			BundleContentCount: 1,
+		}
+		return chest
+	}) {
+		t.Fatal("update chest inventory")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save chest chunk: %v", err)
+	}
+	saved, err := storage.LoadChunk(cp)
+	if err != nil {
+		t.Fatalf("read saved chunk: %v", err)
+	}
+	entities, err := saved.BlockEntities()
+	if err != nil || len(entities) != 1 || entities[0].GetString("id") != "minecraft:chest" {
+		t.Fatalf("saved chest block entities=%#v err=%v", entities, err)
+	}
+	items, ok := entities[0].Get("Items").(*nbt.ListTag)
+	if !ok || len(items.Elements) != 3 {
+		t.Fatalf("saved chest Items=%#v", entities[0].Get("Items"))
+	}
+
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("attach reloaded engine: %v", err)
+	}
+	defer reloaded.CloseStorage()
+	if _, err := reloaded.GetChunkInDimensionWithError(0, cp); err != nil {
+		t.Fatalf("load chest chunk: %v", err)
+	}
+	got := reloaded.ChestSnapshot(pos)
+	if got.Slots[0] != (inventory.ItemStack{ItemID: inventory.ItemCobblestone, Count: 62}) ||
+		got.Slots[8] != (inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 37}) {
+		t.Fatalf("restored chest inventory=%+v", got)
+	}
+	bundle := got.Slots[12]
+	if bundle.ItemID != inventory.ItemBundle || bundle.BundleContentCount != 1 || bundle.BundleContents[0].ItemID != inventory.ItemDiamond ||
+		bundle.BundleContents[0].Count != 3 || bundle.Components == nil || bundle.Components.GetString("owner") != "test" {
+		t.Fatalf("restored chest bundle=%+v", bundle)
+	}
+	got.Slots[0].Count = 1
+	if actual := reloaded.ChestSnapshot(pos).Slots[0].Count; actual != 62 {
+		t.Fatalf("mutating detached snapshot changed runtime chest: count=%d", actual)
+	}
+}
+
+func TestChestUpdateRejectsInvalidContentsWithoutChangingState(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: 4, Y: 64, Z: 4}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemChest) {
+		t.Fatal("place chest")
+	}
+	if !engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 3}
+		return chest
+	}) {
+		t.Fatal("save valid chest contents")
+	}
+	if engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[0].Count = inventory.GetMaxStackSize(inventory.ItemApple) + 1
+		return chest
+	}) {
+		t.Fatal("accepted invalid chest stack")
+	}
+	if got := engine.ChestSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 3}) {
+		t.Fatalf("rejected update changed chest slot: %+v", got)
+	}
+}
+
+func TestBreakingChestSpillsContents(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	player := engine.AddPlayer("chest-breaker", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemChest) {
+		t.Fatal("place chest")
+	}
+	if !engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 17}
+		return chest
+	}) {
+		t.Fatal("fill chest")
+	}
+	if got := engine.BreakBlock(player.ID, pos); got != inventory.ItemChest {
+		t.Fatalf("break chest returned item %d", got)
+	}
+	if len(engine.ItemDrops) != 1 {
+		t.Fatalf("breaking chest created %d item drops, want chest contents plus block pickup behavior", len(engine.ItemDrops))
+	}
+	foundContents := false
+	for _, drop := range engine.ItemDrops {
+		if drop.ItemID == inventory.ItemApple && drop.Count == 17 {
+			foundContents = true
+		}
+	}
+	if !foundContents {
+		t.Fatalf("chest contents did not spill: %+v", engine.ItemDrops)
+	}
+	if got := engine.ChestSnapshot(pos); got.Slots[0] != (inventory.ItemStack{}) {
+		t.Fatalf("broken chest retained runtime inventory: %+v", got)
+	}
+	chunk := engine.World[pos.ToChunkPos()]
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entity := range entities {
+		x, _ := entity.Get("x").(*nbt.IntTag)
+		y, _ := entity.Get("y").(*nbt.IntTag)
+		z, _ := entity.Get("z").(*nbt.IntTag)
+		if entity.GetString("id") == "minecraft:chest" && x != nil && y != nil && z != nil && x.Value == pos.X && y.Value == pos.Y && z.Value == pos.Z {
+			t.Fatal("broken chest left a block entity that could restore stale contents later")
+		}
+	}
+}

@@ -132,6 +132,8 @@ type Client struct {
 	currentFurnacePos        world.BlockPos
 	isHopperOpen             bool
 	currentHopperPos         world.BlockPos
+	isChestOpen              bool
+	currentChestPos          world.BlockPos
 	serverAddr               string
 	username                 string
 	uuid                     [16]byte
@@ -392,6 +394,25 @@ func (c *Client) clickHopperSlot(pos world.BlockPos, slot, button int) bool {
 	return committed
 }
 
+func (c *Client) clickChestSlot(pos world.BlockPos, slot, button int) bool {
+	if c == nil || c.engine == nil || slot < 0 || slot >= 27 || (button != 1 && button != 2) {
+		return false
+	}
+	cursorBefore := c.cursorItem
+	committed := c.engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		if button == 2 {
+			handleSlotRightClick(&c.cursorItem, &chest.Slots[slot])
+		} else {
+			handleSlotLeftClick(&c.cursorItem, &chest.Slots[slot])
+		}
+		return chest
+	})
+	if !committed {
+		c.cursorItem = cursorBefore
+	}
+	return committed
+}
+
 func consumeCraftingInput(slot *inventory.ItemStack, remainderID int32) int32 {
 	if slot == nil || slot.IsEmpty() {
 		return 0
@@ -448,6 +469,7 @@ func (c *Client) CloseCurrentGUI() {
 		c.isCraftingTableOpen = false
 		c.isFurnaceOpen = false
 		c.isHopperOpen = false
+		c.isChestOpen = false
 		if c.wndRef != nil {
 			c.wndRef.SetMouseCaptured(true)
 		}
@@ -477,6 +499,7 @@ func (c *Client) CloseCurrentGUI() {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
+	c.isChestOpen = false
 	if c.wndRef != nil {
 		c.wndRef.SetMouseCaptured(true)
 	}
@@ -1015,6 +1038,7 @@ func (c *Client) discardFailedWorldStart() error {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
+	c.isChestOpen = false
 	c.screenState = ScreenTitle
 	if len(closeErrors) > 0 {
 		return errors.Join(closeErrors...)
@@ -1159,6 +1183,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
+	c.isChestOpen = false
 	c.screenState = ScreenTitle
 	if len(closeErrors) > 0 {
 		closeErr := errors.Join(closeErrors...)
@@ -1281,6 +1306,7 @@ func (c *Client) discardFailedWorldToTitle() error {
 	c.isCraftingTableOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
+	c.isChestOpen = false
 	c.screenState = ScreenTitle
 	c.simulationTickFailed.Store(false)
 	c.autosaveFailed.Store(false)
@@ -4871,6 +4897,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = true
 					c.isFurnaceOpen = false
 					c.isHopperOpen = false
+					c.isChestOpen = false
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
 					}
@@ -4882,6 +4909,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true
 					c.isHopperOpen = false
+					c.isChestOpen = false
 					c.currentFurnacePos = c.targetedPos
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
@@ -4894,7 +4922,21 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = false
 					c.isHopperOpen = true
+					c.isChestOpen = false
 					c.currentHopperPos = c.targetedPos
+					if c.wndRef != nil {
+						c.wndRef.SetMouseCaptured(false)
+					}
+					c.placeCooldown = 0.3
+					return
+				}
+				if targetID == inventory.ItemChest {
+					c.showInventoryGUI = false
+					c.isCraftingTableOpen = false
+					c.isFurnaceOpen = false
+					c.isHopperOpen = false
+					c.isChestOpen = true
+					c.currentChestPos = c.targetedPos
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
 					}
@@ -5401,6 +5443,13 @@ func (c *Client) RenderFrame() {
 		}
 		hopper := c.engine.HopperSnapshot(c.currentHopperPos)
 		c.framebuf.DrawHopperGUI(&hopper, c.player.Inventory, c.cursorItem, mx, my)
+	} else if c.isChestOpen && c.player != nil && c.player.Inventory != nil && c.engine != nil {
+		mx, my := -1, -1
+		if c.wndRef != nil {
+			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+		}
+		chest := c.engine.ChestSnapshot(c.currentChestPos)
+		c.framebuf.DrawChestGUI(&chest, c.player.Inventory, c.cursorItem, mx, my)
 	}
 
 	// 7. Draw F3 Debug Screen overlay if toggled (F3 key)
@@ -7855,20 +7904,21 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 		switch vkCode {
 		case 0x46: // F: Swap main hand and offhand
-			if c.screenState == ScreenPlaying && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && c.player != nil && c.player.Inventory != nil {
+			if c.screenState == ScreenPlaying && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChestOpen && c.player != nil && c.player.Inventory != nil {
 				c.player.Inventory.SwapSelectedWithOffhand()
 			}
 		case 0x52: // R: Place
 			c.PlaceBlockInFront()
 		case 0x45: // E: Toggle Inventory & Crafting GUI
 			if !c.showPauseMenu {
-				if c.showInventoryGUI || c.isFurnaceOpen || c.isHopperOpen {
+				if c.showInventoryGUI || c.isFurnaceOpen || c.isHopperOpen || c.isChestOpen {
 					c.CloseCurrentGUI()
 				} else {
 					c.showInventoryGUI = true
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = false
 					c.isHopperOpen = false
+					c.isChestOpen = false
 					c.creativeSearch = ""
 					c.creativeSearchCursor = 0
 					c.creativeSearchAnchor = 0
@@ -7884,18 +7934,18 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				}
 			}
 		case 0x4C: // L: Advancements
-			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChatOpen {
+			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChestOpen && !c.isChatOpen {
 				c.showAdvancementsGUI = !c.showAdvancementsGUI
 				wnd.SetMouseCaptured(!c.showAdvancementsGUI)
 			}
 		case 0x54: // T: Open Chat
-			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen {
+			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChestOpen {
 				c.isChatOpen = true
 				c.chatInput = ""
 				wnd.SetMouseCaptured(false)
 			}
 		case 0xBF: // / (Slash): Open Command Line
-			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen {
+			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChestOpen {
 				c.isChatOpen = true
 				c.chatInput = "/"
 				wnd.SetMouseCaptured(false)
@@ -7903,7 +7953,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		case 0x1B: // Escape: Close GUI or toggle Pause Menu
 			if c.simulationTickFailed.Load() {
 				return
-			} else if c.showInventoryGUI || c.isFurnaceOpen || c.isHopperOpen {
+			} else if c.showInventoryGUI || c.isFurnaceOpen || c.isHopperOpen || c.isChestOpen {
 				c.CloseCurrentGUI()
 			} else if c.showAdvancementsGUI {
 				c.showAdvancementsGUI = false
@@ -7932,12 +7982,12 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				} else {
 					c.beginSaveAndQuitToTitle(wnd)
 				}
-			} else if !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChatOpen {
+			} else if !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChestOpen && !c.isChatOpen {
 				c.DropHeldItem(wnd.IsKeyDown(0x11)) // Ctrl+Q drops full stack
 			}
 		case 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39: // 1-9
 			idx := vkCode - 0x31 + 1
-			if c.player != nil && c.player.Inventory != nil && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen {
+			if c.player != nil && c.player.Inventory != nil && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isHopperOpen && !c.isChestOpen {
 				c.player.Inventory.SelectedHotbar = idx - 1
 			}
 		}
@@ -7954,7 +8004,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			c.creativeScrollRow, c.creativeWheelRemainder = scrollCreativeCatalog(c.creativeScrollRow, delta, maxScroll, c.creativeWheelRemainder)
 			return
 		}
-		if c.screenState != ScreenPlaying || c.showPauseMenu || c.showInventoryGUI || c.showAdvancementsGUI || c.isFurnaceOpen || c.isHopperOpen || c.isChatOpen || c.player == nil || c.player.Inventory == nil {
+		if c.screenState != ScreenPlaying || c.showPauseMenu || c.showInventoryGUI || c.showAdvancementsGUI || c.isFurnaceOpen || c.isHopperOpen || c.isChestOpen || c.isChatOpen || c.player == nil || c.player.Inventory == nil {
 			return
 		}
 		if delta > 0 {
@@ -8736,6 +8786,44 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			return
 		}
 
+		if c.isChestOpen && c.engine != nil && c.player != nil && c.player.Inventory != nil {
+			chestPos := c.currentChestPos
+			hit := render.HitTestChestGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
+			if hit.Type == render.SlotNone {
+				return
+			}
+			if wnd.IsKeyDown(0x10) { // Shift-click quick-move, as in vanilla containers.
+				if hit.Type == render.SlotChestItem && hit.Index >= 0 && hit.Index < 27 {
+					c.engine.UpdateChest(chestPos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+						chest.QuickMoveToPlayer(hit.Index, c.player.Inventory)
+						return chest
+					})
+					return
+				}
+				if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+					c.engine.UpdateChest(chestPos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+						chest.QuickMoveToChest(&c.player.Inventory.Slots[hit.Index])
+						return chest
+					})
+					return
+				}
+				return
+			}
+			if hit.Type == render.SlotChestItem && hit.Index >= 0 && hit.Index < 27 {
+				c.clickChestSlot(chestPos, hit.Index, btn)
+				return
+			}
+			if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+				if btn == 2 {
+					handleSlotRightClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
+				} else {
+					handleSlotLeftClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
+				}
+				return
+			}
+			return
+		}
+
 		if !wnd.MouseCaptured {
 			wnd.SetMouseCaptured(true)
 		}
@@ -8758,6 +8846,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = true
 					c.isFurnaceOpen = false
 					c.isHopperOpen = false
+					c.isChestOpen = false
 					wnd.SetMouseCaptured(false)
 					return
 				}
@@ -8766,6 +8855,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true
 					c.isHopperOpen = false
+					c.isChestOpen = false
 					c.currentFurnacePos = c.targetedPos
 					wnd.SetMouseCaptured(false)
 					return
@@ -8775,7 +8865,18 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = false
 					c.isHopperOpen = true
+					c.isChestOpen = false
 					c.currentHopperPos = c.targetedPos
+					wnd.SetMouseCaptured(false)
+					return
+				}
+				if targetID == inventory.ItemChest {
+					c.showInventoryGUI = false
+					c.isCraftingTableOpen = false
+					c.isFurnaceOpen = false
+					c.isHopperOpen = false
+					c.isChestOpen = true
+					c.currentChestPos = c.targetedPos
 					wnd.SetMouseCaptured(false)
 					return
 				}
@@ -9133,8 +9234,8 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			continue
 		}
 
-		// If Inventory / Crafting Table / Furnace GUI is open
-		if c.showInventoryGUI || c.isFurnaceOpen || c.isHopperOpen {
+		// If an inventory or container GUI is open
+		if c.showInventoryGUI || c.isFurnaceOpen || c.isHopperOpen || c.isChestOpen {
 			time.Sleep(16 * time.Millisecond)
 			if !renderFrame() {
 				if c.renderPanicCount >= 3 {
