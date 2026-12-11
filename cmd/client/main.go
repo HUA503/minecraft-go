@@ -4481,6 +4481,15 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			if c.engine.UseCampfire(c.player.ID, c.targetedPos) {
 				sound.PlayHardwareFeedback("minecraft:block.campfire.add_food")
 				c.placeCooldown = 0.3
+				return
+			}
+			if newState, extinguished := c.engine.ExtinguishCampfireWithShovel(c.player.ID, c.targetedPos); extinguished {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+				}
+				sound.PlayHardwareFeedback("minecraft:block.campfire.extinguish")
+				c.placeCooldown = 0.3
 			}
 			return
 		}

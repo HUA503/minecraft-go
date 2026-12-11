@@ -45,6 +45,42 @@ func (e *Engine) UseCampfire(playerID int32, pos world.BlockPos) bool {
 	return true
 }
 
+// ExtinguishCampfireWithShovel turns off a lit campfire and wears a held shovel
+// in survival. It preserves facing, signal-fire and waterlogged block state.
+func (e *Engine) ExtinguishCampfireWithShovel(playerID int32, pos world.BlockPos) (int32, bool) {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return 0, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil {
+		return 0, false
+	}
+	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	itemID, facing, lit, signal, waterlogged, ok := inventory.CampfireStateProperties(state)
+	if !ok || !lit {
+		return state, false
+	}
+	selected := player.Inventory.GetSelectedItem()
+	tool, ok := inventory.GetToolProperties(selected.ItemID)
+	if !ok || tool.Type != inventory.ToolShovel {
+		return state, false
+	}
+	updated := inventory.CampfireBlockState(itemID, facing, false, signal, waterlogged)
+	if updated == 0 {
+		return state, false
+	}
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, updated)
+	if player.GameMode != 1 {
+		hotbar := player.Inventory.SelectedHotbar
+		if hotbar >= 0 && hotbar < len(player.Inventory.Slots) {
+			inventory.ApplyToolWear(&player.Inventory.Slots[hotbar])
+		}
+	}
+	return updated, true
+}
+
 func (e *Engine) tickCampfiresLocked() {
 	for key, campfire := range e.campfires {
 		if key.Dimension != e.CurrentDimension || campfire == nil {

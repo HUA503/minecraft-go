@@ -183,3 +183,38 @@ func TestCampfireSimulationDropsCookedOutputAfterThirtySeconds(t *testing.T) {
 		t.Fatalf("cooked output drops=%+v", drops)
 	}
 }
+
+func TestShovelExtinguishesCampfirePreservesPropertiesAndWearsInSurvival(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("campfire-shovel", [16]byte{63}, Vec3{X: .5, Y: 70, Z: .5})
+	pos := world.BlockPos{X: 6, Y: 64, Z: 6}
+	state := inventory.CampfireBlockState(inventory.ItemSoulCampfire, inventory.CampfireFacingWest, true, true, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("set lit soul campfire")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemIronShovel, Count: 1}
+	updated, used := engine.ExtinguishCampfireWithShovel(player.ID, pos)
+	itemID, facing, lit, signal, water, ok := inventory.CampfireStateProperties(updated)
+	if !used || !ok || itemID != inventory.ItemSoulCampfire || facing != inventory.CampfireFacingWest || lit || !signal || water {
+		t.Fatalf("extinguished state=%d props=%d/%d/%t/%t/%t/%t used=%v", updated, itemID, facing, lit, signal, water, ok, used)
+	}
+	if player.Inventory.GetSelectedItem().Damage != 1 {
+		t.Fatalf("shovel damage=%d, want 1", player.Inventory.GetSelectedItem().Damage)
+	}
+	if _, used := engine.ExtinguishCampfireWithShovel(player.ID, pos); used {
+		t.Fatal("already-extinguished campfire consumed another shovel use")
+	}
+
+	player.GameMode = 1
+	state = inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingEast, true, false, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("set creative test campfire")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemIronShovel, Count: 1, Damage: 5}
+	if _, used := engine.ExtinguishCampfireWithShovel(player.ID, pos); !used {
+		t.Fatal("creative shovel failed to extinguish")
+	}
+	if player.Inventory.GetSelectedItem().Damage != 5 {
+		t.Fatalf("creative shovel wear=%d, want 5", player.Inventory.GetSelectedItem().Damage)
+	}
+}
