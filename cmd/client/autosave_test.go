@@ -21,6 +21,7 @@ func TestRuntimeFatalCrashOutputIsPersisted(t *testing.T) {
 
 	configRoot := t.TempDir()
 	setTestUserConfigDir(t, configRoot)
+	t.Setenv("MINECRAFT_GO_TEST_CONFIG_ROOT", configRoot)
 	t.Setenv("MINECRAFT_GO_CRASH_OUTPUT_PROBE", "1")
 	command := exec.Command(os.Args[0], "-test.run=^TestRuntimeFatalCrashOutputIsPersisted$")
 	output, runErr := command.CombinedOutput()
