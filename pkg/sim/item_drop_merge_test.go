@@ -147,6 +147,7 @@ func TestMergedItemDropStackIsPersistedOnce(t *testing.T) {
 	defer storage.Close()
 
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}

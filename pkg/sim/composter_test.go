@@ -125,6 +125,7 @@ func TestComposterMaturationDeadlineSurvivesChunkSaveAndReload(t *testing.T) {
 	defer storage.Close()
 
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -175,6 +176,7 @@ func TestComposterMaturationDeadlineSurvivesChunkSaveAndReload(t *testing.T) {
 
 	reloaded := NewEngine()
 	reloaded.SetWorldClock(engine.TickCount, engine.WorldTime)
+	defer reloaded.CloseStorage()
 	if err := reloaded.SetStorage(storage); err != nil {
 		t.Fatalf("set restored storage: %v", err)
 	}

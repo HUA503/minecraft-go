@@ -34,6 +34,7 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 	}
 	defer storage.Close()
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -104,6 +105,7 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 		t.Fatal("hopper save omitted its bundle")
 	}
 	reloaded := NewEngine()
+	defer reloaded.CloseStorage()
 	if err := reloaded.SetStorage(storage); err != nil {
 		t.Fatalf("set reloaded storage: %v", err)
 	}
@@ -179,6 +181,7 @@ func TestHopperRestoreRejectsMismatchedRuntimeItemExtension(t *testing.T) {
 		t.Fatalf("save malformed hopper chunk: %v", err)
 	}
 	reloaded := NewEngine()
+	defer reloaded.CloseStorage()
 	if err := reloaded.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -352,6 +355,7 @@ func TestHopperFurnaceTransferPersistsBothContainers(t *testing.T) {
 	}
 	defer storage.Close()
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -371,6 +375,7 @@ func TestHopperFurnaceTransferPersistsBothContainers(t *testing.T) {
 	}
 
 	reloaded := NewEngine()
+	defer reloaded.CloseStorage()
 	if err := reloaded.SetStorage(storage); err != nil {
 		t.Fatalf("set reload storage: %v", err)
 	}

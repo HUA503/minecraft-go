@@ -115,6 +115,7 @@ func TestSculkCatalystGrowthIsSavedToRegion(t *testing.T) {
 		t.Fatalf("create save manager: %v", err)
 	}
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("configure engine storage: %v", err)
 	}

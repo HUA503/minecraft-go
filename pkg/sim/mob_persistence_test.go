@@ -15,6 +15,7 @@ func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	defer storage.Close()
 
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -96,6 +97,7 @@ func TestMalformedMobEntityDoesNotPartiallyRestoreChunkMobs(t *testing.T) {
 		t.Fatalf("save malformed chunk: %v", err)
 	}
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -116,6 +118,7 @@ func TestKilledMobDoesNotReappearAfterChunkSaveAndReload(t *testing.T) {
 	defer storage.Close()
 
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}

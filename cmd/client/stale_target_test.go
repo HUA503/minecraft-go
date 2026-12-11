@@ -23,6 +23,7 @@ func TestRightClickDoesNotLoadStaleBlockTargetOnInputThread(t *testing.T) {
 	}
 
 	engine := sim.NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}

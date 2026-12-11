@@ -78,6 +78,7 @@ func TestDiscardFailedWorldPreservesLastSuccessfulChunkSave(t *testing.T) {
 	}
 
 	engine := sim.NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +130,7 @@ func TestWindowShutdownAfterFailedWorldStartDoesNotSavePartialChunkState(t *test
 	}
 
 	engine := sim.NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}

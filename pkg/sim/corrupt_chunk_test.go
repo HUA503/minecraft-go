@@ -29,6 +29,7 @@ func TestCorruptStoredChunkCannotBeReplacedByRuntimeMutation(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}

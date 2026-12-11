@@ -1921,6 +1921,7 @@ func TestEngineChunkPersistenceAndUnloadSave(t *testing.T) {
 	defer sm.Close()
 
 	eng := NewEngine()
+	defer eng.CloseStorage()
 	eng.SetStorage(sm)
 
 	// Set a block (Diamond Block ID=57) at (5, 65, 5) which is in chunk (0, 0)
@@ -1949,6 +1950,7 @@ func TestEngineChunkPersistenceAndUnloadSave(t *testing.T) {
 
 	// Test cross-process restart: create brand new Engine with the same save directory
 	eng2 := NewEngine()
+	defer eng2.CloseStorage()
 	eng2.SetStorage(sm)
 	restartBlock := eng2.GetBlock(5, 65, 5)
 	if restartBlock != 57 {

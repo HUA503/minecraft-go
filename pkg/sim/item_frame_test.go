@@ -173,6 +173,7 @@ func TestSaveAllPersistsItemFrameEntityAndRestoresIt(t *testing.T) {
 	defer storage.Close()
 
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -214,6 +215,7 @@ func TestSaveAllPersistsItemFrameEntityAndRestoresIt(t *testing.T) {
 		t.Fatalf("reloaded item frames = %+v", frames)
 	}
 	restored := NewEngine()
+	defer restored.CloseStorage()
 	if err := restored.SetStorage(storage); err != nil {
 		t.Fatalf("set restored storage: %v", err)
 	}

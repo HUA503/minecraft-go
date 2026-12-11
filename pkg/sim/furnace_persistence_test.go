@@ -96,6 +96,7 @@ func TestSaveAllPersistsFurnaceInChunkBlockEntities(t *testing.T) {
 	defer storage.Close()
 
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set storage: %v", err)
 	}
@@ -153,6 +154,7 @@ func TestSaveAllPersistsFurnaceInChunkBlockEntities(t *testing.T) {
 	}
 
 	restored := NewEngine()
+	defer restored.CloseStorage()
 	if err := restored.SetStorage(storage); err != nil {
 		t.Fatalf("set restored storage: %v", err)
 	}
@@ -199,6 +201,7 @@ func TestEngineLoadsVanillaNamedFurnaceBlockEntity(t *testing.T) {
 	}
 
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatalf("set engine storage: %v", err)
 	}
@@ -234,6 +237,7 @@ func TestSmokerAndBlastFurnaceBlockEntityPersistence(t *testing.T) {
 			}
 			defer storage.Close()
 			engine := NewEngine()
+			defer engine.CloseStorage()
 			if err := engine.SetStorage(storage); err != nil {
 				t.Fatalf("set storage: %v", err)
 			}
@@ -258,6 +262,7 @@ func TestSmokerAndBlastFurnaceBlockEntityPersistence(t *testing.T) {
 				t.Fatalf("saved block entity = %#v, err=%v; want %s", entities, err, tc.entityID)
 			}
 			restored := NewEngine()
+			defer restored.CloseStorage()
 			if err := restored.SetStorage(storage); err != nil {
 				t.Fatalf("set restored storage: %v", err)
 			}

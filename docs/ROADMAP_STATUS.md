@@ -3,6 +3,14 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Stability batch: world session locks (2026-12-11)
+
+- Save managers now hold an OS-backed exclusive lock on the world's `session.lock` for their lifetime, write the Java-compatible UTF-8 snowman marker, and reject a second independent process opening the same save. Dimension managers share a ref-counted lock so closing one dimension cannot release the save while another remains active.
+- Added Windows `LockFileEx` and Unix `fcntl` record-lock implementations, plus a clear `ErrWorldAlreadyOpen` error and a cross-process regression test. This prevents two project instances from concurrently writing the same save; it does not yet lock non-world standalone caches or provide an automatic stale-lock recovery mechanism (the OS releases locks when a process exits).
+- Engine storage cleanup is now explicit across storage-backed tests, and the restart journey closes dimension storage before reopening the save. This matches production client/server shutdown paths, which already call `CloseStorage`.
+- `go test ./...`, `go build ./...`, `go vet ./...`, `git diff --check`, and Linux cross-compilation of `pkg/world` pass. No GUI was opened.
+- Remaining stability work: investigate the client-thread synchronous disk-load path during physics/chunk-edge movement, then add a deterministic headless regression and remove implicit disk I/O from the render/simulation loop.
+
 ## Latest batch: software renderer hot path
 
 - The terrain render path now snapshots camera rotation and projection coefficients once per frame and reuses them across opaque and translucent terrain passes. This removes repeated `sin`, `cos`, and `tan` calls for each mesh vertex while preserving the existing projection formulas.

@@ -95,6 +95,7 @@ func TestGoldenDandelionAgeLockPersistsInChunkNBT(t *testing.T) {
 	}
 	defer storage.Close()
 	engine := NewEngine()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ func TestSaveAllDoesNotHoldSimulationLockDuringChunkWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer storage.Close()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +69,7 @@ func TestUnloadChunkDoesNotHoldSimulationLockDuringChunkWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer storage.Close()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +123,7 @@ func TestUnloadChunkKeepsConcurrentChunkChangesLoaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer storage.Close()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}
@@ -180,6 +183,7 @@ func TestUnloadChunkWriterPanicClearsUnloadingState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer storage.Close()
+	defer engine.CloseStorage()
 	if err := engine.SetStorage(storage); err != nil {
 		t.Fatal(err)
 	}

@@ -30,6 +30,7 @@ func TestSingleplayerCompleteJourney(t *testing.T) {
 
 	// 1. 新建世界 (New World - Survival mode)
 	engine := sim.NewEngine()
+	defer engine.CloseStorage()
 	engine.SetStorage(sm)
 	seed := int64(987654321)
 	generator := gen.NewGenerator(seed, gen.DimensionOverworld)
@@ -198,6 +199,9 @@ func TestSingleplayerCompleteJourney(t *testing.T) {
 	if err := sm.SaveLevel(lvl); err != nil {
 		t.Fatalf("failed to save level: %v", err)
 	}
+	if err := engine.CloseStorage(); err != nil {
+		t.Fatalf("close engine storage before reopening world: %v", err)
+	}
 	_ = sm.Close()
 	engine.Stop()
 
@@ -218,6 +222,7 @@ func TestSingleplayerCompleteJourney(t *testing.T) {
 	}
 
 	engine2 := sim.NewEngine()
+	defer engine2.CloseStorage()
 	engine2.SetStorage(sm2)
 	resumedPlayer := engine2.AddPlayer("Steve", [16]byte{1, 2, 3, 4}, sim.Vec3{
 		X: loadedLvl.Player.X,

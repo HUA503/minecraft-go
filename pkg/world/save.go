@@ -88,6 +88,7 @@ type SaveManager struct {
 	worldDir  string
 	regionDir string
 	regions   map[string]*Region
+	lockRef   *worldLockRef
 	closed    bool
 	mu        sync.Mutex
 }
@@ -112,6 +113,24 @@ func cloneWorldNBTCompound(compound *nbt.CompoundTag) *nbt.CompoundTag {
 // dim 1: <worldDir>/DIM-1/region (Nether)
 // dim 2: <worldDir>/DIM1/region  (The End)
 func NewDimensionSaveManager(worldDir string, dim int) (*SaveManager, error) {
+	return newDimensionSaveManager(worldDir, dim, nil)
+}
+
+func newDimensionSaveManager(worldDir string, dim int, sharedLock *worldLockRef) (*SaveManager, error) {
+	if err := os.MkdirAll(worldDir, 0755); err != nil {
+		return nil, fmt.Errorf("create world directory: %w", err)
+	}
+	lockRef, err := acquireWorldLock(worldDir, sharedLock)
+	if err != nil {
+		return nil, err
+	}
+	keepLock := false
+	defer func() {
+		if !keepLock {
+			_ = releaseWorldLock(lockRef)
+		}
+	}()
+
 	var regionDir string
 	switch dim {
 	case 1:
@@ -131,11 +150,14 @@ func NewDimensionSaveManager(worldDir string, dim int) (*SaveManager, error) {
 	if err := syncDirectoryTree(regionDir, nearestExistingDir); err != nil {
 		return nil, fmt.Errorf("sync dimension region directories: %w", err)
 	}
-	return &SaveManager{
+	manager := &SaveManager{
 		worldDir:  worldDir,
 		regionDir: regionDir,
 		regions:   make(map[string]*Region),
-	}, nil
+		lockRef:   lockRef,
+	}
+	keepLock = true
+	return manager, nil
 }
 
 func nearestExistingDirectory(path string) (string, error) {
@@ -162,10 +184,17 @@ func (sm *SaveManager) GetDimensionStorage(dim int) (*SaveManager, error) {
 	if sm == nil {
 		return nil, fmt.Errorf("cannot create dimension storage from a nil save manager")
 	}
+	sm.mu.Lock()
+	closed := sm.closed
+	lockRef := sm.lockRef
+	sm.mu.Unlock()
+	if closed || lockRef == nil {
+		return nil, os.ErrClosed
+	}
 	if dim == 0 && sm.regionDir == filepath.Join(sm.worldDir, "region") {
 		return sm, nil
 	}
-	return NewDimensionSaveManager(sm.worldDir, dim)
+	return newDimensionSaveManager(sm.worldDir, dim, lockRef)
 }
 
 // getRegion returns or opens the Region file for the given chunk coordinates.
@@ -1401,18 +1430,25 @@ func loadSavedFurnaces(tag *nbt.CompoundTag) ([]SavedFurnace, error) {
 // Close closes all open region files.
 func (sm *SaveManager) Close() error {
 	sm.mu.Lock()
-	defer sm.mu.Unlock()
 	if sm.closed {
+		sm.mu.Unlock()
 		return nil
 	}
 	sm.closed = true
+	regions := sm.regions
+	lockRef := sm.lockRef
+	sm.lockRef = nil
+	sm.regions = make(map[string]*Region)
+	sm.mu.Unlock()
 
 	var firstErr error
-	for _, reg := range sm.regions {
+	for _, reg := range regions {
 		if err := reg.Close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
-	sm.regions = make(map[string]*Region)
+	if err := releaseWorldLock(lockRef); err != nil && firstErr == nil {
+		firstErr = err
+	}
 	return firstErr
 }
