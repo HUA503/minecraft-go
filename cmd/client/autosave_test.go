@@ -67,6 +67,7 @@ func TestAutosaveDoesNotWriteLevelAfterChunkSaveFailure(t *testing.T) {
 	got := persistAutosave(
 		func() error { return errors.New("region write failed") },
 		func() bool { return false },
+		func(commit func() error) error { return commit() },
 		func() error { levelWritten = true; return nil },
 	)
 	if len(got) != 1 || !strings.Contains(got[0].Error(), "save chunks: region write failed") {
@@ -82,6 +83,7 @@ func TestAutosaveDoesNotWriteLevelAfterSimulationPanic(t *testing.T) {
 	got := persistAutosave(
 		func() error { return nil },
 		func() bool { return true },
+		func(commit func() error) error { return commit() },
 		func() error { levelWritten = true; return nil },
 	)
 	if len(got) != 1 || !errors.Is(got[0], sim.ErrSimulationTickPanicked) {
@@ -89,6 +91,38 @@ func TestAutosaveDoesNotWriteLevelAfterSimulationPanic(t *testing.T) {
 	}
 	if levelWritten {
 		t.Fatal("level.dat was written after the simulation failed")
+	}
+}
+
+func TestAutosaveDoesNotCommitLevelWhenTickFailsAfterInitialCheck(t *testing.T) {
+	levelWritten := false
+	failed := false
+	checks := 0
+	got := persistAutosave(
+		func() error { return nil },
+		func() bool {
+			checks++
+			return failed
+		},
+		func(commit func() error) error {
+			// Model a tick failing after the preflight health check but before
+			// the serialized commit acquires the simulation lock.
+			failed = true
+			if failed {
+				return sim.ErrSimulationTickPanicked
+			}
+			return commit()
+		},
+		func() error { levelWritten = true; return nil },
+	)
+	if checks != 1 {
+		t.Fatalf("simulation health preflight ran %d times, want 1", checks)
+	}
+	if len(got) != 1 || !errors.Is(got[0], sim.ErrSimulationTickPanicked) {
+		t.Fatalf("persistAutosave errors = %v, want simulation panic", got)
+	}
+	if levelWritten {
+		t.Fatal("level.dat was written after simulation failed between preflight and commit")
 	}
 }
 

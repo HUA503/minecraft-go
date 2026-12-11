@@ -242,6 +242,22 @@ func (e *Engine) SimulationTickFailed() bool {
 	return e != nil && e.tickFailed.Load()
 }
 
+// WithHealthySimulation runs a small persistence commit while holding the
+// simulation tick lock. A tick cannot fail between the health check and the
+// commit, so callers can safely write metadata corresponding to saved chunks.
+// The callback must not call back into Engine methods that acquire mobMu.
+func (e *Engine) WithHealthySimulation(commit func() error) error {
+	if e == nil || commit == nil {
+		return errors.New("missing simulation or persistence commit")
+	}
+	e.mobMu.Lock()
+	defer e.mobMu.Unlock()
+	if e.tickFailed.Load() {
+		return ErrSimulationTickPanicked
+	}
+	return commit()
+}
+
 func NewEngine() *Engine {
 	eng := &Engine{
 		World:                 make(map[world.ChunkPos]*world.Chunk),

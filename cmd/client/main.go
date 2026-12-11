@@ -1437,14 +1437,17 @@ func (c *Client) recordAutosaveResult(saveErrors []error) {
 
 // persistAutosave writes level metadata only after every dirty chunk has been
 // committed. A partial chunk flush must not advance the saved player/time state.
-func persistAutosave(saveChunks func() error, simulationFailed func() bool, saveLevel func() error) []error {
+func persistAutosave(saveChunks func() error, simulationFailed func() bool, commitLevel func(func() error) error, saveLevel func() error) []error {
 	if err := saveChunks(); err != nil {
 		return []error{fmt.Errorf("save chunks: %w", err)}
 	}
 	if simulationFailed() {
 		return []error{sim.ErrSimulationTickPanicked}
 	}
-	if err := saveLevel(); err != nil {
+	if err := commitLevel(saveLevel); err != nil {
+		if errors.Is(err, sim.ErrSimulationTickPanicked) {
+			return []error{sim.ErrSimulationTickPanicked}
+		}
 		return []error{fmt.Errorf("save level data: %w", err)}
 	}
 	return nil
@@ -9140,7 +9143,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 							c.recordAutosavePanic(recovered)
 						}
 					}()
-					saveErrors := persistAutosave(engine.SaveAll, engine.SimulationTickFailed, func() error {
+					saveErrors := persistAutosave(engine.SaveAll, engine.SimulationTickFailed, engine.WithHealthySimulation, func() error {
 						return storage.SaveLevel(level)
 					})
 					c.recordAutosaveResult(saveErrors)

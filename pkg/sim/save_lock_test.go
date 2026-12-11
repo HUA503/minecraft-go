@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,34 @@ func TestSaveAllDoesNotHoldSimulationLockDuringChunkWrite(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("SaveAll did not finish after releasing the chunk writer")
+	}
+}
+
+func TestWithHealthySimulationWaitsForTickFailureTransition(t *testing.T) {
+	engine := NewEngine()
+	engine.mobMu.Lock()
+	commitCalled := false
+	commitDone := make(chan error, 1)
+	go func() {
+		commitDone <- engine.WithHealthySimulation(func() error {
+			commitCalled = true
+			return nil
+		})
+	}()
+	// Tick marks a panic while holding mobMu. Publish the failure before
+	// allowing the autosave commit to pass its health check.
+	engine.tickFailed.Store(true)
+	engine.mobMu.Unlock()
+	select {
+	case err := <-commitDone:
+		if !errors.Is(err, ErrSimulationTickPanicked) {
+			t.Fatalf("WithHealthySimulation() error = %v, want tick failure", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("healthy-simulation commit did not unblock")
+	}
+	if commitCalled {
+		t.Fatal("persistence commit ran after simulation tick failure")
 	}
 }
 
