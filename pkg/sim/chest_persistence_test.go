@@ -232,6 +232,58 @@ func TestDoubleChestInventoriesPersistIndependentlyAcrossChunkBoundary(t *testin
 	}
 }
 
+func TestBarrelInventoryPersistsAndSpillsOnBreak(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("attach storage: %v", err)
+	}
+	defer engine.CloseStorage()
+	pos := world.BlockPos{X: -3, Y: 64, Z: 7}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemBarrel) {
+		t.Fatal("place barrel")
+	}
+	if !engine.UpdateChest(pos, func(container inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		container.Slots[26] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 12}
+		return container
+	}) {
+		t.Fatal("store items in barrel")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save barrel: %v", err)
+	}
+
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("attach reloaded engine: %v", err)
+	}
+	defer reloaded.CloseStorage()
+	if _, err := reloaded.GetChunkInDimensionWithError(0, pos.ToChunkPos()); err != nil {
+		t.Fatalf("reload barrel chunk: %v", err)
+	}
+	if got := reloaded.ChestSnapshot(pos).Slots[26]; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 12}) {
+		t.Fatalf("barrel inventory after reload=%+v", got)
+	}
+	player := reloaded.AddPlayer("barrel-breaker", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})
+	if got := reloaded.BreakBlock(player.ID, pos); got != inventory.ItemBarrel {
+		t.Fatalf("breaking barrel returned %d, want barrel item", got)
+	}
+	foundContents := false
+	for _, drop := range reloaded.ItemDrops {
+		if drop.ItemID == inventory.ItemApple && drop.Count == 12 {
+			foundContents = true
+			break
+		}
+	}
+	if !foundContents {
+		t.Fatalf("barrel contents did not spill: %+v", reloaded.ItemDrops)
+	}
+}
+
 func TestBreakingChestSpillsContents(t *testing.T) {
 	engine := NewEngine()
 	pos := world.BlockPos{X: 8, Y: 64, Z: 8}

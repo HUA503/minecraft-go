@@ -42,6 +42,25 @@ func TestChestSlotClicksCommitOrRestoreCursor(t *testing.T) {
 	}
 }
 
+func TestBarrelOpensItsOwn27SlotContainer(t *testing.T) {
+	engine := sim.NewEngine()
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemBarrel) {
+		t.Fatal("place barrel")
+	}
+	client := &Client{engine: engine, cursorItem: inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}}
+	client.openChest(pos)
+	if !client.isChestOpen || client.currentChestTitle != "木桶" || client.hasCurrentChestPartner {
+		t.Fatalf("barrel open state: open=%v title=%q partner=%v", client.isChestOpen, client.currentChestTitle, client.hasCurrentChestPartner)
+	}
+	if !client.clickChestSlot(pos, 26, 1) {
+		t.Fatal("barrel inventory rejected a slot update")
+	}
+	if got := engine.ChestSnapshot(pos).Slots[26]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}) {
+		t.Fatalf("barrel last slot=%+v", got)
+	}
+}
+
 func TestDoubleChestSlotRoutingPreservesBothBlockEntitySlots(t *testing.T) {
 	primary := world.BlockPos{X: 15, Y: 64, Z: 0}
 	partner := world.BlockPos{X: 16, Y: 64, Z: 0}

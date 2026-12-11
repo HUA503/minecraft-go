@@ -873,8 +873,17 @@ func (fb *Framebuffer) DrawHopperGUI(hopper *inventory.HopperBlockEntity, inv *i
 // DrawChestGUI draws the Java 26.3 single-chest 176x166 layout from the bundled
 // generic_54 texture, selecting its first three container rows and shared player panel.
 func (fb *Framebuffer) DrawChestGUI(chest *inventory.ChestBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
+	fb.DrawContainerGUI("箱子", chest, inv, cursorItem, mouseX, mouseY)
+}
+
+// DrawContainerGUI draws a single 27-slot Java container layout for storage
+// blocks that share the chest inventory screen geometry.
+func (fb *Framebuffer) DrawContainerGUI(title string, chest *inventory.ChestBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
 	if fb == nil || inv == nil {
 		return
+	}
+	if title == "" {
+		title = "箱子"
 	}
 	scale := fb.CalculateGUIScale()
 	for y := 0; y < fb.Height; y++ {
@@ -897,7 +906,7 @@ func (fb *Framebuffer) DrawChestGUI(chest *inventory.ChestBlockEntity, inv *inve
 		fb.DrawRect(gx+(guiWidth-1)*scale, gy, scale, guiHeight*scale, 0xFFFFFFFF)
 		fb.DrawRect(gx, gy+(guiHeight-1)*scale, guiWidth*scale, scale, 0xFFFFFFFF)
 	}
-	fb.DrawText5x7(gx+8*scale, gy+6*scale, "箱子", 0xFF404040, scale)
+	fb.DrawText5x7(gx+8*scale, gy+6*scale, title, 0xFF404040, scale)
 	fb.DrawText5x7(gx+8*scale, gy+76*scale, "物品栏", 0xFF404040, scale)
 	drawSlot := func(item inventory.ItemStack, slotX, slotY int) {
 		if !item.IsEmpty() {

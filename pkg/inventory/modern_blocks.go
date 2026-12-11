@@ -42,6 +42,7 @@ const (
 	ItemSmoker           int32 = 14504
 	ItemBlastFurnace     int32 = 14505
 	ItemComposter        int32 = 14506
+	ItemBarrel           int32 = 17200
 
 	FirstCushionBlock         int32 = 16200
 	LastCushionBlock          int32 = FirstCushionBlock + 15
@@ -155,6 +156,7 @@ func CushionItemID(colorIndex int) (int32, bool) {
 
 func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions := []ExtendedBlockDefinition{
+		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		baseExtendedBlock(10000, "minecraft:cinnabar", "cinnabar", "cinnabar", "cinnabar", CreativeBlocks),
 		baseExtendedBlock(10001, "minecraft:polished_cinnabar", "polished_cinnabar", "polished_cinnabar", "polished_cinnabar", CreativeBlocks),
 		baseExtendedBlock(10002, "minecraft:chiseled_cinnabar", "chiseled_cinnabar", "chiseled_cinnabar", "chiseled_cinnabar", CreativeBlocks),
@@ -175,6 +177,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		baseExtendedBlock(10063, "minecraft:poplar_sapling", "poplar_sapling", "poplar_sapling", "poplar_sapling", CreativeNatural),
 		{RuntimeID: 10100, Name: "minecraft:red_shrub", TextureTop: "red_shrub", TextureBottom: "red_shrub", TextureSide: "red_shrub", Category: CreativeNatural, Hardness: 0.1, DropRuntimeID: 10100},
 	}
+	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
 	definitions = append(definitions, modernFullCubeDefinitions()...)
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemChiseledSoulshale, Name: "minecraft:chiseled_soulshale",
@@ -1864,6 +1867,12 @@ func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
 func ExtendedBlockByName(name string) (ExtendedBlockDefinition, bool) {
 	definition, ok := extendedBlockByName[name]
 	return definition, ok
+}
+
+// IsChestOrBarrelBlock reports the vanilla 27-slot storage blocks currently
+// backed by ChestBlockEntity-compatible inventory state.
+func IsChestOrBarrelBlock(blockID int32) bool {
+	return blockID == ItemChest || blockID == ItemBarrel
 }
 
 // BlockDropCountRange returns the base quantity range before enchantment bonuses.

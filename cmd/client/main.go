@@ -134,6 +134,7 @@ type Client struct {
 	currentHopperPos         world.BlockPos
 	isChestOpen              bool
 	currentChestPos          world.BlockPos
+	currentChestTitle        string
 	currentChestPartner      world.BlockPos
 	hasCurrentChestPartner   bool
 	serverAddr               string
@@ -417,8 +418,12 @@ func (c *Client) clickChestSlot(pos world.BlockPos, slot, button int) bool {
 
 func (c *Client) openChest(pos world.BlockPos) {
 	c.currentChestPos = pos
+	c.currentChestTitle = "箱子"
 	c.currentChestPartner, c.hasCurrentChestPartner = world.BlockPos{}, false
 	if c.engine != nil {
+		if c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z) == inventory.ItemBarrel {
+			c.currentChestTitle = "木桶"
+		}
 		c.currentChestPartner, c.hasCurrentChestPartner = c.engine.ChestPartner(pos)
 	}
 	c.showInventoryGUI = false
@@ -4972,7 +4977,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.placeCooldown = 0.3
 					return
 				}
-				if targetID == inventory.ItemChest {
+				if inventory.IsChestOrBarrelBlock(targetID) {
 					c.openChest(c.targetedPos)
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
@@ -5490,7 +5495,7 @@ func (c *Client) RenderFrame() {
 			partner := c.engine.ChestSnapshot(c.currentChestPartner)
 			c.framebuf.DrawDoubleChestGUI(&chest, &partner, c.player.Inventory, c.cursorItem, mx, my)
 		} else {
-			c.framebuf.DrawChestGUI(&chest, c.player.Inventory, c.cursorItem, mx, my)
+			c.framebuf.DrawContainerGUI(c.currentChestTitle, &chest, c.player.Inventory, c.cursorItem, mx, my)
 		}
 	}
 
@@ -8934,7 +8939,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					wnd.SetMouseCaptured(false)
 					return
 				}
-				if targetID == inventory.ItemChest {
+				if inventory.IsChestOrBarrelBlock(targetID) {
 					c.openChest(c.targetedPos)
 					wnd.SetMouseCaptured(false)
 					return

@@ -89,6 +89,12 @@ It is not a claim of vanilla parity.
 - The project still lacks Java chest `facing`/`type` states, so pair ordering currently uses deterministic axis priority and cannot enforce all vanilla adjacency/three-chest rules. Lid animation/open-count sounds, custom names and locks, trapped chest redstone behavior, multiplayer menu synchronization, and on-screen comparison remain incomplete.
 - Pairing is now reciprocal: malformed three-chest rows and T layouts cannot show the same chest in overlapping double-chest menus. Tests cover the chosen stable pair and leave the unpaired chest as a single chest.
 
+## Barrel parity follow-up (2026-12-11)
+
+- Added the barrel to Functional and Redstone creative tabs with the bundled vanilla top, bottom, and side textures. It places as a block, opens a 27-slot inventory labeled “木桶”, saves using the Java `minecraft:barrel` block-entity ID, restores inventory on chunk load, and spills stored items when broken.
+- Headless regressions cover registry/category mapping, block-state save identity, GUI slot interaction, save/reload, and drops. The creative catalog now has 1,389 entries; the 1,565-reference audit has 118 unmapped references (102 concrete names and 16 family selectors).
+- Still missing: barrel facing/open block states, the open-lid texture and animation, exact barrel block/item model, multiplayer menu synchronization, and runtime visual comparison. No game window was opened.
+
 ## Earlier batch: frogspawn, sniffer egg, and dried ghast
 
 - Registered all three missing Natural creative entries with bundled official textures and canonical names; the catalog has 1,385 entries and the tracked direct-name audit now has 124 gaps (108 direct names and 16 family selectors), with no missing direct Natural-tab names.

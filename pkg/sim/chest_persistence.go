@@ -9,12 +9,27 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
-func savedChestBlockEntity(pos world.BlockPos, chest *inventory.ChestBlockEntity) (*nbt.CompoundTag, error) {
+func containerBlockEntityID(blockID int32) string {
+	switch blockID {
+	case inventory.ItemChest:
+		return "minecraft:chest"
+	case inventory.ItemBarrel:
+		return "minecraft:barrel"
+	default:
+		return ""
+	}
+}
+
+func savedChestBlockEntity(pos world.BlockPos, blockID int32, chest *inventory.ChestBlockEntity) (*nbt.CompoundTag, error) {
 	if chest == nil {
 		return nil, fmt.Errorf("nil chest at %v", pos)
 	}
+	entityID := containerBlockEntityID(blockID)
+	if entityID == "" {
+		return nil, fmt.Errorf("unsupported container block %d at %v", blockID, pos)
+	}
 	entity := nbt.NewCompound()
-	entity.Put("id", &nbt.StringTag{Value: "minecraft:chest"})
+	entity.Put("id", &nbt.StringTag{Value: entityID})
 	entity.Put("x", &nbt.IntTag{Value: pos.X})
 	entity.Put("y", &nbt.IntTag{Value: pos.Y})
 	entity.Put("z", &nbt.IntTag{Value: pos.Z})
@@ -207,14 +222,14 @@ func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk)
 	}
 	tracked := make(map[world.BlockPos]*inventory.ChestBlockEntity)
 	for key, chest := range e.chests {
-		if key.Dimension == dimension && key.Position.ToChunkPos() == chunk.Pos && chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z) == inventory.ItemChest {
+		if key.Dimension == dimension && key.Position.ToChunkPos() == chunk.Pos && inventory.IsChestOrBarrelBlock(chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z)) {
 			tracked[key.Position] = chest
 		}
 	}
 	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(tracked))
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || id.Value != "minecraft:chest" {
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel") {
 			merged = append(merged, entity)
 			continue
 		}
@@ -246,7 +261,7 @@ func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk)
 		return positions[i].Z < positions[j].Z
 	})
 	for _, pos := range positions {
-		entity, err := savedChestBlockEntity(pos, tracked[pos])
+		entity, err := savedChestBlockEntity(pos, chunk.GetBlock(pos.X, pos.Y, pos.Z), tracked[pos])
 		if err != nil {
 			return err
 		}
@@ -266,7 +281,7 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 	restored := make(map[ChestKey]*inventory.ChestBlockEntity)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || id.Value != "minecraft:chest" {
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel") {
 			continue
 		}
 		x, xOK := entity.Get("x").(*nbt.IntTag)
@@ -279,7 +294,8 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.ToChunkPos() != chunk.Pos {
 			return fmt.Errorf("invalid chest position %v in chunk %v", pos, chunk.Pos)
 		}
-		if chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemChest {
+		blockID := chunk.GetBlock(pos.X, pos.Y, pos.Z)
+		if containerBlockEntityID(blockID) != id.Value {
 			continue
 		}
 		chest, err := chestItemsFromBlockEntity(entity, pos)
@@ -363,7 +379,7 @@ func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBloc
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.getBlockLocked(pos.X, pos.Y, pos.Z) != inventory.ItemChest {
+	if !inventory.IsChestOrBarrelBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
 		return false
 	}
 	if e.chests == nil {
@@ -430,7 +446,7 @@ func (e *Engine) dropChestContentsLocked(dimension int, pos world.BlockPos) {
 		x, _ := entity.Get("x").(*nbt.IntTag)
 		y, _ := entity.Get("y").(*nbt.IntTag)
 		z, _ := entity.Get("z").(*nbt.IntTag)
-		if id != nil && id.Value == "minecraft:chest" && x != nil && y != nil && z != nil &&
+		if id != nil && (id.Value == "minecraft:chest" || id.Value == "minecraft:barrel") && x != nil && y != nil && z != nil &&
 			x.Value == pos.X && y.Value == pos.Y && z.Value == pos.Z {
 			removed = true
 			continue

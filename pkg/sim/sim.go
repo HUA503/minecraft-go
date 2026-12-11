@@ -1758,7 +1758,7 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 	actualState := e.World[cp].GetBlock(x, y, z)
 	key := HopperKey{Dimension: dimension, Position: world.BlockPos{X: x, Y: y, Z: z}}
 	chestKey := ChestKey{Dimension: dimension, Position: world.BlockPos{X: x, Y: y, Z: z}}
-	if actualState == inventory.ItemChest {
+	if inventory.IsChestOrBarrelBlock(actualState) {
 		if e.chests == nil {
 			e.chests = make(map[ChestKey]*inventory.ChestBlockEntity)
 		}
@@ -2080,7 +2080,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		}
 		e.mu.Unlock()
 	}
-	if origBlock == inventory.ItemChest {
+	if inventory.IsChestOrBarrelBlock(origBlock) {
 		e.mu.Lock()
 		e.dropChestContentsLocked(e.CurrentDimension, pos)
 		e.mu.Unlock()
@@ -2470,7 +2470,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		}
 		e.mu.Unlock()
 	}
-	if origBlock == inventory.ItemChest {
+	if inventory.IsChestOrBarrelBlock(origBlock) {
 		e.mu.Lock()
 		e.dropChestContentsLocked(e.CurrentDimension, pos)
 		e.mu.Unlock()
