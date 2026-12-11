@@ -19,6 +19,20 @@ type Vertex struct {
 type Mesh struct {
 	Vertices []Vertex
 	Indices  []uint32
+	OriginX  int32
+	OriginY  int32
+	OriginZ  int32
+}
+
+// WorldPosition adds the mesh's integer world origin in float64 space, after
+// local float32 vertex coordinates have been decoded.
+func (m *Mesh) WorldPosition(vertex Vertex) (x, y, z float64) {
+	if m == nil {
+		return float64(vertex.X), float64(vertex.Y), float64(vertex.Z)
+	}
+	return float64(m.OriginX) + float64(vertex.X),
+		float64(m.OriginY) + float64(vertex.Y),
+		float64(m.OriginZ) + float64(vertex.Z)
 }
 
 // Face directions for 6 sides of a voxel cube.
@@ -437,6 +451,24 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 		}
 	}
 
+	return mesh
+}
+
+// BuildSectionMeshAtOrigin builds the same section geometry in local coordinates
+// and records its integer world origin. Keeping vertex positions within 0..16
+// preserves unit precision across Minecraft's full world border; absolute
+// float32 coordinates lose adjacent block positions beyond 2^24.
+func BuildSectionMeshAtOrigin(getBlock func(x, y, z int32) int32, originX, originY, originZ int32) *Mesh {
+	if getBlock == nil {
+		return &Mesh{OriginX: originX, OriginY: originY, OriginZ: originZ}
+	}
+	localGetBlock := func(x, y, z int32) int32 {
+		return getBlock(originX+x, originY+y, originZ+z)
+	}
+	mesh := BuildSectionMesh(localGetBlock, 0, 0, 0)
+	mesh.OriginX = originX
+	mesh.OriginY = originY
+	mesh.OriginZ = originZ
 	return mesh
 }
 

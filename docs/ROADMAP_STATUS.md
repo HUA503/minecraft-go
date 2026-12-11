@@ -11,6 +11,12 @@ It is not a claim of vanilla parity.
 - Added a warmed-scene headless `BenchmarkRenderFramePreparedWorld` that can capture a CPU profile after world generation and meshing finish. On this Windows machine, the same 80-section / 54,696-triangle render loop measured 28.52 ms/frame before and 19.81 ms/frame after hoisting texture lookup (about 31% faster). This is a local CPU/software-renderer measurement, not an in-game visual comparison or a guarantee on other hardware.
 - Full tests, `go build ./...`, `go vet ./...`, and a Windows client build passed. No GUI was opened.
 
+## Renderer follow-up: world-border mesh precision (2026-12-11)
+
+- Client section meshes now store vertex positions relative to an integer section origin. The renderer restores that origin in `float64` before camera transforms and face culling. This avoids losing unit-sized block geometry when absolute world coordinates are stored in `float32` near the ±29,999,984 world border.
+- Added a regression test that builds a single block at the world border and checks its exact world-space bounds remain one block wide, tall, and deep.
+- Targeted renderer/client tests, full `go test ./...`, `go build ./...`, and `go vet ./...` pass. GUI runtime verification remains pending because the user asked not to open the client.
+
 ## Latest batch: hopper storage and basic automation
 
 - Added the hopper's five supported output directions (`down`, `north`, `south`, `west`, `east`) and `enabled` property with strict Java block-state NBT conversion. Side-face placement points the outlet back toward the clicked block; top-face placement defaults downward. Survival placement checks solid support, prevents player overlap, and consumes one hopper.

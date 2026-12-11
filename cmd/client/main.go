@@ -288,7 +288,7 @@ func buildSectionMeshSafely(engine *sim.Engine, key [3]int32) (mesh *render.Mesh
 		return &render.Mesh{}
 	}
 	blocks := engine.SnapshotSectionBlocks(originX, originY, originZ)
-	return render.BuildSectionMesh(blocks.GetBlock, originX, originY, originZ)
+	return render.BuildSectionMeshAtOrigin(blocks.GetBlock, originX, originY, originZ)
 }
 
 func meshTriangle(mesh *render.Mesh, index int) (render.Vertex, render.Vertex, render.Vertex, bool) {
@@ -4997,38 +4997,41 @@ func (c *Client) RenderFrame() {
 			if render.IsTranslucentBlock(v0.BlockID) {
 				continue // Water, glass, and portals are composited after opaque terrain.
 			}
+			wx0, wy0, wz0 := mesh.WorldPosition(v0)
+			wx1, wy1, wz1 := mesh.WorldPosition(v1)
+			wx2, wy2, wz2 := mesh.WorldPosition(v2)
 
 			// World-space exact normal culling for planar voxel face
 			switch v0.FaceIndex {
 			case 0: // +X face (visible only if camX > v0.X)
-				if camX <= float64(v0.X) {
+				if camX <= wx0 {
 					continue
 				}
 			case 1: // -X face (visible only if camX < v0.X)
-				if camX >= float64(v0.X) {
+				if camX >= wx0 {
 					continue
 				}
 			case 2: // +Y face (top, visible only if camY > v0.Y)
-				if camY <= float64(v0.Y) {
+				if camY <= wy0 {
 					continue
 				}
 			case 3: // -Y face (bottom, visible only if camY < v0.Y)
-				if camY >= float64(v0.Y) {
+				if camY >= wy0 {
 					continue
 				}
 			case 4: // +Z face (visible only if camZ > v0.Z)
-				if camZ <= float64(v0.Z) {
+				if camZ <= wz0 {
 					continue
 				}
 			case 5: // -Z face (visible only if camZ < v0.Z)
-				if camZ >= float64(v0.Z) {
+				if camZ >= wz0 {
 					continue
 				}
 			}
 
-			vx0, vy0, vz0 := cameraTransform.ToViewSpace(float64(v0.X), float64(v0.Y), float64(v0.Z))
-			vx1, vy1, vz1 := cameraTransform.ToViewSpace(float64(v1.X), float64(v1.Y), float64(v1.Z))
-			vx2, vy2, vz2 := cameraTransform.ToViewSpace(float64(v2.X), float64(v2.Y), float64(v2.Z))
+			vx0, vy0, vz0 := cameraTransform.ToViewSpace(wx0, wy0, wz0)
+			vx1, vy1, vz1 := cameraTransform.ToViewSpace(wx1, wy1, wz1)
+			vx2, vy2, vz2 := cameraTransform.ToViewSpace(wx2, wy2, wz2)
 
 			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: v0.FaceIndex, LightingMult: v0.LightingMult}
 			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: v1.FaceIndex, LightingMult: v1.LightingMult}
@@ -5116,38 +5119,41 @@ func (c *Client) RenderFrame() {
 			if !render.IsTranslucentBlock(v0.BlockID) {
 				continue
 			}
+			wx0, wy0, wz0 := mesh.WorldPosition(v0)
+			wx1, wy1, wz1 := mesh.WorldPosition(v1)
+			wx2, wy2, wz2 := mesh.WorldPosition(v2)
 
 			// Exact face normal culling for translucent block faces.
 			switch v0.FaceIndex {
 			case 0: // +X face (visible only if camX > v0.X)
-				if camX <= float64(v0.X) {
+				if camX <= wx0 {
 					continue
 				}
 			case 1: // -X face (visible only if camX < v0.X)
-				if camX >= float64(v0.X) {
+				if camX >= wx0 {
 					continue
 				}
 			case 2: // +Y face (top, visible only if camY > v0.Y)
-				if camY <= float64(v0.Y) {
+				if camY <= wy0 {
 					continue
 				}
 			case 3: // -Y face (bottom, visible only if camY < v0.Y)
-				if camY >= float64(v0.Y) {
+				if camY >= wy0 {
 					continue
 				}
 			case 4: // +Z face (visible only if camZ > v0.Z)
-				if camZ <= float64(v0.Z) {
+				if camZ <= wz0 {
 					continue
 				}
 			case 5: // -Z face (visible only if camZ < v0.Z)
-				if camZ >= float64(v0.Z) {
+				if camZ >= wz0 {
 					continue
 				}
 			}
 
-			vx0, vy0, vz0 := cameraTransform.ToViewSpace(float64(v0.X), float64(v0.Y), float64(v0.Z))
-			vx1, vy1, vz1 := cameraTransform.ToViewSpace(float64(v1.X), float64(v1.Y), float64(v1.Z))
-			vx2, vy2, vz2 := cameraTransform.ToViewSpace(float64(v2.X), float64(v2.Y), float64(v2.Z))
+			vx0, vy0, vz0 := cameraTransform.ToViewSpace(wx0, wy0, wz0)
+			vx1, vy1, vz1 := cameraTransform.ToViewSpace(wx1, wy1, wz1)
+			vx2, vy2, vz2 := cameraTransform.ToViewSpace(wx2, wy2, wz2)
 
 			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: v0.FaceIndex, LightingMult: v0.LightingMult}
 			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: v1.FaceIndex, LightingMult: v1.LightingMult}
