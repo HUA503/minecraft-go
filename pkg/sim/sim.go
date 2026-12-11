@@ -1352,6 +1352,7 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 		defer e.mobMu.Unlock()
 	}
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	if dim >= 0 && dim < len(e.DimensionWorlds) {
 		chunks = e.DimensionWorlds[dim]
 		if chunks == nil {
@@ -1361,10 +1362,7 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 		if existing := chunks[cp]; existing != nil {
 			chunk = existing
 		} else {
-			runtimeSnapshot := snapshotChunkRestoreStateLocked(e, dim, cp)
-			if err := e.restoreChunkRuntimeEntitiesLocked(dim, cp, loaded); err != nil {
-				runtimeSnapshot.rollbackLocked(e)
-				e.mu.Unlock()
+			if err := e.restoreChunkRuntimeEntitiesTransactionLocked(dim, cp, loaded); err != nil {
 				return nil, err
 			}
 			if e.composterReadyAt == nil {
@@ -1377,8 +1375,29 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 			e.scheduleBigDripleafTiltChunkLocked(dim, loaded)
 		}
 	}
-	e.mu.Unlock()
 	return chunk, nil
+}
+
+// restoreChunkRuntimeEntitiesTransactionLocked restores entity state atomically.
+// The caller must hold Engine.mu and Engine.mobMu.
+func (e *Engine) restoreChunkRuntimeEntitiesTransactionLocked(dim int, cp world.ChunkPos, chunk *world.Chunk) (restoreErr error) {
+	return e.runChunkRestoreTransactionLocked(dim, cp, func() error {
+		return e.restoreChunkRuntimeEntitiesLocked(dim, cp, chunk)
+	})
+}
+
+func (e *Engine) runChunkRestoreTransactionLocked(dim int, cp world.ChunkPos, restore func() error) (restoreErr error) {
+	snapshot := snapshotChunkRestoreStateLocked(e, dim, cp)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			snapshot.rollbackLocked(e)
+			restoreErr = fmt.Errorf("panic restoring runtime entities for chunk %v: %v", cp, recovered)
+		}
+	}()
+	if restoreErr = restore(); restoreErr != nil {
+		snapshot.rollbackLocked(e)
+	}
+	return restoreErr
 }
 
 // restoreChunkRuntimeEntitiesLocked validates and installs all persisted
