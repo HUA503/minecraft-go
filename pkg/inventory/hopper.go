@@ -105,8 +105,22 @@ func NewHopperBlockEntity() *HopperBlockEntity { return &HopperBlockEntity{} }
 
 // InsertOne merges one item into a compatible slot, or places it in an empty slot.
 func (h *HopperBlockEntity) InsertOne(stack ItemStack) bool {
-	if h == nil || stack.IsEmpty() || stack.Damage < 0 || stack.BundleContentCount != 0 ||
-		stack.BundleContents != ([BundleCapacity]BundleContentStack{}) || IsBundleItem(stack.ItemID) {
+	if h == nil || stack.IsEmpty() || stack.Damage < 0 {
+		return false
+	}
+	if IsBundleItem(stack.ItemID) {
+		if !ValidateBundleContents(stack.ItemID, stack.Count, stack.BundleContents, stack.BundleContentCount) {
+			return false
+		}
+		for i := range h.Slots {
+			if h.Slots[i].IsEmpty() {
+				h.Slots[i] = stack
+				return true
+			}
+		}
+		return false
+	}
+	if stack.BundleContentCount != 0 || stack.BundleContents != ([BundleCapacity]BundleContentStack{}) {
 		return false
 	}
 	maxStack := GetMaxStackSize(stack.ItemID)
@@ -127,7 +141,7 @@ func (h *HopperBlockEntity) InsertOne(stack ItemStack) bool {
 }
 
 // QuickMoveToHopper transfers as much of stack as the hopper can accept and
-// leaves any remainder in stack. Bundles and malformed stacks are rejected.
+// leaves any remainder in stack. Valid bundles are moved as single items.
 func (h *HopperBlockEntity) QuickMoveToHopper(stack *ItemStack) int {
 	if h == nil || stack == nil || stack.IsEmpty() || stack.Count < 0 {
 		return 0

@@ -20,13 +20,17 @@ func TestRejectedHopperSlotClickRestoresCursorAndContents(t *testing.T) {
 	}
 
 	client := &Client{
-		engine:     engine,
-		cursorItem: inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1},
+		engine: engine,
+		cursorItem: inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
+			{ItemID: inventory.ItemDiamond, Count: 255},
+		}, BundleContentCount: 1},
 	}
 	if client.clickHopperSlot(pos, 0, 1) {
-		t.Fatal("accepted a hopper update containing an unsupported bundle")
+		t.Fatal("accepted a hopper update containing a malformed bundle")
 	}
-	if want := (inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1}); client.cursorItem != want {
+	if want := (inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
+		{ItemID: inventory.ItemDiamond, Count: 255},
+	}, BundleContentCount: 1}); client.cursorItem != want {
 		t.Fatalf("cursor after rejected click=%+v, want original bundle %+v", client.cursorItem, want)
 	}
 	if got, want := engine.HopperSnapshot(pos).Slots[0], (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2}); got != want {

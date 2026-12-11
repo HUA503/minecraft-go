@@ -42,12 +42,17 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
 		t.Fatal("failed to set hopper block")
 	}
-	engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+	if !engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
 		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 23}
 		hopper.Slots[4] = inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 12}
+		hopper.Slots[2] = inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
+			{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 42},
+		}, BundleContentCount: 1}
 		hopper.TransferCooldown = 5
 		return hopper
-	})
+	}) {
+		t.Fatal("valid hopper contents were rejected")
+	}
 	if err := engine.SaveAll(); err != nil {
 		t.Fatalf("save hopper chunk: %v", err)
 	}
@@ -60,8 +65,27 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 		t.Fatalf("saved hopper block entities=%#v err=%v", entities, err)
 	}
 	items, ok := entities[0].Get("Items").(*nbt.ListTag)
-	if !ok || len(items.Elements) != 2 {
+	if !ok || len(items.Elements) != 3 {
 		t.Fatalf("saved hopper Items=%#v", entities[0].Get("Items"))
+	}
+	var bundleFound bool
+	for _, raw := range items.Elements {
+		item := raw.(*nbt.CompoundTag)
+		if item.GetString("id") != "minecraft:bundle" {
+			continue
+		}
+		components, ok := item.Get("components").(*nbt.CompoundTag)
+		if !ok {
+			t.Fatal("saved bundle has no components")
+		}
+		contents, ok := components.Get("minecraft:bundle_contents").(*nbt.ListTag)
+		if !ok || len(contents.Elements) != 1 {
+			t.Fatalf("saved bundle contents=%#v", components.Get("minecraft:bundle_contents"))
+		}
+		bundleFound = true
+	}
+	if !bundleFound {
+		t.Fatal("hopper save omitted its bundle")
 	}
 	reloaded := NewEngine()
 	if err := reloaded.SetStorage(storage); err != nil {
@@ -71,7 +95,11 @@ func TestHopperInventoryPersistsInStandardChunkBlockEntities(t *testing.T) {
 		t.Fatalf("load hopper chunk: %v", err)
 	}
 	got := reloaded.HopperSnapshot(pos)
+	wantBundle := inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{
+		{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 42},
+	}, BundleContentCount: 1}
 	if got.Slots[0] != (inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 23}) ||
+		got.Slots[2] != wantBundle ||
 		got.Slots[4] != (inventory.ItemStack{ItemID: inventory.ItemIronPickaxe, Count: 1, Damage: 12}) || got.TransferCooldown != 5 {
 		t.Fatalf("loaded hopper inventory=%+v", got)
 	}
@@ -87,13 +115,19 @@ func TestUpdateHopperReportsRejectedTransactions(t *testing.T) {
 	}) {
 		t.Fatal("valid hopper update was rejected")
 	}
-	if engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
-		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1}
+	if !engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{{ItemID: inventory.ItemDiamond, Count: 3}}, BundleContentCount: 1}
 		return hopper
 	}) {
-		t.Fatal("unsupported bundle stack was committed to hopper")
+		t.Fatal("valid bundle stack was rejected by hopper")
 	}
-	if got := engine.HopperSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2}) {
+	if engine.UpdateHopper(pos, func(hopper inventory.HopperBlockEntity) inventory.HopperBlockEntity {
+		hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: [inventory.BundleCapacity]inventory.BundleContentStack{{ItemID: inventory.ItemDiamond, Count: 255}}, BundleContentCount: 1}
+		return hopper
+	}) {
+		t.Fatal("malformed bundle stack was committed to hopper")
+	}
+	if got := engine.HopperSnapshot(pos).Slots[0]; got.ItemID != inventory.ItemBundle || got.BundleContentCount != 1 || got.BundleContents[0] != (inventory.BundleContentStack{ItemID: inventory.ItemDiamond, Count: 3}) {
 		t.Fatalf("rejected update changed hopper contents: %+v", got)
 	}
 }
@@ -147,6 +181,21 @@ func TestHopperCollectsItemsAndFeedsComposter(t *testing.T) {
 		}
 		if len(engine.ItemDrops) != 0 {
 			t.Fatalf("hopper left picked-up item entity: %+v", engine.ItemDrops)
+		}
+	})
+	t.Run("bundle entity pickup preserves contents", func(t *testing.T) {
+		engine := NewEngine()
+		pos := world.BlockPos{X: 4, Y: 64, Z: 5}
+		engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.HopperBlockState(inventory.HopperFacingDown, true))
+		contents := [inventory.BundleCapacity]inventory.BundleContentStack{{ItemID: inventory.ItemDiamond, Count: 3}}
+		engine.SpawnItemDropStack(inventory.ItemStack{ItemID: inventory.ItemBundle, Count: 1, BundleContents: contents, BundleContentCount: 1}, Vec3{X: 4.5, Y: 65, Z: 5.5}, Vec3{}, 0)
+		engine.Tick()
+		got := engine.HopperSnapshot(pos).Slots[0]
+		if got.ItemID != inventory.ItemBundle || got.BundleContentCount != 1 || got.BundleContents != contents {
+			t.Fatalf("hopper lost bundle item entity contents: %+v", got)
+		}
+		if len(engine.ItemDrops) != 0 {
+			t.Fatalf("hopper left picked-up bundle item entity: %+v", engine.ItemDrops)
 		}
 	})
 	t.Run("composter input", func(t *testing.T) {

@@ -100,9 +100,16 @@ func TestHopperQuickMovePreservesRemainders(t *testing.T) {
 		t.Fatalf("quick move into empty inventory slot moved=%d remainder=%+v", moved, hopper.Slots[0])
 	}
 
-	blocked := ItemStack{ItemID: ItemBundle, Count: 1}
-	if moved := hopper.QuickMoveToHopper(&blocked); moved != 0 || blocked.ItemID != ItemBundle {
-		t.Fatalf("hopper accepted unsupported bundle: moved=%d stack=%+v", moved, blocked)
+	bundle := ItemStack{ItemID: ItemBundle, Count: 1, BundleContents: [BundleCapacity]BundleContentStack{{ItemID: ItemDiamond, Count: 3}}, BundleContentCount: 1}
+	if moved := hopper.QuickMoveToHopper(&bundle); moved != 1 || !bundle.IsEmpty() {
+		t.Fatalf("hopper did not accept bundle: moved=%d stack=%+v", moved, bundle)
+	}
+	if got := hopper.TakeOne(0); got.ItemID != ItemBundle || got.BundleContentCount != 1 || got.BundleContents[0] != (BundleContentStack{ItemID: ItemDiamond, Count: 3}) {
+		t.Fatalf("hopper did not preserve bundle contents: %+v", got)
+	}
+	invalidBundle := ItemStack{ItemID: ItemBundle, Count: 1, BundleContents: [BundleCapacity]BundleContentStack{{ItemID: ItemDiamond, Count: 255}}, BundleContentCount: 1}
+	if moved := hopper.QuickMoveToHopper(&invalidBundle); moved != 0 || invalidBundle.IsEmpty() {
+		t.Fatalf("hopper accepted malformed bundle: moved=%d stack=%+v", moved, invalidBundle)
 	}
 	if moved := hopper.QuickMoveToPlayer(-1, inv); moved != 0 {
 		t.Fatalf("invalid hopper slot moved %d items", moved)
