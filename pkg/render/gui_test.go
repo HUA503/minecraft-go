@@ -78,6 +78,23 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 		t.Fatalf("expected furnace output slot, got %+v", hitFurnaceOut)
 	}
 
+	// Hopper container: five slots on one row, followed by the player inventory.
+	hopperScale := CalculateGUIScaleFromDimensions(320, 240)
+	hopperGX := 320/2 - 176*hopperScale/2
+	hopperGY := 240/2 - 133*hopperScale/2
+	hitHopperSlot := HitTestHopperGUI(320, 240, hopperGX+44*hopperScale+2, hopperGY+20*hopperScale+2)
+	if hitHopperSlot.Type != SlotHopperItem || hitHopperSlot.Index != 0 {
+		t.Fatalf("expected hopper slot 0, got %+v", hitHopperSlot)
+	}
+	hitHopperLast := HitTestHopperGUI(320, 240, hopperGX+(44+4*18)*hopperScale+2, hopperGY+20*hopperScale+2)
+	if hitHopperLast.Type != SlotHopperItem || hitHopperLast.Index != 4 {
+		t.Fatalf("expected hopper slot 4, got %+v", hitHopperLast)
+	}
+	hitHopperInventory := HitTestHopperGUI(320, 240, hopperGX+8*hopperScale+2, hopperGY+51*hopperScale+2)
+	if hitHopperInventory.Type != SlotInventory || hitHopperInventory.Index != 9 {
+		t.Fatalf("expected hopper GUI main inventory slot 9, got %+v", hitHopperInventory)
+	}
+
 	// 3. Test Drawing without panics
 	craftGrid := make([]inventory.ItemStack, 4)
 	craftGrid[0] = inventory.ItemStack{ItemID: inventory.ItemOakLog, Count: 1}
@@ -92,6 +109,9 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 	furnace.MaxBurnTime = 1600
 	furnace.CookTimeProgress = 100
 	fb.DrawFurnaceGUI(furnace, inv, inventory.ItemStack{}, 120, 120)
+	hopper := inventory.NewHopperBlockEntity()
+	hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemOakPlanks, Count: 12}
+	fb.DrawHopperGUI(hopper, inv, inventory.ItemStack{}, 120, 120)
 
 	spBtn, mpBtn, qBtn := fb.DrawTitleScreen(50, 50)
 	if spBtn[2] <= 0 || mpBtn[2] <= 0 || qBtn[2] <= 0 {

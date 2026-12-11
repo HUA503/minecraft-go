@@ -19,6 +19,7 @@ const (
 	SlotFurnaceInput              // Furnace smelting input slot (0)
 	SlotFurnaceFuel               // Furnace fuel slot (1)
 	SlotFurnaceOutput             // Furnace smelted output slot (2)
+	SlotHopperItem                // Hopper inventory slot (0..4)
 	SlotCreativeItem
 	SlotCreativeTab
 	SlotCreativeScroll
@@ -298,6 +299,36 @@ func HitTestFurnaceGUI(w, h, mouseX, mouseY int) GUISlotHit {
 		}
 	}
 
+	return GUISlotHit{Type: SlotNone, Index: -1}
+}
+
+// HitTestHopperGUI maps screen coordinates to the five hopper slots and player inventory.
+func HitTestHopperGUI(w, h, mouseX, mouseY int) GUISlotHit {
+	scale := CalculateGUIScaleFromDimensions(w, h)
+	gw, gh := 176*scale, 133*scale
+	gx, gy := w/2-gw/2, h/2-gh/2
+	slotSize := 18 * scale
+	for slot := 0; slot < 5; slot++ {
+		sx, sy := gx+(44+slot*18)*scale, gy+20*scale
+		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+			return GUISlotHit{Type: SlotHopperItem, Index: slot}
+		}
+	}
+	invStartX, invStartY := gx+8*scale, gy+51*scale
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			sx, sy := invStartX+col*slotSize, invStartY+row*slotSize
+			if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+				return GUISlotHit{Type: SlotInventory, Index: 9 + row*9 + col}
+			}
+		}
+	}
+	for col := 0; col < 9; col++ {
+		sx, sy := invStartX+col*slotSize, gy+109*scale
+		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+			return GUISlotHit{Type: SlotInventory, Index: col}
+		}
+	}
 	return GUISlotHit{Type: SlotNone, Index: -1}
 }
 
@@ -686,6 +717,74 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 		drawBundleOccupancyBar(fb, cursorItem, cx-scale, cy-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(cx+16*scale, cy+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
+		}
+	}
+}
+
+// DrawHopperGUI renders the vanilla 176x133 hopper container arrangement with
+// the bundled slot sprite, a five-slot row, the player inventory and cursor.
+func (fb *Framebuffer) DrawHopperGUI(hopper *inventory.HopperBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
+	if fb == nil || inv == nil {
+		return
+	}
+	scale := fb.CalculateGUIScale()
+	for y := 0; y < fb.Height; y++ {
+		rowOffset := y * fb.Width
+		for x := 0; x < fb.Width; x++ {
+			c := fb.Color[rowOffset+x]
+			fb.Color[rowOffset+x] = 0xFF000000 | (((c >> 16) & 0xFF) / 3 << 16) | (((c >> 8) & 0xFF) / 3 << 8) | ((c & 0xFF) / 3)
+		}
+	}
+	gw, gh := 176*scale, 133*scale
+	gx, gy := fb.Width/2-gw/2, fb.Height/2-gh/2
+	fb.DrawRect(gx, gy, gw, gh, 0xFFC6C6C6)
+	fb.DrawRect(gx, gy, gw, scale, 0xFF404040)
+	fb.DrawRect(gx, gy, scale, gh, 0xFF404040)
+	fb.DrawRect(gx+gw-scale, gy, scale, gh, 0xFFFFFFFF)
+	fb.DrawRect(gx, gy+gh-scale, gw, scale, 0xFFFFFFFF)
+	fb.DrawText5x7(gx+8*scale, gy+6*scale, "漏斗", 0xFF404040, scale)
+	fb.DrawText5x7(gx+8*scale, gy+40*scale, "物品栏", 0xFF404040, scale)
+	slotImage, hasSlotImage := GetOfficialImage("gui/sprites/container/slot.png")
+	drawSlot := func(slot int, item inventory.ItemStack, x, y int) {
+		if hasSlotImage {
+			fb.DrawRawImageScaled(x, y, scale, slotImage)
+		} else {
+			fb.DrawRect(x, y, 18*scale, 18*scale, 0xFF8B8B8B)
+			fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0xFF373737)
+		}
+		if !item.IsEmpty() {
+			fb.DrawItemIconScaled(x+scale, y+scale, item.ItemID, scale)
+			drawBundleOccupancyBar(fb, item, x, y, scale)
+			if item.Count > 1 {
+				fb.DrawNumberScaled(x+17*scale, y+10*scale, item.Count, 0xFFFFFFFF, scale)
+			}
+		}
+		if mouseX >= x && mouseX < x+18*scale && mouseY >= y && mouseY < y+18*scale {
+			fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0x40FFFFFF)
+		}
+	}
+	for slot := 0; slot < 5; slot++ {
+		var item inventory.ItemStack
+		if hopper != nil {
+			item = hopper.Slots[slot]
+		}
+		drawSlot(slot, item, gx+(44+slot*18)*scale, gy+20*scale)
+	}
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			index := 9 + row*9 + col
+			drawSlot(index, inv.Slots[index], gx+(8+col*18)*scale, gy+(51+row*18)*scale)
+		}
+	}
+	for col := 0; col < 9; col++ {
+		drawSlot(col, inv.Slots[col], gx+(8+col*18)*scale, gy+109*scale)
+	}
+	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
+		x, y := mouseX-8*scale, mouseY-8*scale
+		fb.DrawItemIconScaled(x, y, cursorItem.ItemID, scale)
+		drawBundleOccupancyBar(fb, cursorItem, x-scale, y-scale, scale)
+		if cursorItem.Count > 1 {
+			fb.DrawNumberScaled(x+16*scale, y+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
 		}
 	}
 }
