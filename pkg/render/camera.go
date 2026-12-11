@@ -12,6 +12,55 @@ type Camera struct {
 	Fov     float64 // field of view in degrees (e.g. 70.0)
 }
 
+// CameraTransform caches the camera rotation and projection coefficients for a
+// single framebuffer size. It is intended for hot render loops that transform
+// thousands of mesh vertices per frame.
+type CameraTransform struct {
+	x, y, z               float64
+	cosYaw, sinYaw        float64
+	cosPitch, sinPitch    float64
+	focal, aspect         float64
+	halfWidth, halfHeight float64
+}
+
+// NewCameraTransform snapshots a camera and framebuffer projection so repeated
+// point transforms do not recalculate trigonometric functions for every vertex.
+func NewCameraTransform(camera *Camera, screenW, screenH int) CameraTransform {
+	transform := CameraTransform{aspect: float64(screenW) / float64(screenH)}
+	if camera == nil {
+		return transform
+	}
+	yaw := camera.Yaw * math.Pi / 180.0
+	pitch := camera.Pitch * math.Pi / 180.0
+	fov := camera.Fov * math.Pi / 180.0
+	transform.x, transform.y, transform.z = camera.X, camera.Y, camera.Z
+	transform.cosYaw, transform.sinYaw = math.Cos(yaw), math.Sin(yaw)
+	transform.cosPitch, transform.sinPitch = math.Cos(pitch), math.Sin(pitch)
+	transform.focal = 1.0 / math.Tan(fov/2.0)
+	transform.halfWidth = float64(screenW / 2)
+	transform.halfHeight = float64(screenH / 2)
+	return transform
+}
+
+// ToViewSpace transforms a world point using the cached camera rotation.
+func (t CameraTransform) ToViewSpace(wx, wy, wz float64) (float64, float64, float64) {
+	tx := wx - t.x
+	ty := wy - t.y
+	tz := wz - t.z
+	rx := tx*t.cosYaw - tz*t.sinYaw
+	rz := tx*t.sinYaw + tz*t.cosYaw
+	ry := ty*t.cosPitch - rz*t.sinPitch
+	vz := ty*t.sinPitch + rz*t.cosPitch
+	return rx, ry, vz
+}
+
+// ProjectViewToScreen projects a camera-space point with cached coefficients.
+func (t CameraTransform) ProjectViewToScreen(vx, vy, vz float64) ScreenPoint {
+	screenX := (vx*t.focal/(t.aspect*vz))*t.halfWidth + t.halfWidth
+	screenY := -(vy*t.focal/vz)*t.halfHeight + t.halfHeight
+	return ScreenPoint{X: float32(screenX), Y: float32(screenY), Depth: float32(vz)}
+}
+
 func NewCamera(x, y, z float64) *Camera {
 	return &Camera{
 		X:     x,
@@ -221,4 +270,3 @@ func ClipTriangleNear(v0, v1, v2 ViewVertex, zNear float64) ([2]ViewTriangle, in
 		}, 2
 	}
 }
-

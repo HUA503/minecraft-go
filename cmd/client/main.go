@@ -4961,6 +4961,7 @@ func (c *Client) RenderFrame() {
 	c.framebuf.DrawClouds(c.camera, worldTime)
 
 	// 2. Render cached 3D chunk meshes in opaque and sorted translucent passes.
+	cameraTransform := render.NewCameraTransform(c.camera, c.framebuf.Width, c.framebuf.Height)
 	c.meshMu.RLock()
 	camX, camY, camZ := c.camera.X, c.camera.Y, c.camera.Z
 
@@ -5025,9 +5026,9 @@ func (c *Client) RenderFrame() {
 				}
 			}
 
-			vx0, vy0, vz0 := c.camera.ToViewSpace(float64(v0.X), float64(v0.Y), float64(v0.Z))
-			vx1, vy1, vz1 := c.camera.ToViewSpace(float64(v1.X), float64(v1.Y), float64(v1.Z))
-			vx2, vy2, vz2 := c.camera.ToViewSpace(float64(v2.X), float64(v2.Y), float64(v2.Z))
+			vx0, vy0, vz0 := cameraTransform.ToViewSpace(float64(v0.X), float64(v0.Y), float64(v0.Z))
+			vx1, vy1, vz1 := cameraTransform.ToViewSpace(float64(v1.X), float64(v1.Y), float64(v1.Z))
+			vx2, vy2, vz2 := cameraTransform.ToViewSpace(float64(v2.X), float64(v2.Y), float64(v2.Z))
 
 			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: v0.FaceIndex, LightingMult: v0.LightingMult}
 			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: v1.FaceIndex, LightingMult: v1.LightingMult}
@@ -5036,9 +5037,9 @@ func (c *Client) RenderFrame() {
 			clipped, count := render.ClipTriangleNear(vv0, vv1, vv2, 0.10)
 			for ci := 0; ci < count; ci++ {
 				tri := clipped[ci]
-				p0 := c.camera.ProjectViewToScreen(tri.V0.X, tri.V0.Y, tri.V0.Z, c.framebuf.Width, c.framebuf.Height)
-				p1 := c.camera.ProjectViewToScreen(tri.V1.X, tri.V1.Y, tri.V1.Z, c.framebuf.Width, c.framebuf.Height)
-				p2 := c.camera.ProjectViewToScreen(tri.V2.X, tri.V2.Y, tri.V2.Z, c.framebuf.Width, c.framebuf.Height)
+				p0 := cameraTransform.ProjectViewToScreen(tri.V0.X, tri.V0.Y, tri.V0.Z)
+				p1 := cameraTransform.ProjectViewToScreen(tri.V1.X, tri.V1.Y, tri.V1.Z)
+				p2 := cameraTransform.ProjectViewToScreen(tri.V2.X, tri.V2.Y, tri.V2.Z)
 
 				sv0 := render.NewScreenVertex(p0, tri.V0.U, tri.V0.V, tri.V0.BlockID, tri.V0.FaceIndex, tri.V0.LightingMult)
 				sv1 := render.NewScreenVertex(p1, tri.V1.U, tri.V1.V, tri.V1.BlockID, tri.V1.FaceIndex, tri.V1.LightingMult)
@@ -5144,9 +5145,9 @@ func (c *Client) RenderFrame() {
 				}
 			}
 
-			vx0, vy0, vz0 := c.camera.ToViewSpace(float64(v0.X), float64(v0.Y), float64(v0.Z))
-			vx1, vy1, vz1 := c.camera.ToViewSpace(float64(v1.X), float64(v1.Y), float64(v1.Z))
-			vx2, vy2, vz2 := c.camera.ToViewSpace(float64(v2.X), float64(v2.Y), float64(v2.Z))
+			vx0, vy0, vz0 := cameraTransform.ToViewSpace(float64(v0.X), float64(v0.Y), float64(v0.Z))
+			vx1, vy1, vz1 := cameraTransform.ToViewSpace(float64(v1.X), float64(v1.Y), float64(v1.Z))
+			vx2, vy2, vz2 := cameraTransform.ToViewSpace(float64(v2.X), float64(v2.Y), float64(v2.Z))
 
 			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: v0.FaceIndex, LightingMult: v0.LightingMult}
 			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: v1.FaceIndex, LightingMult: v1.LightingMult}
@@ -5155,9 +5156,9 @@ func (c *Client) RenderFrame() {
 			clipped, count := render.ClipTriangleNear(vv0, vv1, vv2, 0.10)
 			for ci := 0; ci < count; ci++ {
 				tri := clipped[ci]
-				p0 := c.camera.ProjectViewToScreen(tri.V0.X, tri.V0.Y, tri.V0.Z, c.framebuf.Width, c.framebuf.Height)
-				p1 := c.camera.ProjectViewToScreen(tri.V1.X, tri.V1.Y, tri.V1.Z, c.framebuf.Width, c.framebuf.Height)
-				p2 := c.camera.ProjectViewToScreen(tri.V2.X, tri.V2.Y, tri.V2.Z, c.framebuf.Width, c.framebuf.Height)
+				p0 := cameraTransform.ProjectViewToScreen(tri.V0.X, tri.V0.Y, tri.V0.Z)
+				p1 := cameraTransform.ProjectViewToScreen(tri.V1.X, tri.V1.Y, tri.V1.Z)
+				p2 := cameraTransform.ProjectViewToScreen(tri.V2.X, tri.V2.Y, tri.V2.Z)
 
 				sv0 := render.NewScreenVertex(p0, tri.V0.U, tri.V0.V, tri.V0.BlockID, tri.V0.FaceIndex, tri.V0.LightingMult)
 				sv1 := render.NewScreenVertex(p1, tri.V1.U, tri.V1.V, tri.V1.BlockID, tri.V1.FaceIndex, tri.V1.LightingMult)

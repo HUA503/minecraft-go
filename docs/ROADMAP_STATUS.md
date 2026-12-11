@@ -3,6 +3,13 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Latest batch: software renderer camera transforms
+
+- The terrain render path now snapshots camera rotation and projection coefficients once per frame and reuses them across opaque and translucent terrain passes. This removes repeated `sin`, `cos`, and `tan` calls for each mesh vertex while preserving the existing projection formulas.
+- `CameraTransform` tests compare view-space coordinates and screen projection against the original camera methods at multiple angles, FOV values, and framebuffer dimensions.
+- On this Windows machine, two baseline headless runs rendered 80 terrain sections / 54,696 triangles at 27.64 and 30.35 FPS. Two runs after the change measured 37.76 and 40.86 FPS (about 36% higher by mean). This is a local CPU/software-renderer benchmark, not an in-game visual comparison or a guarantee on other hardware.
+- Full tests, `go build ./...`, `go vet ./...`, and a Windows client build passed. No GUI was opened.
+
 ## Latest batch: hopper storage and basic automation
 
 - Added the hopper's five supported output directions (`down`, `north`, `south`, `west`, `east`) and `enabled` property with strict Java block-state NBT conversion. Side-face placement points the outlet back toward the clicked block; top-face placement defaults downward. Survival placement checks solid support, prevents player overlap, and consumes one hopper.
