@@ -27,7 +27,7 @@ func (e *Engine) releaseSilverfishFromInfestedBlock(playerID int32, pos world.Bl
 // silverfishCallForHelpLocked wakes loaded infested blocks near a silverfish
 // after it is hit. The public combat entry points hold mobMu and Engine.mu.
 func (e *Engine) silverfishCallForHelpLocked(mob *MobEntity) {
-	if mob == nil || mob.Type != MobSilverfish || mob.Dimension != e.CurrentDimension || e.Difficulty == 0 {
+	if mob == nil || mob.Type != MobSilverfish || mob.Dimension != e.CurrentDimension || mob.Health <= 0 || e.Difficulty == 0 {
 		return
 	}
 	center := mobBlockPos(mob.Position)

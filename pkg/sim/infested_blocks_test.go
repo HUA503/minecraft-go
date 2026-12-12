@@ -89,6 +89,26 @@ func TestSilverfishCallsNearbyInfestedBlocksForHelp(t *testing.T) {
 	}
 }
 
+func TestSilverfishKilledInOneHitDoesNotCallForHelp(t *testing.T) {
+	engine := NewEngine()
+	silverfish := engine.SpawnMob(MobSilverfish, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	infested, ok := inventory.ExtendedBlockByName("minecraft:infested_stone")
+	if !ok {
+		t.Fatal("infested stone definition is missing")
+	}
+	pos := world.BlockPos{X: 9, Y: 65, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, infested.RuntimeID)
+	if _, killed := engine.DamageMob(silverfish.ID, silverfish.Health); !killed {
+		t.Fatal("lethal hit did not kill silverfish")
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != infested.RuntimeID {
+		t.Fatalf("nearby infested block after one-hit kill = %d, want unchanged %d", got, infested.RuntimeID)
+	}
+	if mobs := engine.GetMobs(); len(mobs) != 0 {
+		t.Fatalf("one-hit kill released extra mobs: %+v", mobs)
+	}
+}
+
 func TestSilverfishMobIdentityAndHostileAI(t *testing.T) {
 	engine := NewEngine()
 	engine.WorldTime = 13000
