@@ -3,6 +3,11 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Infested stone catalog increment (2026-12-12)
+
+- Added all seven Java infested stone variants to the Functional creative tab: stone, cobblestone, stone bricks, mossy/cracked/chiseled stone bricks, and deepslate. They use their vanilla host block textures, place and save under their canonical Java block names, and suppress block drops. Catalog size is 1,423; the 1,565-reference creative audit has 83 unmapped references (67 direct names and 16 dynamic family selectors), down from 90.
+- Silverfish release behavior, correct instant mining and tool damage, and exact loot behavior remain unimplemented because the simulation has no silverfish entity. Current tests cover item identity, creative search, block-state NBT, no-drop behavior, bundled textures, and cube meshes. No game window was opened.
+
 ## Wood-sign increment (2026-12-12)
 
 - All 26 wood sign and hanging sign items appear in the Functional creative catalog with canonical names, localized names, bundled vanilla item icons, and stack size 16. Thirteen standing sign items can now be placed as standing or wall signs on solid support. Their 16 rotations/four facings and waterlogged bit round-trip through Java block-state NBT; wet signs retain water when broken, and signs drop when their support is removed. Standing models render a board and post; wall models render a board.

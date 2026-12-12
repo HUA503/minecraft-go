@@ -179,6 +179,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	}
 	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
 	definitions = append(definitions, modernFullCubeDefinitions()...)
+	definitions = append(definitions, infestedBlockDefinitions()...)
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemChiseledSoulshale, Name: "minecraft:chiseled_soulshale",
 		TextureTop: "chiseled_soulshale", TextureBottom: "chiseled_soulshale",
