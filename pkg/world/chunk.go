@@ -218,12 +218,15 @@ func (s *Section) GetBiome(bx, by, bz int) int32 {
 
 // Chunk represents a full 16x384x16 vertical column of 24 sections.
 type Chunk struct {
-	Pos            ChunkPos
-	Sections       [NumSections]*Section
-	IsDirty        bool
-	Revision       uint64
-	ModifiedBlocks map[BlockPos]int32
-	extraNBT       map[string]nbt.Tag
+	Pos      ChunkPos
+	Sections [NumSections]*Section
+	IsDirty  bool
+	Revision uint64
+	// LoadedFromStorage marks chunks loaded from or committed to a saved
+	// region. This runtime flag is intentionally not serialized to chunk NBT.
+	LoadedFromStorage bool
+	ModifiedBlocks    map[BlockPos]int32
+	extraNBT          map[string]nbt.Tag
 }
 
 func NewChunk(pos ChunkPos) *Chunk {
@@ -244,10 +247,11 @@ func (c *Chunk) Clone() *Chunk {
 		return nil
 	}
 	clone := &Chunk{
-		Pos:      c.Pos,
-		IsDirty:  c.IsDirty,
-		Revision: c.Revision,
-		extraNBT: copyChunkExtraNBTMap(c.extraNBT),
+		Pos:               c.Pos,
+		IsDirty:           c.IsDirty,
+		Revision:          c.Revision,
+		LoadedFromStorage: c.LoadedFromStorage,
+		extraNBT:          copyChunkExtraNBTMap(c.extraNBT),
 	}
 	if len(c.ModifiedBlocks) > 0 {
 		clone.ModifiedBlocks = make(map[BlockPos]int32, len(c.ModifiedBlocks))

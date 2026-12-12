@@ -338,6 +338,10 @@ func (e *Engine) ChestPartner(pos world.BlockPos) (world.BlockPos, bool) {
 		return world.BlockPos{}, false
 	}
 	worldChunks := e.DimensionWorlds[e.CurrentDimension]
+	return pairedChestInChunks(worldChunks, pos)
+}
+
+func pairedChestInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world.BlockPos) (world.BlockPos, bool) {
 	if worldChunks == nil {
 		return world.BlockPos{}, false
 	}

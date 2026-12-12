@@ -9,11 +9,17 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if state == RedstoneLampOff || state == ItemRedstoneLamp {
+		return "minecraft:redstone_lamp", map[string]string{"lit": strconv.FormatBool(state == ItemRedstoneLamp)}, true
+	}
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
 	if props, ok := TargetBlockStateNBT(state); ok {
 		return "minecraft:target", props, true
+	}
+	if props, ok := ComparatorStateNBT(state); ok {
+		return "minecraft:comparator", props, true
 	}
 	if props, ok := RepeaterStateNBT(state); ok {
 		return "minecraft:repeater", props, true
@@ -348,6 +354,33 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:redstone_lamp" {
+		if len(props) == 0 {
+			return RedstoneLampOff, true
+		}
+		lit, ok := parseRequiredBool(props, "lit")
+		if !ok || !onlyBlockStateProperties(props, "lit") {
+			return 0, false
+		}
+		if lit {
+			return ItemRedstoneLamp, true
+		}
+		return RedstoneLampOff, true
+	}
+	if name == "minecraft:comparator" {
+		facing, facingOK := parseHorizontalFacing(props["facing"])
+		subtract := props["mode"] == "subtract"
+		if props["mode"] != "compare" && !subtract {
+			return 0, false
+		}
+		powered, valid := parseRequiredBool(props, "powered")
+		if !facingOK || !valid || !onlyBlockStateProperties(props, "facing", "mode", "powered") {
+			return 0, false
+		}
+		// The analog level is retained by the local palette runtime ID.
+		// Plain palettes only specify the binary flag. Recompute on tick.
+		return ComparatorBlockState(facing, subtract, powered, 0), true
+	}
 	if name == "minecraft:target" {
 		power, err := strconv.Atoi(props["power"])
 		if err != nil || power < 0 || power > 15 || !onlyBlockStateProperties(props, "power") {

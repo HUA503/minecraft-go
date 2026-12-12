@@ -42,7 +42,7 @@ func IsRepeaterBlock(state int32) bool {
 }
 
 func RepeaterPlacementState(yaw float64) int32 {
-	return RepeaterBlockState(yawFacing(yaw), 1, false, false)
+	return RepeaterBlockState(circuitOutputFacing(yaw), 1, false, false)
 }
 
 func RepeaterSupportOffset(state int32) (x, y, z int32, ok bool) {

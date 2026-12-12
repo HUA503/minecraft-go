@@ -7,6 +7,86 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
+func TestLateGenerationCannotReplaceDiskLoadedChunk(t *testing.T) {
+	tests := []struct {
+		name  string
+		seed  func(*world.Chunk)
+		edit  bool
+		check func(*testing.T, *world.Chunk)
+	}{
+		{
+			name: "edited stored chunk",
+			seed: func(chunk *world.Chunk) {
+				chunk.SetBlock(16, 64, 0, 1)
+			},
+			edit: true,
+			check: func(t *testing.T, chunk *world.Chunk) {
+				if got := chunk.GetBlock(16, 64, 0); got != 1 {
+					t.Errorf("stored block = %d, want 1", got)
+				}
+				if got := chunk.GetBlock(17, 64, 0); got != 42 {
+					t.Errorf("post-load edit = %d, want 42", got)
+				}
+				if got := chunk.GetBlock(18, 64, 0); got != 0 {
+					t.Errorf("generation-only block = %d, want 0", got)
+				}
+			},
+		},
+		{
+			name: "empty stored chunk",
+			seed: func(*world.Chunk) {},
+			check: func(t *testing.T, chunk *world.Chunk) {
+				if got := chunk.GetBlock(16, 64, 0); got != 0 {
+					t.Errorf("generation-only block in stored empty chunk = %d, want 0", got)
+				}
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			position := world.ChunkPos{X: 1, Z: 0}
+			storage, err := world.NewSaveManager(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			engine := NewEngine()
+			if err := engine.SetStorage(storage); err != nil {
+				_ = storage.Close()
+				t.Fatal(err)
+			}
+			defer engine.CloseStorage()
+
+			seed := world.NewChunk(position)
+			test.seed(seed)
+			if err := storage.SaveChunk(seed); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := engine.GetChunkInDimensionWithError(0, position)
+			if err != nil || loaded == nil {
+				t.Fatalf("load stored chunk = %v, %v", loaded, err)
+			}
+			if !loaded.LoadedFromStorage {
+				t.Fatal("disk-loaded chunk did not retain storage provenance")
+			}
+			if test.edit {
+				loaded.SetBlock(17, 64, 0, 42)
+			}
+
+			late := world.NewChunk(position)
+			late.SetBlock(16, 64, 0, 99)
+			late.SetBlock(18, 64, 0, 7)
+			engine.LoadGeneratedChunkInDimension(0, position, late)
+
+			got := engine.GetChunkInDimension(0, position)
+			if got != loaded {
+				t.Fatal("late generation replaced a chunk loaded from storage")
+			}
+			test.check(t, got)
+		})
+	}
+}
+
 func TestStaleGenerationCannotReplaceCleanPersistedChunk(t *testing.T) {
 	engine := NewEngine()
 	position := world.ChunkPos{X: 3, Z: -2}

@@ -3,6 +3,17 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Save safety and streaming (2026-12-12)
+
+- A failed simulation tick prevents both autosave and unload from snapshotting damaged state. A tick failure during detached disk I/O leaves live data dirty and resident. A write already in flight can still finish with its earlier snapshot.
+- Chunks loaded from disk or committed by the engine keep their authority over late generation results, including empty regions and edited terrain. Block edits reject retired chunk pointers. Unloading removes inactive container and circuit state. Legacy furnace contents migrate to the chunk before eviction.
+- The stream queue deduplicates running jobs and tracks failed loads and unloads separately with a 30-second retry delay. Tests use temporary worlds, including an intentionally closed save manager. The reported Windows gameplay crash remains unconfirmed. No interactive window was opened.
+
+## Comparator and circuit updates (2026-12-12)
+
+- The creative catalog contains 1,428 unique entries. Comparators support a two-tick delay, directional comparison and subtraction, paired chests across chunk edges, barrels, hoppers, furnaces, composters and cakes. Wire strengths decay from the source value. Local save files retain analog output. A palette without the project runtime ID needs a simulation update to recompute it.
+- Tests exercise four placement directions, top-face restrictions, support loss, lamp state and drop, mesh orientation and reload. Further work includes timings across unloaded chunk borders, indirect power, additional analog inputs and broader circuit interactions. The catalog audit measures name coverage only.
+
 ## Target block starter behavior (2026-12-12)
 
 - Added the target block to the Redstone creative catalog (catalog size 1,427; the Java 26.3 creative-reference audit has 79 unmapped entries: 63 direct names and 16 family selectors). Target `power` values 0–15 round-trip through Java block-state NBT, the item places and drops as a target, and bundled `target_top`/`target_side` textures drive block rendering and the inventory icon.
@@ -216,7 +227,7 @@ It is not a claim of vanilla parity.
 
 ### Vanilla parity
 
-- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 79 unmapped entries (63 concrete registry names and 16 family selectors): Decoration 11, Functional 46, Redstone 19, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
+- The Java 26.3 creative-tab audit checks 1,565 references and finds 78 unmapped entries (62 concrete registry names and 16 family selectors). The remaining counts are Decoration 11, Functional 46, Redstone 18, and Food 3. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`. Adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
 - Furnace variants now render facing/lit block states, but their shared screen, particles, smoke, light emission, exact block model and save compatibility still need comparison against current vanilla behavior.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.

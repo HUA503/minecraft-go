@@ -229,6 +229,8 @@ type Engine struct {
 	redstoneRepeaterTicks map[redstoneRepeaterKey]redstoneRepeaterPending
 	redstoneTargets       [3]map[world.BlockPos]struct{}
 	redstoneTargetTicks   map[redstoneRepeaterKey]int64
+	redstoneComparators   [3]map[world.BlockPos]struct{}
+	comparatorTicks       map[redstoneRepeaterKey]int64
 	bigDripleafTiltAt     map[bigDripleafRuntimeKey]int64
 	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
@@ -297,6 +299,7 @@ func NewEngine() *Engine {
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
 		redstoneRepeaterTicks: make(map[redstoneRepeaterKey]redstoneRepeaterPending),
 		redstoneTargetTicks:   make(map[redstoneRepeaterKey]int64),
+		comparatorTicks:       make(map[redstoneRepeaterKey]int64),
 		bigDripleafTiltAt:     make(map[bigDripleafRuntimeKey]int64),
 		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
@@ -309,6 +312,7 @@ func NewEngine() *Engine {
 		eng.redstoneWires[dimension] = make(map[world.BlockPos]struct{})
 		eng.redstoneRepeaters[dimension] = make(map[world.BlockPos]struct{})
 		eng.redstoneTargets[dimension] = make(map[world.BlockPos]struct{})
+		eng.redstoneComparators[dimension] = make(map[world.BlockPos]struct{})
 	}
 	for dim := range eng.concretePowderTicks {
 		eng.concretePowderTicks[dim] = make(map[world.BlockPos]struct{})
@@ -1071,6 +1075,10 @@ func (e *Engine) saveAllWithChunkWriter(writeChunk func(*world.SaveManager, *wor
 	}
 	var pending []pendingChunk
 	e.mobMu.Lock()
+	if e.tickFailed.Load() {
+		e.mobMu.Unlock()
+		return ErrSimulationTickPanicked
+	}
 	e.mu.Lock()
 	e.markMobChunksDirtyLocked()
 	for dim, chunks := range e.DimensionWorlds {
@@ -1189,12 +1197,23 @@ func (e *Engine) saveAllWithChunkWriter(writeChunk func(*world.SaveManager, *wor
 			}
 			continue
 		}
+		// Disk I/O ran without the simulation locks. A failing tick may have
+		// changed live state without advancing its revision during that time.
+		e.mobMu.Lock()
+		if e.tickFailed.Load() {
+			e.mobMu.Unlock()
+			return errors.Join(firstErr, ErrSimulationTickPanicked)
+		}
 		e.mu.Lock()
 		if item.dimension >= 0 && item.dimension < len(e.DimensionWorlds) &&
-			e.DimensionWorlds[item.dimension][item.position] == item.live && item.live.Revision == revision {
-			item.live.IsDirty = false
+			e.DimensionWorlds[item.dimension][item.position] == item.live {
+			item.live.LoadedFromStorage = true
+			if item.live.Revision == revision {
+				item.live.IsDirty = false
+			}
 		}
 		e.mu.Unlock()
+		e.mobMu.Unlock()
 	}
 	return firstErr
 }
@@ -1316,9 +1335,10 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 		}
 		chunks[cp] = c
 	} else if existing != c {
-		if !existing.IsDirty && existing.HasPersistedContent() {
-			// A clean non-empty chunk is already a saved/loaded authority. A
-			// stale generation result must never replace its full section data.
+		if existing.LoadedFromStorage || (!existing.IsDirty && existing.HasPersistedContent()) {
+			// A chunk loaded from disk remains authoritative even if it is empty
+			// or has since been edited. A stale generation result must never
+			// replace its full section data.
 			e.scheduleConcretePowderChunkLocked(dim, existing)
 			e.scheduleFluidChunkLocked(dim, existing)
 			return
@@ -1674,14 +1694,12 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	e.indexRedstoneWireStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexRedstoneRepeaterStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexRedstoneTargetStateLocked(e.CurrentDimension, pos, oldState, state)
-	if inventory.IsRepeaterBlock(oldState) || inventory.IsRepeaterBlock(state) {
-		e.refreshRedstoneLampsAroundRepeaterLocked(pos)
-	}
-	if inventory.IsTargetBlock(oldState) || inventory.IsTargetBlock(state) {
-		e.refreshRedstoneLampsAroundTargetLocked(pos)
-	}
-	if inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) {
-		e.refreshRedstoneLampsAroundWireLocked(pos)
+	e.indexRedstoneComparatorStateLocked(e.CurrentDimension, pos, oldState, state)
+	if oldState != state && (inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) ||
+		redstoneSourcePower(oldState) != redstoneSourcePower(state) ||
+		inventory.IsRepeaterBlock(oldState) || inventory.IsRepeaterBlock(state) ||
+		inventory.IsComparatorBlock(oldState) || inventory.IsComparatorBlock(state)) {
+		e.refreshRedstoneLampsAroundLocked(pos)
 	}
 	if oldState != state {
 		if inventory.IsWoodSignBlock(oldState) && !inventory.IsWoodSignBlock(state) {
@@ -1776,12 +1794,13 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 	if e.CurrentDimension != dimension || dimension < 0 || dimension >= len(e.DimensionWorlds) {
 		return false
 	}
+	// Loading can release the lock for disk I/O. Never resurrect a retired
+	// chunk without its entities or apply the edit to a replacement world.
+	if loaded != nil && e.World[cp] != loaded {
+		return false
+	}
 	if e.World[cp] == nil {
-		chunk := loaded
-		if chunk == nil {
-			chunk = world.NewChunk(cp)
-		}
-		e.World[cp] = chunk
+		e.World[cp] = world.NewChunk(cp)
 	}
 	effectiveState := state
 	if inventory.IsConcretePowderBlock(state) {
@@ -1847,6 +1866,11 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 			e.mobMu.Unlock()
 		}
 	}()
+	// A tick publishes its failure before releasing mobMu. Never snapshot
+	// partial changes through the stream worker after a tick has failed.
+	if e.tickFailed.Load() {
+		return ErrSimulationTickPanicked
+	}
 	e.mu.Lock()
 	if dim < 0 || dim >= len(e.DimensionWorlds) {
 		e.mu.Unlock()
@@ -1918,6 +1942,10 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 			mobLocked = true
 			e.mu.Lock()
 			delete(e.unloadingChunks, unloadingKey)
+			if e.tickFailed.Load() {
+				e.mu.Unlock()
+				return errors.Join(saveErr, ErrSimulationTickPanicked)
+			}
 			if saveErr != nil {
 				e.mu.Unlock()
 				return saveErr
@@ -1939,6 +1967,22 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 			}
 		}
 		delete(chunks, pos)
+		e.clearRedstoneChunkLocked(dim, pos)
+		for key := range e.furnaces {
+			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
+				delete(e.furnaces, key)
+			}
+		}
+		for key := range e.campfires {
+			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
+				delete(e.campfires, key)
+			}
+		}
+		for key := range e.hoppers {
+			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
+				delete(e.hoppers, key)
+			}
+		}
 		for key := range e.itemFrames {
 			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
 				delete(e.itemFrames, key)
@@ -2413,6 +2457,8 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		e.giveItemOrDropLocked(playerID, drop.itemID, 1, drop.position)
 		e.mu.Unlock()
 	}
+	e.removeUnsupportedRedstoneWire(pos)
+	e.removeUnsupportedRepeaters(pos)
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
 		e.giveItemOrDropLocked(playerID, inventory.ItemPointedDripstone, count, pos)
@@ -3591,6 +3637,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if blockID == inventory.ItemRepeater {
 		blockID = inventory.RepeaterBlockState(0, 1, false, false)
 	}
+	if blockID == inventory.ItemRedstoneLamp {
+		blockID = inventory.RedstoneLampOff
+	}
 	existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 	if itemID, facing, _, hinge, upper, isDoor := inventory.WoodDoorStateProperties(blockID); isDoor {
 		if upper || pos.Y <= 0 || !inventory.IsReplaceableBlock(existing) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
@@ -3654,6 +3703,14 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if inventory.IsRepeaterBlock(blockID) {
 		if pos.Y <= world.MinWorldY || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
 			return false
+		}
+	}
+	if inventory.IsComparatorBlock(blockID) {
+		if pos.Y <= world.MinWorldY || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+		if blockID == inventory.ItemComparator {
+			blockID = inventory.ComparatorPlacementState(0)
 		}
 	}
 	if !inventory.IsReplaceableBlock(existing) {
@@ -3731,6 +3788,12 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	// Decrement the inventory item represented by this block state (creative
 	// mode does not consume items).
 	e.consumePlacedBlockItem(playerID, inventory.BlockItemForState(blockID))
+
+	if blockID == inventory.RedstoneLampOff {
+		e.mu.Lock()
+		e.refreshRedstoneLampLocked(pos)
+		e.mu.Unlock()
+	}
 
 	if inventory.IsFurnaceBlock(blockID) {
 		e.mu.Lock()
@@ -5483,6 +5546,7 @@ func (e *Engine) Tick() {
 		delete(e.buttonReleaseAt, pos)
 	}
 	e.tickRedstoneTargetsLocked()
+	e.tickRedstoneComparatorsLocked()
 	e.tickRedstoneRepeatersLocked()
 	e.tickRedstoneWiresLocked()
 	e.tickBigDripleafTiltsLocked()
@@ -5729,7 +5793,8 @@ func (e *Engine) Tick() {
 
 	// Tick active Furnaces
 	for key, f := range e.furnaces {
-		if key.Dimension != e.CurrentDimension {
+		// Legacy level metadata may be restored before the owning chunk.
+		if key.Dimension != e.CurrentDimension || e.World[key.Position.ToChunkPos()] == nil {
 			continue
 		}
 		if f != nil {
@@ -6346,6 +6411,19 @@ func (e *Engine) restoreFurnacesFromChunkLocked(dimension int, chunk *world.Chun
 			OutputSlot:        inventory.ItemStack{ItemID: saved.OutputID, Count: saved.OutputCount, Damage: saved.OutputDamage},
 			BurnTimeRemaining: saved.BurnTimeRemaining, MaxBurnTime: saved.MaxBurnTime,
 			CookTimeProgress: saved.CookTimeProgress, CookTimeTotal: saved.CookTimeTotal,
+		}
+	}
+	// Older worlds stored furnace progress in level metadata only. Persist
+	// it with the block before a clean unload can retire the runtime entry.
+	for key, furnace := range e.furnaces {
+		if furnace == nil || key.Dimension != dimension || key.Position.ToChunkPos() != chunk.Pos || restored[key] != nil {
+			continue
+		}
+		pos := key.Position
+		if inventory.IsFurnaceBlock(chunk.GetBlock(pos.X, pos.Y, pos.Z)) {
+			chunk.IsDirty = true
+			chunk.Revision++
+			break
 		}
 	}
 	for key, furnace := range restored {

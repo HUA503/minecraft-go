@@ -257,6 +257,7 @@ func (sm *SaveManager) LoadChunk(cp ChunkPos) (*Chunk, error) {
 	if chunk.Pos != cp {
 		return nil, fmt.Errorf("corrupt chunk at region slot %v: payload coordinates are %v", cp, chunk.Pos)
 	}
+	chunk.LoadedFromStorage = true
 	return chunk, nil
 }
 

@@ -60,6 +60,12 @@ type chunkStreamKey struct {
 	pos       world.ChunkPos
 }
 
+type chunkStreamFailureKey struct {
+	dimension int
+	pos       world.ChunkPos
+	unload    bool
+}
+
 type chunkStreamFailure struct {
 	generation uint64
 	retryAfter time.Time
@@ -182,7 +188,7 @@ type Client struct {
 	streamJobsMu             sync.Mutex
 	streamJobsPending        map[chunkStreamKey]chunkStreamJob
 	streamJobsRunning        map[chunkStreamKey]chunkStreamJob
-	streamJobsFailed         map[chunkStreamKey]chunkStreamFailure
+	streamJobsFailed         map[chunkStreamFailureKey]chunkStreamFailure
 	streamJobsPrunedAt       time.Time
 	streamJobsWake           chan struct{}
 	streamJobsIdle           chan struct{}
@@ -1827,6 +1833,28 @@ func (c *Client) chunkStreamPending(pos world.ChunkPos, dimension int, generatio
 	c.streamJobsMu.Lock()
 	defer c.streamJobsMu.Unlock()
 	now := time.Now()
+	c.pruneChunkStreamFailuresLocked(now, generation)
+	key := chunkStreamKey{dimension: dimension, pos: pos}
+	failureKey := chunkStreamFailureKey{dimension: dimension, pos: pos}
+	if failure, exists := c.streamJobsFailed[failureKey]; exists {
+		if failure.generation == generation && now.Before(failure.retryAfter) {
+			return true
+		}
+		delete(c.streamJobsFailed, failureKey)
+	}
+	if job, exists := c.streamJobsPending[key]; exists && job.generation == generation {
+		return true
+	}
+	job, exists := c.streamJobsRunning[key]
+	return exists && job.generation == generation
+}
+
+// pruneChunkStreamFailuresLocked bounds failure state and drops entries that
+// can no longer suppress work in the active streaming generation.
+func (c *Client) pruneChunkStreamFailuresLocked(now time.Time, generation uint64) {
+	if c.streamJobsFailed == nil {
+		return
+	}
 	if c.streamJobsPrunedAt.IsZero() || now.Sub(c.streamJobsPrunedAt) >= 10*time.Second {
 		for key, failure := range c.streamJobsFailed {
 			if failure.generation != generation || !now.Before(failure.retryAfter) {
@@ -1835,18 +1863,6 @@ func (c *Client) chunkStreamPending(pos world.ChunkPos, dimension int, generatio
 		}
 		c.streamJobsPrunedAt = now
 	}
-	key := chunkStreamKey{dimension: dimension, pos: pos}
-	if failure, exists := c.streamJobsFailed[key]; exists {
-		if failure.generation == generation && now.Before(failure.retryAfter) {
-			return true
-		}
-		delete(c.streamJobsFailed, key)
-	}
-	if job, exists := c.streamJobsPending[key]; exists && job.generation == generation {
-		return true
-	}
-	job, exists := c.streamJobsRunning[key]
-	return exists && job.generation == generation
 }
 
 func (c *Client) enqueueChunkStreamJobs(jobs []chunkStreamJob) {
@@ -1868,31 +1884,71 @@ func (c *Client) enqueueChunkStreamJobs(jobs []chunkStreamJob) {
 		}
 		go c.runChunkStreamWorker(c.chunkStreamLoop)
 	})
+	c.meshMu.RLock()
+	currentGeneration := c.meshGeneration
+	c.meshMu.RUnlock()
 	c.streamJobsMu.Lock()
 	if c.streamWorkerStopped {
 		c.streamJobsMu.Unlock()
 		return
 	}
+	now := time.Now()
+	c.pruneChunkStreamFailuresLocked(now, currentGeneration)
 	loadCount := 0
-	for _, pending := range c.streamJobsPending {
+	for key, pending := range c.streamJobsPending {
+		if pending.generation != currentGeneration || pending.engine == nil {
+			delete(c.streamJobsPending, key)
+			continue
+		}
 		if !pending.unload {
 			loadCount++
 		}
 	}
 	for _, job := range jobs {
+		// The generation changes on world/dimension invalidation. Stale work must
+		// not evict a newer request for the same column or block it in the queue.
+		if job.generation != currentGeneration || job.engine == nil {
+			continue
+		}
 		key := chunkStreamKey{dimension: job.dimension, pos: job.pos}
-		if existing, ok := c.streamJobsPending[key]; !ok && !job.unload {
+		failureKey := chunkStreamFailureKey{dimension: job.dimension, pos: job.pos, unload: job.unload}
+		if failure, exists := c.streamJobsFailed[failureKey]; exists {
+			if failure.generation == job.generation && now.Before(failure.retryAfter) {
+				continue
+			}
+		}
+		if pending, ok := c.streamJobsPending[key]; ok {
+			if pending.generation > job.generation {
+				continue
+			}
+			if pending.generation == job.generation && pending.unload == job.unload {
+				// Refresh priority for a repeated load request, while avoiding a
+				// second queued copy of the same operation.
+				if !job.unload && job.priority < pending.priority {
+					c.streamJobsPending[key] = job
+				}
+				continue
+			}
+			if pending.unload && !job.unload && loadCount >= 24 {
+				// Preserve the unload if the replacement load would exceed the
+				// queue bound.
+				continue
+			}
+			if !pending.unload {
+				loadCount--
+			}
+			delete(c.streamJobsPending, key)
+		}
+		if running, ok := c.streamJobsRunning[key]; ok && running.generation == job.generation && running.unload == job.unload {
+			// Do not repeatedly queue an operation already represented by the
+			// active batch. Reverse operations remain queueable and run afterward.
+			continue
+		}
+		if !job.unload {
 			if loadCount >= 24 {
 				continue
 			}
 			loadCount++
-		} else if ok && existing.unload && !job.unload {
-			if loadCount >= 24 {
-				continue
-			}
-			loadCount++
-		} else if ok && !existing.unload && job.unload {
-			loadCount--
 		}
 		c.streamJobsPending[key] = job
 	}
@@ -1979,9 +2035,7 @@ func (c *Client) runChunkStreamWorker(worker func()) {
 func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			if !job.unload {
-				c.suppressChunkStreamRetry(job)
-			}
+			c.suppressChunkStreamRetry(job)
 			stack := debug.Stack()
 			msg := fmt.Sprintf("CLIENT CHUNK STREAM PANIC at %v (dimension %d): %v\n\nStack:\n%s", job.pos, job.dimension, recovered, stack)
 			log.Print(msg)
@@ -1994,12 +2048,15 @@ func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 	}
 	if job.unload {
 		if job.engine.GetDimension() == job.dimension && c.chunkWithinCurrentRadius(job.pos, 2) {
+			c.clearChunkStreamFailure(job)
 			return
 		}
 		if err := job.engine.UnloadChunkInDimension(job.dimension, job.pos); err != nil {
 			log.Printf("[Client] Failed to save chunk %v while unloading; retaining it in memory: %v", job.pos, err)
+			c.suppressChunkStreamRetry(job)
 			return
 		}
+		c.clearChunkStreamFailure(job)
 		c.meshMu.Lock()
 		if c.meshGeneration == job.generation && job.engine.GetDimension() == job.dimension {
 			delete(c.loadedChunks, job.pos)
@@ -2051,9 +2108,7 @@ func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 		}
 		return
 	}
-	c.streamJobsMu.Lock()
-	delete(c.streamJobsFailed, chunkStreamKey{dimension: job.dimension, pos: job.pos})
-	c.streamJobsMu.Unlock()
+	c.clearChunkStreamFailure(job)
 	c.meshMu.Lock()
 	if c.meshGeneration == job.generation && job.engine.GetDimension() == job.dimension {
 		if c.loadedChunks == nil {
@@ -2068,11 +2123,20 @@ func (c *Client) processChunkStreamJob(job chunkStreamJob) {
 func (c *Client) suppressChunkStreamRetry(job chunkStreamJob) {
 	c.streamJobsMu.Lock()
 	if c.streamJobsFailed == nil {
-		c.streamJobsFailed = make(map[chunkStreamKey]chunkStreamFailure)
+		c.streamJobsFailed = make(map[chunkStreamFailureKey]chunkStreamFailure)
 	}
-	c.streamJobsFailed[chunkStreamKey{dimension: job.dimension, pos: job.pos}] = chunkStreamFailure{
+	c.streamJobsFailed[chunkStreamFailureKey{dimension: job.dimension, pos: job.pos, unload: job.unload}] = chunkStreamFailure{
 		generation: job.generation,
 		retryAfter: time.Now().Add(30 * time.Second),
+	}
+	c.streamJobsMu.Unlock()
+}
+
+func (c *Client) clearChunkStreamFailure(job chunkStreamJob) {
+	c.streamJobsMu.Lock()
+	key := chunkStreamFailureKey{dimension: job.dimension, pos: job.pos, unload: job.unload}
+	if failure, exists := c.streamJobsFailed[key]; exists && failure.generation == job.generation {
+		delete(c.streamJobsFailed, key)
 	}
 	c.streamJobsMu.Unlock()
 }
@@ -4413,7 +4477,7 @@ func (c *Client) PlaceBlockInFront() bool {
 		}
 	}
 	if inventory.IsPressurePlateItem(selected.ItemID) {
-		if res.FaceY != -1 {
+		if res.FaceY != 1 {
 			return false
 		}
 		placedBlockID, _ = inventory.PressurePlatePlacementState(selected.ItemID)
@@ -4425,10 +4489,16 @@ func (c *Client) PlaceBlockInFront() bool {
 		placedBlockID = inventory.LeverPlacementState(res.FaceX, res.FaceY, res.FaceZ, c.camera.Yaw)
 	}
 	if selected.ItemID == inventory.ItemRepeater {
-		if res.FaceY != -1 {
+		if res.FaceY != 1 {
 			return false
 		}
 		placedBlockID = inventory.RepeaterPlacementState(c.camera.Yaw)
+	}
+	if selected.ItemID == inventory.ItemComparator {
+		if res.FaceY != 1 {
+			return false
+		}
+		placedBlockID = inventory.ComparatorPlacementState(c.camera.Yaw)
 	}
 	if inventory.IsWoodSignItem(selected.ItemID) || inventory.IsWoodHangingSignItem(selected.ItemID) {
 		signPos := world.BlockPos{X: res.BlockX + res.FaceX, Y: res.BlockY + res.FaceY, Z: res.BlockZ + res.FaceZ}
@@ -4864,6 +4934,18 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		targetState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if inventory.IsComparatorBlock(targetState) {
+			if c.engine.CycleComparatorMode(c.targetedPos) {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+				}
+				sound.PlayHardwareFeedback("minecraft:block.comparator.click")
+				c.placeCooldown = 0.3
+			}
+			return
+		}
 		if inventory.IsRepeaterBlock(targetState) {
 			if c.engine.CycleRepeaterDelay(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)

@@ -406,6 +406,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addIceCrystalMesh(mesh, originX+x, originY+y, originZ+z, blockID, facing)
 					continue
 				}
+				if boxes, ok := inventory.ComparatorModelBoxes(blockID); ok {
+					addComparatorBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
+					continue
+				}
 				if boxes, ok := blockCollisionBoxes(blockID); ok && !isOpaque(blockID) {
 					addPartialBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
@@ -987,6 +991,32 @@ func addCakeBlockMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int
 			}
 			vertex.BlockID = inventory.BlockTextureForState(state)
 		}
+	}
+}
+
+func addComparatorBlockMesh(mesh *Mesh, x, y, z, state int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
+	base := len(mesh.Vertices)
+	addBlockBoxesMesh(mesh, x, y, z, inventory.BlockTextureForState(state), boxes, getBlock, isOpaque)
+
+	facing, _, _, _, ok := inventory.ComparatorStateProperties(state)
+	if !ok && state == inventory.ItemComparator {
+		facing, ok = 0, true
+	}
+	if !ok || facing == 0 {
+		return
+	}
+	for index := base; index < len(mesh.Vertices); index++ {
+		vertex := &mesh.Vertices[index]
+		if vertex.FaceIndex != 2 {
+			continue
+		}
+		// Map the rotated top back to the original texture coordinates.
+		// Side faces keep their vertical texture direction.
+		u, v := vertex.U, vertex.V
+		for turn := 0; turn < facing; turn++ {
+			u, v = v, 1-u
+		}
+		vertex.U, vertex.V = u, v
 	}
 }
 

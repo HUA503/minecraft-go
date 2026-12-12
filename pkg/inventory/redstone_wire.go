@@ -3,6 +3,9 @@ package inventory
 import "strconv"
 
 const (
+	// The creative item shares its legacy ID with the lit state.
+	RedstoneLampOff            int32 = 123
+	ItemRedstoneLamp           int32 = 124
 	ItemRedstoneDust           int32 = 331
 	RedstoneWireStateBase      int32 = 70_000
 	RedstoneWireTextureOff     int32 = 71_500
