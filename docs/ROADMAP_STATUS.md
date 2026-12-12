@@ -6,7 +6,9 @@ It is not a claim of vanilla parity.
 ## Infested stone catalog increment (2026-12-12)
 
 - Added all seven Java infested stone variants to the Functional creative tab: stone, cobblestone, stone bricks, mossy/cracked/chiseled stone bricks, and deepslate. They use their vanilla host block textures, place and save under their canonical Java block names, and suppress block drops. Catalog size is 1,423; the 1,565-reference creative audit has 83 unmapped references (67 direct names and 16 dynamic family selectors), down from 90.
-- Silverfish release behavior, correct instant mining and tool damage, and exact loot behavior remain unimplemented because the simulation has no silverfish entity. Current tests cover item identity, creative search, block-state NBT, no-drop behavior, bundled textures, and cube meshes. No game window was opened.
+- Added a Silverfish mob type with Java entity identity and chunk persistence, the official bundled texture, a small segmented client model, hostile pursuit/melee behavior, 8 health, 5 experience, trident targeting height, and silverfish spawn-egg use. Breaking an infested block in survival/adventure releases one silverfish; creative and peaceful mode suppress release, and the block itself never drops. Headless tests cover block break paths, creative/peaceful behavior, AI damage, entity NBT, spawn-egg mapping, and catalog identity.
+- Still incomplete: exact silverfish anatomy/UVs and movement, infested-block instant mining and tool wear, Silk Touch behavior, silverfish-to-infested-block call-for-help/aggravation, sounds/particles, and Java runtime comparison. The release path currently approximates the difficulty and spawn behavior. No game window was opened. The reported client crash remains unconfirmed and is not fixed by this batch.
+- Full `go test ./...`, `go build ./...`, `go vet ./...`, and `git diff --check` passed without opening the game window.
 
 ## Wood-sign increment (2026-12-12)
 

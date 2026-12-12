@@ -3808,7 +3808,7 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobTurtle {
+	if mobType < sim.MobZombie || mobType > sim.MobSilverfish {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -5099,6 +5099,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobBat, true
 	case "turtle":
 		return sim.MobTurtle, true
+	case "silverfish":
+		return sim.MobSilverfish, true
 	default:
 		return 0, false
 	}
@@ -5847,6 +5849,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/enderman/enderman.png")
 	case sim.MobSpider:
 		mobTex, _ = render.GetOfficialImage("entity/spider/spider.png")
+	case sim.MobSilverfish:
+		mobTex, _ = render.GetOfficialImage("entity/silverfish/silverfish.png")
 	case sim.MobRabbit:
 		mobTex, _ = render.GetOfficialImage(rabbitTexturePath(m.RabbitVariant))
 	case sim.MobBat:
@@ -6152,6 +6156,29 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			c.renderTextured3DBox(pos.X+rx, pos.Y+0.28, pos.Z+rz, 0.20, 0.04, 0.04, yaw-sideYaw, -legSwing, mobTex, legUV, fbSpider, tint)
 		}
 
+	case sim.MobSilverfish:
+		segmentUV := makeUniformFaceUV(64, 32, 0, 0, 8, 8)
+		segmentColors := [6]uint32{0xFF8A8A84, 0xFF696963, 0xFF9A9A92, 0xFF85857D, 0xFF85857D, 0xFF85857D}
+		for index, offset := range []float64{-0.13, 0, 0.13} {
+			forward := 0.10 - offset
+			x := pos.X + forward*sinY
+			z := pos.Z + forward*cosY
+			size := 0.08
+			if index == 0 {
+				size = 0.10
+			}
+			c.renderTextured3DBox(x, pos.Y+0.15, z, size, 0.08, 0.08, yaw, pitch, mobTex, segmentUV, segmentColors, tint)
+		}
+		legSwing := math.Sin(float64(m.WalkDistance)*2.8) * 5
+		for i := 0; i < 3; i++ {
+			forward := (float64(i) - 1) * 0.09
+			for side := -1.0; side <= 1.0; side += 2 {
+				x := pos.X + forward*sinY + side*0.08*cosY
+				z := pos.Z + forward*cosY - side*0.08*sinY
+				c.renderTextured3DBox(x, pos.Y+0.09, z, 0.07, 0.025, 0.025, yaw+side*legSwing, 0, mobTex, segmentUV, segmentColors, tint)
+			}
+		}
+
 	case sim.MobRabbit:
 		fur := [6]uint32{0xFF9A6540, 0xFF805132, 0xFF9A6540, 0xFF9A6540, 0xFF9A6540, 0xFF9A6540}
 		headUV := makeUniformFaceUV(64, 32, 0, 0, 16, 12)
@@ -6239,6 +6266,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			headH = 0.75
 		} else if m.Type == sim.MobTurtle {
 			headH = 0.55
+		} else if m.Type == sim.MobSilverfish {
+			headH = 0.4
 		}
 		sp, ok := c.camera.ProjectToScreen(pos.X, pos.Y+headH, pos.Z, c.framebuf.Width, c.framebuf.Height)
 		if ok && sp.Depth > 0.2 {

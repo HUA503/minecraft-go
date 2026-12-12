@@ -38,6 +38,7 @@ const (
 	MobRabbit
 	MobBat
 	MobTurtle
+	MobSilverfish
 )
 
 func (m MobType) String() string {
@@ -66,6 +67,8 @@ func (m MobType) String() string {
 		return "Bat"
 	case MobTurtle:
 		return "Turtle"
+	case MobSilverfish:
+		return "Silverfish"
 	default:
 		return "Unknown"
 	}
@@ -140,6 +143,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 6.0
 	} else if mobType == MobTurtle {
 		maxHP = 30.0
+	} else if mobType == MobSilverfish {
+		maxHP = 8.0
 	}
 	variant := RabbitBrown
 	if mobType == MobRabbit {
@@ -282,7 +287,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
 			continue
 		}
-		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider) {
+		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobSilverfish) {
 			continue
 		}
 		dx := p.Position.X - m.Position.X
@@ -307,6 +312,8 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSpider:
 		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
+	case MobSilverfish:
+		m.tickSilverfishAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
 	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
@@ -392,10 +399,36 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 		return 0.6, 0.4
 	case MobSpider:
 		return 0.7, 0.9
+	case MobSilverfish:
+		return 0.2, 0.3
 	case MobEnderman:
 		return 0.3, 2.9
 	default:
 		return 0.3, 1.8
+	}
+}
+
+func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
+	if player == nil || dist > 16 {
+		m.IsMoving = false
+		return
+	}
+	dx, dz := player.Position.X-m.Position.X, player.Position.Z-m.Position.Z
+	dirX, dirZ := horizontalDirection(dx, dz)
+	m.Yaw = float32(math.Atan2(-dx, dz) * 180 / math.Pi)
+	const speed = 0.18
+	m.Velocity.X, m.Velocity.Z = dirX*speed, dirZ*speed
+	m.WalkDistance += speed
+	m.IsMoving = true
+	aheadX := int32(math.Floor(m.Position.X + dirX*0.45))
+	footY := int32(math.Floor(m.Position.Y + 0.05))
+	aheadZ := int32(math.Floor(m.Position.Z + dirZ*0.45))
+	if IsSolidBlock(getBlock(aheadX, footY, aheadZ)) && !IsSolidBlock(getBlock(aheadX, footY+1, aheadZ)) && m.Velocity.Y <= 0 {
+		m.Velocity.Y = 0.32
+	}
+	if dist <= 1.0 && m.AttackCooldown <= 0 && hasLineOfSight(getBlock, m.Position.Add(Vec3{Y: 0.2}), player.Position.Add(Vec3{Y: 0.8})) {
+		engine.DamagePlayerFrom(player.ID, 1, "silverfish", m.Position)
+		m.AttackCooldown = 20
 	}
 }
 
@@ -935,6 +968,8 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 			{ItemID: 287, Count: 2}, // String
 			{ItemID: 375, Count: 1}, // Spider Eye
 		}
+	case MobSilverfish:
+		return nil
 	case MobCow:
 		return []inventory.ItemStack{
 			{ItemID: 363, Count: 2}, // Raw Beef

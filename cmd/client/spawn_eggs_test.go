@@ -27,6 +27,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"rabbit", sim.MobRabbit},
 		{"bat", sim.MobBat},
 		{"turtle", sim.MobTurtle},
+		{"silverfish", sim.MobSilverfish},
 	}
 	for _, tc := range cases {
 		got, ok := spawnEggMobType(tc.name)

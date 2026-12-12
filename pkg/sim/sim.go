@@ -565,7 +565,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobTurtle
+	return mobType >= MobZombie && mobType <= MobSilverfish
 }
 
 func validMobState(mob *MobEntity) bool {
@@ -1968,6 +1968,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
 	}
+	e.releaseSilverfishFromInfestedBlock(playerID, pos, origBlock)
 	for _, drop := range e.removeUnsupportedSigns(pos) {
 		e.mu.Lock()
 		e.spawnItemDropLocked(drop.itemID, 1, Vec3{X: float64(drop.position.X) + 0.5, Y: float64(drop.position.Y) + 0.5, Z: float64(drop.position.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -2365,6 +2366,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0
 	}
+	e.releaseSilverfishFromInfestedBlock(playerID, pos, origBlock)
 	for _, drop := range e.removeUnsupportedSigns(pos) {
 		e.mu.Lock()
 		e.giveItemOrDropLocked(playerID, drop.itemID, 1, drop.position)
@@ -6385,7 +6387,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			continue
 		}
 		switch m.Type {
-		case MobZombie, MobSkeleton, MobCreeper, MobSpider, MobEnderman:
+		case MobZombie, MobSkeleton, MobCreeper, MobSpider, MobEnderman, MobSilverfish:
 			hostileCount++
 		case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 			passiveCount++

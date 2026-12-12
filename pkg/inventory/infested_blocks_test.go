@@ -23,6 +23,9 @@ func TestInfestedBlocksHaveCreativeIdentityHostTexturesAndNoDrops(t *testing.T) 
 		if !IsPlaceableBlock(definition.RuntimeID) {
 			t.Errorf("%s is not placeable", expected.name)
 		}
+		if !IsInfestedBlock(definition.RuntimeID) {
+			t.Errorf("%s was not recognized as an infested block", expected.name)
+		}
 		if got, ok := ItemRegistryName(definition.RuntimeID); !ok || got != expected.name {
 			t.Errorf("runtime ID %d registry name=(%q,%v), want %q", definition.RuntimeID, got, ok, expected.name)
 		}
@@ -39,7 +42,7 @@ func TestInfestedBlocksHaveCreativeIdentityHostTexturesAndNoDrops(t *testing.T) 
 			t.Errorf("%s block state NBT round trip=(%q,%v,%d,%v), properties=%v", expected.name, registryName, encoded, state, decoded, properties)
 		}
 		if min, max := BlockDropCountRange(definition.RuntimeID); min != 0 || max != 0 {
-			t.Errorf("%s drop range=(%d,%d), want no drops before silverfish behavior exists", expected.name, min, max)
+			t.Errorf("%s drop range=(%d,%d), want no block item drops", expected.name, min, max)
 		}
 	}
 }

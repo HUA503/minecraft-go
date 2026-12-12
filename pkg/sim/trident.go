@@ -161,6 +161,8 @@ func mobProjectileHeight(mobType MobType) float64 {
 		return 2.9
 	case MobSpider:
 		return 0.9
+	case MobSilverfish:
+		return 0.3
 	case MobChicken:
 		return 0.7
 	case MobRabbit:

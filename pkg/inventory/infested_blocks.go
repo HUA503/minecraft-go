@@ -1,8 +1,9 @@
 package inventory
 
-// Infested blocks are listed as separate Functional creative entries and use
-// the matching vanilla host-block texture. The silverfish release behavior is
-// tracked separately because the simulation does not yet implement silverfish.
+import "strings"
+
+// Infested blocks are separate Functional creative entries that use the
+// matching vanilla host-block texture.
 func infestedBlockDefinitions() []ExtendedBlockDefinition {
 	blocks := []struct {
 		name, texture, display string
@@ -28,4 +29,10 @@ func infestedBlockDefinitions() []ExtendedBlockDefinition {
 		extendedBlockDisplayNames[name] = block.display
 	}
 	return definitions
+}
+
+// IsInfestedBlock reports whether runtimeID represents a silverfish host block.
+func IsInfestedBlock(runtimeID int32) bool {
+	definition, ok := ExtendedBlockByID(runtimeID)
+	return ok && strings.HasPrefix(definition.Name, "minecraft:infested_")
 }
