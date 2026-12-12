@@ -74,6 +74,7 @@ const (
 	ItemHoneyBlock            int32 = 16512
 	ItemBuddingAmethyst       int32 = 16540
 	ItemSuspiciousSand        int32 = 16545
+	ItemSuspiciousGravel      int32 = 16546
 	ItemSoulTorch             int32 = 16513
 	ItemCopperTorch           int32 = 16514
 	ItemLantern               int32 = 16517
@@ -373,6 +374,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeFunctional, Hardness: 0.25, HarvestTool: ToolShovel, DropRuntimeID: 12,
 	})
 	extendedBlockDisplayNames["minecraft:suspicious_sand"] = "可疑的沙子"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemSuspiciousGravel, Name: "minecraft:suspicious_gravel",
+		TextureTop: "suspicious_gravel_0", TextureBottom: "gravel", TextureSide: "suspicious_gravel_0", TextureItem: "suspicious_gravel_0",
+		Category: CreativeFunctional, Hardness: 0.25, HarvestTool: ToolShovel, DropRuntimeID: 13,
+	})
+	extendedBlockDisplayNames["minecraft:suspicious_gravel"] = "可疑的沙砾"
 	definitions = append(definitions, woodSlabBlockDefinitions()...)
 	definitions = append(definitions, colorSlabBlockDefinitions()...)
 	definitions = append(definitions, colorStairBlockDefinitions()...)

@@ -3,6 +3,11 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Suspicious gravel catalog increment (2026-12-12)
+
+- Added `minecraft:suspicious_gravel` to the Functional creative catalog with the bundled vanilla suspicious-gravel texture, canonical block-state NBT name, shovel mining properties, and gravel drops. The catalog now contains 1,424 entries; the reference audit has 82 unmapped entries (66 direct names plus 16 family selectors), down from 83.
+- Headless inventory, rendering-asset, placement, harvest and NBT round-trip regressions pass. This matches the existing suspicious-sand behavior boundary; archaeology brushing, loot-table outcomes, particles and sound remain unimplemented. GUI was not opened.
+
 ## Infested stone catalog increment (2026-12-12)
 
 - Added all seven Java infested stone variants to the Functional creative tab: stone, cobblestone, stone bricks, mossy/cracked/chiseled stone bricks, and deepslate. They use their vanilla host block textures, place and save under their canonical Java block names, suppress block drops, and use their distinct vanilla hardness values (0.75 stone/bricks, 1 cobblestone, 1.5 deepslate). Catalog size is 1,423; the 1,565-reference creative audit has 83 unmapped references (67 direct names and 16 dynamic family selectors), down from 90.
