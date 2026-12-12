@@ -313,7 +313,9 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 	case MobSpider:
 		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSilverfish:
-		m.tickSilverfishAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
+		if m.tickSilverfishAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock) {
+			return
+		}
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
 	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
@@ -408,10 +410,19 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 	}
 }
 
-func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
+func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) bool {
 	if player == nil || dist > 16 {
 		m.IsMoving = false
-		return
+		if player == nil && engine.MobGriefing && m.HurtTime == 0 {
+			m.WanderTicks--
+			if m.WanderTicks <= 0 {
+				m.WanderTicks = 20 + int(m.ID%40)
+				if engine.hideSilverfishInHostBlockDuringTick(m, getBlock) {
+					return true
+				}
+			}
+		}
+		return false
 	}
 	dx, dz := player.Position.X-m.Position.X, player.Position.Z-m.Position.Z
 	dirX, dirZ := horizontalDirection(dx, dz)
@@ -430,6 +441,7 @@ func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist 
 		engine.DamagePlayerFrom(player.ID, 1, "silverfish", m.Position)
 		m.AttackCooldown = 20
 	}
+	return false
 }
 
 // hasLineOfSight tests if an unobstructed direct ray exists between two 3D points.

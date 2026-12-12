@@ -89,6 +89,27 @@ func TestSilverfishCallsNearbyInfestedBlocksForHelp(t *testing.T) {
 	}
 }
 
+func TestMobGriefingDisablesSilverfishCallForHelp(t *testing.T) {
+	engine := NewEngine()
+	engine.MobGriefing = false
+	silverfish := engine.SpawnMob(MobSilverfish, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	infested, ok := inventory.ExtendedBlockByName("minecraft:infested_stone")
+	if !ok {
+		t.Fatal("infested stone definition is missing")
+	}
+	pos := world.BlockPos{X: 9, Y: 65, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, infested.RuntimeID)
+	if _, killed := engine.DamageMob(silverfish.ID, 1); killed {
+		t.Fatal("silverfish died from a one-point hit")
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != infested.RuntimeID {
+		t.Fatalf("infested block changed with mobGriefing disabled: %d", got)
+	}
+	if mobs := engine.GetMobs(); len(mobs) != 1 {
+		t.Fatalf("mobGriefing disabled call for help left %d mobs", len(mobs))
+	}
+}
+
 func TestSilverfishKilledInOneHitDoesNotCallForHelp(t *testing.T) {
 	engine := NewEngine()
 	silverfish := engine.SpawnMob(MobSilverfish, Vec3{X: 8.5, Y: 65, Z: 8.5})
@@ -106,6 +127,42 @@ func TestSilverfishKilledInOneHitDoesNotCallForHelp(t *testing.T) {
 	}
 	if mobs := engine.GetMobs(); len(mobs) != 0 {
 		t.Fatalf("one-hit kill released extra mobs: %+v", mobs)
+	}
+}
+
+func TestIdleSilverfishInfestsAdjacentHostOnlyWhenMobGriefingEnabled(t *testing.T) {
+	for _, mobGriefing := range []bool{true, false} {
+		name := "enabled"
+		if !mobGriefing {
+			name = "disabled"
+		}
+		t.Run(name, func(t *testing.T) {
+			engine := NewEngine()
+			engine.MobGriefing = mobGriefing
+			engine.SetBlock(8, 64, 8, inventory.ItemStone)
+			mob := engine.SpawnMob(MobSilverfish, Vec3{X: 8.5, Y: 65, Z: 8.5})
+			mob.WanderTicks = 1
+			engine.Tick()
+			infested, ok := inventory.ExtendedBlockByName("minecraft:infested_stone")
+			if !ok {
+				t.Fatal("infested stone definition is missing")
+			}
+			if mobGriefing {
+				if got := engine.GetBlock(8, 64, 8); got != infested.RuntimeID {
+					t.Fatalf("host block after idle silverfish = %d, want infested stone %d", got, infested.RuntimeID)
+				}
+				if len(engine.GetMobs()) != 0 {
+					t.Fatal("silverfish remained after hiding inside a block")
+				}
+			} else {
+				if got := engine.GetBlock(8, 64, 8); got != inventory.ItemStone {
+					t.Fatalf("host block changed with mobGriefing disabled: %d", got)
+				}
+				if len(engine.GetMobs()) != 1 {
+					t.Fatal("silverfish disappeared while mobGriefing was disabled")
+				}
+			}
+		})
 	}
 }
 

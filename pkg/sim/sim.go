@@ -232,6 +232,7 @@ type Engine struct {
 	composterReadyAt      map[composterRuntimeKey]int64
 	IsPaused              bool
 	Difficulty            int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
+	MobGriefing           bool
 }
 
 var ErrSimulationTickPanicked = errors.New("simulation tick panicked; refusing to save the in-memory world")
@@ -278,6 +279,7 @@ func NewEngine() *Engine {
 		WorldTime:             6000, // Canonical Minecraft noon daylight
 		randomTickState:       uint64(time.Now().UnixNano()) | 1,
 		Difficulty:            2, // Default: Normal difficulty
+		MobGriefing:           true,
 		Events:                make(chan WorldEvent, 1024),
 		stopChan:              make(chan struct{}),
 		tickDone:              make(chan struct{}),

@@ -27,7 +27,7 @@ func (e *Engine) releaseSilverfishFromInfestedBlock(playerID int32, pos world.Bl
 // silverfishCallForHelpLocked wakes loaded infested blocks near a silverfish
 // after it is hit. The public combat entry points hold mobMu and Engine.mu.
 func (e *Engine) silverfishCallForHelpLocked(mob *MobEntity) {
-	if mob == nil || mob.Type != MobSilverfish || mob.Dimension != e.CurrentDimension || mob.Health <= 0 || e.Difficulty == 0 {
+	if mob == nil || mob.Type != MobSilverfish || mob.Dimension != e.CurrentDimension || mob.Health <= 0 || e.Difficulty == 0 || !e.MobGriefing {
 		return
 	}
 	center := mobBlockPos(mob.Position)
@@ -47,4 +47,37 @@ func (e *Engine) silverfishCallForHelpLocked(mob *MobEntity) {
 			}
 		}
 	}
+}
+
+// hideSilverfishInHostBlockDuringTick replaces an adjacent compatible block
+// with its infested variant and removes the entity. TickMob holds mobMu but
+// calls AI outside Engine.mu, so this helper acquires Engine.mu itself.
+func (e *Engine) hideSilverfishInHostBlockDuringTick(mob *MobEntity, getBlock func(int32, int32, int32) int32) bool {
+	if mob == nil || getBlock == nil || mob.Type != MobSilverfish || !e.MobGriefing || mob.Dimension != e.CurrentDimension {
+		return false
+	}
+	center := mobBlockPos(mob.Position)
+	for _, offset := range [][3]int32{{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {1, 0, 0}, {0, 0, 1}, {-1, 0, 0}} {
+		x, y, z := center.X+offset[0], center.Y+offset[1], center.Z+offset[2]
+		host := getBlock(x, y, z)
+		infested, ok := inventory.InfestedVariantForHostBlock(host)
+		if !ok {
+			continue
+		}
+		e.mu.Lock()
+		if e.Mobs[mob.ID] != mob || !mob.IsAlive || !e.MobGriefing || mob.Dimension != e.CurrentDimension {
+			e.mu.Unlock()
+			return false
+		}
+		if e.getBlockLocked(x, y, z) != host {
+			e.mu.Unlock()
+			continue
+		}
+		e.setBlockLocked(x, y, z, infested)
+		delete(e.Mobs, mob.ID)
+		e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
+		e.mu.Unlock()
+		return true
+	}
+	return false
 }

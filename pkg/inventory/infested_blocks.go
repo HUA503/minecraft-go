@@ -57,3 +57,18 @@ func InfestedHostBlock(runtimeID int32) (int32, bool) {
 	}
 	return hostID, true
 }
+
+// InfestedVariantForHostBlock returns the matching infested block variant for
+// a host block state, if that host type can contain a silverfish.
+func InfestedVariantForHostBlock(runtimeID int32) (int32, bool) {
+	hostItem := BlockItemForState(runtimeID)
+	hostName, ok := ItemRegistryName(hostItem)
+	if !ok || !strings.HasPrefix(hostName, "minecraft:") {
+		return 0, false
+	}
+	infested, ok := ExtendedBlockByName("minecraft:infested_" + strings.TrimPrefix(hostName, "minecraft:"))
+	if !ok {
+		return 0, false
+	}
+	return infested.RuntimeID, true
+}

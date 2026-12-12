@@ -28,6 +28,8 @@ func TestInfestedBlocksHaveCreativeIdentityHostTexturesAndNoDrops(t *testing.T) 
 		}
 		if host, ok := InfestedHostBlock(definition.RuntimeID); !ok || host == definition.RuntimeID {
 			t.Errorf("%s host block=(%d,%v), want a normal host block", expected.name, host, ok)
+		} else if got, ok := InfestedVariantForHostBlock(host); !ok || got != definition.RuntimeID {
+			t.Errorf("%s host %d maps back to (%d,%v), want infested block %d", expected.name, host, got, ok, definition.RuntimeID)
 		}
 		if got, ok := ItemRegistryName(definition.RuntimeID); !ok || got != expected.name {
 			t.Errorf("runtime ID %d registry name=(%q,%v), want %q", definition.RuntimeID, got, ok, expected.name)
