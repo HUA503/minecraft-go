@@ -640,6 +640,7 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 	mob.Health -= damage
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
+	e.silverfishCallForHelpLocked(mob)
 	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 	if mob.Health <= 0 {
 		mob.Health = 0
@@ -805,6 +806,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 	closestMob.Health -= damage
 	closestMob.HurtTime = 10
 	closestMob.LastHurtTime = time.Now()
+	e.silverfishCallForHelpLocked(closestMob)
 	e.markMobChunkDirtyLocked(closestMob.Dimension, closestMob.Position)
 	knockback := look.Scale(0.25)
 	knockback.Y = 0.12
@@ -936,6 +938,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 		mob.Health -= damage
 		mob.HurtTime = 10
 		mob.LastHurtTime = time.Now()
+		e.silverfishCallForHelpLocked(mob)
 		e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 		if knockbackStrength > 0 {
 			knockback := look.Scale(knockbackStrength)

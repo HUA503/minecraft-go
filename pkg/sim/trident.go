@@ -118,6 +118,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 				hitMob.Health -= 8
 				hitMob.HurtTime = 10
 				hitMob.LastHurtTime = time.Now()
+				e.silverfishCallForHelpLocked(hitMob)
 				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
 				hitMob.Velocity = hitMob.Velocity.Add(look.Scale(0.3)).Add(Vec3{Y: 0.1})
 				if hitMob.Health <= 0 {

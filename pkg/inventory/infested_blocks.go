@@ -36,3 +36,24 @@ func IsInfestedBlock(runtimeID int32) bool {
 	definition, ok := ExtendedBlockByID(runtimeID)
 	return ok && strings.HasPrefix(definition.Name, "minecraft:infested_")
 }
+
+// InfestedHostBlock returns the normal host block that replaces an infested
+// block when nearby silverfish call for help.
+func InfestedHostBlock(runtimeID int32) (int32, bool) {
+	definition, ok := ExtendedBlockByID(runtimeID)
+	if !ok || !strings.HasPrefix(definition.Name, "minecraft:infested_") {
+		return 0, false
+	}
+	hostName := strings.TrimPrefix(definition.Name, "minecraft:infested_")
+	switch hostName {
+	case "stone":
+		return ItemStone, true
+	case "cobblestone":
+		return ItemCobblestone, true
+	}
+	hostID, ok := ItemIDByRegistryName("minecraft:" + hostName)
+	if !ok {
+		return 0, false
+	}
+	return hostID, true
+}

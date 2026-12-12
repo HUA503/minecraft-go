@@ -57,6 +57,38 @@ func TestInfestedBlockDoesNotReleaseSilverfishOnPeaceful(t *testing.T) {
 	}
 }
 
+func TestSilverfishCallsNearbyInfestedBlocksForHelp(t *testing.T) {
+	engine := NewEngine()
+	silverfish := engine.SpawnMob(MobSilverfish, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	stone, ok := inventory.ExtendedBlockByName("minecraft:infested_stone")
+	if !ok {
+		t.Fatal("infested stone definition is missing")
+	}
+	deepslate, ok := inventory.ExtendedBlockByName("minecraft:infested_deepslate")
+	if !ok {
+		t.Fatal("infested deepslate definition is missing")
+	}
+	engine.SetBlock(10, 65, 8, stone.RuntimeID)
+	engine.SetBlock(8, 68, 8, deepslate.RuntimeID)
+	if _, killed := engine.DamageMob(silverfish.ID, 1); killed {
+		t.Fatal("silverfish died from a one-point hit")
+	}
+	if got := engine.GetBlock(10, 65, 8); got != inventory.ItemStone {
+		t.Fatalf("infested stone host after call for help = %d, want stone (%d)", got, inventory.ItemStone)
+	}
+	deepslateHostID, ok := inventory.ItemIDByRegistryName("minecraft:deepslate")
+	if !ok {
+		t.Fatal("deepslate host definition is missing")
+	}
+	if got := engine.GetBlock(8, 68, 8); got != deepslateHostID {
+		t.Fatalf("infested deepslate host after call for help = %d, want deepslate (%d)", got, deepslateHostID)
+	}
+	mobs := engine.GetMobs()
+	if len(mobs) != 3 {
+		t.Fatalf("silverfish call for help left %d mobs, want original and two released: %+v", len(mobs), mobs)
+	}
+}
+
 func TestSilverfishMobIdentityAndHostileAI(t *testing.T) {
 	engine := NewEngine()
 	engine.WorldTime = 13000
