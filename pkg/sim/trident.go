@@ -139,6 +139,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 		}
 		if blockHit.Hit {
 			projectile.Position = blockHit.HitPos
+			e.hitTargetBlockLocked(blockHit, 20)
 			if projectile.Recoverable {
 				e.spawnItemDropStackLocked(projectile.Stack, projectile.Position, Vec3{}, 0.25)
 			}

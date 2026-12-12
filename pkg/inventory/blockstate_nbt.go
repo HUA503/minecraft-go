@@ -12,6 +12,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if props, ok := TargetBlockStateNBT(state); ok {
+		return "minecraft:target", props, true
+	}
 	if props, ok := RepeaterStateNBT(state); ok {
 		return "minecraft:repeater", props, true
 	}
@@ -345,6 +348,13 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:target" {
+		power, err := strconv.Atoi(props["power"])
+		if err != nil || power < 0 || power > 15 || !onlyBlockStateProperties(props, "power") {
+			return 0, false
+		}
+		return TargetBlockState(power), true
+	}
 	if name == "minecraft:repeater" {
 		facing, facingOK := parseHorizontalFacing(props["facing"])
 		delay, delayErr := strconv.Atoi(props["delay"])

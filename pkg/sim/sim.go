@@ -227,6 +227,8 @@ type Engine struct {
 	redstoneWires         [3]map[world.BlockPos]struct{}
 	redstoneRepeaters     [3]map[world.BlockPos]struct{}
 	redstoneRepeaterTicks map[redstoneRepeaterKey]redstoneRepeaterPending
+	redstoneTargets       [3]map[world.BlockPos]struct{}
+	redstoneTargetTicks   map[redstoneRepeaterKey]int64
 	bigDripleafTiltAt     map[bigDripleafRuntimeKey]int64
 	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
@@ -294,6 +296,7 @@ func NewEngine() *Engine {
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
 		redstoneRepeaterTicks: make(map[redstoneRepeaterKey]redstoneRepeaterPending),
+		redstoneTargetTicks:   make(map[redstoneRepeaterKey]int64),
 		bigDripleafTiltAt:     make(map[bigDripleafRuntimeKey]int64),
 		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
@@ -305,6 +308,7 @@ func NewEngine() *Engine {
 	for dimension := range eng.redstoneWires {
 		eng.redstoneWires[dimension] = make(map[world.BlockPos]struct{})
 		eng.redstoneRepeaters[dimension] = make(map[world.BlockPos]struct{})
+		eng.redstoneTargets[dimension] = make(map[world.BlockPos]struct{})
 	}
 	for dim := range eng.concretePowderTicks {
 		eng.concretePowderTicks[dim] = make(map[world.BlockPos]struct{})
@@ -1669,8 +1673,12 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	pos := world.BlockPos{X: x, Y: y, Z: z}
 	e.indexRedstoneWireStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexRedstoneRepeaterStateLocked(e.CurrentDimension, pos, oldState, state)
+	e.indexRedstoneTargetStateLocked(e.CurrentDimension, pos, oldState, state)
 	if inventory.IsRepeaterBlock(oldState) || inventory.IsRepeaterBlock(state) {
 		e.refreshRedstoneLampsAroundRepeaterLocked(pos)
+	}
+	if inventory.IsTargetBlock(oldState) || inventory.IsTargetBlock(state) {
+		e.refreshRedstoneLampsAroundTargetLocked(pos)
 	}
 	if inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) {
 		e.refreshRedstoneLampsAroundWireLocked(pos)
@@ -5474,6 +5482,7 @@ func (e *Engine) Tick() {
 		}
 		delete(e.buttonReleaseAt, pos)
 	}
+	e.tickRedstoneTargetsLocked()
 	e.tickRedstoneRepeatersLocked()
 	e.tickRedstoneWiresLocked()
 	e.tickBigDripleafTiltsLocked()

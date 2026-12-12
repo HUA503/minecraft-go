@@ -3,6 +3,12 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Target block starter behavior (2026-12-12)
+
+- Added the target block to the Redstone creative catalog (catalog size 1,427; the Java 26.3 creative-reference audit has 79 unmapped entries: 63 direct names and 16 family selectors). Target `power` values 0–15 round-trip through Java block-state NBT, the item places and drops as a target, and bundled `target_top`/`target_side` textures drive block rendering and the inventory icon.
+- A trident hit now produces a 20-tick pulse, roughly maps distance from face center to power 1–15, resets after the pulse, and can power adjacent repeaters and redstone lamps. It does not directly power redstone dust. Reloaded powered targets re-arm a one-tick reset to avoid permanently latched pulses.
+- This is partial behavior: only tridents trigger it (arrows and other projectiles do not); hit-strength mapping is approximate; observer updates, exact vanilla signal rules and visual comparison remain open. Full application tests/build/vet are recorded per batch; GUI was not opened.
+
 ## Redstone wire starter circuit (2026-12-12)
 
 - The existing redstone dust inventory item can now be placed as `minecraft:redstone_wire`. It stores Java-compatible `power` and four horizontal connection properties, has flat connected geometry and vanilla dust line textures, requires solid support, drops dust when unsupported, and round-trips through block-state NBT. The simulation indexes wire positions when blocks change and when chunks load, propagates signal strength with 1-point dust decay, and updates adjacent redstone lamps. Levers, buttons, pressure plates, redstone blocks, and lit redstone torches can source the wire network.
@@ -210,7 +216,7 @@ It is not a claim of vanilla parity.
 
 ### Vanilla parity
 
-- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 80 unmapped entries (64 concrete registry names and 16 family selectors): Decoration 11, Functional 46, Redstone 20, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
+- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 79 unmapped entries (63 concrete registry names and 16 family selectors): Decoration 11, Functional 46, Redstone 19, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
 - Furnace variants now render facing/lit block states, but their shared screen, particles, smoke, light emission, exact block model and save compatibility still need comparison against current vanilla behavior.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.

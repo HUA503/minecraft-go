@@ -481,7 +481,7 @@ var legacyCreativeRegistryNames = map[int32]string{
 	343: "furnace_minecart", 344: "egg", 345: "compass", 346: "fishing_rod", 351: "bone_meal", 352: "bone",
 	359: "shears", 360: "melon_slice", 363: "beef", 364: "cooked_beef", 365: "chicken", 366: "cooked_chicken",
 	367: "rotten_flesh", 368: "ender_pearl", 371: "gold_nugget", 375: "spider_eye", 381: "ender_eye", 383: "slime_spawn_egg",
-	406: "quartz", 423: "mutton", 424: "cooked_mutton", ItemBeetrootSeeds: "beetroot_seeds",
+	406: "quartz", ItemTarget: "target", 423: "mutton", 424: "cooked_mutton", ItemBeetrootSeeds: "beetroot_seeds",
 }
 
 var creativeCatalog = []CreativeItem{
@@ -490,6 +490,7 @@ var creativeCatalog = []CreativeItem{
 	{ItemStoneButton, "石质按钮", CreativeRedstone}, {ItemOakButton, "橡木按钮", CreativeRedstone},
 	{ItemLever, "拉杆", CreativeRedstone},
 	{ItemRepeater, "红石中继器", CreativeRedstone},
+	{ItemTarget, "标靶", CreativeRedstone},
 	{5, "橡木木板", CreativeBlocks}, {6, "橡木树苗", CreativeNatural}, {7, "基岩", CreativeBlocks},
 	{12, "沙子", CreativeBlocks}, {13, "沙砾", CreativeBlocks}, {14, "金矿石", CreativeBlocks}, {15, "铁矿石", CreativeBlocks},
 	{16, "煤矿石", CreativeBlocks}, {17, "橡木原木", CreativeBlocks}, {18, "橡木树叶", CreativeNatural}, {19, "海绵", CreativeBlocks}, {20, "玻璃", CreativeDecoration},

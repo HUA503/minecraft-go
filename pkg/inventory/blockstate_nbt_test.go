@@ -48,6 +48,7 @@ func TestBlockStateNBTPropertyRoundTrip(t *testing.T) {
 		{"candle count and light", candle},
 		{"pointed dripstone", dripstone},
 		{"redstone repeater", repeater},
+		{"target signal strength", TargetBlockState(15)},
 		{"composter level", ComposterBlockState(6)},
 	}
 	for _, tc := range cases {

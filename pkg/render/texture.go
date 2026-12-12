@@ -1052,6 +1052,11 @@ func initOfficialBlockTextures() {
 	loadSingle(inventory.ItemOakButton, "oak_planks")
 	loadSingle(inventory.ItemLever, "lever")
 	loadSingle(inventory.ItemRepeater, "repeater")
+	loadBlock(inventory.ItemTarget, "target_top", "target_side", "target_side")
+	for power := 0; power <= 15; power++ {
+		state := inventory.TargetBlockState(power)
+		loadBlock(state, "target_top", "target_side", "target_side")
+	}
 	loadSingle(inventory.RedstoneWireTextureOff, "redstone_dust_line0")
 	loadSingle(inventory.RedstoneWireTextureOn, "redstone_dust_line1")
 	loadSingle(inventory.RedstoneRepeaterTextureOff, "repeater")
