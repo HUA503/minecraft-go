@@ -3,10 +3,10 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
-## Sign catalog increment (2026-12-11)
+## Wood-sign increment (2026-12-12)
 
-- Added all 26 wood sign and hanging sign entries to the Functional creative catalog, with canonical names, localized names, bundled vanilla item icons, and vanilla stack size 16. The searchable catalog now has 1,415 items; the 1,565-reference audit has 92 unmapped entries (76 direct registry names plus 16 dynamic-family selectors).
-- These entries are inventory icons only. Placement, sign text editor, sign block state/NBT, support behavior, hanging model rendering, and multiplayer synchronization are not implemented yet. GUI was not opened.
+- All 26 wood sign and hanging sign items appear in the Functional creative catalog with canonical names, localized names, bundled vanilla item icons, and stack size 16. Thirteen standing sign items can now be placed as standing or wall signs on solid support. Their 16 rotations/four facings and waterlogged bit round-trip through Java block-state NBT; wet signs retain water when broken, and signs drop when their support is removed. Standing models render a board and post; wall models render a board.
+- The catalog remains at 1,415 items, with 92 unmatched entries in the 1,565-reference Java 26.3 tab audit (76 direct names plus 16 family selectors). Hanging-sign items are still icon-only. Sign text editing/components, block-entity text persistence, hanging-sign placement/models, exact vanilla model/UV, multiplayer synchronization, and in-game visual comparison remain incomplete. GUI was not opened.
 
 ## Stability batch: world session locks (2026-12-11)
 

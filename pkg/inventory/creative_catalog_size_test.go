@@ -56,8 +56,8 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 			if got := CreativeItemDisplayName(id); !strings.Contains(got, label) {
 				t.Errorf("sign item %s display name=%q", name, got)
 			}
-			if IsPlaceableBlock(id) {
-				t.Errorf("sign item %s is exposed as placeable before sign block behavior exists", name)
+			if IsPlaceableBlock(id) != (hanging == 0) {
+				t.Errorf("sign item %s placeable=%v, want %v", name, IsPlaceableBlock(id), hanging == 0)
 			}
 		}
 	}

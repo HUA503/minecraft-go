@@ -1,0 +1,166 @@
+package inventory
+
+import (
+	"math"
+	"strconv"
+)
+
+// SignBlockStateBase stores the supported standing and wall sign states.
+// Each wood variant reserves 40 IDs: 16 standing rotations, 4 wall facings,
+// and a waterlogged bit for each orientation.
+const SignBlockStateBase int32 = 62000
+
+type SignFacing uint8
+
+const (
+	SignFacingNorth SignFacing = iota
+	SignFacingSouth
+	SignFacingWest
+	SignFacingEast
+)
+
+func IsWoodSignItem(itemID int32) bool {
+	offset := itemID - FirstSignItem
+	return offset >= 0 && offset < 26 && offset%2 == 0
+}
+
+func IsWoodSignBlock(state int32) bool {
+	_, _, _, _, _, ok := SignStateProperties(state)
+	return ok
+}
+
+func standingSignBlockDefinitions() []ExtendedBlockDefinition {
+	woods := [...]string{"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "poplar", "bamboo", "crimson", "warped"}
+	definitions := make([]ExtendedBlockDefinition, 0, len(woods))
+	for index, wood := range woods {
+		itemID := FirstSignItem + int32(index*2)
+		item, _ := ModernCreativeItemByID(itemID)
+		name := item.Name
+		texture := wood + "_sign"
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: itemID, Name: name, TextureTop: texture, TextureBottom: texture,
+			TextureSide: texture, TextureItem: texture, Category: CreativeFunctional,
+			Hardness: 1, HarvestTool: ToolAxe, DropRuntimeID: itemID,
+		})
+		extendedBlockDisplayNames[name] = item.Display
+	}
+	return definitions
+}
+
+func SignBlockState(itemID int32, rotation int, facing SignFacing, wall, waterlogged bool) int32 {
+	if !IsWoodSignItem(itemID) {
+		return 0
+	}
+	variant := (itemID - FirstSignItem) / 2
+	waterBit := int32(0)
+	if waterlogged {
+		waterBit = 1
+	}
+	if wall {
+		if facing > SignFacingEast {
+			return 0
+		}
+		return SignBlockStateBase + variant*40 + 32 + int32(facing)*2 + waterBit
+	}
+	if rotation < 0 || rotation > 15 {
+		return 0
+	}
+	return SignBlockStateBase + variant*40 + int32(rotation)*2 + waterBit
+}
+
+func SignStateProperties(state int32) (itemID int32, rotation int, facing SignFacing, wall, waterlogged, ok bool) {
+	offset := state - SignBlockStateBase
+	if offset < 0 || offset >= 13*40 {
+		return 0, 0, 0, false, false, false
+	}
+	variant, local := offset/40, offset%40
+	itemID = FirstSignItem + variant*2
+	waterlogged = local%2 != 0
+	local /= 2
+	if local >= 16 {
+		return itemID, 0, SignFacing(local - 16), true, waterlogged, true
+	}
+	return itemID, int(local), 0, false, waterlogged, true
+}
+
+func SignPlacementState(itemID int32, yaw float64, faceX, faceY, faceZ int32, waterlogged bool) int32 {
+	if !IsWoodSignItem(itemID) {
+		return 0
+	}
+	if faceY == 0 {
+		facing, ok := signFacingForFace(faceX, faceZ)
+		if !ok {
+			return 0
+		}
+		return SignBlockState(itemID, 0, facing, true, waterlogged)
+	}
+	rotation := int(math.Floor(yaw/22.5+0.5)) & 15
+	return SignBlockState(itemID, rotation, 0, false, waterlogged)
+}
+
+func signFacingForFace(faceX, faceZ int32) (SignFacing, bool) {
+	switch {
+	case faceZ < 0:
+		return SignFacingNorth, true
+	case faceZ > 0:
+		return SignFacingSouth, true
+	case faceX < 0:
+		return SignFacingWest, true
+	case faceX > 0:
+		return SignFacingEast, true
+	default:
+		return 0, false
+	}
+}
+
+func SignStateNBT(state int32) (string, map[string]string, bool) {
+	itemID, rotation, facing, wall, waterlogged, ok := SignStateProperties(state)
+	if !ok {
+		return "", nil, false
+	}
+	name, named := ItemRegistryName(itemID)
+	if !named {
+		return "", nil, false
+	}
+	props := map[string]string{"waterlogged": strconv.FormatBool(waterlogged)}
+	if wall {
+		props["facing"] = [...]string{"north", "south", "west", "east"}[facing]
+	} else {
+		props["rotation"] = strconv.Itoa(rotation)
+	}
+	return name, props, true
+}
+
+func SignStateFromNBT(name string, props map[string]string) (int32, bool) {
+	item, ok := ModernCreativeItemByName(name)
+	if !ok || !IsWoodSignItem(item.RuntimeID) {
+		return 0, false
+	}
+	waterlogged := false
+	if value, exists := props["waterlogged"]; exists {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return 0, false
+		}
+		waterlogged = parsed
+	}
+	if facingName, exists := props["facing"]; exists {
+		facing, ok := map[string]SignFacing{"north": SignFacingNorth, "south": SignFacingSouth, "west": SignFacingWest, "east": SignFacingEast}[facingName]
+		if !ok || !onlyBlockStateProperties(props, "facing", "waterlogged") {
+			return 0, false
+		}
+		return SignBlockState(item.RuntimeID, 0, facing, true, waterlogged), true
+	}
+	rotation := 0
+	if value, exists := props["rotation"]; exists {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 0 || parsed > 15 {
+			return 0, false
+		}
+		rotation = parsed
+	}
+	if !onlyBlockStateProperties(props, "rotation", "waterlogged") {
+		return 0, false
+	}
+	return SignBlockState(item.RuntimeID, rotation, 0, false, waterlogged), true
+}

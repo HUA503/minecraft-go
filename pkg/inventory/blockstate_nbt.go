@@ -9,6 +9,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if name, props, ok := SignStateNBT(state); ok {
+		return name, props, true
+	}
 	if facing, open, ok := BarrelStateProperties(state); ok {
 		facingNames := [...]string{"down", "up", "north", "south", "west", "east"}
 		return "minecraft:barrel", map[string]string{
@@ -322,6 +325,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if item, ok := ModernCreativeItemByName(name); ok && IsWoodSignItem(item.RuntimeID) {
+		return SignStateFromNBT(name, props)
+	}
 	if name == "minecraft:barrel" {
 		facingNames := map[string]BarrelFacing{
 			"down": BarrelFacingDown, "up": BarrelFacingUp, "north": BarrelFacingNorth,

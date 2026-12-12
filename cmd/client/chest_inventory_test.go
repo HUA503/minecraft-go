@@ -91,6 +91,28 @@ func TestLocalClientPlacesBarrelFacingClickedSurface(t *testing.T) {
 	}
 }
 
+func TestLocalClientPlacesWoodSignFacingClickedWall(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(0, 64, 2, inventory.ItemStone)
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	loadClientTestChunkNeighborhood(engine)
+	player := engine.AddPlayer("sign-placement-test", [16]byte{}, sim.Vec3{X: 12, Y: 64, Z: 12})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.FirstSignItem, Count: 1}
+	client := &Client{isLocal: true, engine: engine, player: player, camera: render.NewCamera(.5, 64.5, 0), hasTarget: true}
+	if !client.PlaceBlockInFront() {
+		t.Fatal("placement ray failed to place sign against stone")
+	}
+	state := engine.GetBlockIfLoaded(0, 64, 1)
+	itemID, _, facing, wall, wet, ok := inventory.SignStateProperties(state)
+	if !ok || itemID != inventory.FirstSignItem || facing != inventory.SignFacingNorth || !wall || wet {
+		t.Fatalf("placed sign state=(%d,%d,%v,%v,%v), want north-facing dry wall sign", itemID, facing, wall, wet, ok)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 0 {
+		t.Fatalf("remaining sign stack=%d, want 0", got)
+	}
+}
+
 func TestDoubleChestSlotRoutingPreservesBothBlockEntitySlots(t *testing.T) {
 	primary := world.BlockPos{X: 15, Y: 64, Z: 0}
 	partner := world.BlockPos{X: 16, Y: 64, Z: 0}

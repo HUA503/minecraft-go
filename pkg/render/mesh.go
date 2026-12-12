@@ -1,6 +1,10 @@
 package render
 
-import "github.com/HUA503/minecraft-go/pkg/inventory"
+import (
+	"math"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+)
 
 // Vertex represents a 3D textured, lit vertex in the chunk mesh.
 type Vertex struct {
@@ -67,6 +71,9 @@ var NeighborOffsets = [6][3]int32{
 
 // IsOpaqueCube returns whether a block is a solid, fully opaque 1x1x1 cube that hides neighbor faces.
 func IsOpaqueCube(blockID int32) bool {
+	if inventory.IsWoodSignBlock(blockID) {
+		return false
+	}
 	if _, ok := inventory.CakeStateProperties(blockID); ok {
 		return false
 	}
@@ -347,6 +354,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					} else {
 						addBigDripleafMesh(mesh, originX+x, originY+y, originZ+z, 0, inventory.BigDripleafTiltNone, true)
 					}
+					continue
+				}
+				if inventory.IsWoodSignBlock(blockID) {
+					addWoodSignMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
 				}
 				if inventory.IsBambooBlock(blockID) {
@@ -1441,4 +1452,103 @@ func addLadderQuad(mesh *Mesh, x, y, z int32, getBlock func(x, y, z int32) int32
 		base+2, base+1, base,
 		base+3, base+2, base,
 	)
+}
+
+func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
+	itemID, rotation, facing, wall, waterlogged, ok := inventory.SignStateProperties(state)
+	if !ok {
+		return
+	}
+	angle := float64(rotation) * (2 * math.Pi / 16)
+	normal := [3]float32{float32(math.Sin(angle)), 0, float32(math.Cos(angle))}
+	if wall {
+		switch facing {
+		case inventory.SignFacingNorth:
+			normal = [3]float32{0, 0, -1}
+		case inventory.SignFacingSouth:
+			normal = [3]float32{0, 0, 1}
+		case inventory.SignFacingWest:
+			normal = [3]float32{-1, 0, 0}
+		case inventory.SignFacingEast:
+			normal = [3]float32{1, 0, 0}
+		}
+	}
+	textureState := inventory.SignBlockState(itemID, rotation, facing, wall, waterlogged)
+	addSignBoard(mesh, x, y, z, textureState, normal, .25, .75)
+	if !wall {
+		addSignPost(mesh, x, y, z, textureState)
+	}
+}
+
+func addSignBoard(mesh *Mesh, x, y, z int32, blockID int32, normal [3]float32, minY, maxY float32) {
+	const width = float32(14.0 / 16)
+	const offset = float32(1.0 / 64)
+	right := [3]float32{normal[2], 0, -normal[0]}
+	cx, cz := float32(x)+.5, float32(z)+.5
+	var front, back [4][3]float32
+	for i, edge := range [4]float32{-width / 2, width / 2, width / 2, -width / 2} {
+		height := minY
+		if i == 1 || i == 2 {
+			height = maxY
+		}
+		deltaY := height - (minY+maxY)/2
+		front[i] = [3]float32{
+			cx + right[0]*edge + normal[0]*offset,
+			float32(y) + (minY+maxY)/2 + deltaY,
+			cz + right[2]*edge + normal[2]*offset,
+		}
+		back[i] = [3]float32{front[i][0] - normal[0]*offset*2, front[i][1], front[i][2] - normal[2]*offset*2}
+	}
+	face := signFaceIndex(normal)
+	addSignQuad(mesh, blockID, face, front)
+	addSignQuad(mesh, blockID, oppositeSignFace(face), [4][3]float32{back[3], back[2], back[1], back[0]})
+}
+
+func oppositeSignFace(face int) int {
+	return [...]int{1, 0, 3, 2, 5, 4}[face]
+}
+
+func addSignPost(mesh *Mesh, x, y, z int32, blockID int32) {
+	const half = float32(1.0 / 16)
+	minX, maxX := float32(x)+.5-half, float32(x)+.5+half
+	minZ, maxZ := float32(z)+.5-half, float32(z)+.5+half
+	minY, maxY := float32(y), float32(y)+.3
+	faces := [][4][3]float32{
+		{{maxX, minY, minZ}, {maxX, maxY, minZ}, {maxX, maxY, maxZ}, {maxX, minY, maxZ}},
+		{{minX, minY, maxZ}, {minX, maxY, maxZ}, {minX, maxY, minZ}, {minX, minY, minZ}},
+		{{minX, maxY, minZ}, {minX, maxY, maxZ}, {maxX, maxY, maxZ}, {maxX, maxY, minZ}},
+		{{minX, minY, maxZ}, {minX, minY, minZ}, {maxX, minY, minZ}, {maxX, minY, maxZ}},
+		{{maxX, minY, maxZ}, {maxX, maxY, maxZ}, {minX, maxY, maxZ}, {minX, minY, maxZ}},
+		{{minX, minY, minZ}, {minX, maxY, minZ}, {maxX, maxY, minZ}, {maxX, minY, minZ}},
+	}
+	for face, quad := range faces {
+		addSignQuad(mesh, blockID, face, quad)
+	}
+}
+
+func signFaceIndex(normal [3]float32) int {
+	if math.Abs(float64(normal[0])) >= math.Abs(float64(normal[2])) {
+		if normal[0] >= 0 {
+			return 0
+		}
+		return 1
+	}
+	if normal[2] >= 0 {
+		return 4
+	}
+	return 5
+}
+
+func addSignQuad(mesh *Mesh, blockID int32, face int, vertices [4][3]float32) {
+	base := uint32(len(mesh.Vertices))
+	uv := [4][2]float32{{0, 1}, {0, 0}, {1, 0}, {1, 1}}
+	normal := FaceNormals[face]
+	for index, vertex := range vertices {
+		mesh.Vertices = append(mesh.Vertices, Vertex{
+			X: vertex[0], Y: vertex[1], Z: vertex[2], U: uv[index][0], V: uv[index][1],
+			NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2], BlockID: blockID,
+			FaceIndex: face, LightingMult: FaceLighting[face],
+		})
+	}
+	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }

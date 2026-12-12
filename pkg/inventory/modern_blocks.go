@@ -427,6 +427,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:bee_nest"] = "蜂巢"
 	extendedBlockDisplayNames["minecraft:beehive"] = "蜂箱"
 	definitions = append(definitions, ControlBlockDefinitions()...)
+	definitions = append(definitions, standingSignBlockDefinitions()...)
 	definitions = append(definitions, masonryWallBlockDefinitions()...)
 	definitions = append(definitions, cushionBlockDefinitions()...)
 	definitions = append(definitions, smallFlowerBlockDefinitions()...)
