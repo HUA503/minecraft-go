@@ -212,6 +212,9 @@ var BlockHardness = map[int32]float64{
 
 // GetBlockHardness returns the hardness of a block ID.
 func GetBlockHardness(blockID int32) float64 {
+	if IsLeverBlock(blockID) {
+		return 0.5
+	}
 	if IsCocoaPod(blockID) {
 		return 0.2
 	}

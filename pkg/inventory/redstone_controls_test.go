@@ -122,3 +122,49 @@ func TestButtonFacingRequiresCorrectSupportOffset(t *testing.T) {
 		}
 	}
 }
+
+func TestLeverStatesPlacementNBTAndShape(t *testing.T) {
+	for face := LeverFaceFloor; face <= LeverFaceCeiling; face++ {
+		for facing := 0; facing < 4; facing++ {
+			for _, powered := range []bool{false, true} {
+				state := LeverBlockState(face, facing, powered)
+				gotFace, gotFacing, gotPowered, ok := LeverStateProperties(state)
+				if !ok || gotFace != face || gotFacing != facing || gotPowered != powered {
+					t.Fatalf("lever state did not round trip: state=%d props=(%d,%d,%t,%t)", state, gotFace, gotFacing, gotPowered, ok)
+				}
+				if BlockItemForState(state) != ItemLever || BlockTextureForState(state) != ItemLever || !IsPlaceableBlock(state) {
+					t.Errorf("lever state %d did not map to its item/texture/placeability", state)
+				}
+				boxes, ok := LeverModelBoxes(state)
+				if !ok || len(boxes) != 2 {
+					t.Errorf("lever state %d shape=(%v,%t), want base and rod", state, boxes, ok)
+				}
+				name, props, ok := BlockStateNBT(state)
+				if !ok || name != "minecraft:lever" {
+					t.Fatalf("lever state NBT name=(%q,%t)", name, ok)
+				}
+				decoded, ok := BlockStateFromNBT(name, props)
+				if !ok || decoded != state {
+					t.Errorf("lever NBT round trip state=%d decoded=%d valid=%t props=%v", state, decoded, ok, props)
+				}
+			}
+		}
+	}
+	for _, test := range []struct {
+		face [3]int32
+		want [3]int32
+	}{
+		{[3]int32{0, 1, 0}, [3]int32{0, -1, 0}},
+		{[3]int32{0, -1, 0}, [3]int32{0, 1, 0}},
+		{[3]int32{0, 0, -1}, [3]int32{0, 0, 1}},
+		{[3]int32{1, 0, 0}, [3]int32{-1, 0, 0}},
+		{[3]int32{0, 0, 1}, [3]int32{0, 0, -1}},
+		{[3]int32{-1, 0, 0}, [3]int32{1, 0, 0}},
+	} {
+		state := LeverPlacementState(test.face[0], test.face[1], test.face[2], 0)
+		x, y, z, ok := LeverSupportOffset(state)
+		if !ok || [3]int32{x, y, z} != test.want {
+			t.Errorf("lever support for clicked face %v = (%d,%d,%d,%t), want %v", test.face, x, y, z, ok, test.want)
+		}
+	}
+}

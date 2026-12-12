@@ -1050,6 +1050,7 @@ func initOfficialBlockTextures() {
 	loadSingle(inventory.ItemOakPressurePlate, "oak_planks")
 	loadSingle(inventory.ItemStoneButton, "stone")
 	loadSingle(inventory.ItemOakButton, "oak_planks")
+	loadSingle(inventory.ItemLever, "lever")
 	for _, block := range inventory.ExtendedBlockDefinitions() {
 		if inventory.IsCushionBlock(block.RuntimeID) {
 			if texture, ok := GetOfficialTexture("entity/cushion", block.TextureTop); ok {

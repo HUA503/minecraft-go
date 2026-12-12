@@ -69,7 +69,7 @@ func RenderIsometricBlock16x16(blockID int32) [16][16]uint32 {
 			return renderIsometricPartialBlock16x16(state, boxes[0])
 		}
 	}
-	if inventory.IsFenceBlock(blockID) || inventory.IsWoodFenceGateBlock(blockID) || inventory.IsWoodDoorBlock(blockID) || inventory.IsTrapdoorBlock(blockID) || inventory.IsMasonryWallBlock(blockID) || inventory.IsPaneBlock(blockID) || inventory.IsIronChainBlock(blockID) || inventory.IsCopperChainBlock(blockID) || inventory.IsEndRodBlock(blockID) || inventory.IsLightningRodBlock(blockID) || inventory.IsPressurePlateBlock(blockID) {
+	if inventory.IsFenceBlock(blockID) || inventory.IsWoodFenceGateBlock(blockID) || inventory.IsWoodDoorBlock(blockID) || inventory.IsTrapdoorBlock(blockID) || inventory.IsMasonryWallBlock(blockID) || inventory.IsPaneBlock(blockID) || inventory.IsIronChainBlock(blockID) || inventory.IsCopperChainBlock(blockID) || inventory.IsEndRodBlock(blockID) || inventory.IsLightningRodBlock(blockID) || inventory.IsPressurePlateBlock(blockID) || inventory.IsButtonBlock(blockID) || inventory.IsLeverBlock(blockID) {
 		return renderIsometricConnectedBlock16x16(blockID)
 	}
 	if itemID, ok := inventory.StairItemForBlockState(blockID); ok {
@@ -116,6 +116,10 @@ func renderIsometricConnectedBlock16x16(blockID int32) [16][16]uint32 {
 		boxes, _ = inventory.LightningRodModelBoxes(blockID)
 	} else if inventory.IsPressurePlateBlock(blockID) {
 		boxes, _ = inventory.PressurePlateModelBoxes(blockID)
+	} else if inventory.IsButtonBlock(blockID) {
+		boxes, _ = inventory.ButtonModelBoxes(blockID)
+	} else if inventory.IsLeverBlock(blockID) {
+		boxes, _ = inventory.LeverModelBoxes(blockID)
 	} else if inventory.IsPaneBlock(blockID) {
 		boxes = inventory.PaneBoxesAt(0, 0, 0, neighbors)
 	} else {

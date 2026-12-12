@@ -4421,6 +4421,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	if buttonState, isButton := inventory.ButtonPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ); isButton {
 		placedBlockID = buttonState
 	}
+	if selected.ItemID == inventory.ItemLever {
+		placedBlockID = inventory.LeverPlacementState(res.FaceX, res.FaceY, res.FaceZ, c.camera.Yaw)
+	}
 	if inventory.IsWoodSignItem(selected.ItemID) || inventory.IsWoodHangingSignItem(selected.ItemID) {
 		signPos := world.BlockPos{X: res.BlockX + res.FaceX, Y: res.BlockY + res.FaceY, Z: res.BlockZ + res.FaceZ}
 		waterlogged := inventory.IsWaterBlock(c.engine.GetBlockIfLoaded(signPos.X, signPos.Y, signPos.Z))
@@ -4854,6 +4857,18 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
+		if inventory.IsLeverBlock(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
+			if c.engine.ToggleLever(c.targetedPos) {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+				}
+				sound.PlayHardwareFeedback("minecraft:block.lever.click")
+				c.placeCooldown = 0.3
+			}
+			return
+		}
 		if inventory.IsButtonBlock(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
 			if c.engine.PressButton(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)

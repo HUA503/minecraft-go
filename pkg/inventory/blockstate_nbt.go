@@ -307,6 +307,13 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("facing", buttonFacing[facing])
 		put("face", buttonFace[facing])
 		put("powered", boolString(open))
+	} else if face, facing, powered, exists := LeverStateProperties(state); exists {
+		name, ok = ItemRegistryName(ItemLever)
+		faceNames := [...]string{"floor", "wall", "ceiling"}
+		facingNames := [...]string{"north", "east", "south", "west"}
+		put("face", faceNames[face])
+		put("facing", facingNames[facing])
+		put("powered", boolString(powered))
 	} else if item, powered, exists := PressurePlateStateProperties(state); exists {
 		name, ok = ItemRegistryName(item)
 		if controlDefinitionByID(weightedPressurePlateDefinitions, item) != nil {
@@ -805,6 +812,22 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 			(faceValue == "ceiling" && facingName == "north") ||
 			(faceValue == "floor" && facingName == "south")
 		return ButtonBlockState(itemID, facing, powered), facing >= 0 && poweredOK && orientationOK && (faceValue == "floor" || faceValue == "ceiling" || faceValue == "wall") && stateProps("face", "facing", "powered")
+	}
+	if itemID == ItemLever {
+		faceValue := get("face", "wall")
+		face := -1
+		switch faceValue {
+		case "floor":
+			face = LeverFaceFloor
+		case "wall":
+			face = LeverFaceWall
+		case "ceiling":
+			face = LeverFaceCeiling
+		}
+		facingNames := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}
+		facing, facingOK := facingNames[get("facing", "north")]
+		powered, poweredOK := parseBool("powered")
+		return LeverBlockState(face, facing, powered), face >= 0 && facingOK && poweredOK && stateProps("face", "facing", "powered")
 	}
 	if IsPressurePlateItem(itemID) {
 		if controlDefinitionByID(weightedPressurePlateDefinitions, itemID) != nil {

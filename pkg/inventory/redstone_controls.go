@@ -9,6 +9,7 @@ const (
 	ItemHeavyWeightedPressurePlate int32 = 19403
 	ItemStoneButton                int32 = 77
 	ItemOakButton                  int32 = 143
+	ItemLever                      int32 = 69
 
 	FirstWoodPressurePlateItem          int32 = 19200
 	FirstWoodButtonItem                 int32 = 19300
@@ -17,6 +18,13 @@ const (
 
 	PressurePlateStateBase int32 = 46000
 	ButtonStateBase        int32 = 47000
+	LeverStateBase         int32 = 48000
+)
+
+const (
+	LeverFaceFloor = iota
+	LeverFaceWall
+	LeverFaceCeiling
 )
 
 type controlBlockDefinition struct {
@@ -313,6 +321,87 @@ func ButtonSupportOffset(state int32) (x, y, z int32, ok bool) {
 	}
 }
 
+// LeverBlockState encodes a lever's face, horizontal facing, and powered bit.
+// Facing is north, east, south, west (0..3).
+func LeverBlockState(face, facing int, powered bool) int32 {
+	if face < LeverFaceFloor || face > LeverFaceCeiling || facing < 0 || facing > 3 {
+		return 0
+	}
+	state := LeverStateBase + int32((face*4+facing)*2)
+	if powered {
+		state++
+	}
+	return state
+}
+
+func LeverStateProperties(state int32) (face, facing int, powered, ok bool) {
+	offset := state - LeverStateBase
+	if offset < 0 || offset >= 24 {
+		return 0, 0, false, false
+	}
+	orientation := int(offset / 2)
+	return orientation / 4, orientation % 4, offset%2 != 0, true
+}
+
+func IsLeverBlock(state int32) bool {
+	if state == ItemLever {
+		return true
+	}
+	_, _, _, ok := LeverStateProperties(state)
+	return ok
+}
+
+func LeverPlacementState(faceX, faceY, faceZ int32, yaw float64) int32 {
+	face, facing := LeverFaceFloor, yawFacing(yaw)
+	switch {
+	case faceY < 0:
+		face = LeverFaceCeiling
+	case faceY > 0:
+		face = LeverFaceFloor
+	case faceZ < 0:
+		face, facing = LeverFaceWall, 0
+	case faceX > 0:
+		face, facing = LeverFaceWall, 1
+	case faceZ > 0:
+		face, facing = LeverFaceWall, 2
+	case faceX < 0:
+		face, facing = LeverFaceWall, 3
+	}
+	return LeverBlockState(face, facing, false)
+}
+
+func LeverSupportOffset(state int32) (x, y, z int32, ok bool) {
+	face, facing, _, ok := LeverStateProperties(state)
+	if !ok {
+		return 0, 0, 0, false
+	}
+	switch face {
+	case LeverFaceFloor:
+		return 0, -1, 0, true
+	case LeverFaceCeiling:
+		return 0, 1, 0, true
+	}
+	switch facing {
+	case 0:
+		return 0, 0, 1, true
+	case 1:
+		return -1, 0, 0, true
+	case 2:
+		return 0, 0, -1, true
+	default:
+		return 1, 0, 0, true
+	}
+}
+
+func yawFacing(yaw float64) int {
+	angle := int((yaw + 45) / 90)
+	angle %= 4
+	if angle < 0 {
+		angle += 4
+	}
+	return []int{2, 3, 0, 1}[angle]
+}
+
 func controlDefinitionIndex(definitions []controlBlockDefinition, id int32) int {
 	for index, definition := range definitions {
 		if definition.itemID == id {
@@ -369,6 +458,63 @@ func ButtonModelBoxes(state int32) ([]BlockBox, bool) {
 	default:
 		return []BlockBox{{MinX: 1 - depth, MinY: .375, MinZ: .375, MaxX: 1, MaxY: .625, MaxZ: .625}}, true
 	}
+}
+
+func LeverModelBoxes(state int32) ([]BlockBox, bool) {
+	face, facing, powered, ok := LeverStateProperties(state)
+	if !ok && state == ItemLever {
+		face, facing, powered, ok = LeverFaceFloor, 0, false, true
+	}
+	if !ok {
+		return nil, false
+	}
+	depth := float32(.125)
+	if face == LeverFaceWall {
+		base := BlockBox{MinX: .25, MinY: .25, MinZ: .25, MaxX: .75, MaxY: .75, MaxZ: .75}
+		switch facing {
+		case 0:
+			base.MinZ, base.MaxZ = .875, 1
+		case 1:
+			base.MinX, base.MaxX = 0, .125
+		case 2:
+			base.MinZ, base.MaxZ = 0, .125
+		case 3:
+			base.MinX, base.MaxX = .875, 1
+		}
+		rod := BlockBox{MinX: .4375, MinY: .25, MinZ: .4375, MaxX: .5625, MaxY: .75, MaxZ: .5625}
+		if facing == 0 {
+			rod.MinZ, rod.MaxZ = .5, .9375
+		} else if facing == 2 {
+			rod.MinZ, rod.MaxZ = .0625, .5
+		} else if facing == 1 {
+			rod.MinX, rod.MaxX = .0625, .5
+		} else {
+			rod.MinX, rod.MaxX = .5, .9375
+		}
+		if powered {
+			rod.MinY, rod.MaxY = .375, .625
+		}
+		return []BlockBox{base, rod}, true
+	}
+	base := BlockBox{MinX: .25, MinY: 0, MinZ: .25, MaxX: .75, MaxY: depth, MaxZ: .75}
+	if face == LeverFaceCeiling {
+		base.MinY, base.MaxY = 1-depth, 1
+	}
+	rod := BlockBox{MinX: .4375, MinY: .125, MinZ: .4375, MaxX: .5625, MaxY: .75, MaxZ: .5625}
+	if facing%2 == 1 {
+		rod.MinX, rod.MaxX = .25, .75
+	}
+	if face == LeverFaceCeiling {
+		rod.MinY, rod.MaxY = .25, .875
+	}
+	if powered {
+		if face == LeverFaceCeiling {
+			rod.MinY, rod.MaxY = .375, .625
+		} else {
+			rod.MinY, rod.MaxY = .375, .625
+		}
+	}
+	return []BlockBox{base, rod}, true
 }
 
 func ControlBlockDefinitions() []ExtendedBlockDefinition {

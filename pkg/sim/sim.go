@@ -1979,6 +1979,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.spawnItemDropLocked(drop.itemID, 1, Vec3{X: float64(drop.position.X) + 0.5, Y: float64(drop.position.Y) + 0.5, Z: float64(drop.position.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
 		e.mu.Unlock()
 	}
+	e.removeUnsupportedLevers(pos)
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(inventory.ItemPointedDripstone, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -3546,6 +3547,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if buttonState, ok := inventory.ButtonPlacementState(blockID, 0, 1, 0); ok {
 		blockID = buttonState
 	}
+	if blockID == inventory.ItemLever {
+		blockID = inventory.LeverBlockState(inventory.LeverFaceFloor, 0, false)
+	}
 	existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 	if itemID, facing, _, hinge, upper, isDoor := inventory.WoodDoorStateProperties(blockID); isDoor {
 		if upper || pos.Y <= 0 || !inventory.IsReplaceableBlock(existing) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
@@ -3591,6 +3595,12 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	}
 	if _, _, _, isButton := inventory.ButtonStateProperties(blockID); isButton {
 		sx, sy, sz, _ := inventory.ButtonSupportOffset(blockID)
+		if !world.ValidBlockCoordinates(pos.X+sx, pos.Y+sy, pos.Z+sz) || !IsSolidBlock(e.GetBlock(pos.X+sx, pos.Y+sy, pos.Z+sz)) {
+			return false
+		}
+	}
+	if _, _, _, isLever := inventory.LeverStateProperties(blockID); isLever {
+		sx, sy, sz, _ := inventory.LeverSupportOffset(blockID)
 		if !world.ValidBlockCoordinates(pos.X+sx, pos.Y+sy, pos.Z+sz) || !IsSolidBlock(e.GetBlock(pos.X+sx, pos.Y+sy, pos.Z+sz)) {
 			return false
 		}
@@ -5880,6 +5890,17 @@ func (e *Engine) PressButton(pos world.BlockPos) bool {
 	e.buttonReleaseAt[pos] = e.TickCount + 10
 	e.mu.Unlock()
 	return true
+}
+
+// ToggleLever switches a lever between powered and unpowered states.
+// Redstone signal propagation is handled separately and is not yet implemented.
+func (e *Engine) ToggleLever(pos world.BlockPos) bool {
+	state := e.GetBlock(pos.X, pos.Y, pos.Z)
+	face, facing, powered, ok := inventory.LeverStateProperties(state)
+	if !ok {
+		return false
+	}
+	return e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.LeverBlockState(face, facing, !powered))
 }
 
 // StartTickLoop runs the 20 TPS loop in a background goroutine.

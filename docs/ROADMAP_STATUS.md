@@ -3,6 +3,12 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Lever interaction and geometry batch (2026-12-12)
+
+- Added the lever item to creative inventory and implemented floor, ceiling, and wall block states, support checks, right-click toggling, lever texture lookup, partial world and item-preview geometry, non-solid movement behavior, hardness, and Java block-state NBT round trips. The creative catalog has 1,425 implemented entries; the 1,565-reference audit now has 81 unmapped entries (65 direct names and 16 family selectors).
+- Lever state changes are saved as block states and sent to multiplayer clients. Redstone signal propagation from levers is still not wired into the simulation; this batch does not implement powering adjacent wires, doors, pistons, or other components. The lever model boxes are a simplified geometric approximation and still need visual parity review.
+- Verification is headless; no game window was opened. Native-client crash root cause remains unconfirmed; this change does not claim to fix it.
+
 ## Suspicious gravel catalog increment (2026-12-12)
 
 - Added `minecraft:suspicious_gravel` to the Functional creative catalog with the bundled vanilla suspicious-gravel texture, canonical block-state NBT name, shovel mining properties, and gravel drops. The catalog now contains 1,424 entries; the reference audit has 82 unmapped entries (66 direct names plus 16 family selectors), down from 83.
