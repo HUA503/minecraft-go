@@ -5,18 +5,19 @@ import "testing"
 func TestInfestedBlocksHaveCreativeIdentityHostTexturesAndNoDrops(t *testing.T) {
 	blocks := []struct {
 		name, texture string
+		hardness      float64
 	}{
-		{"minecraft:infested_stone", "stone"},
-		{"minecraft:infested_cobblestone", "cobblestone"},
-		{"minecraft:infested_stone_bricks", "stone_bricks"},
-		{"minecraft:infested_mossy_stone_bricks", "mossy_stone_bricks"},
-		{"minecraft:infested_cracked_stone_bricks", "cracked_stone_bricks"},
-		{"minecraft:infested_chiseled_stone_bricks", "chiseled_stone_bricks"},
-		{"minecraft:infested_deepslate", "deepslate"},
+		{"minecraft:infested_stone", "stone", 0.75},
+		{"minecraft:infested_cobblestone", "cobblestone", 1.0},
+		{"minecraft:infested_stone_bricks", "stone_bricks", 0.75},
+		{"minecraft:infested_mossy_stone_bricks", "mossy_stone_bricks", 0.75},
+		{"minecraft:infested_cracked_stone_bricks", "cracked_stone_bricks", 0.75},
+		{"minecraft:infested_chiseled_stone_bricks", "chiseled_stone_bricks", 0.75},
+		{"minecraft:infested_deepslate", "deepslate", 1.5},
 	}
 	for index, expected := range blocks {
 		definition, ok := ExtendedBlockByName(expected.name)
-		if !ok || definition.RuntimeID != 17300+int32(index) || definition.Category != CreativeFunctional || definition.TextureItem != expected.texture || !definition.DropsNothing {
+		if !ok || definition.RuntimeID != 17300+int32(index) || definition.Category != CreativeFunctional || definition.TextureItem != expected.texture || !definition.DropsNothing || definition.Hardness != expected.hardness {
 			t.Errorf("definition for %s = %+v, present=%v", expected.name, definition, ok)
 			continue
 		}

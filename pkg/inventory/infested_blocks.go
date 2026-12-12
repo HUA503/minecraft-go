@@ -7,14 +7,15 @@ import "strings"
 func infestedBlockDefinitions() []ExtendedBlockDefinition {
 	blocks := []struct {
 		name, texture, display string
+		hardness               float64
 	}{
-		{"infested_stone", "stone", "蠹虫石头"},
-		{"infested_cobblestone", "cobblestone", "蠹虫圆石"},
-		{"infested_stone_bricks", "stone_bricks", "蠹虫石砖"},
-		{"infested_mossy_stone_bricks", "mossy_stone_bricks", "蠹虫苔石砖"},
-		{"infested_cracked_stone_bricks", "cracked_stone_bricks", "蠹虫裂纹石砖"},
-		{"infested_chiseled_stone_bricks", "chiseled_stone_bricks", "蠹虫雕纹石砖"},
-		{"infested_deepslate", "deepslate", "蠹虫深板岩"},
+		{"infested_stone", "stone", "蠹虫石头", 0.75},
+		{"infested_cobblestone", "cobblestone", "蠹虫圆石", 1.0},
+		{"infested_stone_bricks", "stone_bricks", "蠹虫石砖", 0.75},
+		{"infested_mossy_stone_bricks", "mossy_stone_bricks", "蠹虫苔石砖", 0.75},
+		{"infested_cracked_stone_bricks", "cracked_stone_bricks", "蠹虫裂纹石砖", 0.75},
+		{"infested_chiseled_stone_bricks", "chiseled_stone_bricks", "蠹虫雕纹石砖", 0.75},
+		{"infested_deepslate", "deepslate", "蠹虫深板岩", 1.5},
 	}
 	definitions := make([]ExtendedBlockDefinition, 0, len(blocks))
 	for index, block := range blocks {
@@ -23,7 +24,7 @@ func infestedBlockDefinitions() []ExtendedBlockDefinition {
 			RuntimeID: 17300 + int32(index), Name: name,
 			TextureTop: block.texture, TextureBottom: block.texture,
 			TextureSide: block.texture, TextureItem: block.texture,
-			Category: CreativeFunctional, Hardness: 0.75,
+			Category: CreativeFunctional, Hardness: block.hardness,
 			DropsNothing: true,
 		})
 		extendedBlockDisplayNames[name] = block.display
