@@ -9,6 +9,7 @@ import (
 // Each wood variant reserves 40 IDs: 16 standing rotations, 4 wall facings,
 // and a waterlogged bit for each orientation.
 const SignBlockStateBase int32 = 62000
+const HangingSignBlockStateBase int32 = 64000
 
 type SignFacing uint8
 
@@ -24,8 +25,17 @@ func IsWoodSignItem(itemID int32) bool {
 	return offset >= 0 && offset < 26 && offset%2 == 0
 }
 
+func IsWoodHangingSignItem(itemID int32) bool {
+	offset := itemID - FirstSignItem
+	return offset >= 1 && offset < 26 && offset%2 == 1
+}
+
 func IsWoodSignBlock(state int32) bool {
 	_, _, _, _, _, ok := SignStateProperties(state)
+	if ok {
+		return true
+	}
+	_, _, _, _, ok = HangingSignStateProperties(state)
 	return ok
 }
 
@@ -45,6 +55,50 @@ func standingSignBlockDefinitions() []ExtendedBlockDefinition {
 		extendedBlockDisplayNames[name] = item.Display
 	}
 	return definitions
+}
+
+func hangingSignBlockDefinitions() []ExtendedBlockDefinition {
+	definitions := make([]ExtendedBlockDefinition, 0, 13)
+	for index := 0; index < 13; index++ {
+		itemID := FirstSignItem + int32(index*2+1)
+		item, _ := ModernCreativeItemByID(itemID)
+		texture := [...]string{"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "poplar", "bamboo", "crimson", "warped"}[index] + "_sign"
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: itemID, Name: item.Name, TextureTop: texture, TextureBottom: texture,
+			TextureSide: texture, TextureItem: texture, Category: CreativeFunctional,
+			Hardness: 1, HarvestTool: ToolAxe, DropRuntimeID: itemID,
+		})
+		extendedBlockDisplayNames[item.Name] = item.Display
+	}
+	return definitions
+}
+
+func HangingSignBlockState(itemID int32, rotation int, attached, waterlogged bool) int32 {
+	if !IsWoodHangingSignItem(itemID) || rotation < 0 || rotation > 15 {
+		return 0
+	}
+	variant := (itemID - FirstSignItem - 1) / 2
+	local := int32(rotation * 4)
+	if attached {
+		local += 2
+	}
+	if waterlogged {
+		local++
+	}
+	return HangingSignBlockStateBase + variant*64 + local
+}
+
+func HangingSignStateProperties(state int32) (itemID int32, rotation int, attached, waterlogged, ok bool) {
+	offset := state - HangingSignBlockStateBase
+	if offset < 0 || offset >= 13*64 {
+		return 0, 0, false, false, false
+	}
+	variant, local := offset/64, offset%64
+	itemID = FirstSignItem + variant*2 + 1
+	rotation = int(local / 4)
+	attached = local&2 != 0
+	waterlogged = local&1 != 0
+	return itemID, rotation, attached, waterlogged, true
 }
 
 func SignBlockState(itemID int32, rotation int, facing SignFacing, wall, waterlogged bool) int32 {
@@ -84,6 +138,13 @@ func SignStateProperties(state int32) (itemID int32, rotation int, facing SignFa
 }
 
 func SignPlacementState(itemID int32, yaw float64, faceX, faceY, faceZ int32, waterlogged bool) int32 {
+	if IsWoodHangingSignItem(itemID) {
+		if faceY != -1 {
+			return 0
+		}
+		rotation := int(math.Floor(yaw/22.5+0.5)) & 15
+		return HangingSignBlockState(itemID, rotation, true, waterlogged)
+	}
 	if !IsWoodSignItem(itemID) {
 		return 0
 	}
@@ -114,6 +175,17 @@ func signFacingForFace(faceX, faceZ int32) (SignFacing, bool) {
 }
 
 func SignStateNBT(state int32) (string, map[string]string, bool) {
+	if itemID, rotation, attached, waterlogged, ok := HangingSignStateProperties(state); ok {
+		name, named := ItemRegistryName(itemID)
+		if !named {
+			return "", nil, false
+		}
+		return name, map[string]string{
+			"rotation":    strconv.Itoa(rotation),
+			"attached":    strconv.FormatBool(attached),
+			"waterlogged": strconv.FormatBool(waterlogged),
+		}, true
+	}
 	itemID, rotation, facing, wall, waterlogged, ok := SignStateProperties(state)
 	if !ok {
 		return "", nil, false
@@ -133,7 +205,7 @@ func SignStateNBT(state int32) (string, map[string]string, bool) {
 
 func SignStateFromNBT(name string, props map[string]string) (int32, bool) {
 	item, ok := ModernCreativeItemByName(name)
-	if !ok || !IsWoodSignItem(item.RuntimeID) {
+	if !ok || (!IsWoodSignItem(item.RuntimeID) && !IsWoodHangingSignItem(item.RuntimeID)) {
 		return 0, false
 	}
 	waterlogged := false
@@ -143,6 +215,28 @@ func SignStateFromNBT(name string, props map[string]string) (int32, bool) {
 			return 0, false
 		}
 		waterlogged = parsed
+	}
+	if IsWoodHangingSignItem(item.RuntimeID) {
+		rotation := 0
+		if value, exists := props["rotation"]; exists {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 0 || parsed > 15 {
+				return 0, false
+			}
+			rotation = parsed
+		}
+		attached := false
+		if value, exists := props["attached"]; exists {
+			parsed, err := strconv.ParseBool(value)
+			if err != nil {
+				return 0, false
+			}
+			attached = parsed
+		}
+		if !onlyBlockStateProperties(props, "rotation", "attached", "waterlogged") {
+			return 0, false
+		}
+		return HangingSignBlockState(item.RuntimeID, rotation, attached, waterlogged), true
 	}
 	if facingName, exists := props["facing"]; exists {
 		facing, ok := map[string]SignFacing{"north": SignFacingNorth, "south": SignFacingSouth, "west": SignFacingWest, "east": SignFacingEast}[facingName]

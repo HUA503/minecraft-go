@@ -1952,6 +1952,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if _, _, _, _, waterlogged, ok := inventory.SignStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, _, _, waterlogged, ok := inventory.HangingSignStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
 	}
@@ -2341,6 +2344,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
 	if _, _, _, _, waterlogged, ok := inventory.SignStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
+	if _, _, _, waterlogged, ok := inventory.HangingSignStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
@@ -2733,6 +2739,23 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if itemID, _, _, waterlogged, isHangingSign := inventory.HangingSignStateProperties(blockID); isHangingSign {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		if waterlogged != inventory.IsWaterBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		support := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+		if !world.ValidBlockCoordinates(support.X, support.Y, support.Z) || !IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, itemID)
+		return true
+	}
 	if itemID, _, facing, wall, waterlogged, isSign := inventory.SignStateProperties(blockID); isSign {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
 			return false

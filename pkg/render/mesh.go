@@ -1455,6 +1455,14 @@ func addLadderQuad(mesh *Mesh, x, y, z int32, getBlock func(x, y, z int32) int32
 }
 
 func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
+	if itemID, rotation, attached, waterlogged, ok := inventory.HangingSignStateProperties(state); ok {
+		angle := float64(rotation) * (2 * math.Pi / 16)
+		normal := [3]float32{float32(math.Sin(angle)), 0, float32(math.Cos(angle))}
+		textureState := inventory.HangingSignBlockState(itemID, rotation, attached, waterlogged)
+		addSignBoard(mesh, x, y, z, textureState, normal, .15, .65)
+		addHangingSignChains(mesh, x, y, z, textureState, normal, attached)
+		return
+	}
 	itemID, rotation, facing, wall, waterlogged, ok := inventory.SignStateProperties(state)
 	if !ok {
 		return
@@ -1477,6 +1485,43 @@ func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
 	addSignBoard(mesh, x, y, z, textureState, normal, .25, .75)
 	if !wall {
 		addSignPost(mesh, x, y, z, textureState)
+	}
+}
+
+func addHangingSignChains(mesh *Mesh, x, y, z int32, blockID int32, normal [3]float32, attached bool) {
+	// Attached chains sit inboard; free-hanging chains meet the board near its ends.
+	centers := []float32{-2.0 / 16, 2.0 / 16}
+	if !attached {
+		centers = []float32{-5.0 / 16, 5.0 / 16}
+	}
+	right := [3]float32{normal[2], 0, -normal[0]}
+	const half = float32(1.0 / 64)
+	for _, offset := range centers {
+		cx := float32(x) + .5 + right[0]*offset
+		cz := float32(z) + .5 + right[2]*offset
+		minY, maxY := float32(y)+.65, float32(y)+1
+		center := [3]float32{cx, 0, cz}
+		var front, back, side, other [4][3]float32
+		for i, edge := range [4]float32{-half, half, half, -half} {
+			height := minY
+			if i == 1 || i == 2 {
+				height = maxY
+			}
+			front[i] = [3]float32{
+				center[0] + right[0]*edge + normal[0]*half, height,
+				center[2] + right[2]*edge + normal[2]*half,
+			}
+			back[i] = [3]float32{front[i][0] - normal[0]*half*2, height, front[i][2] - normal[2]*half*2}
+			side[i] = [3]float32{
+				center[0] + normal[0]*edge + right[0]*half, height,
+				center[2] + normal[2]*edge + right[2]*half,
+			}
+			other[i] = [3]float32{side[i][0] - right[0]*half*2, height, side[i][2] - right[2]*half*2}
+		}
+		addSignQuad(mesh, blockID, signFaceIndex(normal), front)
+		addSignQuad(mesh, blockID, oppositeSignFace(signFaceIndex(normal)), [4][3]float32{back[3], back[2], back[1], back[0]})
+		addSignQuad(mesh, blockID, signFaceIndex(right), side)
+		addSignQuad(mesh, blockID, oppositeSignFace(signFaceIndex(right)), [4][3]float32{other[3], other[2], other[1], other[0]})
 	}
 }
 

@@ -42,5 +42,22 @@ func TestWoodSignStatesRenderAsBoardsRatherThanCubes(t *testing.T) {
 				}
 			})
 		}
+		hangingID := itemID + 1
+		for _, attached := range []bool{false, true} {
+			state := inventory.HangingSignBlockState(hangingID, 5, attached, false)
+			if Textures[state] == nil {
+				t.Fatalf("hanging sign texture state %d is missing", state)
+			}
+			mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+				if x == 0 && y == 0 && z == 0 {
+					return state
+				}
+				return 0
+			}, 0, 0, 0)
+			wantVerts := 40
+			if len(mesh.Vertices) != wantVerts {
+				t.Errorf("hanging sign attached=%v vertices=%d, want %d", attached, len(mesh.Vertices), wantVerts)
+			}
+		}
 	}
 }

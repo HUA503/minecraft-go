@@ -1077,6 +1077,21 @@ func initOfficialBlockTextures() {
 			}
 		}
 	}
+	for index := 0; index < 13; index++ {
+		itemID := inventory.FirstSignItem + int32(index*2+1)
+		definition, ok := inventory.ExtendedBlockByID(itemID)
+		if !ok {
+			continue
+		}
+		for rotation := 0; rotation < 16; rotation++ {
+			for _, attached := range []bool{false, true} {
+				for _, wet := range []bool{false, true} {
+					state := inventory.HangingSignBlockState(itemID, rotation, attached, wet)
+					loadBlock(state, definition.TextureTop, definition.TextureBottom, definition.TextureSide)
+				}
+			}
+		}
+	}
 	barrelFaces := map[inventory.BarrelFacing]int{
 		inventory.BarrelFacingDown: 3, inventory.BarrelFacingUp: 2,
 		inventory.BarrelFacingNorth: 5, inventory.BarrelFacingSouth: 4,

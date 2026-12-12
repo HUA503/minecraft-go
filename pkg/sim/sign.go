@@ -13,6 +13,7 @@ type unsupportedSignDrop struct {
 func (e *Engine) removeUnsupportedSigns(support world.BlockPos) []unsupportedSignDrop {
 	positions := [...]world.BlockPos{
 		{X: support.X, Y: support.Y + 1, Z: support.Z},
+		{X: support.X, Y: support.Y - 1, Z: support.Z},
 		{X: support.X, Y: support.Y, Z: support.Z - 1},
 		{X: support.X, Y: support.Y, Z: support.Z + 1},
 		{X: support.X - 1, Y: support.Y, Z: support.Z},
@@ -21,6 +22,19 @@ func (e *Engine) removeUnsupportedSigns(support world.BlockPos) []unsupportedSig
 	drops := make([]unsupportedSignDrop, 0, len(positions))
 	for _, pos := range positions {
 		state := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if itemID, _, _, waterlogged, ok := inventory.HangingSignStateProperties(state); ok {
+			attached := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+			if attached == support {
+				removed := int32(0)
+				if waterlogged {
+					removed = inventory.FluidBlockState(false, 0)
+				}
+				if e.SetBlockChecked(pos.X, pos.Y, pos.Z, removed) {
+					drops = append(drops, unsupportedSignDrop{position: pos, itemID: itemID})
+				}
+			}
+			continue
+		}
 		itemID, _, facing, wall, waterlogged, ok := inventory.SignStateProperties(state)
 		if !ok {
 			continue

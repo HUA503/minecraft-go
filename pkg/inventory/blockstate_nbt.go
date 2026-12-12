@@ -325,7 +325,7 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
-	if item, ok := ModernCreativeItemByName(name); ok && IsWoodSignItem(item.RuntimeID) {
+	if item, ok := ModernCreativeItemByName(name); ok && (IsWoodSignItem(item.RuntimeID) || IsWoodHangingSignItem(item.RuntimeID)) {
 		return SignStateFromNBT(name, props)
 	}
 	if name == "minecraft:barrel" {

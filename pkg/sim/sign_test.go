@@ -94,3 +94,30 @@ func TestRemovingSignSupportDropsAttachedSign(t *testing.T) {
 	}
 	t.Fatal("unsupported sign was removed without dropping its item")
 }
+
+func TestHangingSignNeedsCeilingSupportAndDropsWhenItIsRemoved(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("hanging-sign", [16]byte{94}, Vec3{X: 40.5, Y: 70, Z: 40.5})
+	pos := world.BlockPos{X: 15, Y: 63, Z: 15}
+	itemID := inventory.FirstSignItem + 1
+	state := inventory.HangingSignBlockState(itemID, 6, true, false)
+	if engine.PlaceBlock(player.ID, pos, state) {
+		t.Fatal("placed hanging sign without ceiling support")
+	}
+	if !engine.SetBlockChecked(pos.X, pos.Y+1, pos.Z, inventory.ItemStone) {
+		t.Fatal("set ceiling support")
+	}
+	if !engine.PlaceBlock(player.ID, pos, state) {
+		t.Fatal("failed to place hanging sign below solid ceiling")
+	}
+	engine.BreakBlock(player.ID, world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z})
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != 0 {
+		t.Fatalf("hanging sign survived support removal: %d", got)
+	}
+	for _, stack := range player.Inventory.Slots {
+		if stack.ItemID == itemID && stack.Count > 0 {
+			return
+		}
+	}
+	t.Fatal("unsupported hanging sign was removed without dropping its item")
+}

@@ -6,7 +6,7 @@ It is not a claim of vanilla parity.
 ## Wood-sign increment (2026-12-12)
 
 - All 26 wood sign and hanging sign items appear in the Functional creative catalog with canonical names, localized names, bundled vanilla item icons, and stack size 16. Thirteen standing sign items can now be placed as standing or wall signs on solid support. Their 16 rotations/four facings and waterlogged bit round-trip through Java block-state NBT; wet signs retain water when broken, and signs drop when their support is removed. Standing models render a board and post; wall models render a board.
-- The catalog remains at 1,415 items, with 92 unmatched entries in the 1,565-reference Java 26.3 tab audit (76 direct names plus 16 family selectors). Hanging-sign items are still icon-only. Sign text editing/components, block-entity text persistence, hanging-sign placement/models, exact vanilla model/UV, multiplayer synchronization, and in-game visual comparison remain incomplete. GUI was not opened.
+- A follow-up adds basic ceiling-mounted hanging-sign placement for all 13 wood variants, Java `rotation`/`attached`/`waterlogged` state persistence, plank-and-chain meshes, and item drops when the ceiling support is removed. It currently accepts solid ceiling support only; Java's fence/chain placement rules, exact model/UV, text editing/components, block-entity text persistence, multiplayer synchronization, and in-game visual comparison remain incomplete. Catalog remains at 1,415 items, with 92 unmatched entries in the 1,565-reference Java 26.3 tab audit (76 direct names plus 16 family selectors). GUI was not opened.
 
 ## Stability batch: world session locks (2026-12-11)
 
