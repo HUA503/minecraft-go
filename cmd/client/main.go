@@ -861,13 +861,14 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 
 		// Initial level.dat save
 		lvlData := &world.LevelData{
-			Seed:      seed,
-			DayTime:   c.engine.GetWorldTime(),
-			SpawnX:    int32(spawnPos.X),
-			SpawnY:    int32(spawnPos.Y),
-			SpawnZ:    int32(spawnPos.Z),
-			LevelName: c.currentWorldName,
-			GameMode:  newGameMode,
+			Seed:        seed,
+			DayTime:     c.engine.GetWorldTime(),
+			SpawnX:      int32(spawnPos.X),
+			SpawnY:      int32(spawnPos.Y),
+			SpawnZ:      int32(spawnPos.Z),
+			LevelName:   c.currentWorldName,
+			GameMode:    newGameMode,
+			MobGriefing: c.engine.MobGriefing,
 		}
 		if sm != nil {
 			if err := sm.SaveLevel(lvlData); err != nil {
@@ -926,6 +927,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 	} else {
 		lvlData, err := sm.LoadLevel()
 		if err == nil && lvlData != nil {
+			c.engine.MobGriefing = lvlData.MobGriefing
 			if err := c.engine.RestoreFurnaces(lvlData.Furnaces); err != nil {
 				log.Printf("[Client] Refusing to load world %q because furnace data is invalid: %v", worldDirName, err)
 				_ = c.engine.CloseStorage()
@@ -1419,7 +1421,7 @@ func (c *Client) snapshotLevelData() *world.LevelData {
 	return &world.LevelData{
 		Seed: seed, Time: ticks, DayTime: dayTime,
 		SpawnX: int32(spawnPos.X), SpawnY: int32(spawnPos.Y), SpawnZ: int32(spawnPos.Z),
-		LevelName: c.currentWorldName, GameMode: gm, Furnaces: c.engine.SavedFurnaces(),
+		LevelName: c.currentWorldName, GameMode: gm, MobGriefing: c.engine.MobGriefing, Furnaces: c.engine.SavedFurnaces(),
 		Player: &world.PlayerSaveData{
 			X: position.X, Y: position.Y, Z: position.Z,
 			Yaw: float32(c.camera.Yaw), Pitch: float32(c.camera.Pitch),

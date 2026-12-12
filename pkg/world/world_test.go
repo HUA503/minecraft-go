@@ -1371,14 +1371,15 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	bundleData.Put("source", &nbt.StringTag{Value: "player inventory"})
 	bundleComponents.Put("minecraft:custom_data", bundleData)
 	original := &LevelData{
-		Seed:      123456789,
-		Time:      5000,
-		DayTime:   1200,
-		SpawnX:    10,
-		SpawnY:    64,
-		SpawnZ:    -20,
-		LevelName: "Test World",
-		GameMode:  0,
+		Seed:        123456789,
+		Time:        5000,
+		DayTime:     1200,
+		SpawnX:      10,
+		SpawnY:      64,
+		SpawnZ:      -20,
+		LevelName:   "Test World",
+		GameMode:    0,
+		MobGriefing: false,
 		Furnaces: []SavedFurnace{{
 			Dimension: 1, X: 10, Y: 64, Z: -20,
 			InputID: 15, InputCount: 2, FuelID: inventory.ItemCoal, FuelCount: 1,
@@ -1429,6 +1430,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	if loaded.LevelName != original.LevelName {
 		t.Errorf("LevelName mismatch: got %s, want %s", loaded.LevelName, original.LevelName)
 	}
+	if loaded.MobGriefing != original.MobGriefing {
+		t.Errorf("mobGriefing mismatch: got %t, want %t", loaded.MobGriefing, original.MobGriefing)
+	}
 	if len(loaded.Furnaces) != 1 || loaded.Furnaces[0] != original.Furnaces[0] {
 		t.Errorf("furnace state mismatch: got %+v, want %+v", loaded.Furnaces, original.Furnaces)
 	}
@@ -1465,6 +1469,22 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if len(loaded.Player.Armor) != 2 || loaded.Player.Armor[0].Slot != 0 || loaded.Player.Armor[0].ItemID != 313 || loaded.Player.Armor[0].Damage != 7 || loaded.Player.Armor[1].Slot != 3 || loaded.Player.Armor[1].ItemID != 310 {
 		t.Errorf("Player armor round trip mismatch: %+v", loaded.Player.Armor)
+	}
+}
+
+func TestMobGriefingMissingRuleUsesVanillaDefault(t *testing.T) {
+	got, err := loadSavedMobGriefing(nbt.NewCompound())
+	if err != nil {
+		t.Fatalf("load absent GameRules: %v", err)
+	}
+	if !got {
+		t.Fatal("missing mobGriefing rule defaulted to false, want vanilla default true")
+	}
+
+	malformed := nbt.NewCompound()
+	malformed.Put("GameRules", &nbt.StringTag{Value: "not a compound"})
+	if _, err := loadSavedMobGriefing(malformed); err == nil {
+		t.Fatal("accepted malformed GameRules tag")
 	}
 }
 

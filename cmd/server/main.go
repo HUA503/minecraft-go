@@ -125,6 +125,7 @@ func NewServer(addr, worldDir string) *Server {
 				s.saveManager = sm
 				if level, loadErr := sm.LoadLevel(); loadErr == nil {
 					s.levelData = level
+					s.simEngine.MobGriefing = level.MobGriefing
 					s.simEngine.SetWorldClock(level.Time, level.DayTime)
 				} else if os.IsNotExist(loadErr) {
 					s.levelData = &world.LevelData{Seed: 1, DayTime: 6000, SpawnY: 64, LevelName: "Minecraft-Go Server"}
@@ -342,6 +343,7 @@ func (s *Server) saveWorldState() error {
 		level := *s.levelData
 		level.Time = ticks
 		level.DayTime = dayTime
+		level.MobGriefing = s.simEngine.MobGriefing
 		if err := s.saveManager.SaveLevel(&level); err != nil {
 			saveErrors = append(saveErrors, fmt.Errorf("save level metadata: %w", err))
 		}

@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -71,16 +72,17 @@ type PlayerSaveData struct {
 
 // LevelData holds top-level world metadata.
 type LevelData struct {
-	Seed      int64
-	Time      int64
-	DayTime   int64
-	SpawnX    int32
-	SpawnY    int32
-	SpawnZ    int32
-	LevelName string
-	GameMode  int // 0: Survival, 1: Creative
-	Player    *PlayerSaveData
-	Furnaces  []SavedFurnace
+	Seed        int64
+	Time        int64
+	DayTime     int64
+	SpawnX      int32
+	SpawnY      int32
+	SpawnZ      int32
+	LevelName   string
+	GameMode    int // 0: Survival, 1: Creative
+	MobGriefing bool
+	Player      *PlayerSaveData
+	Furnaces    []SavedFurnace
 }
 
 // SaveManager coordinates persistence for chunks and world level data in Anvil MCA format.
@@ -307,6 +309,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		if _, err := loadSavedFurnaces(existingData); err != nil {
 			return fmt.Errorf("refuse to replace invalid level.dat furnaces: %w", err)
 		}
+		if _, err := loadSavedMobGriefing(existingData); err != nil {
+			return fmt.Errorf("refuse to replace invalid level.dat game rules: %w", err)
+		}
 		if playerRaw := existingData.Get("Player"); playerRaw != nil {
 			playerTag, ok := playerRaw.(*nbt.CompoundTag)
 			if !ok || playerTag == nil {
@@ -370,6 +375,12 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	dataTag.Put("SpawnZ", &nbt.IntTag{Value: data.SpawnZ})
 	dataTag.Put("LevelName", &nbt.StringTag{Value: data.LevelName})
 	dataTag.Put("GameType", &nbt.IntTag{Value: int32(data.GameMode)})
+	gameRules, ok := dataTag.Get("GameRules").(*nbt.CompoundTag)
+	if !ok || gameRules == nil {
+		gameRules = nbt.NewCompound()
+		dataTag.Put("GameRules", gameRules)
+	}
+	gameRules.Put("mobGriefing", &nbt.StringTag{Value: strconv.FormatBool(data.MobGriefing)})
 	furnaces := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, len(data.Furnaces))}
 	for _, furnace := range data.Furnaces {
 		tag := nbt.NewCompound()
@@ -858,6 +869,30 @@ func ValidateSavedFurnaces(furnaces []SavedFurnace) error {
 	return nil
 }
 
+func loadSavedMobGriefing(data *nbt.CompoundTag) (bool, error) {
+	gameRulesRaw := data.Get("GameRules")
+	if gameRulesRaw == nil {
+		return true, nil // Java's default for existing worlds without explicit rules.
+	}
+	gameRules, ok := gameRulesRaw.(*nbt.CompoundTag)
+	if !ok || gameRules == nil {
+		return false, fmt.Errorf("GameRules is not a compound")
+	}
+	raw := gameRules.Get("mobGriefing")
+	if raw == nil {
+		return true, nil
+	}
+	value, ok := raw.(*nbt.StringTag)
+	if !ok || value == nil {
+		return false, fmt.Errorf("GameRules.mobGriefing is not a string")
+	}
+	parsed, err := strconv.ParseBool(value.Value)
+	if err != nil {
+		return false, fmt.Errorf("GameRules.mobGriefing has invalid value %q", value.Value)
+	}
+	return parsed, nil
+}
+
 func validateOptionalTagType(tag *nbt.CompoundTag, key string, expected nbt.TagType) error {
 	if raw := tag.Get(key); raw != nil && raw.Type() != expected {
 		return fmt.Errorf("invalid %s tag: expected %s, got %s", key, expected, raw.Type())
@@ -1244,16 +1279,21 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 			return nil, fmt.Errorf("invalid level.dat Data: %w", err)
 		}
 	}
+	mobGriefing, err := loadSavedMobGriefing(dataTag)
+	if err != nil {
+		return nil, fmt.Errorf("invalid level.dat game rules: %w", err)
+	}
 
 	res := &LevelData{
-		Seed:      dataTag.GetLong("RandomSeed"),
-		Time:      dataTag.GetLong("Time"),
-		DayTime:   dataTag.GetLong("DayTime"),
-		SpawnX:    dataTag.GetInt("SpawnX"),
-		SpawnY:    dataTag.GetInt("SpawnY"),
-		SpawnZ:    dataTag.GetInt("SpawnZ"),
-		LevelName: dataTag.GetString("LevelName"),
-		GameMode:  int(dataTag.GetInt("GameType")),
+		Seed:        dataTag.GetLong("RandomSeed"),
+		Time:        dataTag.GetLong("Time"),
+		DayTime:     dataTag.GetLong("DayTime"),
+		SpawnX:      dataTag.GetInt("SpawnX"),
+		SpawnY:      dataTag.GetInt("SpawnY"),
+		SpawnZ:      dataTag.GetInt("SpawnZ"),
+		LevelName:   dataTag.GetString("LevelName"),
+		GameMode:    int(dataTag.GetInt("GameType")),
+		MobGriefing: mobGriefing,
 	}
 	res.Furnaces, err = loadSavedFurnaces(dataTag)
 	if err != nil {
