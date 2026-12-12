@@ -284,6 +284,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if boxes, ok := EndRodModelBoxes(blockID); ok {
 		return boxes, true
 	}
+	if boxes, ok := LightningRodModelBoxes(blockID); ok {
+		return boxes, true
+	}
 	if boxes, ok := GlowLichenModelBoxes(blockID); ok {
 		return boxes, true
 	}
@@ -696,6 +699,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if _, ok := EndRodStateProperties(blockID); ok {
 		return ItemEndRod
+	}
+	if _, _, _, ok := LightningRodStateProperties(blockID); ok {
+		return ItemLightningRod
 	}
 	if IsGlowLichenBlock(blockID) {
 		return ItemGlowLichen

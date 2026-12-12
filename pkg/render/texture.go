@@ -989,6 +989,7 @@ func initOfficialBlockTextures() {
 	loadSingle(inventory.SoulCampfireFireTextureID, "soul_campfire_fire")
 	loadSingle(inventory.CampfireUnlitTextureID, "campfire_log")
 	loadSingle(inventory.SoulCampfireUnlitTextureID, "soul_campfire_log_lit")
+	loadSingle(inventory.LightningRodPoweredTextureID, "lightning_rod_on")
 
 	loadSingle(1, "stone")
 	loadBlock(2, "grass_block_top", "dirt", "grass_block_side")

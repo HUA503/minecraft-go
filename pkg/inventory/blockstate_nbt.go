@@ -223,6 +223,10 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		put("axis", [...]string{"y", "x", "z"}[axis])
 	} else if facing, exists := EndRodStateProperties(state); exists && state != ItemEndRod {
 		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
+	} else if facing, powered, waterlogged, exists := LightningRodStateProperties(state); exists {
+		put("facing", [...]string{"down", "up", "north", "south", "west", "east"}[facing])
+		put("powered", boolString(powered))
+		put("waterlogged", boolString(waterlogged))
 	} else if faces, waterlogged, exists := GlowLichenStateProperties(state); exists {
 		put("down", boolString(faces&LichenFaceDown != 0))
 		put("up", boolString(faces&LichenFaceUp != 0))
@@ -663,6 +667,14 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		facing, valid := facingNames[get("facing", "up")]
 		state, facingValid := EndRodBlockState(facing)
 		return state, valid && facingValid && stateProps("facing")
+	}
+	if itemID == ItemLightningRod {
+		facingNames := map[string]int{"down": 0, "up": 1, "north": 2, "south": 3, "west": 4, "east": 5}
+		facing, facingOK := facingNames[get("facing", "up")]
+		powered, poweredOK := parseBool("powered")
+		waterlogged, waterOK := parseBool("waterlogged")
+		state, stateOK := LightningRodBlockState(facing, powered, waterlogged)
+		return state, facingOK && poweredOK && waterOK && stateOK && stateProps("facing", "powered", "waterlogged")
 	}
 	if itemID == ItemGlowLichen {
 		faces := uint8(0)

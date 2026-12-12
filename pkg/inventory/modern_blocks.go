@@ -388,6 +388,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, copperChainDefinition())
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemEndRod, Name: "minecraft:end_rod", TextureTop: "end_rod", TextureBottom: "end_rod", TextureSide: "end_rod", TextureItem: "end_rod", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemEndRod})
 	extendedBlockDisplayNames["minecraft:end_rod"] = "末地烛"
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemLightningRod, Name: "minecraft:lightning_rod", TextureTop: "lightning_rod", TextureBottom: "lightning_rod", TextureSide: "lightning_rod", TextureItem: "lightning_rod", Category: CreativeFunctional, Hardness: 3, HarvestTool: ToolPickaxe, RequiresHarvestTool: true, DropRuntimeID: ItemLightningRod})
+	extendedBlockDisplayNames["minecraft:lightning_rod"] = "避雷针"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemGlowLichen, Name: "minecraft:glow_lichen", TextureTop: "glow_lichen", TextureBottom: "glow_lichen", TextureSide: "glow_lichen", TextureItem: "glow_lichen", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true, DropsOnlyWithShears: true})
 	extendedBlockDisplayNames["minecraft:glow_lichen"] = "发光地衣"
 	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemSculkVein, Name: "minecraft:sculk_vein", TextureTop: "sculk_vein", TextureBottom: "sculk_vein", TextureSide: "sculk_vein", TextureItem: "sculk_vein", Category: CreativeNatural, Hardness: 0.2, DropsNothing: true})
@@ -1636,6 +1638,11 @@ func IsEndRodBlock(runtimeID int32) bool {
 	return ok
 }
 
+func IsLightningRodBlock(runtimeID int32) bool {
+	_, _, _, ok := LightningRodStateProperties(runtimeID)
+	return ok
+}
+
 func candleBlockDefinitions() []ExtendedBlockDefinition {
 	colors := []struct{ id, name string }{
 		{"", ""}, {"white", "白"}, {"orange", "橙"}, {"magenta", "品红"}, {"light_blue", "淡蓝"},
@@ -1700,6 +1707,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, powered, _, ok := LightningRodStateProperties(blockID); ok && powered {
+		return LightningRodPoweredTextureID
+	}
 	if itemID, _, _, _, _, ok := CampfireStateProperties(blockID); ok {
 		return int32(itemID)
 	}

@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1415
+const expectedCreativeCatalogSize = 1416
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -66,8 +66,8 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 0, CreativeFunctional: 55,
-		CreativeRedstone: 23, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
+		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 0, CreativeFunctional: 54,
+		CreativeRedstone: 22, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	wantFamilySelectors := map[CreativeCategory]int{
@@ -107,11 +107,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1565 || missing != 92 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 92 unmapped", total, missing)
+	if total != 1565 || missing != 90 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 90 unmapped", total, missing)
 	}
-	if familySelectors != 16 || missing-familySelectors != 76 {
-		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 92/16/76", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 16 || missing-familySelectors != 74 {
+		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 90/16/74", missing, familySelectors, missing-familySelectors)
 	}
 }
 
