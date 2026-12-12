@@ -3,6 +3,11 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Redstone wire starter circuit (2026-12-12)
+
+- The existing redstone dust inventory item can now be placed as `minecraft:redstone_wire`. It stores Java-compatible `power` and four horizontal connection properties, has flat connected geometry and vanilla dust line textures, requires solid support, drops dust when unsupported, and round-trips through block-state NBT. The simulation indexes wire positions when blocks change and when chunks load, propagates signal strength with 1-point dust decay, and updates adjacent redstone lamps. Levers, buttons, pressure plates, redstone blocks, and lit redstone torches can source the wire network.
+- This is a starter circuit model, not full Java redstone parity: repeaters, comparators, observers, pistons, vertical power rules beyond wire climbing, strong/weak power, quasi-connectivity, scheduled device ticks, and most redstone consumers remain unimplemented. Dust texture color currently switches between the bundled off/on line textures instead of matching all 16 power colors. GUI was not opened.
+
 ## Lever interaction and geometry batch (2026-12-12)
 
 - Added the lever item to creative inventory and implemented floor, ceiling, and wall block states, support checks, right-click toggling, lever texture lookup, partial world and item-preview geometry, non-solid movement behavior, hardness, and Java block-state NBT round trips. The creative catalog has 1,425 implemented entries; the 1,565-reference audit now has 81 unmapped entries (65 direct names and 16 family selectors).

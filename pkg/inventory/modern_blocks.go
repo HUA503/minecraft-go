@@ -1715,6 +1715,12 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if power, _, ok := RedstoneWireStateProperties(blockID); ok {
+		if power > 0 {
+			return RedstoneWireTextureOn
+		}
+		return RedstoneWireTextureOff
+	}
 	if _, powered, _, ok := LightningRodStateProperties(blockID); ok && powered {
 		return LightningRodPoweredTextureID
 	}

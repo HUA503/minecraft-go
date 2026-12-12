@@ -224,6 +224,7 @@ type Engine struct {
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
+	redstoneWires         [3]map[world.BlockPos]struct{}
 	bigDripleafTiltAt     map[bigDripleafRuntimeKey]int64
 	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
@@ -298,6 +299,9 @@ func NewEngine() *Engine {
 	eng.DimensionWorlds[0] = eng.World
 	eng.DimensionWorlds[1] = make(map[world.ChunkPos]*world.Chunk)
 	eng.DimensionWorlds[2] = make(map[world.ChunkPos]*world.Chunk)
+	for dimension := range eng.redstoneWires {
+		eng.redstoneWires[dimension] = make(map[world.BlockPos]struct{})
+	}
 	for dim := range eng.concretePowderTicks {
 		eng.concretePowderTicks[dim] = make(map[world.BlockPos]struct{})
 		eng.fluidTicks[dim] = make(map[world.BlockPos]int64)
@@ -1262,6 +1266,7 @@ func (e *Engine) LoadChunkInDimension(dim int, cp world.ChunkPos, c *world.Chunk
 			return
 		}
 		chunks[cp] = c
+		e.indexRedstoneWiresChunkLocked(dim, c)
 		e.scheduleConcretePowderChunkLocked(dim, c)
 		e.scheduleFluidChunkLocked(dim, c)
 		e.scheduleBigDripleafTiltChunkLocked(dim, c)
@@ -1326,6 +1331,7 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 		}
 		chunks[cp] = c
 	}
+	e.indexRedstoneWiresChunkLocked(dim, chunks[cp])
 	e.scheduleConcretePowderChunkLocked(dim, chunks[cp])
 	e.scheduleFluidChunkLocked(dim, chunks[cp])
 	e.scheduleBigDripleafTiltChunkLocked(dim, chunks[cp])
@@ -1407,6 +1413,7 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 			}
 			chunks[cp] = loaded
 			chunk = loaded
+			e.indexRedstoneWiresChunkLocked(dim, loaded)
 			e.scheduleConcretePowderChunkLocked(dim, loaded)
 			e.scheduleFluidChunkLocked(dim, loaded)
 			e.scheduleBigDripleafTiltChunkLocked(dim, loaded)
@@ -1656,6 +1663,10 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	oldState := chunk.GetBlock(x, y, z)
 	chunk.SetBlock(x, y, z, state)
 	pos := world.BlockPos{X: x, Y: y, Z: z}
+	e.indexRedstoneWireStateLocked(e.CurrentDimension, pos, oldState, state)
+	if inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) {
+		e.refreshRedstoneLampsAroundWireLocked(pos)
+	}
 	if oldState != state {
 		if inventory.IsWoodSignBlock(oldState) && !inventory.IsWoodSignBlock(state) {
 			e.removeSignBlockEntityLocked(chunk, pos)
@@ -1665,6 +1676,9 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	}
 	if oldState != state && !IsSolidBlock(state) {
 		e.removeUnsupportedItemFramesLocked(e.CurrentDimension, pos)
+	}
+	if oldState != state && inventory.BlockItemForState(oldState) != inventory.BlockItemForState(state) {
+		e.refreshRedstoneWireConnectionsLocked(pos)
 	}
 	e.scheduleFluidAtAndAroundLocked(e.CurrentDimension, pos)
 	if dim := e.CurrentDimension; dim >= 0 && dim < len(e.concretePowderTicks) {
@@ -1787,6 +1801,9 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 		}
 	}
 	if actualState == effectiveState {
+		return true
+	}
+	if inventory.IsRedstoneWire(actualState) && inventory.IsRedstoneWire(effectiveState) {
 		return true
 	}
 	_, _, isFluid := inventory.FluidStateProperties(effectiveState)
@@ -1980,6 +1997,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.mu.Unlock()
 	}
 	e.removeUnsupportedLevers(pos)
+	e.removeUnsupportedRedstoneWire(pos)
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(inventory.ItemPointedDripstone, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -3550,6 +3568,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if blockID == inventory.ItemLever {
 		blockID = inventory.LeverBlockState(inventory.LeverFaceFloor, 0, false)
 	}
+	if blockID == inventory.ItemRedstoneDust {
+		blockID = inventory.RedstoneWireBlockState(0, [4]int{})
+	}
 	existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 	if itemID, facing, _, hinge, upper, isDoor := inventory.WoodDoorStateProperties(blockID); isDoor {
 		if upper || pos.Y <= 0 || !inventory.IsReplaceableBlock(existing) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
@@ -3602,6 +3623,11 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if _, _, _, isLever := inventory.LeverStateProperties(blockID); isLever {
 		sx, sy, sz, _ := inventory.LeverSupportOffset(blockID)
 		if !world.ValidBlockCoordinates(pos.X+sx, pos.Y+sy, pos.Z+sz) || !IsSolidBlock(e.GetBlock(pos.X+sx, pos.Y+sy, pos.Z+sz)) {
+			return false
+		}
+	}
+	if _, _, isWire := inventory.RedstoneWireStateProperties(blockID); isWire {
+		if pos.Y <= world.MinWorldY || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
 			return false
 		}
 	}
@@ -5431,6 +5457,7 @@ func (e *Engine) Tick() {
 		}
 		delete(e.buttonReleaseAt, pos)
 	}
+	e.tickRedstoneWiresLocked()
 	e.tickBigDripleafTiltsLocked()
 
 	getBlock := func(x, y, z int32) int32 {

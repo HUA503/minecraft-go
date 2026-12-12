@@ -12,6 +12,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if props, ok := RedstoneWireBlockStateNBT(state); ok {
+		return "minecraft:redstone_wire", props, true
+	}
 	if name, props, ok := SignStateNBT(state); ok {
 		return name, props, true
 	}
@@ -339,6 +342,25 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:redstone_wire" {
+		power, err := strconv.Atoi(props["power"])
+		if err != nil || power < 0 || power > 15 {
+			return 0, false
+		}
+		connections := [4]int{}
+		connectionNames := map[string]int{"none": RedstoneWireConnectionNone, "side": RedstoneWireConnectionSide, "up": RedstoneWireConnectionUp}
+		for direction, key := range [...]string{"north", "east", "south", "west"} {
+			connection, ok := connectionNames[props[key]]
+			if !ok {
+				return 0, false
+			}
+			connections[direction] = connection
+		}
+		if !onlyBlockStateProperties(props, "north", "east", "south", "west", "power") {
+			return 0, false
+		}
+		return RedstoneWireBlockState(power, connections), true
+	}
 	if strings.HasSuffix(name, "_wall_hanging_sign") {
 		return SignStateFromNBT(name, props)
 	}

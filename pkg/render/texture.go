@@ -1051,6 +1051,8 @@ func initOfficialBlockTextures() {
 	loadSingle(inventory.ItemStoneButton, "stone")
 	loadSingle(inventory.ItemOakButton, "oak_planks")
 	loadSingle(inventory.ItemLever, "lever")
+	loadSingle(inventory.RedstoneWireTextureOff, "redstone_dust_line0")
+	loadSingle(inventory.RedstoneWireTextureOn, "redstone_dust_line1")
 	for _, block := range inventory.ExtendedBlockDefinitions() {
 		if inventory.IsCushionBlock(block.RuntimeID) {
 			if texture, ok := GetOfficialTexture("entity/cushion", block.TextureTop); ok {
