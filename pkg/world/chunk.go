@@ -143,6 +143,19 @@ func cloneChunkExtraNBT(source map[string]nbt.Tag) (map[string]nbt.Tag, error) {
 	return clone, nil
 }
 
+// copyChunkExtraNBTMap detaches the map container while sharing immutable tag
+// values. Chunk setters replace tags instead of mutating existing NBT trees.
+func copyChunkExtraNBTMap(source map[string]nbt.Tag) map[string]nbt.Tag {
+	if len(source) == 0 {
+		return nil
+	}
+	clone := make(map[string]nbt.Tag, len(source))
+	for name, tag := range source {
+		clone[name] = tag
+	}
+	return clone
+}
+
 func NewSection(yIndex int) *Section {
 	return &Section{
 		YIndex:      yIndex,
@@ -234,7 +247,7 @@ func (c *Chunk) Clone() *Chunk {
 		Pos:      c.Pos,
 		IsDirty:  c.IsDirty,
 		Revision: c.Revision,
-		extraNBT: c.extraNBT, // Preserved tags are immutable; ToNBT clones before returning them.
+		extraNBT: copyChunkExtraNBTMap(c.extraNBT),
 	}
 	if len(c.ModifiedBlocks) > 0 {
 		clone.ModifiedBlocks = make(map[BlockPos]int32, len(c.ModifiedBlocks))
@@ -261,7 +274,7 @@ func (c *Chunk) Clone() *Chunk {
 			BlockStates: clonePalette(section.BlockStates),
 			Biomes:      clonePalette(section.Biomes),
 			NonAirCount: section.NonAirCount,
-			extraNBT:    section.extraNBT,
+			extraNBT:    copyChunkExtraNBTMap(section.extraNBT),
 		}
 	}
 	return clone

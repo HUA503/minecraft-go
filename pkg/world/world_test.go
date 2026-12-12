@@ -307,6 +307,42 @@ func TestChunkBlockEntitiesUseStandardRootListAndStayDetached(t *testing.T) {
 	}
 }
 
+func TestChunkCloneDetachesEntityNBTMapsForAsyncSaveSnapshots(t *testing.T) {
+	chunk := NewChunk(ChunkPos{})
+	blockEntity := nbt.NewCompound()
+	blockEntity.Put("id", &nbt.StringTag{Value: "minecraft:chest"})
+	blockEntity.Put("x", &nbt.IntTag{Value: 1})
+	blockEntity.Put("y", &nbt.IntTag{Value: 64})
+	blockEntity.Put("z", &nbt.IntTag{Value: 1})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{blockEntity}); err != nil {
+		t.Fatalf("set block entities: %v", err)
+	}
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:item_frame"})
+	entity.Put("Pos", &nbt.ListTag{ElementType: nbt.TagDouble, Elements: []nbt.Tag{
+		&nbt.DoubleTag{Value: 1.5}, &nbt.DoubleTag{Value: 64.5}, &nbt.DoubleTag{Value: 1.5},
+	}})
+	if err := chunk.SetEntities([]*nbt.CompoundTag{entity}); err != nil {
+		t.Fatalf("set entities: %v", err)
+	}
+
+	snapshot := chunk.Clone()
+	if err := snapshot.SetBlockEntities(nil); err != nil {
+		t.Fatalf("clear snapshot block entities: %v", err)
+	}
+	if err := snapshot.SetEntities(nil); err != nil {
+		t.Fatalf("clear snapshot entities: %v", err)
+	}
+	blockEntities, err := chunk.BlockEntities()
+	if err != nil || len(blockEntities) != 1 {
+		t.Fatalf("live block entities changed after snapshot edit: count=%d err=%v", len(blockEntities), err)
+	}
+	entities, err := chunk.Entities()
+	if err != nil || len(entities) != 1 {
+		t.Fatalf("live entities changed after snapshot edit: count=%d err=%v", len(entities), err)
+	}
+}
+
 func TestChunkFromNBTRejectsMalformedBlockEntities(t *testing.T) {
 	validEntity := func() *nbt.CompoundTag {
 		entity := nbt.NewCompound()
