@@ -80,7 +80,7 @@ func (e *Engine) SetSignTextInDimension(dimension int, pos world.BlockPos, back 
 					}
 					entity = empty
 				}
-				entity.Put(key, defaultSignSide(messages))
+				updateSignSideMessages(entity, key, messages)
 				merged = append(merged, entity)
 				replaced = true
 			}
@@ -93,13 +93,27 @@ func (e *Engine) SetSignTextInDimension(dimension int, pos world.BlockPos, back 
 		if err != nil {
 			return err
 		}
-		empty.Put(key, defaultSignSide(messages))
+		updateSignSideMessages(empty, key, messages)
 		merged = append(merged, empty)
 	}
 	if err := chunk.SetBlockEntities(merged); err != nil {
 		return fmt.Errorf("write sign block entity: %w", err)
 	}
 	return nil
+}
+
+func updateSignSideMessages(entity *nbt.CompoundTag, sideName string, messages *nbt.ListTag) {
+	side, ok := entity.Get(sideName).(*nbt.CompoundTag)
+	if !ok || side == nil {
+		side = defaultSignSide(messages)
+	} else {
+		side.Put("messages", messages)
+		side.Put("filtered_messages", &nbt.ListTag{
+			ElementType: nbt.TagString,
+			Elements:    append([]nbt.Tag(nil), messages.Elements...),
+		})
+	}
+	entity.Put(sideName, side)
 }
 
 // SignText returns the four lines stored on the requested side of a sign.

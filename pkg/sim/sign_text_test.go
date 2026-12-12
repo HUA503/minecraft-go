@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -111,5 +112,41 @@ func TestPlacingSignCreatesEmptyVanillaBlockEntity(t *testing.T) {
 		if lines != ([4]string{}) {
 			t.Fatalf("new sign %s is not empty: %q", side, lines)
 		}
+	}
+}
+
+func TestEditingSignPreservesSideStyleAndUnknownBlockEntityData(t *testing.T) {
+	pos := world.BlockPos{X: 2, Y: 66, Z: 3}
+	engine := NewEngine()
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.SignBlockState(inventory.FirstSignItem, 0, 0, false, false))
+	chunk := engine.World[pos.ToChunkPos()]
+	entities, err := chunk.BlockEntities()
+	if err != nil || len(entities) != 1 {
+		t.Fatalf("read newly placed sign: entities=%d err=%v", len(entities), err)
+	}
+	front, ok := entities[0].Get("front_text").(*nbt.CompoundTag)
+	if !ok {
+		t.Fatal("new sign has no front_text compound")
+	}
+	front.Put("color", &nbt.StringTag{Value: "red"})
+	front.Put("has_glowing_text", &nbt.ByteTag{Value: 1})
+	front.Put("custom_extension", &nbt.StringTag{Value: "retain"})
+	if err := chunk.SetBlockEntities(entities); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.SetSignText(pos, false, []string{"styled"}); err != nil {
+		t.Fatal(err)
+	}
+	entities, err = chunk.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	front, ok = entities[0].Get("front_text").(*nbt.CompoundTag)
+	if !ok || front.GetString("color") != "red" || front.GetByte("has_glowing_text") != 1 || front.GetString("custom_extension") != "retain" {
+		t.Fatalf("editing text discarded sign side metadata: %#v", front)
+	}
+	lines, err := parseSignMessages(front)
+	if err != nil || lines[0] != "styled" {
+		t.Fatalf("updated sign messages = %q, err=%v", lines, err)
 	}
 }
