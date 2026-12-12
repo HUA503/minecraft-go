@@ -1455,6 +1455,13 @@ func addLadderQuad(mesh *Mesh, x, y, z int32, getBlock func(x, y, z int32) int32
 }
 
 func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
+	if itemID, facing, waterlogged, ok := inventory.WallHangingSignStateProperties(state); ok {
+		normal := signFacingNormal(facing)
+		textureState := inventory.WallHangingSignBlockState(itemID, facing, waterlogged)
+		addSignBoard(mesh, x, y, z, textureState, normal, .2, .7)
+		addWallHangingSignBracket(mesh, x, y, z, inventory.HangingSignPlanksBlock(itemID), normal)
+		return
+	}
 	if itemID, rotation, attached, waterlogged, ok := inventory.HangingSignStateProperties(state); ok {
 		angle := float64(rotation) * (2 * math.Pi / 16)
 		normal := [3]float32{float32(math.Sin(angle)), 0, float32(math.Cos(angle))}
@@ -1485,6 +1492,56 @@ func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
 	addSignBoard(mesh, x, y, z, textureState, normal, .25, .75)
 	if !wall {
 		addSignPost(mesh, x, y, z, textureState)
+	}
+}
+
+func signFacingNormal(facing inventory.SignFacing) [3]float32 {
+	switch facing {
+	case inventory.SignFacingNorth:
+		return [3]float32{0, 0, -1}
+	case inventory.SignFacingSouth:
+		return [3]float32{0, 0, 1}
+	case inventory.SignFacingWest:
+		return [3]float32{-1, 0, 0}
+	default:
+		return [3]float32{1, 0, 0}
+	}
+}
+
+func addWallHangingSignBracket(mesh *Mesh, x, y, z int32, blockID int32, normal [3]float32) {
+	right := [3]float32{normal[2], 0, -normal[0]}
+	cx, cz := float32(x)+.5, float32(z)+.5
+	for _, offset := range []float32{-.25, .25} {
+		start := [3]float32{cx + right[0]*offset - normal[0]*.45, float32(y) + .68, cz + right[2]*offset - normal[2]*.45}
+		end := [3]float32{cx + right[0]*offset - normal[0]*.02, float32(y) + .68, cz + right[2]*offset - normal[2]*.02}
+		addSignBeam(mesh, blockID, start, end, right, 1.0/32, 1.0/32)
+	}
+}
+
+func addSignBeam(mesh *Mesh, blockID int32, start, end, right [3]float32, halfWidth, halfHeight float32) {
+	section := func(center [3]float32) [4][3]float32 {
+		return [4][3]float32{
+			{center[0] - right[0]*halfWidth, center[1] - halfHeight, center[2] - right[2]*halfWidth},
+			{center[0] - right[0]*halfWidth, center[1] + halfHeight, center[2] - right[2]*halfWidth},
+			{center[0] + right[0]*halfWidth, center[1] + halfHeight, center[2] + right[2]*halfWidth},
+			{center[0] + right[0]*halfWidth, center[1] - halfHeight, center[2] + right[2]*halfWidth},
+		}
+	}
+	a, b := section(start), section(end)
+	direction := [3]float32{end[0] - start[0], 0, end[2] - start[2]}
+	faces := []struct {
+		index  int
+		points [4][3]float32
+	}{
+		{signFaceIndex(direction), b},
+		{oppositeSignFace(signFaceIndex(direction)), [4][3]float32{a[3], a[2], a[1], a[0]}},
+		{signFaceIndex(right), [4][3]float32{a[2], a[1], b[1], b[2]}},
+		{oppositeSignFace(signFaceIndex(right)), [4][3]float32{a[0], a[3], b[3], b[0]}},
+		{2, [4][3]float32{a[1], a[2], b[2], b[1]}},
+		{3, [4][3]float32{a[3], a[0], b[0], b[3]}},
+	}
+	for _, face := range faces {
+		addSignQuad(mesh, blockID, face.index, face.points)
 	}
 }
 

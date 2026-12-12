@@ -158,6 +158,29 @@ func TestLocalClientUsesVChainsForFenceMountedHangingSign(t *testing.T) {
 	}
 }
 
+func TestLocalClientPlacesWallHangingSignOnSolidSide(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(0, 64, 2, inventory.ItemStone)
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	loadClientTestChunkNeighborhood(engine)
+	player := engine.AddPlayer("wall-hanging-sign-client-test", [16]byte{}, sim.Vec3{X: 12, Y: 64, Z: 12})
+	itemID := inventory.FirstSignItem + 1
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: itemID, Count: 1}
+	client := &Client{isLocal: true, engine: engine, player: player, camera: render.NewCamera(.5, 64.5, 0), hasTarget: true}
+	if !client.PlaceBlockInFront() {
+		t.Fatal("placement ray failed to place wall hanging sign")
+	}
+	state := engine.GetBlockIfLoaded(0, 64, 1)
+	gotItem, facing, wet, ok := inventory.WallHangingSignStateProperties(state)
+	if !ok || gotItem != itemID || facing != inventory.SignFacingNorth || wet {
+		t.Fatalf("wall hanging sign=(%d,%d,%v,%v)", gotItem, facing, wet, ok)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 0 {
+		t.Fatalf("remaining hanging-sign stack=%d, want 0", got)
+	}
+}
+
 func TestDoubleChestSlotRoutingPreservesBothBlockEntitySlots(t *testing.T) {
 	primary := world.BlockPos{X: 15, Y: 64, Z: 0}
 	partner := world.BlockPos{X: 16, Y: 64, Z: 0}

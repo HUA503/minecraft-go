@@ -1,6 +1,9 @@
 package inventory
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestStandingAndWallSignStatesRoundTrip(t *testing.T) {
 	for wood := 0; wood < 13; wood++ {
@@ -64,8 +67,8 @@ func TestStandingAndWallSignPlacementState(t *testing.T) {
 	if state := SignPlacementState(hanging, 45, 0, -1, 0, false); state != HangingSignBlockState(hanging, 2, true, false) {
 		t.Fatalf("ceiling-placed hanging sign state=%d", state)
 	}
-	if SignPlacementState(hanging, 0, 1, 0, 0, false) != 0 {
-		t.Fatal("hanging sign accepted placement without a ceiling face")
+	if state := SignPlacementState(hanging, 0, 1, 0, 0, false); state != WallHangingSignBlockState(hanging, SignFacingEast, false) {
+		t.Fatalf("side-placed hanging sign state=%d", state)
 	}
 	if state := HangingSignPlacementState(hanging, 0, false, false); state != HangingSignBlockState(hanging, 0, false, false) {
 		t.Fatalf("V-chain hanging sign state=%d", state)
@@ -89,6 +92,24 @@ func TestHangingSignStatesAndNBTRoundTrip(t *testing.T) {
 					if !valid || gotItem != itemID || gotRotation != rotation || gotAttached != attached || gotWet != wet || !nbtOK || !restoreOK || restored != state || BlockItemForState(state) != itemID {
 						t.Fatalf("hanging sign state %d roundtrip item=%d rot=%d attached=%v wet=%v NBT=%s/%v restored=%d", state, gotItem, gotRotation, gotAttached, gotWet, name, props, restored)
 					}
+				}
+			}
+		}
+	}
+}
+
+func TestWallHangingSignStatesAndNBTRoundTrip(t *testing.T) {
+	for wood := 0; wood < 13; wood++ {
+		itemID := FirstSignItem + int32(wood*2+1)
+		for facing := SignFacingNorth; facing <= SignFacingEast; facing++ {
+			for _, wet := range []bool{false, true} {
+				state := WallHangingSignBlockState(itemID, facing, wet)
+				gotItem, gotFacing, gotWet, valid := WallHangingSignStateProperties(state)
+				name, props, nbtOK := BlockStateNBT(state)
+				restored, restoreOK := BlockStateFromNBT(name, props)
+				wantName := strings.Replace(creativeItemRegistryName(itemID), "_hanging_sign", "_wall_hanging_sign", 1)
+				if !valid || gotItem != itemID || gotFacing != facing || gotWet != wet || !nbtOK || name != wantName || !restoreOK || restored != state || BlockItemForState(state) != itemID || !IsWoodSignBlock(state) {
+					t.Fatalf("wall hanging sign state %d roundtrip item=%d facing=%d wet=%v name=%s/%s restored=%d", state, gotItem, gotFacing, gotWet, name, wantName, restored)
 				}
 			}
 		}

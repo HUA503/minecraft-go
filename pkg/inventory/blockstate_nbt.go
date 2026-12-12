@@ -1,6 +1,9 @@
 package inventory
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // BlockStateNBT returns the namespaced Java block ID and the properties that
 // the local runtime ID can represent. Runtime IDs are project-local; callers
@@ -325,6 +328,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if strings.HasSuffix(name, "_wall_hanging_sign") {
+		return SignStateFromNBT(name, props)
+	}
 	if item, ok := ModernCreativeItemByName(name); ok && (IsWoodSignItem(item.RuntimeID) || IsWoodHangingSignItem(item.RuntimeID)) {
 		return SignStateFromNBT(name, props)
 	}

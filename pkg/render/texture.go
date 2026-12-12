@@ -1091,6 +1091,12 @@ func initOfficialBlockTextures() {
 				}
 			}
 		}
+		for facing := inventory.SignFacingNorth; facing <= inventory.SignFacingEast; facing++ {
+			for _, wet := range []bool{false, true} {
+				state := inventory.WallHangingSignBlockState(itemID, facing, wet)
+				loadBlock(state, definition.TextureTop, definition.TextureBottom, definition.TextureSide)
+			}
+		}
 	}
 	barrelFaces := map[inventory.BarrelFacing]int{
 		inventory.BarrelFacingDown: 3, inventory.BarrelFacingUp: 2,

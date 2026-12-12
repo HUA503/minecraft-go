@@ -155,3 +155,27 @@ func TestHangingSignCanHangFromFenceOrAnotherHangingSign(t *testing.T) {
 		t.Fatalf("support chain did not drop both signs: %#v", drops)
 	}
 }
+
+func TestWallHangingSignNeedsSupportButUsesItsBracketAfterward(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("wall-hanging-sign", [16]byte{96}, Vec3{X: 40.5, Y: 70, Z: 40.5})
+	pos := world.BlockPos{X: 25, Y: 64, Z: 25}
+	itemID := inventory.FirstSignItem + 1
+	state := inventory.WallHangingSignBlockState(itemID, inventory.SignFacingNorth, false)
+	if engine.PlaceBlock(player.ID, pos, state) {
+		t.Fatal("placed wall hanging sign without side support")
+	}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z+1, inventory.ItemStone) {
+		t.Fatal("set wall support")
+	}
+	if !engine.PlaceBlock(player.ID, pos, state) {
+		t.Fatal("failed to place wall hanging sign")
+	}
+	engine.BreakBlock(player.ID, world.BlockPos{X: pos.X, Y: pos.Y, Z: pos.Z + 1})
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != state {
+		t.Fatalf("bracket-mounted sign fell with wall: got %d want %d", got, state)
+	}
+	if got := engine.BreakBlock(player.ID, pos); got != itemID {
+		t.Fatalf("breaking wall hanging sign returned item %d, want %d", got, itemID)
+	}
+}

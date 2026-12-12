@@ -65,5 +65,24 @@ func TestWoodSignStatesRenderAsBoardsRatherThanCubes(t *testing.T) {
 				}
 			}
 		}
+		wallState := inventory.WallHangingSignBlockState(hangingID, inventory.SignFacingNorth, false)
+		if Textures[wallState] == nil {
+			t.Fatalf("wall hanging sign texture state %d is missing", wallState)
+		}
+		wallMesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			if x == 0 && y == 0 && z == 0 {
+				return wallState
+			}
+			return 0
+		}, 0, 0, 0)
+		if len(wallMesh.Vertices) != 56 {
+			t.Fatalf("wall hanging sign vertices=%d, want board plus two brackets (56)", len(wallMesh.Vertices))
+		}
+		wantPlanks := inventory.HangingSignPlanksBlock(hangingID)
+		for _, vertex := range wallMesh.Vertices[8:] {
+			if vertex.BlockID != wantPlanks {
+				t.Fatalf("wall hanging sign bracket uses texture block %d, want %d", vertex.BlockID, wantPlanks)
+			}
+		}
 	}
 }

@@ -586,6 +586,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if itemID, _, _, ok := WallHangingSignStateProperties(blockID); ok {
+		return itemID
+	}
 	if itemID, _, _, _, ok := HangingSignStateProperties(blockID); ok {
 		return itemID
 	}
