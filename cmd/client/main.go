@@ -4400,7 +4400,12 @@ func (c *Client) PlaceBlockInFront() bool {
 	if inventory.IsWoodSignItem(selected.ItemID) || inventory.IsWoodHangingSignItem(selected.ItemID) {
 		signPos := world.BlockPos{X: res.BlockX + res.FaceX, Y: res.BlockY + res.FaceY, Z: res.BlockZ + res.FaceZ}
 		waterlogged := inventory.IsWaterBlock(c.engine.GetBlockIfLoaded(signPos.X, signPos.Y, signPos.Z))
-		placedBlockID = inventory.SignPlacementState(selected.ItemID, c.camera.Yaw, res.FaceX, res.FaceY, res.FaceZ, waterlogged)
+		if inventory.IsWoodHangingSignItem(selected.ItemID) {
+			attached := res.FaceY == -1 && !c.isSneaking && !inventory.HangingSignSupportUsesVChains(hitBlockID)
+			placedBlockID = inventory.HangingSignPlacementState(selected.ItemID, c.camera.Yaw, attached, waterlogged)
+		} else {
+			placedBlockID = inventory.SignPlacementState(selected.ItemID, c.camera.Yaw, res.FaceX, res.FaceY, res.FaceZ, waterlogged)
+		}
 		if placedBlockID == 0 {
 			return false
 		}

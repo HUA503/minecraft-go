@@ -58,6 +58,12 @@ func TestWoodSignStatesRenderAsBoardsRatherThanCubes(t *testing.T) {
 			if len(mesh.Vertices) != wantVerts {
 				t.Errorf("hanging sign attached=%v vertices=%d, want %d", attached, len(mesh.Vertices), wantVerts)
 			}
+			for _, vertex := range mesh.Vertices[8:] {
+				if vertex.BlockID != inventory.ItemIronChain {
+					t.Errorf("hanging-sign chain uses texture block %d, want iron chain %d", vertex.BlockID, inventory.ItemIronChain)
+					break
+				}
+			}
 		}
 	}
 }

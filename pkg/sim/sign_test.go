@@ -121,3 +121,37 @@ func TestHangingSignNeedsCeilingSupportAndDropsWhenItIsRemoved(t *testing.T) {
 	}
 	t.Fatal("unsupported hanging sign was removed without dropping its item")
 }
+
+func TestHangingSignCanHangFromFenceOrAnotherHangingSign(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("hanging-sign-chain", [16]byte{95}, Vec3{X: 40.5, Y: 70, Z: 40.5})
+	fencePos := world.BlockPos{X: 20, Y: 64, Z: 20}
+	if !engine.SetBlockChecked(fencePos.X, fencePos.Y+1, fencePos.Z, inventory.FirstWoodFenceItem) {
+		t.Fatal("set fence support")
+	}
+	state := inventory.HangingSignBlockState(inventory.FirstSignItem+1, 4, false, false)
+	if !engine.PlaceBlock(player.ID, fencePos, state) {
+		t.Fatal("failed to hang sign below fence")
+	}
+	childPos := world.BlockPos{X: 20, Y: 63, Z: 20}
+	childState := inventory.HangingSignBlockState(inventory.FirstSignItem+3, 8, false, false)
+	if !engine.PlaceBlock(player.ID, childPos, childState) {
+		t.Fatal("failed to hang second sign below hanging sign")
+	}
+	engine.BreakBlock(player.ID, fencePos)
+	if got := engine.GetBlock(childPos.X, childPos.Y, childPos.Z); got != 0 {
+		t.Fatalf("child hanging sign survived support chain break: %d", got)
+	}
+	if got := engine.GetBlock(fencePos.X, fencePos.Y, fencePos.Z); got != 0 {
+		t.Fatalf("first hanging sign survived fence removal: %d", got)
+	}
+	drops := map[int32]int{}
+	for _, stack := range player.Inventory.Slots {
+		if !stack.IsEmpty() {
+			drops[stack.ItemID] += stack.Count
+		}
+	}
+	if drops[inventory.FirstSignItem+1] == 0 || drops[inventory.FirstSignItem+3] == 0 {
+		t.Fatalf("support chain did not drop both signs: %#v", drops)
+	}
+}

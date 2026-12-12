@@ -39,6 +39,20 @@ func IsWoodSignBlock(state int32) bool {
 	return ok
 }
 
+func HangingSignSupportUsesVChains(blockID int32) bool {
+	if IsFenceBlock(blockID) {
+		return true
+	}
+	if axis, ok := IronChainStateProperties(blockID); ok && axis == 0 {
+		return true
+	}
+	if axis, ok := CopperChainStateProperties(blockID); ok && axis == 0 {
+		return true
+	}
+	_, _, _, _, ok := HangingSignStateProperties(blockID)
+	return ok
+}
+
 func standingSignBlockDefinitions() []ExtendedBlockDefinition {
 	woods := [...]string{"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "poplar", "bamboo", "crimson", "warped"}
 	definitions := make([]ExtendedBlockDefinition, 0, len(woods))
@@ -86,6 +100,14 @@ func HangingSignBlockState(itemID int32, rotation int, attached, waterlogged boo
 		local++
 	}
 	return HangingSignBlockStateBase + variant*64 + local
+}
+
+func HangingSignPlacementState(itemID int32, yaw float64, attached, waterlogged bool) int32 {
+	if !IsWoodHangingSignItem(itemID) {
+		return 0
+	}
+	rotation := int(math.Floor(yaw/22.5+0.5)) & 15
+	return HangingSignBlockState(itemID, rotation, attached, waterlogged)
 }
 
 func HangingSignStateProperties(state int32) (itemID int32, rotation int, attached, waterlogged, ok bool) {
@@ -142,8 +164,7 @@ func SignPlacementState(itemID int32, yaw float64, faceX, faceY, faceZ int32, wa
 		if faceY != -1 {
 			return 0
 		}
-		rotation := int(math.Floor(yaw/22.5+0.5)) & 15
-		return HangingSignBlockState(itemID, rotation, true, waterlogged)
+		return HangingSignPlacementState(itemID, yaw, true, waterlogged)
 	}
 	if !IsWoodSignItem(itemID) {
 		return 0

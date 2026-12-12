@@ -2739,7 +2739,7 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
-	if itemID, _, _, waterlogged, isHangingSign := inventory.HangingSignStateProperties(blockID); isHangingSign {
+	if itemID, _, attached, waterlogged, isHangingSign := inventory.HangingSignStateProperties(blockID); isHangingSign {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
 			return false
 		}
@@ -2747,7 +2747,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			return false
 		}
 		support := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
-		if !world.ValidBlockCoordinates(support.X, support.Y, support.Z) || !IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+		supportID := e.GetBlock(support.X, support.Y, support.Z)
+		if !world.ValidBlockCoordinates(support.X, support.Y, support.Z) || !isHangingSignSupport(supportID) ||
+			(attached && inventory.HangingSignSupportUsesVChains(supportID)) {
 			return false
 		}
 		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
@@ -3636,6 +3638,10 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		e.mu.Unlock()
 	}
 	return true
+}
+
+func isHangingSignSupport(blockID int32) bool {
+	return IsSolidBlock(blockID) || inventory.IsFenceBlock(blockID) || inventory.HangingSignSupportUsesVChains(blockID)
 }
 
 // HarvestCaveVineBerries collects one glow berry without breaking the vine.

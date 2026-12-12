@@ -1460,7 +1460,7 @@ func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
 		normal := [3]float32{float32(math.Sin(angle)), 0, float32(math.Cos(angle))}
 		textureState := inventory.HangingSignBlockState(itemID, rotation, attached, waterlogged)
 		addSignBoard(mesh, x, y, z, textureState, normal, .15, .65)
-		addHangingSignChains(mesh, x, y, z, textureState, normal, attached)
+		addHangingSignChains(mesh, x, y, z, inventory.ItemIronChain, normal, attached)
 		return
 	}
 	itemID, rotation, facing, wall, waterlogged, ok := inventory.SignStateProperties(state)
@@ -1489,24 +1489,27 @@ func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
 }
 
 func addHangingSignChains(mesh *Mesh, x, y, z int32, blockID int32, normal [3]float32, attached bool) {
-	// Attached chains sit inboard; free-hanging chains meet the board near its ends.
-	centers := []float32{-2.0 / 16, 2.0 / 16}
+	bottomOffsets := [2]float32{-2.0 / 16, 2.0 / 16}
+	topOffsets := bottomOffsets
 	if !attached {
-		centers = []float32{-5.0 / 16, 5.0 / 16}
+		bottomOffsets = [2]float32{-5.0 / 16, 5.0 / 16}
+		topOffsets = [2]float32{-1.0 / 16, 1.0 / 16}
 	}
 	right := [3]float32{normal[2], 0, -normal[0]}
 	const half = float32(1.0 / 64)
-	for _, offset := range centers {
-		cx := float32(x) + .5 + right[0]*offset
-		cz := float32(z) + .5 + right[2]*offset
+	for chain := 0; chain < len(bottomOffsets); chain++ {
 		minY, maxY := float32(y)+.65, float32(y)+1
-		center := [3]float32{cx, 0, cz}
 		var front, back, side, other [4][3]float32
 		for i, edge := range [4]float32{-half, half, half, -half} {
 			height := minY
+			centerOffset := bottomOffsets[chain]
 			if i == 1 || i == 2 {
 				height = maxY
+				centerOffset = topOffsets[chain]
 			}
+			cx := float32(x) + .5 + right[0]*centerOffset
+			cz := float32(z) + .5 + right[2]*centerOffset
+			center := [3]float32{cx, 0, cz}
 			front[i] = [3]float32{
 				center[0] + right[0]*edge + normal[0]*half, height,
 				center[2] + right[2]*edge + normal[2]*half,

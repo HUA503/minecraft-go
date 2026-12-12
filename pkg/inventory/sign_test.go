@@ -67,6 +67,9 @@ func TestStandingAndWallSignPlacementState(t *testing.T) {
 	if SignPlacementState(hanging, 0, 1, 0, 0, false) != 0 {
 		t.Fatal("hanging sign accepted placement without a ceiling face")
 	}
+	if state := HangingSignPlacementState(hanging, 0, false, false); state != HangingSignBlockState(hanging, 0, false, false) {
+		t.Fatalf("V-chain hanging sign state=%d", state)
+	}
 }
 
 func TestHangingSignStatesAndNBTRoundTrip(t *testing.T) {
