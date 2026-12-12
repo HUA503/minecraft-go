@@ -5,18 +5,28 @@ import (
 	"unicode/utf8"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/protocol"
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func (c *Client) openSignEditor(pos world.BlockPos) bool {
-	if c == nil || c.engine == nil || c.conn != nil || c.isSignEditorOpen || !c.engine.IsChunkLoadedInDimension(c.engine.GetDimension(), pos.ToChunkPos()) {
+	if c == nil || c.engine == nil || c.isSignEditorOpen || !c.engine.IsChunkLoadedInDimension(c.engine.GetDimension(), pos.ToChunkPos()) {
 		return false
 	}
-	if !inventory.IsWoodSignBlock(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)) {
+	state := c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)
+	if !inventory.IsWoodSignBlock(state) {
 		return false
 	}
-	lines, err := c.engine.SignTextInDimension(c.engine.GetDimension(), pos, false)
+	front := true
+	if c.camera != nil {
+		if normal, ok := render.SignTextNormal(state, true); ok {
+			toCameraX := c.camera.X - (float64(pos.X) + .5)
+			toCameraZ := c.camera.Z - (float64(pos.Z) + .5)
+			front = toCameraX*normal[0]+toCameraZ*normal[2] >= 0
+		}
+	}
+	lines, err := c.engine.SignTextInDimension(c.engine.GetDimension(), pos, !front)
 	if err != nil {
 		log.Printf("[Sign] Could not open editor at %v: %v", pos, err)
 		return false
@@ -24,7 +34,7 @@ func (c *Client) openSignEditor(pos world.BlockPos) bool {
 	c.currentSignPos = pos
 	c.signEditorLines = lines
 	c.signEditorActiveLine = 0
-	c.signEditorBack = false
+	c.signEditorBack = !front
 	c.isSignEditorOpen = true
 	if c.wndRef != nil {
 		c.wndRef.SetMouseCaptured(false)
@@ -37,9 +47,7 @@ func (c *Client) closeSignEditor(save bool) {
 		return
 	}
 	if save && c.engine != nil {
-		if err := c.engine.SetSignTextInDimension(c.engine.GetDimension(), c.currentSignPos, c.signEditorBack, c.signEditorLines[:]); err != nil {
-			log.Printf("[Sign] Could not save text at %v: %v", c.currentSignPos, err)
-		}
+		c.saveSignEditorSide()
 	}
 	c.isSignEditorOpen = false
 	if c.wndRef != nil {
@@ -47,14 +55,30 @@ func (c *Client) closeSignEditor(save bool) {
 	}
 }
 
+func (c *Client) saveSignEditorSide() {
+	if c == nil || c.engine == nil {
+		return
+	}
+	if c.conn != nil {
+		packet := &protocol.SignTextUpdatePacket{
+			X: c.currentSignPos.X, Y: c.currentSignPos.Y, Z: c.currentSignPos.Z,
+			Back: c.signEditorBack, Lines: c.signEditorLines,
+		}
+		if err := c.sendPacket(packet); err != nil {
+			log.Printf("[Sign] Could not send text update at %v: %v", c.currentSignPos, err)
+		}
+		return
+	}
+	if err := c.engine.SetSignTextInDimension(c.engine.GetDimension(), c.currentSignPos, c.signEditorBack, c.signEditorLines[:]); err != nil {
+		log.Printf("[Sign] Could not save text at %v: %v", c.currentSignPos, err)
+	}
+}
+
 func (c *Client) setSignEditorSide(back bool) {
 	if c == nil || !c.isSignEditorOpen || c.engine == nil || c.signEditorBack == back {
 		return
 	}
-	if err := c.engine.SetSignTextInDimension(c.engine.GetDimension(), c.currentSignPos, c.signEditorBack, c.signEditorLines[:]); err != nil {
-		log.Printf("[Sign] Could not save side at %v: %v", c.currentSignPos, err)
-		return
-	}
+	c.saveSignEditorSide()
 	lines, err := c.engine.SignTextInDimension(c.engine.GetDimension(), c.currentSignPos, back)
 	if err != nil {
 		log.Printf("[Sign] Could not load side at %v: %v", c.currentSignPos, err)

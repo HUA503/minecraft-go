@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -367,6 +368,42 @@ func (sess *ClientSession) canModifyBlock(bu protocol.BlockUpdatePacket) bool {
 	return false
 }
 
+func (sess *ClientSession) canInteractWithBlock(pos world.BlockPos) bool {
+	_, playerID, _, _ := sess.snapshot()
+	for _, player := range sess.server.simEngine.GetPlayerList() {
+		if player.ID != playerID {
+			continue
+		}
+		dx := float64(pos.X) + .5 - player.Position.X
+		dy := float64(pos.Y) + .5 - player.Position.Y
+		dz := float64(pos.Z) + .5 - player.Position.Z
+		return !math.IsNaN(dx) && !math.IsNaN(dy) && !math.IsNaN(dz) &&
+			!math.IsInf(dx, 0) && !math.IsInf(dy, 0) && !math.IsInf(dz, 0) &&
+			dx*dx+dy*dy+dz*dz <= 36
+	}
+	return false
+}
+
+func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) {
+	if s == nil || packet == nil {
+		return
+	}
+	s.mu.Lock()
+	sessions := make([]*ClientSession, 0, len(s.sessions))
+	for _, session := range s.sessions {
+		state, _, _, _ := session.snapshot()
+		if state == protocol.StatePlay {
+			sessions = append(sessions, session)
+		}
+	}
+	s.mu.Unlock()
+	for _, session := range sessions {
+		if err := session.Send(packet); err != nil {
+			log.Printf("[Server] Could not broadcast sign text to session %d: %v", session.ID, err)
+		}
+	}
+}
+
 func validPlayerPosition(pos protocol.PlayerPositionPacket) bool {
 	return !math.IsNaN(pos.X) && !math.IsNaN(pos.Y) && !math.IsNaN(pos.Z) &&
 		!math.IsInf(pos.X, 0) && !math.IsInf(pos.Y, 0) && !math.IsInf(pos.Z, 0) &&
@@ -675,6 +712,18 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 					BlockID: bid,
 				})
 			}
+			for bpos, bid := range modifiedBlocks {
+				if !inventory.IsWoodSignBlock(bid) {
+					continue
+				}
+				for _, back := range []bool{false, true} {
+					lines, textErr := sess.server.simEngine.SignTextInDimension(sess.server.simEngine.GetDimension(), bpos, back)
+					if textErr != nil {
+						continue
+					}
+					_ = sess.Send(&protocol.SignTextUpdatePacket{X: bpos.X, Y: bpos.Y, Z: bpos.Z, Back: back, Lines: lines})
+				}
+			}
 			playersByID := make(map[int32]sim.PlayerEntity)
 			for _, otherPlayer := range sess.server.simEngine.GetPlayerList() {
 				playersByID[otherPlayer.ID] = otherPlayer
@@ -747,6 +796,28 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 				sess.server.mu.Unlock()
 			}
 
+		case 0x2A: // SignTextUpdate
+			var update protocol.SignTextUpdatePacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid sign text update: %w", err)
+			}
+			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
+			if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
+				return nil
+			}
+			if !inventory.IsWoodSignBlock(sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z)) {
+				return nil
+			}
+			lines := update.Lines[:]
+			if err := sess.server.simEngine.SetSignText(pos, update.Back, lines); err != nil {
+				return fmt.Errorf("save sign text at %v: %w", pos, err)
+			}
+			state := sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z)
+			sess.server.mu.Lock()
+			sess.server.modifiedBlocks[pos] = state
+			sess.server.mu.Unlock()
+			sess.server.broadcastSignTextUpdate(&update)
+
 		case 0x26: // KeepAlive
 			var ka protocol.KeepAlivePacket
 			if err := ka.Decode(raw.Reader()); err != nil {
@@ -760,11 +831,12 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 }
 
 func main() {
+	host := flag.String("host", "0.0.0.0", "Server listening address")
 	port := flag.Int("port", 25565, "Server listening port")
 	worldDir := flag.String("world", "world", "World storage directory")
 	flag.Parse()
 
-	addr := fmt.Sprintf("0.0.0.0:%d", *port)
+	addr := net.JoinHostPort(*host, strconv.Itoa(*port))
 	srv := NewServer(addr, *worldDir)
 
 	sigChan := make(chan os.Signal, 1)

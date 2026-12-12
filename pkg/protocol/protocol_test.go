@@ -3,6 +3,7 @@ package protocol
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -202,5 +203,33 @@ func TestBlockUpdateRoundTrip(t *testing.T) {
 
 	if decoded.X != orig.X || decoded.Y != orig.Y || decoded.Z != orig.Z || decoded.BlockID != orig.BlockID {
 		t.Fatalf("block update mismatch: %+v vs %+v", decoded, orig)
+	}
+}
+
+func TestSignTextUpdateRoundTripAndBounds(t *testing.T) {
+	orig := &SignTextUpdatePacket{X: -1024, Y: 319, Z: 17, Back: true, Lines: [4]string{"Hello", "世界", "", "line 4"}}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, orig); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != orig.PacketID() {
+		t.Fatalf("packet ID = %#x, want %#x", raw.ID, orig.PacketID())
+	}
+	var decoded SignTextUpdatePacket
+	if err := decoded.Decode(bytes.NewReader(raw.Data)); err != nil {
+		t.Fatal(err)
+	}
+	if decoded != *orig {
+		t.Fatalf("sign text packet mismatch: %+v != %+v", decoded, *orig)
+	}
+
+	tooLong := *orig
+	tooLong.Lines[0] = strings.Repeat("界", 385)
+	if err := tooLong.Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("expected overlong sign line to be rejected")
 	}
 }

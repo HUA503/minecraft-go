@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"unicode/utf8"
 )
 
 // ConnectionState represents the Minecraft client connection phase.
@@ -344,6 +345,71 @@ type BlockUpdatePacket struct {
 	Y       int32
 	Z       int32
 	BlockID int32
+}
+
+// SignTextUpdatePacket carries one edited side of a sign between a client and
+// this project's lightweight multiplayer server.
+type SignTextUpdatePacket struct {
+	X     int32
+	Y     int32
+	Z     int32
+	Back  bool
+	Lines [4]string
+}
+
+func (p *SignTextUpdatePacket) PacketID() int32 { return 0x2A }
+func (p *SignTextUpdatePacket) Encode(w io.Writer) error {
+	if err := validateSignPacketLines(p.Lines); err != nil {
+		return err
+	}
+	if err := WritePosition(w, p.X, p.Y, p.Z); err != nil {
+		return err
+	}
+	back := byte(0)
+	if p.Back {
+		back = 1
+	}
+	if err := binary.Write(w, binary.BigEndian, back); err != nil {
+		return err
+	}
+	for _, line := range p.Lines {
+		if err := WriteString(w, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *SignTextUpdatePacket) Decode(r io.Reader) error {
+	var err error
+	p.X, p.Y, p.Z, err = ReadPosition(r)
+	if err != nil {
+		return err
+	}
+	var back byte
+	if err := binary.Read(r, binary.BigEndian, &back); err != nil {
+		return err
+	}
+	if back > 1 {
+		return fmt.Errorf("invalid sign side flag %d", back)
+	}
+	p.Back = back == 1
+	for index := range p.Lines {
+		p.Lines[index], err = ReadString(r, 384*utf8.UTFMax)
+		if err != nil {
+			return fmt.Errorf("read sign line %d: %w", index+1, err)
+		}
+	}
+	return validateSignPacketLines(p.Lines)
+}
+
+func validateSignPacketLines(lines [4]string) error {
+	for index, line := range lines {
+		if !utf8.ValidString(line) || utf8.RuneCountInString(line) > 384 {
+			return fmt.Errorf("sign line %d is invalid or exceeds 384 characters", index+1)
+		}
+	}
+	return nil
 }
 
 func (p *BlockUpdatePacket) PacketID() int32 { return 0x09 }

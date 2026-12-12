@@ -2953,6 +2953,20 @@ func (c *Client) networkReceiveLoop() {
 					}
 				}
 			}
+		case 0x2A: // SignTextUpdatePacket
+			var update protocol.SignTextUpdatePacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid sign text update: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
+			if c.engine != nil && world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+				if err := c.engine.SetSignTextInDimension(c.engine.GetDimension(), pos, update.Back, update.Lines[:]); err != nil {
+					log.Printf("[Client] Ignoring sign text update at %v: %v", pos, err)
+				}
+			}
 		case 0x1A: // PlayerPositionPacket
 			var pos protocol.PlayerPositionPacket
 			if err := pos.Decode(raw.Reader()); err != nil {
@@ -4549,9 +4563,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if inventory.IsWoodSignBlock(state) {
-			if c.conn == nil {
-				c.openSignEditor(c.targetedPos)
-			}
+			c.openSignEditor(c.targetedPos)
 			c.placeCooldown = .3
 			return
 		}
