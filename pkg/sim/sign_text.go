@@ -13,6 +13,14 @@ import (
 
 const signLineLimit = 384
 
+// SignSnapshot contains the state and plain text needed by a renderer.
+type SignSnapshot struct {
+	Position world.BlockPos
+	State    int32
+	Front    [4]string
+	Back     [4]string
+}
+
 // SetSignText writes one side of a sign using the current Java sign block
 // entity schema. Missing lines are padded with empty strings; more than four
 // lines and overlong lines are rejected.
@@ -133,6 +141,58 @@ func (e *Engine) SignTextInDimension(dimension int, pos world.BlockPos, back boo
 		return parseSignMessages(entity.Get(key))
 	}
 	return empty, nil
+}
+
+// SignSnapshotsInChunks returns sign block entities from already loaded chunks.
+// It never triggers disk reads, so render loops can call it without blocking on
+// region-file I/O.
+func (e *Engine) SignSnapshotsInChunks(dimension int, positions []world.ChunkPos) ([]SignSnapshot, error) {
+	if e == nil {
+		return nil, fmt.Errorf("missing simulation")
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return nil, fmt.Errorf("invalid dimension %d", dimension)
+	}
+	chunks := e.DimensionWorlds[dimension]
+	seenChunks := make(map[world.ChunkPos]struct{}, len(positions))
+	var snapshots []SignSnapshot
+	for _, cp := range positions {
+		if _, seen := seenChunks[cp]; seen {
+			continue
+		}
+		seenChunks[cp] = struct{}{}
+		chunk := chunks[cp]
+		if chunk == nil {
+			continue
+		}
+		entities, err := chunk.BlockEntities()
+		if err != nil {
+			return nil, fmt.Errorf("read sign block entities in chunk %v: %w", cp, err)
+		}
+		for _, entity := range entities {
+			id, _ := entity.Get("id").(*nbt.StringTag)
+			if id == nil || id.Value != "minecraft:sign" {
+				continue
+			}
+			pos := blockEntityPosition(entity)
+			state := chunk.GetBlock(pos.X, pos.Y, pos.Z)
+			if !inventory.IsWoodSignBlock(state) {
+				continue
+			}
+			front, err := parseSignMessages(entity.Get("front_text"))
+			if err != nil {
+				return nil, fmt.Errorf("decode sign front text at %v: %w", pos, err)
+			}
+			back, err := parseSignMessages(entity.Get("back_text"))
+			if err != nil {
+				return nil, fmt.Errorf("decode sign back text at %v: %w", pos, err)
+			}
+			snapshots = append(snapshots, SignSnapshot{Position: pos, State: state, Front: front, Back: back})
+		}
+	}
+	return snapshots, nil
 }
 
 func makeSignBlockEntity(pos world.BlockPos, lines [4]string) (*nbt.CompoundTag, error) {

@@ -5195,7 +5195,8 @@ func (c *Client) RenderFrame() {
 	camX, camY, camZ := c.camera.X, c.camera.Y, c.camera.Z
 
 	type visibleSection struct {
-		mesh *render.Mesh
+		mesh     *render.Mesh
+		chunkPos world.ChunkPos
 	}
 	visibleSections := make([]visibleSection, 0, len(c.meshCache))
 	for key, mesh := range c.meshCache {
@@ -5211,9 +5212,17 @@ func (c *Client) RenderFrame() {
 		if !c.camera.SphereInFrustum(scx, scy, scz, 13.856406460551018, c.framebuf.Width, c.framebuf.Height, 0.10) {
 			continue
 		}
-		visibleSections = append(visibleSections, visibleSection{mesh: mesh})
+		visibleSections = append(visibleSections, visibleSection{mesh: mesh, chunkPos: world.ChunkPos{X: key[0], Z: key[2]}})
 	}
 	c.meshMu.RUnlock()
+	var visibleSigns []sim.SignSnapshot
+	if c.engine != nil {
+		chunks := make([]world.ChunkPos, 0, len(visibleSections))
+		for _, section := range visibleSections {
+			chunks = append(chunks, section.chunkPos)
+		}
+		visibleSigns, _ = c.engine.SignSnapshotsInChunks(c.engine.GetDimension(), chunks)
+	}
 
 	// Pass 1: Render opaque and alpha-cutout terrain before translucent blocks.
 	for _, sec := range visibleSections {
@@ -5326,6 +5335,20 @@ func (c *Client) RenderFrame() {
 		if c.currentDim == gen.DimensionEnd {
 			c.drawEndEntities()
 		}
+	}
+	for _, sign := range visibleSigns {
+		frontNormal, ok := render.SignTextNormal(sign.State, true)
+		if !ok {
+			continue
+		}
+		toCameraX := c.camera.X - (float64(sign.Position.X) + .5)
+		toCameraZ := c.camera.Z - (float64(sign.Position.Z) + .5)
+		front := toCameraX*frontNormal[0]+toCameraZ*frontNormal[2] >= 0
+		lines := sign.Front
+		if !front {
+			lines = sign.Back
+		}
+		c.framebuf.DrawWorldSignText(cameraTransform, sign.Position, sign.State, lines, front)
 	}
 
 	// 3.8 Pass 2: collect transparent faces and sort individual clipped triangles

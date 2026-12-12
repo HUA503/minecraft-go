@@ -43,6 +43,13 @@ func TestSignTextPersistsBothSidesAcrossChunkReload(t *testing.T) {
 			t.Fatalf("sign line %d changed after reload: front=%q back=%q", index, gotFront[index], gotBack[index])
 		}
 	}
+	snapshots, err := restoredEngine.SignSnapshotsInChunks(0, []world.ChunkPos{chunkPos})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshots) != 1 || snapshots[0].Position != pos || snapshots[0].Front != [4]string{"Hello, 世界", "line 2", "", `quote "`} || snapshots[0].Back != [4]string{"Back side", "two", "three", "four"} {
+		t.Fatalf("render snapshot did not preserve sign text: %+v", snapshots)
+	}
 }
 
 func TestSignTextRejectsInvalidUpdatesWithoutChangingStoredText(t *testing.T) {
