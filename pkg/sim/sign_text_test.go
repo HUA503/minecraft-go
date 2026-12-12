@@ -48,7 +48,7 @@ func TestSignTextPersistsBothSidesAcrossChunkReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshots) != 1 || snapshots[0].Position != pos || snapshots[0].Front != [4]string{"Hello, 世界", "line 2", "", `quote "`} || snapshots[0].Back != [4]string{"Back side", "two", "three", "four"} {
+	if len(snapshots) != 1 || snapshots[0].Position != pos || snapshots[0].Front != [4]string{"Hello, 世界", "line 2", "", `quote "`} || snapshots[0].Back != [4]string{"Back side", "two", "three", "four"} || snapshots[0].FrontColor != "black" || snapshots[0].FrontGlowing {
 		t.Fatalf("render snapshot did not preserve sign text: %+v", snapshots)
 	}
 }
@@ -148,5 +148,9 @@ func TestEditingSignPreservesSideStyleAndUnknownBlockEntityData(t *testing.T) {
 	lines, err := parseSignMessages(front)
 	if err != nil || lines[0] != "styled" {
 		t.Fatalf("updated sign messages = %q, err=%v", lines, err)
+	}
+	snapshots, err := engine.SignSnapshotsInChunks(0, []world.ChunkPos{pos.ToChunkPos()})
+	if err != nil || len(snapshots) != 1 || snapshots[0].FrontColor != "red" || !snapshots[0].FrontGlowing {
+		t.Fatalf("renderer snapshot lost sign style: snapshots=%+v err=%v", snapshots, err)
 	}
 }

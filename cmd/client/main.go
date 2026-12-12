@@ -5357,10 +5357,12 @@ func (c *Client) RenderFrame() {
 		toCameraZ := c.camera.Z - (float64(sign.Position.Z) + .5)
 		front := toCameraX*frontNormal[0]+toCameraZ*frontNormal[2] >= 0
 		lines := sign.Front
+		colorName, glowing := sign.FrontColor, sign.FrontGlowing
 		if !front {
 			lines = sign.Back
+			colorName, glowing = sign.BackColor, sign.BackGlowing
 		}
-		c.framebuf.DrawWorldSignText(cameraTransform, sign.Position, sign.State, lines, front)
+		c.framebuf.DrawWorldSignText(cameraTransform, sign.Position, sign.State, lines, front, colorName, glowing)
 	}
 
 	// 3.8 Pass 2: collect transparent faces and sort individual clipped triangles

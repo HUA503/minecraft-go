@@ -10,6 +10,13 @@ import (
 const signTextTextureWidth = 96
 const signTextTextureHeight = 48
 
+var signTextColors = map[string]uint32{
+	"black": 0xFF000000, "dark_blue": 0xFF0000AA, "dark_green": 0xFF00AA00, "dark_aqua": 0xFF00AAAA,
+	"dark_red": 0xFFAA0000, "dark_purple": 0xFFAA00AA, "gold": 0xFFFFAA00, "gray": 0xFFAAAAAA,
+	"dark_gray": 0xFF555555, "blue": 0xFF5555FF, "green": 0xFF55FF55, "aqua": 0xFF55FFFF,
+	"red": 0xFFFF5555, "light_purple": 0xFFFF55FF, "yellow": 0xFFFFFF55, "white": 0xFFFFFFFF,
+}
+
 // SignTextNormal returns the face normal used by a sign board for the selected
 // side. Front points outward from the board's stored facing; back points the
 // opposite direction.
@@ -53,7 +60,7 @@ func signFacingVector(facing inventory.SignFacing) [3]float64 {
 
 // DrawWorldSignText draws plain-text sign messages onto the matching physical
 // sign plane. Alpha-zero texture pixels preserve the board texture beneath.
-func (fb *Framebuffer) DrawWorldSignText(transform CameraTransform, pos world.BlockPos, state int32, lines [4]string, front bool) {
+func (fb *Framebuffer) DrawWorldSignText(transform CameraTransform, pos world.BlockPos, state int32, lines [4]string, front bool, colorName string, glowing bool) {
 	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || len(fb.Color) < fb.Width*fb.Height || len(fb.Depth) < fb.Width*fb.Height {
 		return
 	}
@@ -61,7 +68,7 @@ func (fb *Framebuffer) DrawWorldSignText(transform CameraTransform, pos world.Bl
 	if !ok {
 		return
 	}
-	texture := signTextTexture(lines)
+	texture := signTextTexture(lines, colorName, glowing)
 	if texture == nil {
 		return
 	}
@@ -100,11 +107,15 @@ func signBoardPlacement(state int32) (itemID int32, rotation int, attached bool,
 	return itemID, rotation, false, .25, .75
 }
 
-func signTextTexture(lines [4]string) *RawImage {
+func signTextTexture(lines [4]string, colorName string, glowing bool) *RawImage {
 	buffer := &Framebuffer{
 		Width:  signTextTextureWidth,
 		Height: signTextTextureHeight,
 		Color:  make([]uint32, signTextTextureWidth*signTextTextureHeight),
+	}
+	ink := signTextColor(colorName)
+	if glowing {
+		ink = brightenSignInk(ink)
 	}
 	for index, line := range lines {
 		x := 2
@@ -112,10 +123,22 @@ func signTextTexture(lines [4]string) *RawImage {
 			if x >= signTextTextureWidth-2 {
 				break
 			}
-			x += buffer.DrawChar5x7(x, 1+index*11, character, 0xFF201A12, 1)
+			x += buffer.DrawChar5x7(x, 1+index*11, character, ink, 1)
 		}
 	}
 	return &RawImage{Width: buffer.Width, Height: buffer.Height, Pixels: buffer.Color}
+}
+
+func signTextColor(name string) uint32 {
+	if color, ok := signTextColors[name]; ok {
+		return color
+	}
+	return signTextColors["black"]
+}
+
+func brightenSignInk(color uint32) uint32 {
+	brighten := func(channel uint32) uint32 { return min(255, channel+32) }
+	return 0xFF000000 | brighten((color>>16)&0xFF)<<16 | brighten((color>>8)&0xFF)<<8 | brighten(color&0xFF)
 }
 
 func drawTexturedWorldTriangle(fb *Framebuffer, transform CameraTransform, points [3][3]float64, uvs [3][2]float32, texture *RawImage) {

@@ -15,10 +15,14 @@ const signLineLimit = 384
 
 // SignSnapshot contains the state and plain text needed by a renderer.
 type SignSnapshot struct {
-	Position world.BlockPos
-	State    int32
-	Front    [4]string
-	Back     [4]string
+	Position     world.BlockPos
+	State        int32
+	Front        [4]string
+	Back         [4]string
+	FrontColor   string
+	BackColor    string
+	FrontGlowing bool
+	BackGlowing  bool
 }
 
 // SetSignText writes one side of a sign using the current Java sign block
@@ -203,10 +207,29 @@ func (e *Engine) SignSnapshotsInChunks(dimension int, positions []world.ChunkPos
 			if err != nil {
 				return nil, fmt.Errorf("decode sign back text at %v: %w", pos, err)
 			}
-			snapshots = append(snapshots, SignSnapshot{Position: pos, State: state, Front: front, Back: back})
+			frontColor, frontGlowing := signSideStyle(entity.Get("front_text"))
+			backColor, backGlowing := signSideStyle(entity.Get("back_text"))
+			snapshots = append(snapshots, SignSnapshot{
+				Position: pos, State: state, Front: front, Back: back,
+				FrontColor: frontColor, BackColor: backColor,
+				FrontGlowing: frontGlowing, BackGlowing: backGlowing,
+			})
 		}
 	}
 	return snapshots, nil
+}
+
+func signSideStyle(raw nbt.Tag) (string, bool) {
+	side, ok := raw.(*nbt.CompoundTag)
+	if !ok || side == nil {
+		return "black", false
+	}
+	color, ok := side.Get("color").(*nbt.StringTag)
+	if !ok || color.Value == "" {
+		color = &nbt.StringTag{Value: "black"}
+	}
+	glowing, _ := side.Get("has_glowing_text").(*nbt.ByteTag)
+	return color.Value, glowing != nil && glowing.Value != 0
 }
 
 func makeSignBlockEntity(pos world.BlockPos, lines [4]string) (*nbt.CompoundTag, error) {
