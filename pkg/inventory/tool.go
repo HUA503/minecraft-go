@@ -212,6 +212,9 @@ var BlockHardness = map[int32]float64{
 
 // GetBlockHardness returns the hardness of a block ID.
 func GetBlockHardness(blockID int32) float64 {
+	if IsRepeaterBlock(blockID) {
+		return 0
+	}
 	if IsRedstoneWire(blockID) {
 		return 0
 	}

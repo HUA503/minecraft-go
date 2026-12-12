@@ -9,6 +9,16 @@ var redstoneWireDirections = [...]world.BlockPos{
 	{X: 0, Z: -1}, {X: 1}, {X: 0, Z: 1}, {X: -1},
 }
 
+type redstoneRepeaterKey struct {
+	dimension int
+	position  world.BlockPos
+}
+
+type redstoneRepeaterPending struct {
+	powered bool
+	dueTick int64
+}
+
 func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk) {
 	if dimension < 0 || dimension >= len(e.redstoneWires) || chunk == nil {
 		return
@@ -16,9 +26,17 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 	if e.redstoneWires[dimension] == nil {
 		e.redstoneWires[dimension] = make(map[world.BlockPos]struct{})
 	}
+	if e.redstoneRepeaters[dimension] == nil {
+		e.redstoneRepeaters[dimension] = make(map[world.BlockPos]struct{})
+	}
 	for pos := range e.redstoneWires[dimension] {
 		if pos.ToChunkPos() == chunk.Pos {
 			delete(e.redstoneWires[dimension], pos)
+		}
+	}
+	for pos := range e.redstoneRepeaters[dimension] {
+		if pos.ToChunkPos() == chunk.Pos {
+			delete(e.redstoneRepeaters[dimension], pos)
 		}
 	}
 	for _, section := range chunk.Sections {
@@ -32,6 +50,9 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 					x, y, z := chunk.Pos.X*16+localX, baseY+localY, chunk.Pos.Z*16+localZ
 					if _, _, ok := inventory.RedstoneWireStateProperties(chunk.GetBlock(x, y, z)); ok {
 						e.redstoneWires[dimension][world.BlockPos{X: x, Y: y, Z: z}] = struct{}{}
+					}
+					if inventory.IsRepeaterBlock(chunk.GetBlock(x, y, z)) && chunk.GetBlock(x, y, z) != inventory.ItemRepeater {
+						e.redstoneRepeaters[dimension][world.BlockPos{X: x, Y: y, Z: z}] = struct{}{}
 					}
 				}
 			}
@@ -64,6 +85,22 @@ func (e *Engine) indexRedstoneWireStateLocked(dimension int, pos world.BlockPos,
 	} else {
 		delete(e.redstoneWires[dimension], pos)
 	}
+}
+
+func (e *Engine) indexRedstoneRepeaterStateLocked(dimension int, pos world.BlockPos, oldState, newState int32) {
+	if dimension < 0 || dimension >= len(e.redstoneRepeaters) || oldState == newState {
+		return
+	}
+	if e.redstoneRepeaters[dimension] == nil {
+		e.redstoneRepeaters[dimension] = make(map[world.BlockPos]struct{})
+	}
+	key := redstoneRepeaterKey{dimension: dimension, position: pos}
+	if _, _, _, _, ok := inventory.RepeaterStateProperties(newState); ok {
+		e.redstoneRepeaters[dimension][pos] = struct{}{}
+		return
+	}
+	delete(e.redstoneRepeaters[dimension], pos)
+	delete(e.redstoneRepeaterTicks, key)
 }
 
 func (e *Engine) refreshRedstoneWireConnectionsLocked(changed world.BlockPos) {
@@ -100,7 +137,7 @@ func (e *Engine) refreshRedstoneWireConnectionsLocked(changed world.BlockPos) {
 }
 
 func redstoneConnectsTo(state int32) bool {
-	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) {
+	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) {
 		return true
 	}
 	switch state {
@@ -112,6 +149,9 @@ func redstoneConnectsTo(state int32) bool {
 }
 
 func redstoneSourcePower(state int32) int {
+	if _, _, _, powered, ok := inventory.RepeaterStateProperties(state); ok && powered {
+		return 15
+	}
 	if _, _, powered, ok := inventory.LeverStateProperties(state); ok && powered {
 		return 15
 	}
@@ -130,6 +170,86 @@ func redstoneSourcePower(state int32) int {
 	default:
 		return 0
 	}
+}
+
+func redstonePowerTo(state int32, source, target world.BlockPos) int {
+	if facing, _, _, powered, ok := inventory.RepeaterStateProperties(state); ok {
+		if !powered {
+			return 0
+		}
+		direction := redstoneWireDirections[facing]
+		if target == (world.BlockPos{X: source.X + direction.X, Y: source.Y, Z: source.Z + direction.Z}) {
+			return 15
+		}
+		return 0
+	}
+	return redstoneSourcePower(state)
+}
+
+func (e *Engine) tickRedstoneRepeatersLocked() {
+	dimension := e.CurrentDimension
+	if dimension < 0 || dimension >= len(e.redstoneRepeaters) {
+		return
+	}
+	if e.redstoneRepeaterTicks == nil {
+		e.redstoneRepeaterTicks = make(map[redstoneRepeaterKey]redstoneRepeaterPending)
+	}
+	for pos := range e.redstoneRepeaters[dimension] {
+		state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+		facing, delay, _, powered, ok := inventory.RepeaterStateProperties(state)
+		if !ok {
+			delete(e.redstoneRepeaters[dimension], pos)
+			continue
+		}
+		key := redstoneRepeaterKey{dimension: dimension, position: pos}
+		direction := redstoneWireDirections[facing]
+		rear := world.BlockPos{X: pos.X - direction.X, Y: pos.Y, Z: pos.Z - direction.Z}
+		input := redstonePowerTo(e.getBlockLocked(rear.X, rear.Y, rear.Z), rear, pos)
+		if wirePower, _, isWire := inventory.RedstoneWireStateProperties(e.getBlockLocked(rear.X, rear.Y, rear.Z)); isWire && wirePower > input {
+			input = wirePower
+		}
+		locked := false
+		for _, sideIndex := range [...]int{(facing + 1) % 4, (facing + 3) % 4} {
+			side := redstoneWireDirections[sideIndex]
+			neighbor := e.getBlockLocked(pos.X+side.X, pos.Y, pos.Z+side.Z)
+			if _, _, _, sidePowered, isRepeater := inventory.RepeaterStateProperties(neighbor); isRepeater && sidePowered {
+				locked = true
+				break
+			}
+		}
+		if storedFacing, storedDelay, oldLocked, storedPower, _ := inventory.RepeaterStateProperties(state); oldLocked != locked {
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.RepeaterBlockState(storedFacing, storedDelay, locked, storedPower))
+		}
+		pending, hasPending := e.redstoneRepeaterTicks[key]
+		if locked {
+			delete(e.redstoneRepeaterTicks, key)
+			continue
+		}
+		desired := input > 0
+		if hasPending && pending.powered != desired {
+			delete(e.redstoneRepeaterTicks, key)
+			hasPending = false
+		}
+		if !hasPending && desired != powered {
+			e.redstoneRepeaterTicks[key] = redstoneRepeaterPending{powered: desired, dueTick: e.TickCount + int64(delay*2)}
+			continue
+		}
+		if hasPending && e.TickCount >= pending.dueTick {
+			facing, delay, locked, _, _ := inventory.RepeaterStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.RepeaterBlockState(facing, delay, locked, pending.powered))
+			delete(e.redstoneRepeaterTicks, key)
+		}
+	}
+}
+
+// CycleRepeaterDelay advances a repeater through its four vanilla delay settings.
+func (e *Engine) CycleRepeaterDelay(pos world.BlockPos) bool {
+	state := e.GetBlock(pos.X, pos.Y, pos.Z)
+	facing, delay, locked, powered, ok := inventory.RepeaterStateProperties(state)
+	if !ok {
+		return false
+	}
+	return e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.RepeaterBlockState(facing, delay%4+1, locked, powered))
 }
 
 func (e *Engine) redstoneWireNeighborsLocked(pos world.BlockPos) []world.BlockPos {
@@ -158,6 +278,7 @@ func (e *Engine) redstoneWireNeighborsLocked(pos world.BlockPos) []world.BlockPo
 func (e *Engine) tickRedstoneWiresLocked() {
 	dimension := e.CurrentDimension
 	if dimension < 0 || dimension >= len(e.redstoneWires) || len(e.redstoneWires[dimension]) == 0 {
+		e.updateRedstoneLampsLocked()
 		return
 	}
 	powers := make(map[world.BlockPos]int, len(e.redstoneWires[dimension]))
@@ -173,7 +294,8 @@ func (e *Engine) tickRedstoneWiresLocked() {
 		}
 		powered := false
 		for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
-			if redstoneSourcePower(e.getBlockLocked(pos.X+offset.X, pos.Y+offset.Y, pos.Z+offset.Z)) > 0 {
+			sourcePos := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
+			if redstonePowerTo(e.getBlockLocked(sourcePos.X, sourcePos.Y, sourcePos.Z), sourcePos, pos) > 0 {
 				powered = true
 				break
 			}
@@ -212,8 +334,21 @@ func (e *Engine) tickRedstoneWiresLocked() {
 }
 
 func (e *Engine) updateRedstoneLampsLocked() {
+	dimension := e.CurrentDimension
+	if dimension < 0 || dimension >= len(e.redstoneWires) {
+		return
+	}
 	lamps := make(map[world.BlockPos]struct{})
-	for pos := range e.redstoneWires[e.CurrentDimension] {
+	for pos := range e.redstoneWires[dimension] {
+		for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
+			lamp := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
+			state := e.getBlockLocked(lamp.X, lamp.Y, lamp.Z)
+			if state == 123 || state == 124 {
+				lamps[lamp] = struct{}{}
+			}
+		}
+	}
+	for pos := range e.redstoneRepeaters[dimension] {
 		for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
 			lamp := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
 			state := e.getBlockLocked(lamp.X, lamp.Y, lamp.Z)
@@ -237,11 +372,26 @@ func (e *Engine) refreshRedstoneLampsAroundWireLocked(wire world.BlockPos) {
 	}
 }
 
+func (e *Engine) refreshRedstoneLampsAroundRepeaterLocked(repeater world.BlockPos) {
+	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
+		lamp := world.BlockPos{X: repeater.X + offset.X, Y: repeater.Y + offset.Y, Z: repeater.Z + offset.Z}
+		state := e.getBlockLocked(lamp.X, lamp.Y, lamp.Z)
+		if state == 123 || state == 124 {
+			e.refreshRedstoneLampLocked(lamp)
+		}
+	}
+}
+
 func (e *Engine) refreshRedstoneLampLocked(lamp world.BlockPos) {
 	powered := false
 	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
-		neighbor := e.getBlockLocked(lamp.X+offset.X, lamp.Y+offset.Y, lamp.Z+offset.Z)
+		sourcePos := world.BlockPos{X: lamp.X + offset.X, Y: lamp.Y + offset.Y, Z: lamp.Z + offset.Z}
+		neighbor := e.getBlockLocked(sourcePos.X, sourcePos.Y, sourcePos.Z)
 		if power, _, ok := inventory.RedstoneWireStateProperties(neighbor); ok && power > 0 {
+			powered = true
+			break
+		}
+		if redstonePowerTo(neighbor, sourcePos, lamp) > 0 {
 			powered = true
 			break
 		}
@@ -264,5 +414,18 @@ func (e *Engine) removeUnsupportedRedstoneWire(support world.BlockPos) {
 	}
 	e.mu.Lock()
 	e.spawnItemDropLocked(inventory.ItemRedstoneDust, 1, Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}, Vec3{Y: .18}, .2)
+	e.mu.Unlock()
+}
+
+func (e *Engine) removeUnsupportedRepeaters(support world.BlockPos) {
+	pos := world.BlockPos{X: support.X, Y: support.Y + 1, Z: support.Z}
+	if !inventory.IsRepeaterBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || e.GetBlock(pos.X, pos.Y, pos.Z) == inventory.ItemRepeater {
+		return
+	}
+	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemAir) {
+		return
+	}
+	e.mu.Lock()
+	e.spawnItemDropLocked(inventory.ItemRepeater, 1, Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}, Vec3{Y: .18}, .2)
 	e.mu.Unlock()
 }

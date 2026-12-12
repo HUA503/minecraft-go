@@ -438,6 +438,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
 					continue
 				}
+				if boxes, ok := inventory.RepeaterModelBoxes(blockID); ok {
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
+					continue
+				}
 				if inventory.IsCoralFanBlock(blockID) {
 					addCoralFanMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue

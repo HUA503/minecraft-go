@@ -12,6 +12,9 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 	if state == 0 {
 		return "minecraft:air", nil, true
 	}
+	if props, ok := RepeaterStateNBT(state); ok {
+		return "minecraft:repeater", props, true
+	}
 	if props, ok := RedstoneWireBlockStateNBT(state); ok {
 		return "minecraft:redstone_wire", props, true
 	}
@@ -342,6 +345,17 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:repeater" {
+		facing, facingOK := parseHorizontalFacing(props["facing"])
+		delay, delayErr := strconv.Atoi(props["delay"])
+		locked, lockErr := strconv.ParseBool(props["locked"])
+		powered, powerErr := strconv.ParseBool(props["powered"])
+		if !facingOK || delayErr != nil || lockErr != nil || powerErr != nil || delay < 1 || delay > 4 ||
+			!onlyBlockStateProperties(props, "facing", "delay", "locked", "powered") {
+			return 0, false
+		}
+		return RepeaterBlockState(facing, delay, locked, powered), true
+	}
 	if name == "minecraft:redstone_wire" {
 		power, err := strconv.Atoi(props["power"])
 		if err != nil || power < 0 || power > 15 {

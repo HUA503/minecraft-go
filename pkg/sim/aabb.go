@@ -230,6 +230,9 @@ func IsSolidBlock(blockID int32) bool {
 	if inventory.IsRedstoneWire(blockID) {
 		return false
 	}
+	if inventory.IsRepeaterBlock(blockID) {
+		return false
+	}
 	if inventory.IsPressurePlateBlock(blockID) {
 		return true
 	}

@@ -6,12 +6,17 @@ It is not a claim of vanilla parity.
 ## Redstone wire starter circuit (2026-12-12)
 
 - The existing redstone dust inventory item can now be placed as `minecraft:redstone_wire`. It stores Java-compatible `power` and four horizontal connection properties, has flat connected geometry and vanilla dust line textures, requires solid support, drops dust when unsupported, and round-trips through block-state NBT. The simulation indexes wire positions when blocks change and when chunks load, propagates signal strength with 1-point dust decay, and updates adjacent redstone lamps. Levers, buttons, pressure plates, redstone blocks, and lit redstone torches can source the wire network.
-- This is a starter circuit model, not full Java redstone parity: repeaters, comparators, observers, pistons, vertical power rules beyond wire climbing, strong/weak power, quasi-connectivity, scheduled device ticks, and most redstone consumers remain unimplemented. Dust texture color currently switches between the bundled off/on line textures instead of matching all 16 power colors. GUI was not opened.
+- This is a starter circuit model, not full Java redstone parity: comparators, observers, pistons, vertical power rules beyond wire climbing, strong/weak power, quasi-connectivity, and most redstone consumers remain unimplemented. Dust texture color currently switches between the bundled off/on line textures instead of matching all 16 power colors. GUI was not opened.
+
+## Repeater starter behavior (2026-12-12)
+
+- Added the repeater to the Redstone creative catalog with the bundled item and on/off block textures, partial model and collision bounds, support checks and drops, delay cycling (1–4), sided output, side lock state, state NBT round trips, and chunk-load indexing. Repeaters schedule on/off transitions at the selected delay and can feed wires and redstone lamps. Creative catalog size is 1,426; the 1,565-reference audit now has 80 unmapped entries (64 direct names and 16 family selectors).
+- This remains an approximation: repeater lock/input edge cases, scheduled tick persistence while chunks unload, exact vanilla model/UVs and sound, and broader redstone update ordering need more parity work. Comparators, observers, pistons and most redstone components are still missing. GUI was not opened; native-client crash root cause remains unconfirmed.
 
 ## Lever interaction and geometry batch (2026-12-12)
 
-- Added the lever item to creative inventory and implemented floor, ceiling, and wall block states, support checks, right-click toggling, lever texture lookup, partial world and item-preview geometry, non-solid movement behavior, hardness, and Java block-state NBT round trips. The creative catalog has 1,425 implemented entries; the 1,565-reference audit now has 81 unmapped entries (65 direct names and 16 family selectors).
-- Lever state changes are saved as block states and sent to multiplayer clients. Redstone signal propagation from levers is still not wired into the simulation; this batch does not implement powering adjacent wires, doors, pistons, or other components. The lever model boxes are a simplified geometric approximation and still need visual parity review.
+- Added the lever item to creative inventory and implemented floor, ceiling, and wall block states, support checks, right-click toggling, lever texture lookup, partial world and item-preview geometry, non-solid movement behavior, hardness, and Java block-state NBT round trips. The catalog size and creative audit figures in this historical entry were superseded by the redstone batches above.
+- Lever state changes are saved as block states and sent to multiplayer clients. The lever model boxes are a simplified geometric approximation and still need visual parity review.
 - Verification is headless; no game window was opened. Native-client crash root cause remains unconfirmed; this change does not claim to fix it.
 
 ## Suspicious gravel catalog increment (2026-12-12)
@@ -204,7 +209,7 @@ It is not a claim of vanilla parity.
 
 ### Vanilla parity
 
-- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 120 unmapped entries (104 concrete registry names and 16 family selectors): Decoration 11, Functional 82, Redstone 24, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
+- The Java 26.3 creative-tab audit currently checks 1,565 references and finds 80 unmapped entries (64 concrete registry names and 16 family selectors): Decoration 11, Functional 46, Redstone 20, and Food 3. Functional blocks are the largest remaining catalog gap. The audit is tracked by `TestCreativeTabDirectNameMappingAudit`; adding a name to the catalog alone does not establish correct behavior, block states, rendering, recipes, or save compatibility.
 - Furnace variants now render facing/lit block states, but their shared screen, particles, smoke, light emission, exact block model and save compatibility still need comparison against current vanilla behavior.
 - Smelting support remains a subset of the vanilla recipe registry; recipes, fuel values, experience, and item-stack rules need a full data-driven audit.
 - Remaining feature gaps include many functional/redstone blocks, advancement coverage and UI, biome/ecology behavior, item/block state coverage, and current-version menus/screens.

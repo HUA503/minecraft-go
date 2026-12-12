@@ -425,6 +425,8 @@ func GetOfficialItemTextureName(itemID int32) string {
 		return texture
 	}
 	switch itemID {
+	case inventory.ItemRepeater:
+		return "repeater"
 	case inventory.ItemCobweb:
 		return "cobweb"
 	case 60:

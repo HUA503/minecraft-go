@@ -225,6 +225,8 @@ type Engine struct {
 	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
 	redstoneWires         [3]map[world.BlockPos]struct{}
+	redstoneRepeaters     [3]map[world.BlockPos]struct{}
+	redstoneRepeaterTicks map[redstoneRepeaterKey]redstoneRepeaterPending
 	bigDripleafTiltAt     map[bigDripleafRuntimeKey]int64
 	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
 	concretePowderTicks   [3]map[world.BlockPos]struct{}
@@ -291,6 +293,7 @@ func NewEngine() *Engine {
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
+		redstoneRepeaterTicks: make(map[redstoneRepeaterKey]redstoneRepeaterPending),
 		bigDripleafTiltAt:     make(map[bigDripleafRuntimeKey]int64),
 		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
@@ -301,6 +304,7 @@ func NewEngine() *Engine {
 	eng.DimensionWorlds[2] = make(map[world.ChunkPos]*world.Chunk)
 	for dimension := range eng.redstoneWires {
 		eng.redstoneWires[dimension] = make(map[world.BlockPos]struct{})
+		eng.redstoneRepeaters[dimension] = make(map[world.BlockPos]struct{})
 	}
 	for dim := range eng.concretePowderTicks {
 		eng.concretePowderTicks[dim] = make(map[world.BlockPos]struct{})
@@ -1664,6 +1668,10 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	chunk.SetBlock(x, y, z, state)
 	pos := world.BlockPos{X: x, Y: y, Z: z}
 	e.indexRedstoneWireStateLocked(e.CurrentDimension, pos, oldState, state)
+	e.indexRedstoneRepeaterStateLocked(e.CurrentDimension, pos, oldState, state)
+	if inventory.IsRepeaterBlock(oldState) || inventory.IsRepeaterBlock(state) {
+		e.refreshRedstoneLampsAroundRepeaterLocked(pos)
+	}
 	if inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) {
 		e.refreshRedstoneLampsAroundWireLocked(pos)
 	}
@@ -1998,6 +2006,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	}
 	e.removeUnsupportedLevers(pos)
 	e.removeUnsupportedRedstoneWire(pos)
+	e.removeUnsupportedRepeaters(pos)
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
 		e.spawnItemDropLocked(inventory.ItemPointedDripstone, count, Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}, Vec3{Y: 0.18}, 0.2)
@@ -3571,6 +3580,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if blockID == inventory.ItemRedstoneDust {
 		blockID = inventory.RedstoneWireBlockState(0, [4]int{})
 	}
+	if blockID == inventory.ItemRepeater {
+		blockID = inventory.RepeaterBlockState(0, 1, false, false)
+	}
 	existing := e.GetBlock(pos.X, pos.Y, pos.Z)
 	if itemID, facing, _, hinge, upper, isDoor := inventory.WoodDoorStateProperties(blockID); isDoor {
 		if upper || pos.Y <= 0 || !inventory.IsReplaceableBlock(existing) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
@@ -3627,6 +3639,11 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		}
 	}
 	if _, _, isWire := inventory.RedstoneWireStateProperties(blockID); isWire {
+		if pos.Y <= world.MinWorldY || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
+			return false
+		}
+	}
+	if inventory.IsRepeaterBlock(blockID) {
 		if pos.Y <= world.MinWorldY || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {
 			return false
 		}
@@ -5457,6 +5474,7 @@ func (e *Engine) Tick() {
 		}
 		delete(e.buttonReleaseAt, pos)
 	}
+	e.tickRedstoneRepeatersLocked()
 	e.tickRedstoneWiresLocked()
 	e.tickBigDripleafTiltsLocked()
 
@@ -5919,8 +5937,8 @@ func (e *Engine) PressButton(pos world.BlockPos) bool {
 	return true
 }
 
-// ToggleLever switches a lever between powered and unpowered states.
-// Redstone signal propagation is handled separately and is not yet implemented.
+// ToggleLever switches a lever between powered and unpowered states. Redstone
+// signal propagation is recalculated by the simulation tick.
 func (e *Engine) ToggleLever(pos world.BlockPos) bool {
 	state := e.GetBlock(pos.X, pos.Y, pos.Z)
 	face, facing, powered, ok := inventory.LeverStateProperties(state)
