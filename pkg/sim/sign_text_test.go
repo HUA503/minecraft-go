@@ -84,3 +84,25 @@ func TestRemovingSignAlsoRemovesItsBlockEntity(t *testing.T) {
 		t.Fatalf("sign block entity remained after block removal: %d entries", len(entities))
 	}
 }
+
+func TestPlacingSignCreatesEmptyVanillaBlockEntity(t *testing.T) {
+	pos := world.BlockPos{X: -2, Y: 80, Z: 5}
+	engine := NewEngine()
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.SignBlockState(inventory.FirstSignItem, 0, 0, false, false))
+	entities, err := engine.World[pos.ToChunkPos()].BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entities) != 1 || entities[0].GetString("id") != "minecraft:sign" {
+		t.Fatalf("placing a sign should create one minecraft:sign block entity; got %#v", entities)
+	}
+	for _, side := range []string{"front_text", "back_text"} {
+		lines, err := parseSignMessages(entities[0].Get(side))
+		if err != nil {
+			t.Fatalf("parse blank %s: %v", side, err)
+		}
+		if lines != ([4]string{}) {
+			t.Fatalf("new sign %s is not empty: %q", side, lines)
+		}
+	}
+}

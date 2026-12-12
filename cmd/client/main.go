@@ -263,6 +263,11 @@ type Client struct {
 	isChatOpen             bool
 	chatInput              string
 	chatMessages           []render.ChatMessage
+	isSignEditorOpen       bool
+	currentSignPos         world.BlockPos
+	signEditorLines        [4]string
+	signEditorActiveLine   int
+	signEditorBack         bool
 	advancements           map[string]bool
 	isCreative             bool
 	isFlying               bool
@@ -4537,7 +4542,20 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return
 	}
+	if c.isSignEditorOpen {
+		return
+	}
 	targetLoaded := c.blockTargetChunkLoaded()
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
+		state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if inventory.IsWoodSignBlock(state) {
+			if c.conn == nil {
+				c.openSignEditor(c.targetedPos)
+			}
+			c.placeCooldown = .3
+			return
+		}
+	}
 	if c.updateShieldUse(isRightDown) {
 		return
 	}
@@ -7887,6 +7905,25 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			return
 		}
 
+		if c.isSignEditorOpen {
+			switch vkCode {
+			case 0x1B: // Escape confirms and closes the sign editor.
+				c.closeSignEditor(true)
+			case 0x09: // Tab toggles between the two written faces.
+				c.setSignEditorSide(!c.signEditorBack)
+			case 0x0D: // Enter advances to the next line.
+				if c.signEditorActiveLine < 3 {
+					c.signEditorActiveLine++
+				} else {
+					c.closeSignEditor(true)
+				}
+			case 0x26: // Up arrow.
+				c.signEditorActiveLine = max(0, c.signEditorActiveLine-1)
+			case 0x28: // Down arrow.
+				c.signEditorActiveLine = min(3, c.signEditorActiveLine+1)
+			}
+			return
+		}
 		if c.player != nil && c.player.Health <= 0 {
 			return
 		}
@@ -8149,6 +8186,10 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 	// Character input
 	wnd.OnCharInput = func(ch rune) {
 		if c.worldInputBlocked() {
+			return
+		}
+		if c.isSignEditorOpen {
+			c.handleSignEditorRune(ch)
 			return
 		}
 		if c.screenState == ScreenServerEntry {
@@ -9334,6 +9375,19 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				continue
 			}
 			c.framebuf.DrawAdvancementScreen(c.advancementNodes(), c.advancementTab)
+			presentFrame()
+			continue
+		}
+
+		if c.isSignEditorOpen {
+			time.Sleep(16 * time.Millisecond)
+			if !renderFrame() {
+				if c.renderPanicCount >= 3 {
+					break
+				}
+				continue
+			}
+			drawSignEditor(c.framebuf, c.signEditorLines, c.signEditorActiveLine, c.signEditorBack)
 			presentFrame()
 			continue
 		}

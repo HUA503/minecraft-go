@@ -235,3 +235,36 @@ func (e *Engine) removeSignBlockEntityLocked(chunk *world.Chunk, pos world.Block
 		}
 	}
 }
+
+func (e *Engine) ensureSignBlockEntityLocked(chunk *world.Chunk, pos world.BlockPos) {
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		log.Printf("[World] Could not initialize sign block entity at %v: %v", pos, err)
+		return
+	}
+	for _, entity := range entities {
+		if blockEntityPosition(entity) == pos {
+			id, _ := entity.Get("id").(*nbt.StringTag)
+			if id != nil && id.Value == "minecraft:sign" {
+				return
+			}
+		}
+	}
+	entity, err := makeSignBlockEntity(pos, [4]string{})
+	if err != nil {
+		log.Printf("[World] Could not initialize sign block entity at %v: %v", pos, err)
+		return
+	}
+	// A sign block cannot validly share its position with another block entity.
+	// Replace a stale mismatched entity at that position to preserve NBT validity.
+	filtered := make([]*nbt.CompoundTag, 0, len(entities)+1)
+	for _, existing := range entities {
+		if blockEntityPosition(existing) != pos {
+			filtered = append(filtered, existing)
+		}
+	}
+	filtered = append(filtered, entity)
+	if err := chunk.SetBlockEntities(filtered); err != nil {
+		log.Printf("[World] Could not initialize sign block entity at %v: %v", pos, err)
+	}
+}

@@ -1651,8 +1651,12 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	oldState := chunk.GetBlock(x, y, z)
 	chunk.SetBlock(x, y, z, state)
 	pos := world.BlockPos{X: x, Y: y, Z: z}
-	if oldState != state && inventory.IsWoodSignBlock(oldState) && !inventory.IsWoodSignBlock(state) {
-		e.removeSignBlockEntityLocked(chunk, pos)
+	if oldState != state {
+		if inventory.IsWoodSignBlock(oldState) && !inventory.IsWoodSignBlock(state) {
+			e.removeSignBlockEntityLocked(chunk, pos)
+		} else if !inventory.IsWoodSignBlock(oldState) && inventory.IsWoodSignBlock(state) {
+			e.ensureSignBlockEntityLocked(chunk, pos)
+		}
 	}
 	if oldState != state && !IsSolidBlock(state) {
 		e.removeUnsupportedItemFramesLocked(e.CurrentDimension, pos)
