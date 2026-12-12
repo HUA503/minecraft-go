@@ -37,6 +37,19 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 			}
 		}
 	}
+	if dimension == e.CurrentDimension {
+		positions := make([]world.BlockPos, 0)
+		for pos := range e.redstoneWires[dimension] {
+			chunkPos := pos.ToChunkPos()
+			dx, dz := chunkPos.X-chunk.Pos.X, chunkPos.Z-chunk.Pos.Z
+			if dx >= -1 && dx <= 1 && dz >= -1 && dz <= 1 {
+				positions = append(positions, pos)
+			}
+		}
+		for _, pos := range positions {
+			e.refreshRedstoneWireConnectionsLocked(pos)
+		}
+	}
 }
 
 func (e *Engine) indexRedstoneWireStateLocked(dimension int, pos world.BlockPos, oldState, newState int32) {

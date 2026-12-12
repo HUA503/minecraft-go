@@ -111,3 +111,17 @@ func TestRemovingLastPoweredWireExtinguishesAdjacentLamp(t *testing.T) {
 		t.Fatalf("lamp remained lit after its last powered wire was removed: %d", got)
 	}
 }
+
+func TestLoadingAdjacentChunkRefreshesWireConnections(t *testing.T) {
+	engine := NewEngine()
+	left := world.NewChunk(world.ChunkPos{X: 0, Z: 0})
+	left.SetBlock(15, 64, 0, inventory.RedstoneWireBlockState(0, [4]int{}))
+	engine.LoadChunk(world.ChunkPos{X: 0, Z: 0}, left)
+	right := world.NewChunk(world.ChunkPos{X: 1, Z: 0})
+	right.SetBlock(16, 64, 0, inventory.RedstoneWireBlockState(0, [4]int{}))
+	engine.LoadChunk(world.ChunkPos{X: 1, Z: 0}, right)
+	_, connections, ok := inventory.RedstoneWireStateProperties(engine.GetBlock(15, 64, 0))
+	if !ok || connections[inventory.RedstoneWireEast] != inventory.RedstoneWireConnectionSide {
+		t.Fatalf("left boundary wire east connection=%v valid=%t, want side", connections, ok)
+	}
+}
