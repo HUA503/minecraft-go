@@ -49,6 +49,9 @@ func BarrelWaterloggedStateProperties(state int32) (BarrelFacing, bool, bool, bo
 
 // BarrelStateProperties decodes a runtime barrel state.
 func BarrelStateProperties(state int32) (BarrelFacing, bool, bool) {
+	if state >= ItemBarrel+12 && state < ItemBarrel+24 {
+		state -= 12
+	}
 	for facing := BarrelFacingDown; facing <= BarrelFacingEast; facing++ {
 		for _, open := range []bool{false, true} {
 			if BarrelBlockState(facing, open) == state {

@@ -37,6 +37,9 @@ func TestBarrelRegistryCreativeAndBlockState(t *testing.T) {
 				if !ok || gotFacing != facing || gotOpen != open || gotWaterlogged != waterlogged {
 					t.Errorf("barrel state %d properties=(%d,%v,%v,%v)", state, gotFacing, gotOpen, gotWaterlogged, ok)
 				}
+				if legacyFacing, legacyOpen, legacyOK := BarrelStateProperties(state); !legacyOK || legacyFacing != facing || legacyOpen != open {
+					t.Errorf("barrel state %d legacy properties=(%d,%v,%v)", state, legacyFacing, legacyOpen, legacyOK)
+				}
 				name, props, ok := BlockStateNBT(state)
 				if !ok || name != "minecraft:barrel" || props["facing"] != facingNames[facing] || props["open"] != map[bool]string{true: "true", false: "false"}[open] || props["waterlogged"] != map[bool]string{true: "true", false: "false"}[waterlogged] {
 					t.Errorf("barrel state %d NBT=(%q,%v,%v)", state, name, props, ok)
