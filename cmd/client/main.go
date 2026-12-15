@@ -3981,6 +3981,9 @@ func balancedDietFoodIDs() []int32 {
 }
 
 func (c *Client) recordFoodEaten(itemID int32) {
+	if _, consumable := inventory.FoodRegistry[itemID]; consumable {
+		c.UnlockAdvancement("minecraft:husbandry/root", "鹦鹉和蝙蝠")
+	}
 	if !slices.Contains(balancedDietFoodIDs(), itemID) {
 		return
 	}
@@ -4083,8 +4086,9 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:adventure/kill_a_mob", "怪物猎人", "minecraft:adventure/root", "adventure", "冒险", 2, 1},
 		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},
 		{"minecraft:adventure/totem_of_undying", "死而复生", "minecraft:adventure/root", "adventure", "冒险", 3, 1},
-		{"minecraft:husbandry/plant_seed", "一粒种子", "", "husbandry", "农牧", 1, 0},
-		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/plant_seed", "husbandry", "农牧", 3, 1},
+		{"minecraft:husbandry/root", "鹦鹉和蝙蝠", "", "husbandry", "农牧", 2, 0},
+		{"minecraft:husbandry/plant_seed", "一粒种子", "minecraft:husbandry/root", "husbandry", "农牧", 1, 1},
+		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/root", "husbandry", "农牧", 3, 1},
 	}
 	nodes := make([]render.AdvancementNode, 0, len(definitions))
 	seen := make(map[string]struct{}, len(definitions))

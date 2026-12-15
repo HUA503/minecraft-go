@@ -23,6 +23,26 @@ func TestAdvancementTreeUsesVanillaResourceLocations(t *testing.T) {
 	}
 }
 
+func TestHusbandryAdvancementsUseVanillaRootParents(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	nodes := make(map[string]render.AdvancementNode)
+	for _, node := range client.advancementNodes() {
+		nodes[node.ID] = node
+	}
+	root, ok := nodes["minecraft:husbandry/root"]
+	if !ok || root.ParentID != "" || root.Column != 2 || root.Row != 0 {
+		t.Fatalf("husbandry root node=%+v exists=%v", root, ok)
+	}
+	for id, wantParent := range map[string]string{
+		"minecraft:husbandry/plant_seed":    "minecraft:husbandry/root",
+		"minecraft:husbandry/balanced_diet": "minecraft:husbandry/root",
+	} {
+		if node, exists := nodes[id]; !exists || node.ParentID != wantParent {
+			t.Errorf("advancement %s parent=%q exists=%v, want %q", id, node.ParentID, exists, wantParent)
+		}
+	}
+}
+
 func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	client.recordObtainedItem(1) // Breaking stone is not the inventory criterion.
@@ -313,16 +333,29 @@ func TestBalancedDietRequiresVanillasExactFoodSet(t *testing.T) {
 	}
 }
 
-func TestBalancedDietIgnoresNonFoodConsumables(t *testing.T) {
+func TestHusbandryRootTracksConsumablesButBalancedDietIgnoresNonFoods(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	client.recordFoodEaten(inventory.ItemMilkBucket)
 	client.recordFoodEaten(inventory.ItemGoldenDandelion)
 	client.recordFoodEaten(inventory.ItemHoneycomb)
+	if !client.advancements["minecraft:husbandry/root"] {
+		t.Fatal("consuming milk did not unlock the husbandry root")
+	}
 	if client.advancements["minecraft:husbandry/balanced_diet"] {
 		t.Fatal("milk or golden dandelion incorrectly counted toward balanced_diet")
 	}
-	for id := range client.advancements {
-		t.Errorf("non-food item created criterion %q", id)
+	if len(client.advancements) != 1 {
+		t.Fatalf("unexpected advancement state after non-balanced consumables: %v", client.advancements)
+	}
+	cake := &Client{advancements: make(map[string]bool)}
+	cake.recordFoodEaten(inventory.ItemCake)
+	if len(cake.advancements) != 0 {
+		t.Fatalf("cake should not unlock the husbandry root: %v", cake.advancements)
+	}
+	food := &Client{advancements: make(map[string]bool)}
+	food.recordFoodEaten(inventory.ItemApple)
+	if !food.advancements["minecraft:husbandry/root"] || food.advancements["minecraft:husbandry/balanced_diet"] {
+		t.Fatalf("ordinary food advancement state=%v, want only husbandry root", food.advancements)
 	}
 }
 

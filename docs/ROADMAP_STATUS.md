@@ -17,6 +17,10 @@ It is not a claim of vanilla parity.
 - The renderer draws the existing open pot mesh and adds scaled crossed quads for the plant. This is a usable visual approximation; exact per-plant Java model geometry, the separate fern item mapping, runtime visual comparison and sound parity remain open. The game window was not opened. Focused inventory, simulation and renderer tests pass.
 - Catalog size remains 1,429. The Java 26.3 direct-tab audit still has 77 unmapped references (61 direct names and 16 dynamic family selectors); flower pot states do not add catalog entries.
 
+## Husbandry advancement hierarchy (2026-12-15)
+
+- Added the vanilla `minecraft:husbandry/root` node (“The Parrots and the Bats”) and corrected `plant_seed` and `balanced_diet` to be sibling children of that root. A successfully consumed registered food or drink unlocks the root; cake and non-consumable items do not. Balanced Diet still tracks its exact separate 40-food criterion set. Headless client tests cover the graph and trigger boundary. The remaining Java Husbandry advancements, toast art/timing, descriptions, rewards and runtime visual comparison remain incomplete; GUI was not opened.
+
 ## Comparator and circuit updates (2026-12-15)
 
 - The creative catalog contains 1,429 unique entries. Comparators support a two-tick delay, directional comparison and subtraction, paired chests across chunk edges, barrels, hoppers, furnaces, composters and cakes. Wire strengths decay from the source value. Local save files retain analog output. A palette without the project runtime ID needs a simulation update to recompute it.
