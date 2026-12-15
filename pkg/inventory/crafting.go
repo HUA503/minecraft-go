@@ -4,12 +4,15 @@ import "strings"
 
 // Recipe defines a craftable output from an input grid.
 type Recipe struct {
-	Width          int
-	Height         int
-	Pattern        []int32
-	Shapeless      bool
-	RemainderItems map[int32]int32
-	Output         ItemStack
+	Width   int
+	Height  int
+	Pattern []int32
+	// IngredientAlternatives maps pattern-cell indices to the item IDs accepted
+	// by that cell (for vanilla item tags such as planks and wooden slabs).
+	IngredientAlternatives map[int][]int32
+	Shapeless              bool
+	RemainderItems         map[int32]int32
+	Output                 ItemStack
 }
 
 // CraftingManager holds known recipes and matches crafting grids.
@@ -439,6 +442,33 @@ func (cm *CraftingManager) registerDefaults() {
 			ItemOakPlanks, ItemOakPlanks, ItemOakPlanks,
 		},
 		Output: ItemStack{ItemID: ItemChest, Count: 1},
+	})
+
+	// A barrel uses the vanilla #planks and #wooden_slabs ingredient tags. The
+	// two tags are independent, so mixed wood types are valid as in Java.
+	planks := make([]int32, 0, 16)
+	for _, item := range CreativeCatalog(CreativeAll) {
+		if strings.HasSuffix(creativeItemRegistryName(item.ID), "_planks") {
+			planks = append(planks, item.ID)
+		}
+	}
+	slabs := make([]int32, 0, len(woodSlabDefinitions)+1)
+	slabs = append(slabs, ItemOakSlab)
+	for _, slab := range woodSlabDefinitions {
+		slabs = append(slabs, slab.ItemID)
+	}
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemAir, ItemAir, ItemAir,
+			ItemAir, ItemAir, ItemAir,
+			ItemAir, ItemAir, ItemAir,
+		},
+		IngredientAlternatives: map[int][]int32{
+			0: planks, 2: planks, 3: planks, 5: planks, 6: planks, 8: planks,
+			1: slabs, 7: slabs,
+		},
+		Output: ItemStack{ItemID: ItemBarrel, Count: 1},
 	})
 
 	// 15. Torch (1x2 vertical: Coal over Stick)
@@ -1327,6 +1357,7 @@ func matchAtOffset(grid []int32, gridSize int, r Recipe, ox, oy int, mirrored bo
 	for gy := 0; gy < gridSize; gy++ {
 		for gx := 0; gx < gridSize; gx++ {
 			expectedItem := ItemAir
+			patternIndex := -1
 			rx := gx - ox
 			ry := gy - oy
 
@@ -1334,14 +1365,27 @@ func matchAtOffset(grid []int32, gridSize int, r Recipe, ox, oy int, mirrored bo
 				if mirrored {
 					rx = r.Width - 1 - rx
 				}
-				expectedItem = r.Pattern[ry*r.Width+rx]
+				patternIndex = ry*r.Width + rx
+				expectedItem = r.Pattern[patternIndex]
 			}
 
 			gridItem := grid[gy*gridSize+gx]
-			if gridItem != expectedItem {
+			if !recipeIngredientMatches(r, patternIndex, gridItem, expectedItem) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+func recipeIngredientMatches(recipe Recipe, patternIndex int, itemID, expected int32) bool {
+	if alternatives, ok := recipe.IngredientAlternatives[patternIndex]; ok {
+		for _, candidate := range alternatives {
+			if itemID == candidate {
+				return true
+			}
+		}
+		return false
+	}
+	return itemID == expected
 }
