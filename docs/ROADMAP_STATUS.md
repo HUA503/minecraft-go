@@ -25,6 +25,10 @@ It is not a claim of vanilla parity.
 
 - Added the vanilla Adventure advancement `minecraft:adventure/throw_trident` (“抖包袱”). A successful trident hit emits a thrower-scoped simulation event; the local client grants the advancement only when the owner is the local player. Simulation/client tests cover the hit, event ownership, graph parent and other-player rejection. Other projectile advancements and complete Adventure criteria remain open; GUI was not opened.
 
+## End advancement hierarchy (2026-12-15)
+
+- Entering the End now unlocks the vanilla `minecraft:end/root` (“The End?”) as well as the Minecraft story entry. `minecraft:end/kill_dragon` is placed beneath that root and remains locked on dimension entry. A headless client regression verifies the root, child relationship and kill criterion boundary; the window was not opened.
+
 ## Comparator and circuit updates (2026-12-15)
 
 - The creative catalog contains 1,429 unique entries. Comparators support a two-tick delay, directional comparison and subtraction, paired chests across chunk edges, barrels, hoppers, furnaces, composters and cakes. Wire strengths decay from the source value. Local save files retain analog output. A palette without the project runtime ID needs a simulation update to recompute it.

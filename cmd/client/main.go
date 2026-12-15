@@ -1808,6 +1808,7 @@ func (c *Client) SwitchDimension(dim gen.Dimension) {
 		c.AddChatMessage("[Dimension] Entered the Nether. Beware the lava seas!")
 	case gen.DimensionEnd:
 		c.UnlockAdvancement("minecraft:story/enter_the_end", "进入末地")
+		c.UnlockAdvancement("minecraft:end/root", "末地？")
 		newPos = sim.Vec3{X: 0.5, Y: 62.0, Z: 0.5}
 		c.AddChatMessage("[Dimension] Entered The End. Slay the Ender Dragon to open the exit portal!")
 	default:
@@ -4081,7 +4082,8 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 5},
 		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 4, 4},
 		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
-		{"minecraft:end/kill_dragon", "解放末地", "", "end", "末地", 2, 0},
+		{"minecraft:end/root", "末地？", "", "end", "末地", 2, 0},
+		{"minecraft:end/kill_dragon", "解放末地", "minecraft:end/root", "end", "末地", 2, 1},
 		{"minecraft:adventure/root", "冒险", "", "adventure", "冒险", 2, 0},
 		{"minecraft:adventure/kill_a_mob", "怪物猎人", "minecraft:adventure/root", "adventure", "冒险", 2, 1},
 		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},

@@ -129,6 +129,31 @@ func TestEnteringNetherUnlocksStoryAndDimensionAdvancements(t *testing.T) {
 	}
 }
 
+func TestEnteringEndUnlocksRootButNotDragonAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("end-root-advancement", [16]byte{}, sim.Vec3{X: .5, Y: 64, Z: .5})
+	client := &Client{engine: engine, player: player, camera: &render.Camera{}, advancements: make(map[string]bool)}
+	client.SwitchDimension(gen.DimensionEnd)
+	if !client.advancements["minecraft:story/enter_the_end"] || !client.advancements["minecraft:end/root"] {
+		t.Fatalf("End entry advancements=%v, want story and End root", client.advancements)
+	}
+	if client.advancements["minecraft:end/kill_dragon"] {
+		t.Fatal("entering the End incorrectly unlocked killing the dragon")
+	}
+	nodes := make(map[string]render.AdvancementNode)
+	for _, node := range client.advancementNodes() {
+		nodes[node.ID] = node
+	}
+	root, rootExists := nodes["minecraft:end/root"]
+	dragon, dragonExists := nodes["minecraft:end/kill_dragon"]
+	if !rootExists || root.ParentID != "" || !root.Unlocked {
+		t.Errorf("End root node=%+v exists=%v", root, rootExists)
+	}
+	if !dragonExists || dragon.ParentID != "minecraft:end/root" || dragon.Unlocked {
+		t.Errorf("End dragon node=%+v exists=%v", dragon, dragonExists)
+	}
+}
+
 func TestSleepingInVanillaBedUnlocksAdventureAdvancement(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("sleep-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
