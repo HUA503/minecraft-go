@@ -379,6 +379,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addComposterMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
+				if blockID == inventory.ItemFlowerPot {
+					addFlowerPotMesh(mesh, originX+x, originY+y, originZ+z, getBlock, isOpaque)
+					continue
+				}
 				if itemID, facing, lit, _, _, isCampfire := inventory.CampfireStateProperties(blockID); isCampfire {
 					addCampfireMesh(mesh, originX+x, originY+y, originZ+z, itemID, facing, lit, getBlock, isOpaque)
 					continue
@@ -530,6 +534,60 @@ func addComposterMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int
 		vertex.Z = float32(z) + .125 + localZ*.75
 		vertex.Y = float32(y) + height
 		vertex.U, vertex.V = localX*.75, localZ*.75
+	}
+}
+
+func addFlowerPotMesh(mesh *Mesh, x, y, z int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	type faceSpec struct {
+		face int
+		uv   [4]float32
+	}
+	type element struct {
+		box   inventory.BlockBox
+		faces []faceSpec
+		tex   int32
+	}
+	potFaces := func(uvByFace map[int][4]float32) []faceSpec {
+		faces := make([]faceSpec, 0, len(uvByFace))
+		for face := 0; face < 6; face++ {
+			if uv, ok := uvByFace[face]; ok {
+				faces = append(faces, faceSpec{face: face, uv: uv})
+			}
+		}
+		return faces
+	}
+	boxes := inventory.FlowerPotModelBoxes()
+	elements := []element{
+		{box: boxes[0], faces: potFaces(map[int][4]float32{
+			0: {5, 10, 11, 16}, 1: {5, 10, 11, 16}, 2: {5, 5, 6, 11}, 3: {5, 5, 6, 11}, 4: {5, 10, 6, 16}, 5: {10, 10, 11, 16},
+		}), tex: inventory.ItemFlowerPot},
+		{box: boxes[1], faces: potFaces(map[int][4]float32{
+			0: {5, 10, 11, 16}, 1: {5, 10, 11, 16}, 2: {10, 5, 11, 6}, 3: {10, 5, 11, 6}, 4: {10, 10, 11, 16}, 5: {5, 10, 6, 16},
+		}), tex: inventory.ItemFlowerPot},
+		{box: boxes[2], faces: potFaces(map[int][4]float32{
+			2: {6, 5, 10, 6}, 3: {6, 10, 10, 11}, 4: {6, 10, 10, 16}, 5: {6, 10, 10, 16},
+		}), tex: inventory.ItemFlowerPot},
+		{box: boxes[3], faces: potFaces(map[int][4]float32{
+			2: {6, 10, 10, 11}, 3: {6, 5, 10, 6}, 4: {6, 10, 10, 16}, 5: {6, 10, 10, 16},
+		}), tex: inventory.ItemFlowerPot},
+		{box: boxes[4], faces: []faceSpec{{face: 2, uv: [4]float32{6, 6, 10, 10}}, {face: 3, uv: [4]float32{6, 12, 10, 16}}}, tex: inventory.ItemDirt},
+	}
+	for _, part := range elements {
+		for _, face := range part.faces {
+			if face.face == 3 && part.box.MinY == 0 && isOpaque(getBlock(x, y-1, z)) {
+				continue
+			}
+			base := len(mesh.Vertices)
+			addFaceQuad(mesh, x, y, z, face.face, part.tex, getBlock, isOpaque)
+			for index := base; index < len(mesh.Vertices); index++ {
+				vertex := &mesh.Vertices[index]
+				vertex.X = float32(x) + part.box.MinX + (vertex.X-float32(x))*(part.box.MaxX-part.box.MinX)
+				vertex.Y = float32(y) + part.box.MinY + (vertex.Y-float32(y))*(part.box.MaxY-part.box.MinY)
+				vertex.Z = float32(z) + part.box.MinZ + (vertex.Z-float32(z))*(part.box.MaxZ-part.box.MinZ)
+				vertex.U = (face.uv[0] + vertex.U*(face.uv[2]-face.uv[0])) / 16
+				vertex.V = (face.uv[1] + vertex.V*(face.uv[3]-face.uv[1])) / 16
+			}
+		}
 	}
 }
 

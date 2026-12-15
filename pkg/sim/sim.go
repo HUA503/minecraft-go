@@ -2948,6 +2948,17 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		e.consumePlacedBlockItem(playerID, inventory.ItemComposter)
 		return true
 	}
+	if blockID == inventory.ItemFlowerPot {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemFlowerPot) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemFlowerPot)
+		return true
+	}
 	if blockID == inventory.ItemHopper || inventory.IsHopperState(blockID) {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
 			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) {

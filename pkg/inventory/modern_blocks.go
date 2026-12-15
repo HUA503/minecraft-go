@@ -97,6 +97,7 @@ const (
 	ItemFrogspawn             int32 = 16619
 	ItemSnifferEgg            int32 = 16620
 	ItemDriedGhast            int32 = 16621
+	ItemFlowerPot             int32 = 16622
 	ItemSnowLayer             int32 = 16523
 	ItemVines                 int32 = 16524
 	ItemWeepingVines          int32 = 16528
@@ -158,6 +159,7 @@ func CushionItemID(colorIndex int) (int32, bool) {
 func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions := []ExtendedBlockDefinition{
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
+		{RuntimeID: ItemFlowerPot, Name: "minecraft:flower_pot", TextureTop: "flower_pot", TextureBottom: "flower_pot", TextureSide: "flower_pot", TextureItem: "flower_pot", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemFlowerPot},
 		baseExtendedBlock(10000, "minecraft:cinnabar", "cinnabar", "cinnabar", "cinnabar", CreativeBlocks),
 		baseExtendedBlock(10001, "minecraft:polished_cinnabar", "polished_cinnabar", "polished_cinnabar", "polished_cinnabar", CreativeBlocks),
 		baseExtendedBlock(10002, "minecraft:chiseled_cinnabar", "chiseled_cinnabar", "chiseled_cinnabar", "chiseled_cinnabar", CreativeBlocks),
@@ -179,6 +181,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		{RuntimeID: 10100, Name: "minecraft:red_shrub", TextureTop: "red_shrub", TextureBottom: "red_shrub", TextureSide: "red_shrub", Category: CreativeNatural, Hardness: 0.1, DropRuntimeID: 10100},
 	}
 	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
+	extendedBlockDisplayNames["minecraft:flower_pot"] = "花盆"
 	definitions = append(definitions, modernFullCubeDefinitions()...)
 	definitions = append(definitions, infestedBlockDefinitions()...)
 	definitions = append(definitions, ExtendedBlockDefinition{

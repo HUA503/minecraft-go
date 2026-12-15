@@ -231,6 +231,9 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if blockID == ItemFrogspawn {
 		return []BlockBox{{MinY: 0, MaxX: 1, MaxY: 2.0 / 16, MaxZ: 1}}, true
 	}
+	if blockID == ItemFlowerPot {
+		return FlowerPotModelBoxes(), true
+	}
 	if blockID == ItemSnifferEgg {
 		return []BlockBox{{MinX: 1.0 / 16, MinY: 0, MinZ: 1.0 / 16, MaxX: 15.0 / 16, MaxY: 12.0 / 16, MaxZ: 15.0 / 16}}, true
 	}
@@ -381,6 +384,19 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 		return bottomSlabBox, true
 	}
 	return nil, false
+}
+
+// FlowerPotModelBoxes returns Java's four six-pixel shell walls and interior dirt volume.
+func FlowerPotModelBoxes() []BlockBox {
+	const min, max = float32(5.0 / 16), float32(11.0 / 16)
+	const wall, rim = float32(1.0 / 16), float32(6.0 / 16)
+	return []BlockBox{
+		{MinX: min, MinY: 0, MinZ: min, MaxX: min + wall, MaxY: rim, MaxZ: max},
+		{MinX: max - wall, MinY: 0, MinZ: min, MaxX: max, MaxY: rim, MaxZ: max},
+		{MinX: min + wall, MinY: 0, MinZ: min, MaxX: max - wall, MaxY: rim, MaxZ: min + wall},
+		{MinX: min + wall, MinY: 0, MinZ: max - wall, MaxX: max - wall, MaxY: rim, MaxZ: max},
+		{MinX: min + wall, MinY: 0, MinZ: min + wall, MaxX: max - wall, MaxY: 4.0 / 16, MaxZ: max - wall},
+	}
 }
 
 func shelfMushroomBoxes(facing, age int) []BlockBox {
