@@ -701,7 +701,8 @@ func chestPartnerInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world
 		return world.BlockPos{}, false
 	}
 	blockState := chunk.GetBlock(pos.X, pos.Y, pos.Z)
-	if !inventory.IsChestOrBarrelBlock(blockState) || inventory.BlockItemForState(blockState) == inventory.ItemBarrel {
+	itemID := inventory.BlockItemForState(blockState)
+	if !inventory.IsChestOrBarrelBlock(blockState) || itemID == inventory.ItemBarrel {
 		return world.BlockPos{}, false
 	}
 	// Java pairs only one chest along one horizontal axis. Prefer X so a
@@ -712,11 +713,28 @@ func chestPartnerInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world
 			continue
 		}
 		neighbor := worldChunks[candidate.ToChunkPos()]
-		if neighbor != nil && neighbor.GetBlock(candidate.X, candidate.Y, candidate.Z) == blockState {
+		if neighbor != nil && chestStatesCanPair(itemID, blockState, neighbor.GetBlock(candidate.X, candidate.Y, candidate.Z)) {
 			return candidate, true
 		}
 	}
 	return world.BlockPos{}, false
+}
+
+func chestStatesCanPair(itemID, first, second int32) bool {
+	if inventory.BlockItemForState(second) != itemID {
+		return false
+	}
+	if itemID != inventory.ItemTrappedChest {
+		return first == second
+	}
+	facingA, typeA, waterA, okA := inventory.TrappedChestStateProperties(first)
+	facingB, typeB, waterB, okB := inventory.TrappedChestStateProperties(second)
+	if !okA || !okB || facingA != facingB || waterA != waterB {
+		return false
+	}
+	return typeA == inventory.TrappedChestTypeSingle && typeB == inventory.TrappedChestTypeSingle ||
+		typeA == inventory.TrappedChestTypeLeft && typeB == inventory.TrappedChestTypeRight ||
+		typeA == inventory.TrappedChestTypeRight && typeB == inventory.TrappedChestTypeLeft
 }
 
 func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBlockEntity) inventory.ChestBlockEntity) bool {

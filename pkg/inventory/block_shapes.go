@@ -635,6 +635,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if _, _, _, ok := TrappedChestStateProperties(blockID); ok {
+		return ItemTrappedChest
+	}
 	if itemID, _, _, _, ok := ColoredBannerStateProperties(blockID); ok {
 		return itemID
 	}

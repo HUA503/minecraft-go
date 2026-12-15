@@ -10,8 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
-	if state == ItemTrappedChest {
-		return "minecraft:trapped_chest", nil, true
+	if facing, chestType, waterlogged, ok := TrappedChestStateProperties(state); ok {
+		facingNames := [...]string{"north", "east", "south", "west"}
+		typeNames := [...]string{"single", "left", "right"}
+		return "minecraft:trapped_chest", map[string]string{
+			"facing": facingNames[facing], "type": typeNames[chestType], "waterlogged": strconv.FormatBool(waterlogged),
+		}, true
 	}
 	if name, props, ok := ColoredBannerStateNBT(state); ok {
 		return name, props, true
@@ -407,20 +411,35 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		if !onlyBlockStateProperties(props, "facing", "type", "waterlogged") {
 			return 0, false
 		}
+		facing := 0
 		if value, exists := props["facing"]; exists {
-			if _, ok := parseHorizontalFacing(value); !ok {
+			parsed, ok := parseHorizontalFacing(value)
+			if !ok {
+				return 0, false
+			}
+			facing = parsed
+		}
+		chestType := TrappedChestTypeSingle
+		if value, exists := props["type"]; exists {
+			switch value {
+			case "left":
+				chestType = TrappedChestTypeLeft
+			case "right":
+				chestType = TrappedChestTypeRight
+			case "single":
+			default:
 				return 0, false
 			}
 		}
-		if value, exists := props["type"]; exists && value != "single" && value != "left" && value != "right" {
-			return 0, false
-		}
+		waterlogged := false
 		if value, exists := props["waterlogged"]; exists {
-			if _, err := strconv.ParseBool(value); err != nil {
+			parsed, err := strconv.ParseBool(value)
+			if err != nil {
 				return 0, false
 			}
+			waterlogged = parsed
 		}
-		return ItemTrappedChest, true
+		return TrappedChestBlockState(facing, chestType, waterlogged), true
 	}
 	if strings.HasSuffix(name, "_wall_banner") || strings.HasSuffix(name, "_banner") {
 		if state, ok := ColoredBannerStateFromNBT(name, props); ok {

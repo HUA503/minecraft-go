@@ -105,3 +105,29 @@ func TestTrappedChestInventoryPersistsAndPairsOnlyWithSameType(t *testing.T) {
 		t.Fatal("paired normal and trapped chests")
 	}
 }
+
+func TestTrappedChestPairsRespectVanillaHalfProperties(t *testing.T) {
+	engine := NewEngine()
+	left, ok := inventory.BlockStateFromNBT("minecraft:trapped_chest", map[string]string{"facing": "north", "type": "left", "waterlogged": "false"})
+	if !ok {
+		t.Fatal("decode trapped chest left half")
+	}
+	right, ok := inventory.BlockStateFromNBT("minecraft:trapped_chest", map[string]string{"facing": "north", "type": "right", "waterlogged": "false"})
+	if !ok {
+		t.Fatal("decode trapped chest right half")
+	}
+	a, b := world.BlockPos{X: 4, Y: 64, Z: 4}, world.BlockPos{X: 5, Y: 64, Z: 4}
+	if !engine.SetBlockChecked(a.X, a.Y, a.Z, left) || !engine.SetBlockChecked(b.X, b.Y, b.Z, right) {
+		t.Fatal("place trapped chest halves")
+	}
+	if partner, paired := engine.ChestPartner(a); !paired || partner != b {
+		t.Fatalf("valid trapped chest halves did not pair: partner=%v paired=%t", partner, paired)
+	}
+	eastFacingRight := inventory.TrappedChestBlockState(1, inventory.TrappedChestTypeRight, false)
+	if !engine.SetBlockChecked(b.X, b.Y, b.Z, eastFacingRight) {
+		t.Fatal("change right half facing")
+	}
+	if _, paired := engine.ChestPartner(a); paired {
+		t.Fatal("paired trapped chests with incompatible facing")
+	}
+}

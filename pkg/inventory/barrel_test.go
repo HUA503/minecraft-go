@@ -75,14 +75,26 @@ func TestTrappedChestRegistryCreativeAndBlockState(t *testing.T) {
 	if name, ok := ItemRegistryName(ItemTrappedChest); !ok || name != "minecraft:trapped_chest" {
 		t.Fatalf("trapped chest item registry name = %q, %t", name, ok)
 	}
-	if name, props, ok := BlockStateNBT(ItemTrappedChest); !ok || name != "minecraft:trapped_chest" || len(props) != 0 {
+	if name, props, ok := BlockStateNBT(ItemTrappedChest); !ok || name != "minecraft:trapped_chest" || props["facing"] != "north" || props["type"] != "single" || props["waterlogged"] != "false" {
 		t.Fatalf("trapped chest block state NBT = %q, %v, %t", name, props, ok)
-	}
-	if got, ok := BlockStateFromNBT("minecraft:trapped_chest", map[string]string{"facing": "east", "type": "left", "waterlogged": "false"}); !ok || got != ItemTrappedChest {
-		t.Fatalf("trapped chest restored as %d, %t", got, ok)
 	}
 	if _, ok := BlockStateFromNBT("minecraft:trapped_chest", map[string]string{"facing": "up"}); ok {
 		t.Fatal("unsupported trapped chest properties were accepted")
+	}
+	for facing := 0; facing < 4; facing++ {
+		for chestType := TrappedChestTypeSingle; chestType <= TrappedChestTypeRight; chestType++ {
+			for _, waterlogged := range []bool{false, true} {
+				state := TrappedChestBlockState(facing, chestType, waterlogged)
+				if state == 0 || BlockItemForState(state) != ItemTrappedChest || !IsPlaceableBlock(state) {
+					t.Errorf("trapped chest state %d is not a placeable trapped chest", state)
+				}
+				name, props, ok := BlockStateNBT(state)
+				restored, restoreOK := BlockStateFromNBT(name, props)
+				if !ok || name != "minecraft:trapped_chest" || !restoreOK || restored != state {
+					t.Errorf("trapped chest state round trip: %d -> %q %v -> %d (%v/%v)", state, name, props, restored, ok, restoreOK)
+				}
+			}
+		}
 	}
 	found := false
 	for _, item := range CreativeCatalog(CreativeRedstone) {
