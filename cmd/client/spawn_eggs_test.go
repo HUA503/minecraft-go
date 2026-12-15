@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -78,6 +79,29 @@ func TestStrayUsesBundledVanillaTexture(t *testing.T) {
 func TestHuskUsesBundledVanillaTexture(t *testing.T) {
 	if image, ok := render.GetOfficialImage("entity/zombie/husk.png"); !ok || image == nil {
 		t.Fatal("bundled vanilla husk texture is missing or unreadable")
+	}
+}
+
+func TestUndeadVariantTexturesAreEmbeddedInCleanBuild(t *testing.T) {
+	assets := []struct {
+		path   string
+		width  int
+		height int
+	}{
+		{"assets/textures/entity/skeleton/stray.png", 64, 32},
+		{"assets/textures/entity/zombie/husk.png", 64, 64},
+		{"assets/textures/entity/zombie_villager/zombie_villager.png", 64, 64},
+	}
+	for _, asset := range assets {
+		data, err := render.EmbeddedTextures.ReadFile(asset.path)
+		if err != nil {
+			t.Errorf("embedded texture %s: %v", asset.path, err)
+			continue
+		}
+		image, err := render.LoadRawImage(bytes.NewReader(data))
+		if err != nil || image == nil || image.Width != asset.width || image.Height != asset.height {
+			t.Errorf("embedded texture %s decoded as %v, %v; want %dx%d", asset.path, image, err, asset.width, asset.height)
+		}
 	}
 }
 
