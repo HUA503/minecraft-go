@@ -141,7 +141,9 @@ func WoodShelfModelBoxes(state int32) ([]BlockBox, bool) {
 
 func rotateShelfBox(box BlockBox, facing int) BlockBox {
 	for turn := 0; turn < facing; turn++ {
-		box = BlockBox{MinX: box.MinZ, MinY: box.MinY, MinZ: 1 - box.MaxX, MaxX: box.MaxZ, MaxY: box.MaxY, MaxZ: 1 - box.MinX}
+		// Rotate north-facing model coordinates clockwise around the block
+		// center so the shelf's front follows north -> east -> south -> west.
+		box = BlockBox{MinX: 1 - box.MaxZ, MinY: box.MinY, MinZ: box.MinX, MaxX: 1 - box.MinZ, MaxY: box.MaxY, MaxZ: box.MaxX}
 	}
 	return box
 }

@@ -364,7 +364,7 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					continue
 				}
 				if boxes, ok := inventory.WoodShelfModelBoxes(blockID); ok {
-					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
+					addWoodShelfMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsBambooBlock(blockID) {
@@ -1028,6 +1028,102 @@ func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.Blo
 			}
 		}
 	}
+}
+
+func addWoodShelfMesh(mesh *Mesh, x, y, z, state int32, boxes []inventory.BlockBox, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
+	texture := inventory.BlockTextureForState(state)
+	addBlockBoxesMesh(mesh, x, y, z, texture, boxes, getBlock, isOpaque)
+	itemID, facing, powered, ok := inventory.WoodShelfStateProperties(state)
+	if !ok {
+		return
+	}
+	// The vanilla shelf's display panel is a separate, cropped face over its
+	// rear board. Its UV rectangle changes with redstone power and side-chain
+	// position while the wood texture itself remains the same.
+	uv := [4]float32{0, 2, 8, 6} // unpowered
+	if powered {
+		switch woodShelfSideChain(x, y, z, itemID, facing, getBlock) {
+		case 1: // unconnected
+			uv = [4]float32{8, 12, 16, 16}
+		case 2: // left
+			uv = [4]float32{0, 8, 8, 12}
+		case 3: // center
+			uv = [4]float32{0, 12, 8, 16}
+		case 4: // right
+			uv = [4]float32{8, 8, 16, 12}
+		}
+	}
+	addWoodShelfPanel(mesh, x, y, z, texture, facing, uv)
+}
+
+// woodShelfSideChain returns unconnected, left, center, or right according
+// to adjacent powered shelves of the same wood type and facing.
+func woodShelfSideChain(x, y, z, itemID int32, facing int, getBlock func(x, y, z int32) int32) int {
+	var left worldOffset
+	switch facing {
+	case inventory.WoodShelfFacingNorth:
+		left = worldOffset{x: 1}
+	case inventory.WoodShelfFacingSouth:
+		left = worldOffset{x: -1}
+	case inventory.WoodShelfFacingEast:
+		left = worldOffset{z: 1}
+	case inventory.WoodShelfFacingWest:
+		left = worldOffset{z: -1}
+	default:
+		return 1
+	}
+	right := worldOffset{x: -left.x, z: -left.z}
+	connected := func(offset worldOffset) bool {
+		neighbor := getBlock(x+offset.x, y, z+offset.z)
+		neighborItem, neighborFacing, neighborPowered, ok := inventory.WoodShelfStateProperties(neighbor)
+		return ok && neighborPowered && neighborItem == itemID && neighborFacing == facing
+	}
+	hasLeft, hasRight := connected(left), connected(right)
+	switch {
+	case hasLeft && hasRight:
+		return 3
+	case hasLeft:
+		return 4 // this shelf is the right end of the chain
+	case hasRight:
+		return 2 // this shelf is the left end of the chain
+	default:
+		return 1
+	}
+}
+
+type worldOffset struct{ x, z int32 }
+
+func addWoodShelfPanel(mesh *Mesh, x, y, z, texture int32, facing int, uv [4]float32) {
+	// Model coordinates in vanilla: a 16 by 8 pixel panel at z=13/16.
+	// The tiny outward offset avoids z-fighting with the rear board surface.
+	type panelCorner struct {
+		x, y, z float32
+		u, v    float32
+	}
+	leftU, topV := uv[0]/16, uv[1]/16
+	rightU, bottomV := uv[2]/16, uv[3]/16
+	corners := [...]panelCorner{
+		{x: 0, y: 4.0 / 16, z: 13.0/16 - 1.0/1024, u: leftU, v: bottomV},
+		{x: 0, y: 12.0 / 16, z: 13.0/16 - 1.0/1024, u: leftU, v: topV},
+		{x: 1, y: 12.0 / 16, z: 13.0/16 - 1.0/1024, u: rightU, v: topV},
+		{x: 1, y: 4.0 / 16, z: 13.0/16 - 1.0/1024, u: rightU, v: bottomV},
+	}
+	for index := range corners {
+		for turn := 0; turn < facing; turn++ {
+			corners[index].x, corners[index].z = 1-corners[index].z, corners[index].x
+		}
+	}
+	face := [...]int{5, 0, 4, 1}[facing]
+	normal := FaceNormals[face]
+	base := uint32(len(mesh.Vertices))
+	for _, corner := range corners {
+		mesh.Vertices = append(mesh.Vertices, Vertex{
+			X: float32(x) + corner.x, Y: float32(y) + corner.y, Z: float32(z) + corner.z,
+			U: corner.u, V: corner.v, NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
+			BlockID: texture, FaceIndex: face, LightingMult: FaceLighting[face],
+		})
+	}
+	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }
 
 func addCakeBlockMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {

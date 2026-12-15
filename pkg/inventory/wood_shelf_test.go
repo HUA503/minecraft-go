@@ -74,6 +74,25 @@ func TestWoodShelfFacingStatesPreserveItemAndCreateOpenRackModel(t *testing.T) {
 				if !ok || len(boxes) != 3 {
 					t.Fatalf("shelf state %d model has %d boxes, ok=%v", state, len(boxes), ok)
 				}
+				back := boxes[0]
+				switch facing {
+				case WoodShelfFacingNorth:
+					if back.MinZ != 13.0/16 || back.MaxZ != 1 {
+						t.Errorf("north shelf backboard depth=[%v,%v], want [13/16,1]", back.MinZ, back.MaxZ)
+					}
+				case WoodShelfFacingEast:
+					if back.MinX != 0 || back.MaxX != 3.0/16 {
+						t.Errorf("east shelf backboard x=[%v,%v], want [0,3/16]", back.MinX, back.MaxX)
+					}
+				case WoodShelfFacingSouth:
+					if back.MinZ != 0 || back.MaxZ != 3.0/16 {
+						t.Errorf("south shelf backboard depth=[%v,%v], want [0,3/16]", back.MinZ, back.MaxZ)
+					}
+				case WoodShelfFacingWest:
+					if back.MinX != 13.0/16 || back.MaxX != 1 {
+						t.Errorf("west shelf backboard x=[%v,%v], want [13/16,1]", back.MinX, back.MaxX)
+					}
+				}
 				for _, box := range boxes {
 					if box.MinX < 0 || box.MinY < 0 || box.MinZ < 0 || box.MaxX > 1 || box.MaxY > 1 || box.MaxZ > 1 || box.MinX >= box.MaxX || box.MinY >= box.MaxY || box.MinZ >= box.MaxZ {
 						t.Errorf("shelf state %d has invalid model box %+v", state, box)
