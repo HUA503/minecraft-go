@@ -312,6 +312,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	closestDistSq := 16.0 * 16.0
 
 	players := engine.GetPlayerList()
+	foodTarget := passiveFoodTarget(m, players)
 	for i := range players {
 		p := &players[i]
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
@@ -349,7 +350,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
 	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
-		m.tickPassiveAI(engine, getBlock, breedingTarget)
+		m.tickPassiveAI(engine, getBlock, breedingTarget, foodTarget)
 	}
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
@@ -659,7 +660,7 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 	}
 }
 
-func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, int32) int32, mateTargets ...*Vec3) {
+func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, int32) int32, targets ...*Vec3) {
 	// If recently damaged (hurt), PANIC and flee!
 	if m.HurtTime > 0 {
 		m.IsIdle = false
@@ -683,13 +684,24 @@ func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, in
 	}
 
 	var mateTarget *Vec3
-	if len(mateTargets) > 0 {
-		mateTarget = mateTargets[0]
+	var foodTarget *Vec3
+	if len(targets) > 0 {
+		mateTarget = targets[0]
+	}
+	if len(targets) > 1 {
+		foodTarget = targets[1]
 	}
 	seekingMate := mateTarget != nil && m.LoveTicks > 0 && !m.IsBaby && m.BreedingCooldown == 0
-	if seekingMate {
-		dx, dz := mateTarget.X-m.Position.X, mateTarget.Z-m.Position.Z
-		if dx*dx+dz*dz <= 1.8*1.8 {
+	seekingFood := !seekingMate && m.LoveTicks == 0 && foodTarget != nil
+	if seekingMate || seekingFood {
+		target := mateTarget
+		stopDistance := 1.8
+		if seekingFood {
+			target = foodTarget
+			stopDistance = 2.5
+		}
+		dx, dz := target.X-m.Position.X, target.Z-m.Position.Z
+		if dx*dx+dz*dz <= stopDistance*stopDistance {
 			m.IsIdle = true
 			m.IsMoving = false
 			m.Velocity.X, m.Velocity.Z = 0, 0

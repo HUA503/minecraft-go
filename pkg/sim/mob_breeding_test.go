@@ -164,6 +164,27 @@ func TestEngineTickMovesLoveAnimalsTowardTheirPair(t *testing.T) {
 	}
 }
 
+func TestEngineTickMakesAnimalsFollowBreedingFood(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	for x := int32(0); x <= 10; x++ {
+		engine.SetBlock(x, 63, 1, inventory.ItemDirt)
+	}
+	player := engine.AddPlayer("farmer", [16]byte{}, Vec3{X: 9.5, Y: 64, Z: 1.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheat, Count: 1}
+	cow := engine.SpawnMob(MobCow, Vec3{X: 1.5, Y: 64, Z: 1.5})
+	if cow == nil {
+		t.Fatal("failed to spawn cow")
+	}
+	cow.Yaw = 90
+	engine.Tick()
+	if cow.Position.X <= 1.5 {
+		t.Fatalf("cow did not follow wheat-holding player: position=%v", cow.Position)
+	}
+}
+
 func TestTurtleBreedingLaysEggsOnSand(t *testing.T) {
 	engine := NewEngine()
 	defer engine.CloseStorage()

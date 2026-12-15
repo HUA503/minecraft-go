@@ -100,6 +100,37 @@ func animalBreedingFood(mobType MobType, itemID int32) bool {
 	return false
 }
 
+func passiveFoodTarget(mob *MobEntity, players []PlayerEntity) *Vec3 {
+	if mob == nil || mob.LoveTicks > 0 {
+		return nil
+	}
+	var nearest *PlayerEntity
+	nearestDistanceSquared := 8.0 * 8.0
+	for i := range players {
+		player := &players[i]
+		if !player.IsAlive || player.GameMode == 3 || player.Inventory == nil {
+			continue
+		}
+		selected := player.Inventory.GetSelectedItem()
+		if selected.IsEmpty() || !animalBreedingFood(mob.Type, selected.ItemID) {
+			continue
+		}
+		dx, dz := player.Position.X-mob.Position.X, player.Position.Z-mob.Position.Z
+		distanceSquared := dx*dx + dz*dz
+		if distanceSquared > nearestDistanceSquared {
+			continue
+		}
+		if nearest == nil || distanceSquared < nearestDistanceSquared || player.ID < nearest.ID {
+			nearest, nearestDistanceSquared = player, distanceSquared
+		}
+	}
+	if nearest == nil {
+		return nil
+	}
+	target := nearest.Position
+	return &target
+}
+
 func mobTargetHeight(mobType MobType) float64 {
 	_, height := mobMovementDimensions(mobType)
 	return height * 0.55
