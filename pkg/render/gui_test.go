@@ -609,6 +609,21 @@ func TestAdvancementScreenDrawsTreeNodesAndLinks(t *testing.T) {
 	}
 }
 
+func TestAdvancementGridExpandsForDeepRows(t *testing.T) {
+	fb := NewFramebuffer(640, 480)
+	fb.DrawAdvancementScreen([]AdvancementNode{
+		{ID: "row-four", Title: "第四行", TabID: "minecraft", TabTitle: "Minecraft", Column: 1, Row: 4, Unlocked: true},
+		{ID: "row-five", Title: "第五行", TabID: "minecraft", TabTitle: "Minecraft", Column: 1, Row: 5, Unlocked: true},
+	}, 0)
+	// The panel/grid geometry at 640x480 places these two node borders at
+	// y=309 and y=356 when all six rows are laid out independently.
+	for _, y := range []int{309, 356} {
+		if got := fb.Color[y*fb.Width+399]; got != 0xFFD6B94C {
+			t.Fatalf("node row border pixel at (399,%d) = %#08x, want unlocked border", y, got)
+		}
+	}
+}
+
 func TestInventoryTabUsesOfficialChestModelTexture(t *testing.T) {
 	texture, ok := GetOfficialImage("entity/chest/normal.png")
 	if !ok || texture.Width != 64 || texture.Height != 64 {

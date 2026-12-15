@@ -1264,7 +1264,11 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 		textWidth := MeasureText5x7(item.title, 1)
 		drawCreativeSearchText(fb, tabX+(tabWidth-textWidth)/2, y+67, item.title, 0xFFFFFFFF, 1, max(1, tabWidth-4))
 	}
-	const columns, rows = 5, 5
+	columns, rows := 1, 1
+	for _, node := range activeNodes {
+		columns = max(columns, node.Column+1)
+		rows = max(rows, node.Row+1)
+	}
 	cellW, cellH := gridW/columns, gridH/rows
 	cardW, cardH := min(108, cellW-6), min(44, cellH-6)
 	if cardW < 1 || cardH < 1 {
