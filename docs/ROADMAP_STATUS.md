@@ -31,6 +31,7 @@ It is not a claim of vanilla parity.
 
 - The Zombie Villager spawn egg now creates a `minecraft:zombie_villager` entity. It uses the zombie pursuit/model path, burns in daylight, drops rotten flesh, persists under its vanilla entity ID, and participates in hostile counts, sculk XP, and kill-a-mob advancement. Headless regressions cover spawn/egg consumption, save identity/drop, daylight damage, and advancement eligibility.
 - The Stray, Husk, and Zombie Villager variant textures are now embedded in the client binary rather than relying on the ignored local `assets/` directory; a regression reads each texture from the embedded filesystem and checks its decoded dimensions. This makes these variants reproducible from a clean clone. The zombie-villager model still reuses generic zombie geometry. This is not a full villager implementation: curing, profession/biome clothing variants, villager conversion, gossip, trading, and village behavior remain unsupported. No in-game visual check was done because the game window was not opened.
+- The Zombie Villager render adds the characteristic nose using the dedicated texture UVs and emits it through the headless renderer test. Body/arm pose still uses the simplified zombie model; geometry and animation need in-game comparison.
 
 ## Cave spider mob increment (2026-12-15)
 

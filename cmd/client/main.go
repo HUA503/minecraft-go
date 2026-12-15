@@ -6223,6 +6223,11 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		headUV := makeBoxFaceUVs(64, 64, [4]float32{8, 0, 16, 8}, [4]float32{16, 0, 24, 8}, [4]float32{24, 8, 32, 16}, [4]float32{8, 8, 16, 16}, [4]float32{16, 8, 24, 16}, [4]float32{0, 8, 8, 16})
 		fbHead := [6]uint32{0xFF325424, 0xFF325424, 0xFF325424, 0xFF4C7838, 0xFF4C7838, 0xFF4C7838}
 		c.renderTextured3DBox(pos.X, pos.Y+1.45, pos.Z, 0.22, 0.22, 0.22, yaw, pitch, mobTex, headUV, fbHead, tint)
+		if m.Type == sim.MobZombieVillager {
+			noseUV := makeUniformFaceUV(64, 64, 24, 0, 28, 4)
+			noseX, noseZ := 0.24*sinY, 0.24*cosY
+			c.renderTextured3DBox(pos.X+noseX, pos.Y+1.40, pos.Z+noseZ, 0.0625, 0.125, 0.0625, yaw, pitch, mobTex, noseUV, fbHead, tint)
+		}
 
 		torsoUV := makeBoxFaceUVs(64, 64, [4]float32{20, 16, 28, 20}, [4]float32{28, 16, 36, 20}, [4]float32{32, 20, 40, 32}, [4]float32{20, 20, 28, 32}, [4]float32{16, 20, 20, 32}, [4]float32{28, 20, 32, 32})
 		fbTorso := [6]uint32{0xFF2E8690, 0xFF2E8690, 0xFF2E8690, 0xFF2E8690, 0xFF2E8690, 0xFF2E8690}

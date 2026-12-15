@@ -90,6 +90,22 @@ func TestClientMobAndHUDRender(t *testing.T) {
 		t.Errorf("expected cave spider model to render at least 20 pixels, got %d", caveSpiderPixels)
 	}
 
+	zombieVillager := client.engine.SpawnMob(sim.MobZombieVillager, sim.Vec3{X: 11.0, Y: 65.0, Z: 12.0})
+	if zombieVillager == nil {
+		t.Fatal("failed to create zombie villager render fixture")
+	}
+	fb.Clear(0xFF87CEEB)
+	client.drawMob(zombieVillager)
+	var zombieVillagerPixels int
+	for _, color := range fb.Color {
+		if color != 0xFF87CEEB {
+			zombieVillagerPixels++
+		}
+	}
+	if zombieVillagerPixels < 50 {
+		t.Errorf("expected textured zombie villager model to render at least 50 pixels, got %d", zombieVillagerPixels)
+	}
+
 	// Verify HUD rendering
 	var slots [9]inventory.ItemStack
 	slots[0] = inventory.ItemStack{ItemID: 270, Count: 1} // Wooden pickaxe
