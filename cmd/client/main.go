@@ -73,6 +73,13 @@ type chunkStreamFailure struct {
 
 type ClientScreenState int
 
+type translucentTriangle struct {
+	v0, v1, v2 render.ScreenVertex
+	depth      float64
+	blockID    int32
+	faceIndex  int
+}
+
 var crashLogMu sync.Mutex
 
 const (
@@ -174,6 +181,7 @@ type Client struct {
 	craftingMgr              *inventory.CraftingManager
 	isLocal                  bool
 	meshCache                map[[3]int32]*render.Mesh
+	translucentScratch       []translucentTriangle // RenderFrame-owned; reused to avoid per-frame sort-buffer allocation.
 	meshGeneration           uint64
 	meshRevisions            map[[3]int32]uint64
 	meshMu                   sync.RWMutex
@@ -5622,13 +5630,7 @@ func (c *Client) RenderFrame() {
 	// 3.8 Pass 2: collect transparent faces and sort individual clipped triangles
 	// back-to-front. Section-center sorting can reverse glass/water surfaces
 	// inside the same chunk and made the result depend on map iteration order.
-	type translucentTriangle struct {
-		v0, v1, v2 render.ScreenVertex
-		depth      float64
-		blockID    int32
-		faceIndex  int
-	}
-	translucent := make([]translucentTriangle, 0)
+	translucent := c.translucentScratch[:0]
 	for _, sec := range visibleSections {
 		mesh := sec.mesh
 		for i := 0; i+2 < len(mesh.Indices); i += 3 {
@@ -5720,6 +5722,13 @@ func (c *Client) RenderFrame() {
 	}
 	for _, tri := range translucent {
 		c.framebuf.DrawTranslucentVoxelTrianglePerspective(tri.v0, tri.v1, tri.v2)
+	}
+	if cap(translucent) > 1<<17 {
+		// Avoid pinning an unusually large scene's temporary sort buffer for
+		// the rest of the client session.
+		c.translucentScratch = nil
+	} else {
+		c.translucentScratch = translucent[:0]
 	}
 
 	// 4. Draw player model in third person or held item in first person
