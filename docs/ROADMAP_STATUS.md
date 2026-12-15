@@ -13,6 +13,11 @@ It is not a claim of vanilla parity.
 - Added all 16 colored banners to the Decoration and Functional creative selectors, with color-specific item silhouettes, wool-derived cloth textures, standing rotation and wall-facing block states, Java palette names, placement support checks, support-loss drops, and state-to-item mapping. The family-expansion test now requires every expanded item to exist; inventory, simulation, NBT and render tests cover all colors, orientations, support loss and textures.
 - Pattern layers, banner block-entity pattern NBT and shield/banner rendering are not implemented; the cloth is currently a single-color wool-textured panel and the post/cloth geometry remains an approximation. The GUI was not opened.
 
+## Early story advancement chain (2026-12-15)
+
+- Added the vanilla `craft_planks`, `build_workbench`, and `time_to_mine` nodes and item-based triggers. The Minecraft story tree now places `mine_stone` after `time_to_mine` and `upgrade_tools` after `mine_stone`; obtaining logs, any registered wood planks, a crafting table, and a wooden pickaxe each unlocks the matching step.
+- This only repairs the early story branch and parent layout. Most vanilla advancements, criterion-level progress, toast/icon fidelity and non-story tab coverage remain incomplete. Verification is headless; no game window was opened.
+
 ## Bell projectile interaction (2026-12-15)
 
 - Thrown tridents now trigger the existing world-level `bell_ring` event when their collision ray hits a bell. The multiplayer server now echoes the validated event to the triggering player as well as peers. Clients use the event for sound and a short damped bell-body swing while keeping the support bracket fixed; this is a procedural approximation, not the Java model animation. Wall brackets now occupy the edge indicated by the wall-facing/support state. Headless simulation, server-broadcast and client transform tests pass; the client was not opened.

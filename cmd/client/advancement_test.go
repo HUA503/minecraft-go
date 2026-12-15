@@ -78,6 +78,44 @@ func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 	}
 }
 
+func TestEarlyStoryAdvancementsUseVanillaItemCriteriaAndParents(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	spruce, ok := inventory.ExtendedBlockByName("minecraft:spruce_planks")
+	if !ok || !isPlanksItem(spruce.RuntimeID) || isPlanksItem(inventory.ItemOakSlab) {
+		t.Fatalf("plank criterion classification: spruce=%+v exists=%v oak slab=%v", spruce, ok, isPlanksItem(inventory.ItemOakSlab))
+	}
+	for _, itemID := range []int32{inventory.ItemOakLog, inventory.ItemOakPlanks, inventory.ItemOakSlab, inventory.ItemCraftingTable, inventory.ItemWoodenPickaxe} {
+		client.recordObtainedItem(itemID)
+	}
+	if !client.advancements["minecraft:story/mine_wood"] || !client.advancements["minecraft:story/craft_planks"] ||
+		!client.advancements["minecraft:story/build_workbench"] || !client.advancements["minecraft:story/time_to_mine"] {
+		t.Fatalf("early story criteria did not unlock: %v", client.advancements)
+	}
+	if client.advancements["minecraft:story/mine_stone"] {
+		t.Fatal("wooden slabs incorrectly satisfied the mine_stone criterion")
+	}
+
+	wantParents := map[string]string{
+		"minecraft:story/craft_planks":    "minecraft:story/mine_wood",
+		"minecraft:story/build_workbench": "minecraft:story/craft_planks",
+		"minecraft:story/time_to_mine":    "minecraft:story/build_workbench",
+		"minecraft:story/mine_stone":      "minecraft:story/time_to_mine",
+	}
+	wantUnlocked := map[string]bool{
+		"minecraft:story/craft_planks": true, "minecraft:story/build_workbench": true,
+		"minecraft:story/time_to_mine": true,
+	}
+	nodes := make(map[string]render.AdvancementNode)
+	for _, node := range client.advancementNodes() {
+		nodes[node.ID] = node
+	}
+	for id, parent := range wantParents {
+		if node, ok := nodes[id]; !ok || node.ParentID != parent || node.Unlocked != wantUnlocked[id] {
+			t.Errorf("story advancement %s=%+v exists=%v, want unlocked=%v child of %s", id, node, ok, wantUnlocked[id], parent)
+		}
+	}
+}
+
 func TestObsidianAndLavaBucketAdvancementsFollowObtainedItems(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	client.recordObtainedItem(inventory.ItemObsidian)
