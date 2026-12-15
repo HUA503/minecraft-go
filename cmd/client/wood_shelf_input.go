@@ -8,14 +8,23 @@ import (
 )
 
 func woodShelfSlotAtHit(pos, face world.BlockPos, hit sim.Vec3) (int, bool) {
-	if face != (world.BlockPos{Z: -1}) {
+	var columnPosition float64
+	switch face {
+	case world.BlockPos{Z: -1}:
+		columnPosition = 1 - (hit.X - float64(pos.X))
+	case world.BlockPos{X: 1}:
+		columnPosition = 1 - (hit.Z - float64(pos.Z))
+	case world.BlockPos{Z: 1}:
+		columnPosition = hit.X - float64(pos.X)
+	case world.BlockPos{X: -1}:
+		columnPosition = hit.Z - float64(pos.Z)
+	default:
 		return 0, false
 	}
-	localX := hit.X - float64(pos.X)
-	if localX < 0 || localX > 1 {
+	if columnPosition < 0 || columnPosition > 1 {
 		return 0, false
 	}
-	slot := int(localX * inventory.WoodShelfSlotCount)
+	slot := int(columnPosition * inventory.WoodShelfSlotCount)
 	if slot == inventory.WoodShelfSlotCount {
 		slot--
 	}
