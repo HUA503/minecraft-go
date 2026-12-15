@@ -1604,19 +1604,19 @@ func blockTextureFace(blockID int32, faceIndex int) (*BlockTexture, bool) {
 }
 
 func sampleBlockTextureFace(face *BlockTexture, u, v float32, lightMult float32) uint32 {
-	// Sample UV coordinates mapped to 16x16 texels with boundary clamping
-	if u < 0 {
-		u = 0
-	} else if u > 0.9999 {
-		u = 0.9999
+	// UV coordinates map directly to 16x16 texels. Clamp integer coordinates
+	// after conversion to avoid separate floating-point clamp branches per pixel.
+	tx, ty := 0, 0
+	if u >= 1 {
+		tx = 15
+	} else if u > 0 {
+		tx = int(u * 16.0)
 	}
-	if v < 0 {
-		v = 0
-	} else if v > 0.9999 {
-		v = 0.9999
+	if v >= 1 {
+		ty = 15
+	} else if v > 0 {
+		ty = int(v * 16.0)
 	}
-	tx := int(u * 16.0)
-	ty := int(v * 16.0)
 	if tx < 0 {
 		tx = 0
 	} else if tx > 15 {

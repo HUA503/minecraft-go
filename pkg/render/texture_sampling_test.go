@@ -70,3 +70,28 @@ func TestBlockTextureFaceMissingBlockFallback(t *testing.T) {
 		t.Fatalf("missing block fallback = %#08x, want %#08x", got, want)
 	}
 }
+
+func TestBlockTextureSamplerClampsCoordinatesWithoutFloatClampPass(t *testing.T) {
+	var face BlockTexture
+	for y := range face {
+		for x := range face[y] {
+			face[y][x] = 0xFF000000 | uint32(y*16+x)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		u, v float32
+		want uint32
+	}{
+		{name: "negative coordinates", u: -2, v: -1, want: 0xFF000000},
+		{name: "upper edge", u: 1, v: 1, want: 0xFF0000FF},
+		{name: "large finite coordinates", u: 1e20, v: 1e20, want: 0xFF0000FF},
+		{name: "interior texel", u: 0.5, v: 0.5, want: 0xFF000088},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sampleBlockTextureFace(&face, tc.u, tc.v, 1); got != tc.want {
+				t.Fatalf("sampleBlockTextureFace(%v, %v)=%#08x, want %#08x", tc.u, tc.v, got, tc.want)
+			}
+		})
+	}
+}
