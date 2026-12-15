@@ -13,6 +13,7 @@ func TestIsOpaqueFullBlock(t *testing.T) {
 		{name: "ice", id: 79, want: false},
 		{name: "slime", id: ItemSlimeBlock, want: false},
 		{name: "honey", id: ItemHoneyBlock, want: false},
+		{name: "brittle ice", id: ItemBrittleIce, want: false},
 		{name: "water", id: 8, want: false},
 		{name: "torch", id: ItemTorch, want: false},
 		{name: "air", id: 0, want: false},

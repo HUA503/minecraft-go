@@ -96,6 +96,9 @@ func IsTranslucentBlock(blockID int32) bool {
 	if inventory.IsWaterBlock(blockID) {
 		return true
 	}
+	if inventory.IsBrittleIce(blockID) {
+		return true
+	}
 	if inventory.IsStainedGlassBlock(blockID) || inventory.IsTintedGlassBlock(blockID) || inventory.IsGlassPaneBlock(blockID) {
 		return true
 	}
@@ -181,7 +184,7 @@ func isCutoutCube(blockID int32) bool {
 	if inventory.IsExtendedLeaves(blockID) {
 		return true
 	}
-	return blockID == 18 || blockID == 20 || blockID == inventory.ItemSlimeBlock || blockID == 79 || blockID == 90 || inventory.IsHoneyBlock(blockID)
+	return blockID == 18 || blockID == 20 || blockID == inventory.ItemSlimeBlock || blockID == 79 || blockID == 90 || inventory.IsHoneyBlock(blockID) || inventory.IsBrittleIce(blockID)
 }
 
 // BuildSectionMesh generates face-culled geometry for a 16x16x16 section.

@@ -3,7 +3,7 @@ package inventory
 // IsOpaqueFullBlock reports whether a state fully occupies its voxel and is
 // treated as opaque by terrain meshing and light occlusion.
 func IsOpaqueFullBlock(blockID int32) bool {
-	if blockID == ItemSlimeBlock || IsHoneyBlock(blockID) {
+	if blockID == ItemSlimeBlock || IsHoneyBlock(blockID) || IsBrittleIce(blockID) {
 		return false
 	}
 	if IsWoodShelfBlock(blockID) || IsWoodSignBlock(blockID) {
