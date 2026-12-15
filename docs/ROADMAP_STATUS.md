@@ -3,16 +3,19 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
-## Save safety and streaming (2026-12-12)
+## Save safety and streaming (2026-12-15)
 
 - A failed simulation tick prevents both autosave and unload from snapshotting damaged state. A tick failure during detached disk I/O leaves live data dirty and resident. A write already in flight can still finish with its earlier snapshot.
 - Chunks loaded from disk or committed by the engine keep their authority over late generation results, including empty regions and edited terrain. Block edits reject retired chunk pointers. Unloading removes inactive container and circuit state. Legacy furnace contents migrate to the chunk before eviction.
 - The stream queue deduplicates running jobs and tracks failed loads and unloads separately with a 30-second retry delay. Tests use temporary worlds, including an intentionally closed save manager. The reported Windows gameplay crash remains unconfirmed. No interactive window was opened.
+- Player item component NBT is cloned under a shared node budget before background autosave or level save; malformed/deep data aborts the level write. Shutdown now bounds the wait for active chunk-stream jobs and leaves the world and region handles available for retry if they do not finish in time.
+- Follow-up tests cover the bounded shutdown path and ensure storage stays usable until the worker becomes idle. The race detector was attempted with an available cross C compiler, but its Windows runtime does not link in this toolchain. This does not substitute for a runtime race audit on a supported host.
 
-## Comparator and circuit updates (2026-12-12)
+## Comparator and circuit updates (2026-12-15)
 
 - The creative catalog contains 1,428 unique entries. Comparators support a two-tick delay, directional comparison and subtraction, paired chests across chunk edges, barrels, hoppers, furnaces, composters and cakes. Wire strengths decay from the source value. Local save files retain analog output. A palette without the project runtime ID needs a simulation update to recompute it.
 - Tests exercise four placement directions, top-face restrictions, support loss, lamp state and drop, mesh orientation and reload. Further work includes timings across unloaded chunk borders, indirect power, additional analog inputs and broader circuit interactions. The catalog audit measures name coverage only.
+- The saved-hotbar picker exposes all 81 preset slots. Scroll input, thumb dragging, drawing and hit testing now agree on the last reachable row; empty slots there can receive and return an item.
 
 ## Target block starter behavior (2026-12-12)
 

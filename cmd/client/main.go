@@ -195,6 +195,7 @@ type Client struct {
 	streamJobsActive         int
 	streamWorkerStopped      bool // protected by streamJobsMu
 	streamWorkerOnce         sync.Once
+	chunkStreamDrainTimeout  time.Duration
 	streamCenterChunkX       atomic.Int32
 	streamCenterChunkZ       atomic.Int32
 	streamRadius             atomic.Int32
@@ -1090,7 +1091,9 @@ func (c *Client) discardFailedWorldStart() error {
 	var closeErrors []error
 	if c.engine != nil {
 		c.resetMeshCache(true)
-		c.waitForChunkStreamIdle()
+		if err := c.waitForChunkStreamBeforeStorageClose(); err != nil {
+			return fmt.Errorf("preserve partially started world while chunk tasks remain active: %w", err)
+		}
 		c.engine.Stop()
 		if err := c.engine.CloseStorage(); err != nil {
 			closeErrors = append(closeErrors, fmt.Errorf("close failed-start world storage: %w", err))
@@ -1174,7 +1177,9 @@ func (c *Client) SaveAndQuitToTitle() error {
 		// Invalidate and drain in-flight chunk reads/generation/saves before the
 		// final world flush, or a late worker could install data after SaveAll.
 		c.resetMeshCache(true)
-		c.waitForChunkStreamIdle()
+		if err := c.waitForChunkStreamBeforeStorageClose(); err != nil {
+			return c.retainWorldAfterSaveFailure(err)
+		}
 		c.engine.Stop()
 		if err := c.engine.SaveAll(); err != nil {
 			return c.retainWorldAfterSaveFailure(fmt.Errorf("save chunks: %w", err))
@@ -1183,6 +1188,10 @@ func (c *Client) SaveAndQuitToTitle() error {
 		if c.saveMgr != nil && c.player != nil {
 			savedInv := savedInventoryStacks(c.player.Inventory)
 			savedArmor := savedArmorStacks(c.player.Inventory)
+			savedInv, savedArmor, err := world.ClonePlayerItemStacks(savedInv, savedArmor)
+			if err != nil {
+				return c.retainWorldAfterSaveFailure(fmt.Errorf("snapshot player items: %w", err))
+			}
 			gm := 0
 			if c.isCreative {
 				gm = 1
@@ -1361,7 +1370,9 @@ func (c *Client) discardFailedWorldToTitle() error {
 	var closeErrors []error
 	if c.engine != nil {
 		c.resetMeshCache(true)
-		c.waitForChunkStreamIdle()
+		if err := c.waitForChunkStreamBeforeStorageClose(); err != nil {
+			return fmt.Errorf("preserve failed world while chunk tasks remain active: %w", err)
+		}
 		c.engine.Stop()
 		if err := c.engine.CloseStorage(); err != nil {
 			closeErrors = append(closeErrors, fmt.Errorf("close discarded world storage: %w", err))
@@ -1408,9 +1419,9 @@ func (c *Client) runSaveAndQuitTask(done chan struct{}, save func() error) {
 
 // snapshotLevelData copies main-thread-owned player state before a background
 // autosave starts. Chunk data is snapshotted separately by Engine.SaveAll.
-func (c *Client) snapshotLevelData() *world.LevelData {
+func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 	if c.engine == nil || c.player == nil || c.camera == nil {
-		return nil
+		return nil, nil
 	}
 	gm := 0
 	if c.isCreative {
@@ -1421,6 +1432,11 @@ func (c *Client) snapshotLevelData() *world.LevelData {
 		seed = c.genOverworld.Seed
 	}
 	inventory := savedInventoryStacks(c.player.Inventory)
+	armor := savedArmorStacks(c.player.Inventory)
+	inventory, armor, err := world.ClonePlayerItemStacks(inventory, armor)
+	if err != nil {
+		return nil, err
+	}
 	ticks, dayTime := c.engine.GetWorldClock()
 	position := c.player.Position
 	spawnPos := savedWorldSpawn(c.player)
@@ -1436,9 +1452,9 @@ func (c *Client) snapshotLevelData() *world.LevelData {
 			ExperienceLevel: c.player.Level, ExperiencePoints: c.player.ExpTotal, ExperienceTotal: c.player.ExperienceTotal,
 			Effects:   append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),
 			Inventory: inventory, Advancements: c.advancementIDs(),
-			Armor: savedArmorStacks(c.player.Inventory),
+			Armor: armor,
 		},
-	}
+	}, nil
 }
 
 func savedInventoryStacks(inv *inventory.PlayerInventory) []world.SavedItemStack {
@@ -2172,6 +2188,23 @@ func (c *Client) waitForChunkStreamIdleUntil(deadline time.Time) bool {
 		case <-time.After(min(25*time.Millisecond, time.Until(deadline))):
 		}
 	}
+}
+
+const chunkStreamShutdownTimeout = 30 * time.Second
+
+// waitForChunkStreamBeforeStorageClose gives in-flight chunk reads and writes
+// time to finish. On timeout the caller must keep the engine and save handles
+// alive so a late worker cannot use a closed region file.
+func (c *Client) waitForChunkStreamBeforeStorageClose() error {
+	timeout := c.chunkStreamDrainTimeout
+	if timeout <= 0 {
+		timeout = chunkStreamShutdownTimeout
+	}
+	deadline := time.Now().Add(timeout)
+	if c.waitForChunkStreamIdleUntil(deadline) {
+		return nil
+	}
+	return fmt.Errorf("chunk stream did not become idle within %s; world storage remains open", timeout)
 }
 
 func (c *Client) waitForMeshJobsIdleUntil(deadline time.Time) bool {
@@ -8310,8 +8343,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			return
 		}
 		if c.showInventoryGUI && c.isCreative && !c.isCraftingTableOpen {
-			items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
-			maxScroll := render.CreativeCatalogMaxScroll(len(items))
+			maxScroll := creativeCatalogMaxScroll(c.creativeTab, c.creativeSearch)
 			c.creativeScrollRow, c.creativeWheelRemainder = scrollCreativeCatalog(c.creativeScrollRow, delta, maxScroll, c.creativeWheelRemainder)
 			return
 		}
@@ -8359,8 +8391,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			c.creativeScrollDrag = false
 			return
 		}
-		items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
-		maxScroll := render.CreativeCatalogMaxScroll(len(items))
+		maxScroll := creativeCatalogMaxScroll(c.creativeTab, c.creativeSearch)
 		_, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		c.creativeScrollRow = render.CreativeScrollRowAtPointer(c.framebuf.Width, c.framebuf.Height, my, maxScroll, c.creativeScrollOffset)
 	}
@@ -8753,8 +8784,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.creativeScrollRow = 0
 				case render.SlotCreativeScroll:
 					c.creativeSearchActive = false
-					items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
-					maxScroll := render.CreativeCatalogMaxScroll(len(items))
+					maxScroll := creativeCatalogMaxScroll(c.creativeTab, c.creativeSearch)
 					if maxScroll > 0 {
 						thumbY := render.CreativeScrollThumbY(c.framebuf.Width, c.framebuf.Height, c.creativeScrollRow, maxScroll)
 						scale := render.CalculateGUIScaleFromDimensions(c.framebuf.Width, c.framebuf.Height)
@@ -9405,7 +9435,8 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			c.player != nil && c.player.Health > 0 && now.Sub(lastAutosave) >= time.Minute &&
 			c.autosaveRunning.CompareAndSwap(false, true) {
 			lastAutosave = now
-			engine, storage, level := c.engine, c.saveMgr, c.snapshotLevelData()
+			engine, storage := c.engine, c.saveMgr
+			level, snapshotErr := c.snapshotLevelData()
 			if level != nil {
 				c.autosaveWG.Add(1)
 				go func() {
@@ -9422,6 +9453,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.recordAutosaveResult(saveErrors)
 				}()
 			} else {
+				if snapshotErr != nil {
+					c.recordAutosaveResult([]error{fmt.Errorf("snapshot level data: %w", snapshotErr)})
+				}
 				c.autosaveRunning.Store(false)
 			}
 		}
@@ -9681,6 +9715,17 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	log.Println("[Client] Game window closed.")
 	return renderFailureError(c.renderPanicCount)
+}
+
+// creativeCatalogMaxScroll mirrors the items displayed by the creative picker.
+// Saved hotbars contain nine presets with nine slots each, but are not part of
+// the normal inventory creative catalog.
+func creativeCatalogMaxScroll(category inventory.CreativeCategory, query string) int {
+	if category == inventory.CreativeHotbar {
+		var presets inventory.CreativeHotbarPresets
+		return render.CreativeCatalogMaxScroll(len(presets) * len(presets[0]))
+	}
+	return render.CreativeCatalogMaxScroll(len(inventory.SearchCreativeCatalogView(category, query)))
 }
 
 func runInteractiveLoop(c *Client) {

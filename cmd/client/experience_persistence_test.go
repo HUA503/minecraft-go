@@ -15,7 +15,10 @@ func TestSnapshotLevelDataIncludesPlayerExperience(t *testing.T) {
 		camera:       render.NewCamera(0, 0, 0),
 		advancements: make(map[string]bool),
 	}
-	level := client.snapshotLevelData()
+	level, err := client.snapshotLevelData()
+	if err != nil {
+		t.Fatalf("snapshot level data: %v", err)
+	}
 	if level == nil || level.Player == nil {
 		t.Fatal("snapshotLevelData returned no player data")
 	}
