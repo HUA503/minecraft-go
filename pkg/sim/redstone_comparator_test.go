@@ -54,6 +54,57 @@ func TestComparatorReadsPairedChestAndPreservesWireStrength(t *testing.T) {
 	requireComparatorOutput(t, e, pos, 0)
 }
 
+func TestComparatorReadsShelfSlotPresenceFromItsBack(t *testing.T) {
+	e := NewEngine()
+	shelfPos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	comparatorPos := world.BlockPos{X: 8, Y: 64, Z: 9}
+	e.SetBlock(shelfPos.X, shelfPos.Y, shelfPos.Z, inventory.WoodShelfBlockState(inventory.FirstWoodShelfItem, inventory.WoodShelfFacingNorth, false))
+	e.SetBlock(comparatorPos.X, comparatorPos.Y, comparatorPos.Z, inventory.ComparatorBlockState(2, false, false, 0))
+	for _, tc := range []struct {
+		name string
+		mask uint8
+		want int
+	}{
+		{"empty", 0, 0},
+		{"left", 1, 1},
+		{"middle", 2, 2},
+		{"right", 4, 4},
+		{"all", 7, 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !e.UpdateChest(shelfPos, func(shelf inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+				for slot := 0; slot < inventory.WoodShelfSlotCount; slot++ {
+					shelf.Slots[slot] = inventory.ItemStack{}
+					if tc.mask&(1<<slot) != 0 {
+						shelf.Slots[slot] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 1}
+					}
+				}
+				return shelf
+			}) {
+				t.Fatal("update shelf contents")
+			}
+			for range 3 {
+				e.Tick()
+			}
+			requireComparatorOutput(t, e, comparatorPos, tc.want)
+		})
+	}
+	// A comparator touching the shelf front must not read it; the rear of this
+	// north-facing shelf is on its south side.
+	wrongSide := world.BlockPos{X: 8, Y: 64, Z: 7}
+	e.SetBlock(wrongSide.X, wrongSide.Y, wrongSide.Z, inventory.ComparatorBlockState(0, false, false, 0))
+	if !e.UpdateChest(shelfPos, func(shelf inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		shelf.Slots[2] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 1}
+		return shelf
+	}) {
+		t.Fatal("seed shelf front-side check")
+	}
+	for range 3 {
+		e.Tick()
+	}
+	requireComparatorOutput(t, e, wrongSide, 0)
+}
+
 func TestComparatorModesSampleInputsAtDeadline(t *testing.T) {
 	e := NewEngine()
 	pos := world.BlockPos{X: 8, Y: 64, Z: 8}

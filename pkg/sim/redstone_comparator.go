@@ -75,6 +75,22 @@ func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear boo
 		if hopper := e.hoppers[HopperKey{Dimension: e.CurrentDimension, Position: pos}]; hopper != nil {
 			return comparatorContainerSignal(len(hopper.Slots), hopper.Slots[:])
 		}
+	case inventory.IsWoodShelfBlock(state):
+		frontX, frontZ, ok := inventory.WoodShelfFrontFace(state)
+		if !ok || toward.X-pos.X != -frontX || toward.Z-pos.Z != -frontZ {
+			return 0
+		}
+		shelf := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]
+		if shelf == nil {
+			return 0
+		}
+		strength := 0
+		for slot := 0; slot < inventory.WoodShelfSlotCount; slot++ {
+			if !shelf.Slots[slot].IsEmpty() {
+				strength |= 1 << slot
+			}
+		}
+		return strength
 	case inventory.IsContainerBlock(state):
 		if inventory.IsChiseledBookshelfBlock(state) {
 			if shelf := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]; shelf != nil &&
