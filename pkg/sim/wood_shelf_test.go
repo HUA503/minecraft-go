@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -86,6 +87,60 @@ func TestPoweredWoodShelfSwapsThreeSlotsAndTracksRedstone(t *testing.T) {
 	state = e.GetBlock(shelfPos.X, shelfPos.Y, shelfPos.Z)
 	if _, _, powered, ok := inventory.WoodShelfStateProperties(state); !ok || powered {
 		t.Fatalf("shelf did not unpower after lever off: state=%d properties=(%v,%v)", state, powered, ok)
+	}
+}
+
+func TestConnectedPoweredWoodShelvesSwapMatchingHotbarRange(t *testing.T) {
+	for shelfCount := 1; shelfCount <= 3; shelfCount++ {
+		t.Run(fmt.Sprintf("%d_shelves", shelfCount), func(t *testing.T) {
+			e := NewEngine()
+			player := e.AddPlayer("connected-shelves", [16]byte{}, Vec3{X: 1, Y: 66, Z: 1})
+			for slot := 0; slot < 9; slot++ {
+				player.Inventory.Slots[slot] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: slot + 1}
+			}
+			for shelfIndex := 0; shelfIndex < shelfCount; shelfIndex++ {
+				pos := world.BlockPos{X: int32(shelfIndex), Y: 66, Z: 1}
+				e.SetBlock(pos.X, pos.Y, pos.Z, inventory.WoodShelfBlockState(inventory.FirstWoodShelfItem, inventory.WoodShelfFacingNorth, false))
+				if !e.UpdateChest(pos, func(shelf inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+					for shelfSlot := 0; shelfSlot < inventory.WoodShelfSlotCount; shelfSlot++ {
+						shelf.Slots[shelfSlot] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: shelfIndex*inventory.WoodShelfSlotCount + shelfSlot + 1}
+					}
+					return shelf
+				}) {
+					t.Fatalf("seed shelf %d", shelfIndex)
+				}
+			}
+			for shelfIndex := 0; shelfIndex < shelfCount; shelfIndex++ {
+				pos := world.BlockPos{X: int32(shelfIndex), Y: 66, Z: 2}
+				e.SetBlock(pos.X, pos.Y, pos.Z, inventory.LeverBlockState(inventory.LeverFaceFloor, inventory.WoodShelfFacingNorth, true))
+			}
+			clicked := world.BlockPos{X: int32(shelfCount / 2), Y: 66, Z: 1}
+			if !e.UseWoodShelfSlot(player.ID, clicked, 1) {
+				t.Fatalf("interact with group of %d shelves", shelfCount)
+			}
+			firstHotbar := 9 - shelfCount*inventory.WoodShelfSlotCount
+			for hotbarSlot := 0; hotbarSlot < 9; hotbarSlot++ {
+				if hotbarSlot < firstHotbar {
+					if got, want := player.Inventory.Slots[hotbarSlot], (inventory.ItemStack{ItemID: inventory.ItemApple, Count: hotbarSlot + 1}); got != want {
+						t.Errorf("untouched hotbar slot %d=%+v, want %+v", hotbarSlot, got, want)
+					}
+					continue
+				}
+				groupIndex := hotbarSlot - firstHotbar
+				visualShelfIndex := groupIndex / inventory.WoodShelfSlotCount
+				shelfSlot := groupIndex % inventory.WoodShelfSlotCount
+				worldShelfIndex := shelfCount - 1 - visualShelfIndex // north-facing rows render x descending, left to right
+				pos := world.BlockPos{X: int32(worldShelfIndex), Y: 66, Z: 1}
+				wantPlayer := inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: worldShelfIndex*inventory.WoodShelfSlotCount + shelfSlot + 1}
+				if got := player.Inventory.Slots[hotbarSlot]; got != wantPlayer {
+					t.Errorf("hotbar slot %d=%+v, want shelf stack %+v", hotbarSlot, got, wantPlayer)
+				}
+				wantShelf := inventory.ItemStack{ItemID: inventory.ItemApple, Count: hotbarSlot + 1}
+				if got := e.ChestSnapshot(pos).Slots[shelfSlot]; got != wantShelf {
+					t.Errorf("shelf %d slot %d=%+v, want %+v", worldShelfIndex, shelfSlot, got, wantShelf)
+				}
+			}
+		})
 	}
 }
 

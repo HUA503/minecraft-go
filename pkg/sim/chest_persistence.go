@@ -408,26 +408,45 @@ func (e *Engine) UseWoodShelfSlot(playerID int32, pos world.BlockPos, slot int) 
 		return false
 	}
 	if _, _, powered, ok := inventory.WoodShelfStateProperties(blockState); ok && powered {
-		// A powered shelf exchanges all three visible slots with the rightmost
-		// three hotbar slots. Validate every stack first so the swap is atomic.
-		for shelfSlot := 0; shelfSlot < inventory.WoodShelfSlotCount; shelfSlot++ {
-			hotbarSlot := 6 + shelfSlot
-			if !validShelfInteractionStack(updatedShelf.Slots[shelfSlot]) || !validShelfInteractionStack(updatedInventory.Slots[hotbarSlot]) {
-				return false
+		group := e.poweredWoodShelfGroupLocked(pos, blockState)
+		if len(group) == 0 || len(group)*inventory.WoodShelfSlotCount > 9 {
+			return false
+		}
+		groupShelves := make([]*inventory.ChestBlockEntity, len(group))
+		for shelfIndex, shelfPos := range group {
+			groupKey := ChestKey{Dimension: e.CurrentDimension, Position: shelfPos}
+			current := e.chests[groupKey]
+			if current == nil {
+				current = inventory.NewChestBlockEntity()
+			}
+			copy := *current
+			for index := inventory.WoodShelfSlotCount; index < len(copy.Slots); index++ {
+				if !copy.Slots[index].IsEmpty() {
+					return false
+				}
+			}
+			groupShelves[shelfIndex] = &copy
+		}
+		firstHotbar := 9 - len(group)*inventory.WoodShelfSlotCount
+		// Slots are traversed from visual left to right. Validate the complete
+		// transfer before mutating any inventory or block entity.
+		for shelfIndex, shelf := range groupShelves {
+			for shelfSlot := 0; shelfSlot < inventory.WoodShelfSlotCount; shelfSlot++ {
+				hotbarSlot := firstHotbar + shelfIndex*inventory.WoodShelfSlotCount + shelfSlot
+				if !validShelfInteractionStack(shelf.Slots[shelfSlot]) || !validShelfInteractionStack(updatedInventory.Slots[hotbarSlot]) {
+					return false
+				}
 			}
 		}
-		for shelfSlot := 0; shelfSlot < inventory.WoodShelfSlotCount; shelfSlot++ {
-			hotbarSlot := 6 + shelfSlot
-			updatedShelf.Slots[shelfSlot], updatedInventory.Slots[hotbarSlot] = cloneShelfStack(updatedInventory.Slots[hotbarSlot]), cloneShelfStack(updatedShelf.Slots[shelfSlot])
-		}
-		for index := inventory.WoodShelfSlotCount; index < len(updatedShelf.Slots); index++ {
-			if !updatedShelf.Slots[index].IsEmpty() {
-				return false
+		for shelfIndex, shelf := range groupShelves {
+			for shelfSlot := 0; shelfSlot < inventory.WoodShelfSlotCount; shelfSlot++ {
+				hotbarSlot := firstHotbar + shelfIndex*inventory.WoodShelfSlotCount + shelfSlot
+				shelf.Slots[shelfSlot], updatedInventory.Slots[hotbarSlot] = cloneShelfStack(updatedInventory.Slots[hotbarSlot]), cloneShelfStack(shelf.Slots[shelfSlot])
 			}
+			e.chests[ChestKey{Dimension: e.CurrentDimension, Position: group[shelfIndex]}] = shelf
+			e.markChunkDirtyLocked(e.CurrentDimension, group[shelfIndex])
 		}
-		e.chests[key] = &updatedShelf
 		*player.Inventory = updatedInventory
-		e.markChunkDirtyLocked(key.Dimension, pos)
 		return true
 	}
 	playerStack := updatedInventory.Slots[selected]
@@ -448,6 +467,57 @@ func (e *Engine) UseWoodShelfSlot(playerID int32, pos world.BlockPos, slot int) 
 	*player.Inventory = updatedInventory
 	e.markChunkDirtyLocked(key.Dimension, pos)
 	return true
+}
+
+// poweredWoodShelfGroupLocked returns up to three adjacent powered shelves
+// with matching wood and facing, ordered from the player's visual left to
+// right when looking at their front faces.
+func (e *Engine) poweredWoodShelfGroupLocked(pos world.BlockPos, state int32) []world.BlockPos {
+	itemID, facing, powered, ok := inventory.WoodShelfStateProperties(state)
+	if !ok || !powered {
+		return nil
+	}
+	axisX, step := false, int32(1)
+	switch facing {
+	case inventory.WoodShelfFacingNorth:
+		axisX, step = true, -1
+	case inventory.WoodShelfFacingSouth:
+		axisX, step = true, 1
+	case inventory.WoodShelfFacingEast:
+		step = -1
+	case inventory.WoodShelfFacingWest:
+		step = 1
+	default:
+		return nil
+	}
+	coordinate := func(p world.BlockPos) int32 {
+		if axisX {
+			return p.X
+		}
+		return p.Z
+	}
+	base := coordinate(pos)
+	positions := []world.BlockPos{pos}
+	for _, direction := range []int32{-1, 1} {
+		for distance := int32(1); len(positions) < 3; distance++ {
+			candidate := pos
+			if axisX {
+				candidate.X += step * direction * distance
+			} else {
+				candidate.Z += step * direction * distance
+			}
+			neighbor := e.getBlockLocked(candidate.X, candidate.Y, candidate.Z)
+			neighborItem, neighborFacing, neighborPowered, neighborOK := inventory.WoodShelfStateProperties(neighbor)
+			if !neighborOK || !neighborPowered || neighborItem != itemID || neighborFacing != facing {
+				break
+			}
+			positions = append(positions, candidate)
+		}
+	}
+	sort.Slice(positions, func(i, j int) bool {
+		return (coordinate(positions[i])-base)*step < (coordinate(positions[j])-base)*step
+	})
+	return positions
 }
 
 func validShelfInteractionStack(stack inventory.ItemStack) bool {
