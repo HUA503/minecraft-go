@@ -366,4 +366,4 @@ The table counts Java 26.3 tab references; entries that appear in more than one 
 ## 2026-12-15 脚手架方块
 
 - 将脚手架加入功能创造栏和注册表，增加 32 种 `distance`、`bottom`、`waterlogged` 状态的 NBT 往返，支持最多 6 格的相邻脚手架支撑扩展、攀爬、可通行框架网格、顶部碰撞面与竹子/线合成配方。全量 Go 测试、`go vet ./...`、本机及 Windows/amd64 构建通过；未启动游戏窗口。
-- 目前未实现支撑失效后的连锁掉落/距离重算、脚手架完整的侧向放置规则、水流与水logged状态交互，碰撞与模型也仍是近似实现；不能视为脚手架机制已与原版一致。`go test -race ./...` 因本机禁用 CGO 且无 C 编译器无法执行；仓库现有 Linux CI 工作流会运行竞态检测，需推送后观察其结果。
+- 目前未实现支撑失效后的连锁掉落/距离重算、脚手架完整的侧向放置规则、水流与 waterlogged 状态交互，碰撞与模型也仍是近似实现；不能视为脚手架机制已与原版一致。本机禁用 CGO 且无 C 编译器，无法执行 `go test -race ./...`；推送后的 GitHub Actions #173 已成功完成 Linux 竞态检测和 Windows 客户端测试/构建。
