@@ -4815,6 +4815,10 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			c.useChiseledBookshelf()
 			return
 		}
+		if inventory.IsWoodShelfBlock(oldState) {
+			c.useWoodShelf()
+			return
+		}
 		if oldState == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(oldState) {
 			_, plantCanBePotted := inventory.PottedPlantBlockState(sel.ItemID)
 			if inventory.IsPottedPlantBlock(oldState) || plantCanBePotted {

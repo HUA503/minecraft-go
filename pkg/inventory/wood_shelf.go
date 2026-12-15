@@ -47,3 +47,13 @@ func WoodShelfItemDefinitions() []int32 {
 	}
 	return items
 }
+
+const WoodShelfSlotCount = 3
+
+func IsWoodShelfItem(itemID int32) bool {
+	return itemID >= FirstWoodShelfItem && itemID <= LastWoodShelfItem
+}
+
+func IsWoodShelfBlock(blockID int32) bool {
+	return IsWoodShelfItem(BlockItemForState(blockID))
+}
