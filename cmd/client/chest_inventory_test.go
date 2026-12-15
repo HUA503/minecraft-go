@@ -69,6 +69,24 @@ func TestBarrelOpensItsOwn27SlotContainer(t *testing.T) {
 	}
 }
 
+func TestOpeningAndClosingWaterloggedBarrelPreservesWater(t *testing.T) {
+	engine := sim.NewEngine()
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	initial := inventory.BarrelBlockState(inventory.BarrelFacingWest, false, true)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, initial) {
+		t.Fatal("place waterlogged barrel")
+	}
+	client := &Client{engine: engine}
+	client.openChest(pos)
+	if facing, open, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); !ok || facing != inventory.BarrelFacingWest || !open || !waterlogged {
+		t.Fatalf("barrel while open=(%d,%v,%v,%v), want west/open/waterlogged", facing, open, waterlogged, ok)
+	}
+	client.CloseCurrentGUI()
+	if facing, open, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); !ok || facing != inventory.BarrelFacingWest || open || !waterlogged {
+		t.Fatalf("barrel after close=(%d,%v,%v,%v), want west/closed/waterlogged", facing, open, waterlogged, ok)
+	}
+}
+
 func TestShulkerBoxOpensItsOwnContainerWithLocalizedColorTitle(t *testing.T) {
 	engine := sim.NewEngine()
 	pos := world.BlockPos{X: 7, Y: 64, Z: 9}
