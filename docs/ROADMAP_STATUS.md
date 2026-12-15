@@ -26,6 +26,11 @@ It is not a claim of vanilla parity.
 ## Husk mob increment (2026-12-15)
 
 - The Husk spawn egg now creates a persisted `minecraft:husk` mob. It reuses zombie pursuit and geometry, is counted as hostile and awards sculk XP, drops rotten flesh, uses the bundled Husk texture, and correctly avoids skeleton/zombie daylight burning. Spawn egg, identity/drop, texture and sunlight behavior have headless regressions.
+
+## Zombie villager mob increment (2026-12-15)
+
+- The Zombie Villager spawn egg now creates a `minecraft:zombie_villager` entity. It uses the zombie pursuit/model path, burns in daylight, drops rotten flesh, persists under its vanilla entity ID, and participates in hostile counts, sculk XP, and kill-a-mob advancement. Headless regressions cover spawn/egg consumption, save identity/drop, daylight damage, and advancement eligibility.
+- This is not a full villager implementation: curing, profession/biome clothing variants, villager conversion, gossip, trading, and village behavior remain unsupported. The rendered model reuses zombie geometry; when the zombie-villager texture is absent it falls back to the regular zombie texture, so appearance is visibly incomplete. No visual check was done because the game window was not opened.
 - Hunger attacks, water conversion immunity, desert-biome natural spawning, exact model/loot and Java comparison remain incomplete. No client window was opened.
 
 ## Bell projectile interaction (2026-12-15)

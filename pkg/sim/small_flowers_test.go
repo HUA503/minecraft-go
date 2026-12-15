@@ -147,11 +147,16 @@ func TestWitherRoseDamagesNonUndeadMobsButNotUndead(t *testing.T) {
 	engine.SetBlock(0, 64, 0, inventory.ItemWitherRose)
 	cow := engine.SpawnMob(MobCow, Vec3{X: 0.5, Y: 64, Z: 0.5})
 	zombie := engine.SpawnMob(MobZombie, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	husk := engine.SpawnMob(MobHusk, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	zombieVillager := engine.SpawnMob(MobZombieVillager, Vec3{X: 0.5, Y: 64, Z: 0.5})
 	engine.Tick()
 	if cow.Health != 9 {
 		t.Fatalf("cow health after touching wither rose = %.1f, want 9", cow.Health)
 	}
 	if zombie.Health != 20 {
 		t.Fatalf("undead zombie health after touching wither rose = %.1f, want 20", zombie.Health)
+	}
+	if husk.Health != husk.MaxHealth || zombieVillager.Health != zombieVillager.MaxHealth {
+		t.Fatalf("undead variants took wither-rose damage: husk=%.1f zombie villager=%.1f", husk.Health, zombieVillager.Health)
 	}
 }

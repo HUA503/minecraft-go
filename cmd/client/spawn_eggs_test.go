@@ -30,6 +30,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"silverfish", sim.MobSilverfish},
 		{"stray", sim.MobStray},
 		{"husk", sim.MobHusk},
+		{"zombie_villager", sim.MobZombieVillager},
 	}
 	for _, tc := range cases {
 		got, ok := spawnEggMobType(tc.name)
@@ -39,6 +40,32 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 	}
 	if _, ok := spawnEggMobType("warden"); ok {
 		t.Fatal("unsupported warden egg resolved to a simulated mob")
+	}
+}
+
+func TestZombieVillagerSpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) {
+	var egg inventory.SpawnEggDefinition
+	for _, definition := range inventory.SpawnEggDefinitions() {
+		if definition.EntityName == "zombie_villager" {
+			egg = definition
+			break
+		}
+	}
+	if egg.RuntimeID == 0 {
+		t.Fatal("Java zombie villager spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("zombie villager test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: egg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, 0.05)
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobZombieVillager {
+		t.Fatalf("spawned mobs = %+v, want one zombie villager", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("zombie villager egg count = %d, want 1", got)
 	}
 }
 

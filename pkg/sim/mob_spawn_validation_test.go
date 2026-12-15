@@ -305,6 +305,20 @@ func TestHuskDoesNotBurnInDaylight(t *testing.T) {
 	}
 }
 
+func TestZombieVillagerBurnsInDaylightLikeAZombie(t *testing.T) {
+	engine := NewEngine()
+	engine.WorldTime = 6000
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	mob := engine.SpawnMob(MobZombieVillager, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	if mob == nil {
+		t.Fatal("failed to spawn zombie villager")
+	}
+	mob.TickMob(engine)
+	if mob.BurningTicks == 0 || mob.Health != mob.MaxHealth-1 {
+		t.Fatalf("daylight zombie villager state: burning=%d health=%.1f, want lit and one damage", mob.BurningTicks, mob.Health)
+	}
+}
+
 func TestStrayBurnsInDaylightLikeASkeleton(t *testing.T) {
 	engine := NewEngine()
 	engine.WorldTime = 6000
