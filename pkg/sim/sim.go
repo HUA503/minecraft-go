@@ -6004,13 +6004,15 @@ func (e *Engine) Tick() {
 			activeMobs = append(activeMobs, m)
 		}
 	}
+	breedingTargets := mobBreedingTargets(activeMobs)
 	e.mu.Unlock()
 	engineLocked = false
 
 	// Tick mob AI and behaviors outside the mutex
 	for _, m := range activeMobs {
 		oldPosition := m.Position
-		m.tickMobWithBlockReader(e, e.getBlockDuringMobTick)
+		target := breedingTargets[m.ID]
+		m.tickMobWithBreedingTarget(e, e.getBlockDuringMobTick, target)
 		e.mu.Lock()
 		engineLocked = true
 		if e.Mobs[m.ID] == m {

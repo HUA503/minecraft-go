@@ -210,6 +210,10 @@ func (m *MobEntity) TickMob(engine *Engine) {
 }
 
 func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, int32, int32) int32) {
+	m.tickMobWithBreedingTarget(engine, getBlock, nil)
+}
+
+func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int32, int32, int32) int32, breedingTarget *Vec3) {
 	if !m.IsAlive {
 		return
 	}
@@ -345,7 +349,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
 	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
-		m.tickPassiveAI(engine, getBlock)
+		m.tickPassiveAI(engine, getBlock, breedingTarget)
 	}
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
@@ -655,7 +659,7 @@ func (m *MobEntity) tickCreeperAI(engine *Engine, player *PlayerEntity, dist flo
 	}
 }
 
-func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, int32) int32) {
+func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, int32) int32, mateTargets ...*Vec3) {
 	// If recently damaged (hurt), PANIC and flee!
 	if m.HurtTime > 0 {
 		m.IsIdle = false
@@ -678,7 +682,24 @@ func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, in
 		return
 	}
 
-	if m.WanderTicks <= 0 {
+	var mateTarget *Vec3
+	if len(mateTargets) > 0 {
+		mateTarget = mateTargets[0]
+	}
+	seekingMate := mateTarget != nil && m.LoveTicks > 0 && !m.IsBaby && m.BreedingCooldown == 0
+	if seekingMate {
+		dx, dz := mateTarget.X-m.Position.X, mateTarget.Z-m.Position.Z
+		if dx*dx+dz*dz <= 1.8*1.8 {
+			m.IsIdle = true
+			m.IsMoving = false
+			m.Velocity.X, m.Velocity.Z = 0, 0
+			return
+		}
+		m.IsIdle = false
+		m.Pitch = 0
+		m.WanderTicks = 2
+		m.TargetYaw = float32(math.Atan2(dx, dz) * 180 / math.Pi)
+	} else if m.WanderTicks <= 0 {
 		// Switch between Idle (40-90 ticks) and Walking (50-120 ticks)
 		m.IsIdle = !m.IsIdle
 		if m.IsIdle {
@@ -727,6 +748,9 @@ func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, in
 	fwdZ := math.Cos(rad)
 
 	speed := 0.05
+	if seekingMate {
+		speed = 0.1
+	}
 	if m.Type == MobChicken {
 		speed = 0.04
 	}

@@ -232,3 +232,56 @@ func readyToBreed(mob *MobEntity, dimension int) bool {
 	return validMobState(mob) && mob.Dimension == dimension && mobCanAge(mob.Type) && !mob.IsBaby &&
 		mob.LoveTicks > 0 && mob.BreedingCooldown == 0
 }
+
+// mobBreedingTargets deterministically pairs amorous animals before AI ticks,
+// giving each parent a stable target snapshot without reading Engine.Mobs from
+// worker or rendering code.
+func mobBreedingTargets(mobs []*MobEntity) map[int32]*Vec3 {
+	ordered := append([]*MobEntity(nil), mobs...)
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i] == nil {
+			return false
+		}
+		if ordered[j] == nil {
+			return true
+		}
+		return ordered[i].ID < ordered[j].ID
+	})
+	targets := make(map[int32]*Vec3)
+	paired := make(map[int32]struct{})
+	for i, first := range ordered {
+		if first == nil || !readyToBreed(first, first.Dimension) {
+			continue
+		}
+		if _, used := paired[first.ID]; used {
+			continue
+		}
+		var nearest *MobEntity
+		nearestDistanceSquared := math.Inf(1)
+		for _, second := range ordered[i+1:] {
+			if second == nil || first.Type != second.Type || !readyToBreed(second, first.Dimension) {
+				continue
+			}
+			if _, used := paired[second.ID]; used {
+				continue
+			}
+			dx := second.Position.X - first.Position.X
+			dy := second.Position.Y - first.Position.Y
+			dz := second.Position.Z - first.Position.Z
+			distanceSquared := dx*dx + dy*dy + dz*dz
+			if distanceSquared > 16*16 || distanceSquared >= nearestDistanceSquared {
+				continue
+			}
+			nearest, nearestDistanceSquared = second, distanceSquared
+		}
+		if nearest == nil {
+			continue
+		}
+		paired[first.ID], paired[nearest.ID] = struct{}{}, struct{}{}
+		if nearestDistanceSquared > animalBreedRangeSquared {
+			firstTarget, secondTarget := nearest.Position, first.Position
+			targets[first.ID], targets[nearest.ID] = &firstTarget, &secondTarget
+		}
+	}
+	return targets
+}

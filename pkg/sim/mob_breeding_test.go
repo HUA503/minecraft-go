@@ -115,6 +115,55 @@ func TestBreedReadyPairCreatesBabyAndCooldown(t *testing.T) {
 	}
 }
 
+func TestLoveAnimalsChooseEachOtherAsStableTargets(t *testing.T) {
+	first := NewMobEntity(10, MobCow, Vec3{X: 1, Y: 64, Z: 1})
+	second := NewMobEntity(11, MobCow, Vec3{X: 9, Y: 64, Z: 1})
+	otherSpecies := NewMobEntity(12, MobPig, Vec3{X: 2, Y: 64, Z: 1})
+	first.LoveTicks, second.LoveTicks, otherSpecies.LoveTicks = 300, 300, 300
+	targets := mobBreedingTargets([]*MobEntity{second, otherSpecies, first})
+	if targets[first.ID] == nil || *targets[first.ID] != second.Position || targets[second.ID] == nil || *targets[second.ID] != first.Position {
+		t.Fatalf("mutual breeding targets=%+v", targets)
+	}
+	if targets[otherSpecies.ID] != nil {
+		t.Fatal("different species were paired as breeding targets")
+	}
+}
+
+func TestLoveAnimalMovesTowardItsBreedingTarget(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	mob := NewMobEntity(10, MobCow, Vec3{X: 1, Y: 64, Z: 1})
+	mob.LoveTicks = 300
+	mob.IsIdle = true
+	mob.Yaw = 90 // Facing toward +X.
+	target := Vec3{X: 9, Y: 64, Z: 1}
+	mob.tickPassiveAI(engine, engine.GetBlock, &target)
+	if mob.IsIdle || mob.Velocity.X <= 0 {
+		t.Fatalf("love animal did not move toward mate: idle=%v velocity=%+v", mob.IsIdle, mob.Velocity)
+	}
+}
+
+func TestEngineTickMovesLoveAnimalsTowardTheirPair(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	for x := int32(0); x <= 10; x++ {
+		engine.SetBlock(x, 63, 1, inventory.ItemDirt)
+	}
+	first := engine.SpawnMob(MobCow, Vec3{X: 1.5, Y: 64, Z: 1.5})
+	second := engine.SpawnMob(MobCow, Vec3{X: 9.5, Y: 64, Z: 1.5})
+	if first == nil || second == nil {
+		t.Fatal("failed to spawn parent cows")
+	}
+	first.Yaw, second.Yaw = 90, 270
+	first.LoveTicks, second.LoveTicks = 300, 300
+	engine.Tick()
+	if first.Position.X <= 1.5 || second.Position.X >= 9.5 {
+		t.Fatalf("engine tick did not move parents toward each other: first=%v second=%v", first.Position, second.Position)
+	}
+}
+
 func TestTurtleBreedingLaysEggsOnSand(t *testing.T) {
 	engine := NewEngine()
 	defer engine.CloseStorage()
