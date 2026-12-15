@@ -8,9 +8,10 @@ It is not a claim of vanilla parity.
 - Opaque and translucent terrain now receive a smooth sky-brightness multiplier synchronized with the sky's sunset/night/sunrise intervals. Daylight keeps the existing face and ambient-occlusion shading; nighttime uses a visible ambient floor. Boundary tests cover all transitions and wrapped negative world times.
 - This is a global terrain brightness pass, not Java's per-block sky/block light engine. Caves do not yet receive spatially propagated skylight, emissive blocks do not cast light, and light updates do not spread between blocks.
 
-## Creative family expansion audit (2026-12-15)
+## Colored banner increment (2026-12-15)
 
-- The dynamic family audit now resolves every color-expanded family except banners and records 32 missing tab appearances: 16 colored banner items are absent from each of Decoration and Functional. These entries cannot be added as catalog-only items because the existing catalog invariant requires Decoration entries to be placeable; a complete increment needs the banner item, orientation states, support behavior, model/texture, drops, and save/load mapping together.
+- Added all 16 colored banners to the Decoration and Functional creative selectors, with color-specific item silhouettes, wool-derived cloth textures, standing rotation and wall-facing block states, Java palette names, placement support checks, support-loss drops, and state-to-item mapping. The family-expansion test now requires every expanded item to exist; inventory, simulation, NBT and render tests cover all colors, orientations, support loss and textures.
+- Pattern layers, banner block-entity pattern NBT and shield/banner rendering are not implemented; the cloth is currently a single-color wool-textured panel and the post/cloth geometry remains an approximation. The GUI was not opened.
 
 ## Bell projectile interaction (2026-12-15)
 

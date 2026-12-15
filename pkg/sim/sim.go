@@ -2893,6 +2893,9 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsColoredBannerItem(blockID) {
+		blockID = inventory.ColoredBannerBlockState(blockID, 0, false, 0)
+	}
 	if inventory.IsScaffolding(blockID) {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
 			return false
@@ -3003,6 +3006,33 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			return false
 		}
 		if waterlogged != inventory.IsWaterBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		support := world.BlockPos{X: pos.X, Y: pos.Y - 1, Z: pos.Z}
+		if wall {
+			support.Y = pos.Y
+			switch facing {
+			case inventory.SignFacingNorth:
+				support.Z++
+			case inventory.SignFacingSouth:
+				support.Z--
+			case inventory.SignFacingWest:
+				support.X++
+			case inventory.SignFacingEast:
+				support.X--
+			}
+		}
+		if !world.ValidBlockCoordinates(support.X, support.Y, support.Z) || !IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+			return false
+		}
+		if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, itemID)
+		return true
+	}
+	if itemID, _, facing, wall, isBanner := inventory.ColoredBannerStateProperties(blockID); isBanner {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
 			return false
 		}
 		support := world.BlockPos{X: pos.X, Y: pos.Y - 1, Z: pos.Z}

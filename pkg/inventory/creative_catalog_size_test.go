@@ -2,13 +2,14 @@ package inventory
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1468
+const expectedCreativeCatalogSize = 1484
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
@@ -180,10 +181,10 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 		}
 	}
 	if total != 1567 || missing != 54 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1567 references and 54 unmapped", total, missing)
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1567 selectors and 54 family/direct-name entries", total, missing)
 	}
 	if familySelectors != 16 || missing-familySelectors != 38 {
-		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 54/16/38", missing, familySelectors, missing-familySelectors)
+		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 54/16/38; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
 	}
 }
 
@@ -192,22 +193,48 @@ func TestCreativeFamilyVariantCoverageAudit(t *testing.T) {
 	for _, item := range CreativeCatalog(CreativeAll) {
 		byName[creativeItemRegistryName(item.ID)] = item
 	}
-	missingBannerVariants := 0
+	missingVariants := 0
 	for _, category := range []CreativeCategory{CreativeDecoration, CreativeFunctional, CreativeRedstone} {
 		for _, selector := range vanillaCreativeTabOrder[category] {
 			for _, name := range creativeFamilyVariantRegistryNames(selector) {
 				if _, ok := byName[name]; !ok {
-					if selector != "minecraft:banner" || !strings.HasSuffix(name, "_banner") {
-						t.Errorf("creative family %s references unavailable item %s", selector, name)
-						continue
-					}
-					missingBannerVariants++
+					t.Errorf("creative family %s references unavailable item %s", selector, name)
+					missingVariants++
 				}
 			}
 		}
 	}
-	if missingBannerVariants != 32 {
-		t.Fatalf("missing colored banner appearances across Decoration and Functional tabs = %d, want 32 until banner items/blocks are implemented", missingBannerVariants)
+	if missingVariants != 0 {
+		t.Fatalf("%d dynamically expanded creative items are unavailable", missingVariants)
+	}
+}
+
+func TestColoredBannerItemsArePlacedAndSavedAsJavaStates(t *testing.T) {
+	for color := int32(0); color < 16; color++ {
+		itemID := FirstColoredBannerItem + color
+		definition, ok := ModernCreativeItemByID(itemID)
+		if !ok || definition.Name != "minecraft:"+cushionColors[color].name+"_banner" || definition.MaxStack != 16 || GetMaxStackSize(itemID) != 16 {
+			t.Fatalf("colored banner definition %d = %+v, ok=%v", itemID, definition, ok)
+		}
+		if !IsPlaceableBlock(itemID) {
+			t.Errorf("banner %s is not placeable", definition.Name)
+		}
+		for rotation := 0; rotation < 16; rotation++ {
+			state := ColoredBannerBlockState(itemID, rotation, false, 0)
+			name, props, encoded := BlockStateNBT(state)
+			restored, decoded := BlockStateFromNBT(name, props)
+			if !encoded || !decoded || restored != state || name != definition.Name || props["rotation"] != strconv.Itoa(rotation) || BlockItemForState(state) != itemID {
+				t.Errorf("banner state round trip item=%s rotation=%d: (%q,%v,%v) restored=%d,%v", definition.Name, rotation, name, props, encoded, restored, decoded)
+			}
+		}
+		for facing := SignFacingNorth; facing <= SignFacingEast; facing++ {
+			state := ColoredBannerBlockState(itemID, 0, true, facing)
+			name, props, encoded := BlockStateNBT(state)
+			restored, decoded := BlockStateFromNBT(name, props)
+			if !encoded || !decoded || restored != state || name != strings.TrimSuffix(definition.Name, "_banner")+"_wall_banner" || BlockItemForState(state) != itemID {
+				t.Errorf("wall banner round trip item=%s facing=%d: (%q,%v,%v) restored=%d,%v", definition.Name, facing, name, props, encoded, restored, decoded)
+			}
+		}
 	}
 }
 

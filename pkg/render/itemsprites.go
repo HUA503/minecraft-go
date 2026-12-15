@@ -6,6 +6,44 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
+func renderColoredBannerIcon(colorIndex int) [16][16]uint32 {
+	var pixels [16][16]uint32
+	colors := [...]uint32{
+		0xFFF9FFFE, 0xFFF9801D, 0xFFC74EBD, 0xFF3AB3DA,
+		0xFFFED83D, 0xFF80C71F, 0xFFF38BAA, 0xFF474F52,
+		0xFF9D9D97, 0xFF169C9C, 0xFF8932B8, 0xFF3C44AA,
+		0xFF835432, 0xFF5E7C16, 0xFFB02E26, 0xFF1D1D21,
+	}
+	if colorIndex < 0 || colorIndex >= len(colors) {
+		return pixels
+	}
+	cloth := colors[colorIndex]
+	shade := func(factor float32) uint32 {
+		r := uint32(float32((cloth>>16)&0xFF) * factor)
+		g := uint32(float32((cloth>>8)&0xFF) * factor)
+		b := uint32(float32(cloth&0xFF) * factor)
+		return 0xFF000000 | r<<16 | g<<8 | b
+	}
+	for y := 0; y < 14; y++ {
+		pixels[y][12] = 0xFF68472F
+	}
+	for y := 1; y <= 10; y++ {
+		left, right := 3, 10
+		if y == 10 {
+			left, right = 4, 9
+		}
+		for x := left; x <= right; x++ {
+			pixels[y][x] = cloth
+			if x == left || x == right {
+				pixels[y][x] = shade(.72)
+			} else if x == left+1 || y == 1 {
+				pixels[y][x] = shade(1.08)
+			}
+		}
+	}
+	return pixels
+}
+
 func renderShieldInventoryIcon() [16][16]uint32 {
 	var pixels [16][16]uint32
 	rows := [...]struct{ left, right int }{

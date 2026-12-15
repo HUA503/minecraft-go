@@ -1755,6 +1755,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if itemID, _, _, _, ok := ColoredBannerStateProperties(blockID); ok {
+		return ColoredBannerTextureID(itemID)
+	}
 	if IsScaffolding(blockID) {
 		return ItemScaffolding
 	}

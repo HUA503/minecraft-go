@@ -336,6 +336,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addWoodSignMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
 				}
+				if inventory.IsColoredBannerBlock(blockID) {
+					addColoredBannerMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					continue
+				}
 				if boxes, ok := inventory.WoodShelfModelBoxes(blockID); ok {
 					addWoodShelfMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
@@ -1716,6 +1720,38 @@ func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
 	addSignBoard(mesh, x, y, z, textureState, normal, .25, .75)
 	if !wall {
 		addSignPost(mesh, x, y, z, textureState)
+	}
+}
+
+func addColoredBannerMesh(mesh *Mesh, x, y, z int32, state int32) {
+	itemID, rotation, facing, wall, ok := inventory.ColoredBannerStateProperties(state)
+	if !ok {
+		return
+	}
+	normal := signFacingNormal(facing)
+	if !wall {
+		angle := float64(rotation) * (2 * math.Pi / 16)
+		normal = [3]float32{float32(math.Sin(angle)), 0, float32(math.Cos(angle))}
+		addBannerPole(mesh, x, y, z, inventory.ColoredBannerTextureID(itemID))
+	}
+	addSignBoard(mesh, x, y, z, inventory.ColoredBannerTextureID(itemID), normal, .18, .88)
+}
+
+func addBannerPole(mesh *Mesh, x, y, z int32, texture int32) {
+	const half = float32(1.0 / 32)
+	minX, maxX := float32(x)+.5-half, float32(x)+.5+half
+	minZ, maxZ := float32(z)+.5-half, float32(z)+.5+half
+	minY, maxY := float32(y)+.05, float32(y)+.82
+	faces := [][4][3]float32{
+		{{maxX, minY, minZ}, {maxX, maxY, minZ}, {maxX, maxY, maxZ}, {maxX, minY, maxZ}},
+		{{minX, minY, maxZ}, {minX, maxY, maxZ}, {minX, maxY, minZ}, {minX, minY, minZ}},
+		{{minX, maxY, minZ}, {minX, maxY, maxZ}, {maxX, maxY, maxZ}, {maxX, maxY, minZ}},
+		{{minX, minY, maxZ}, {minX, minY, minZ}, {maxX, minY, minZ}, {maxX, minY, maxZ}},
+		{{maxX, minY, maxZ}, {maxX, maxY, maxZ}, {minX, maxY, maxZ}, {minX, minY, maxZ}},
+		{{minX, minY, minZ}, {minX, maxY, minZ}, {maxX, maxY, minZ}, {maxX, minY, minZ}},
+	}
+	for face, quad := range faces {
+		addSignQuad(mesh, texture, face, quad)
 	}
 }
 

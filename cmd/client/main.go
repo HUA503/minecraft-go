@@ -4654,6 +4654,12 @@ func (c *Client) PlaceBlockInFront() bool {
 			return false
 		}
 	}
+	if inventory.IsColoredBannerItem(selected.ItemID) {
+		placedBlockID = inventory.ColoredBannerPlacementState(selected.ItemID, c.camera.Yaw, res.FaceX, res.FaceY, res.FaceZ)
+		if placedBlockID == 0 {
+			return false
+		}
+	}
 	if bedState, isBed := inventory.BedPlacementState(selected.ItemID, float64(c.camera.Yaw)); isBed {
 		placedBlockID = bedState
 	}

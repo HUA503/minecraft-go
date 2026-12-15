@@ -181,6 +181,9 @@ const (
 
 // IsPlaceableBlock reports whether an item ID corresponds to a placeable voxel block.
 func IsPlaceableBlock(itemID int32) bool {
+	if IsColoredBannerItem(itemID) {
+		return true
+	}
 	if baseItem := BlockItemForState(itemID); baseItem != itemID {
 		return IsPlaceableBlock(baseItem)
 	}

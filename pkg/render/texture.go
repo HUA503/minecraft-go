@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
@@ -1498,6 +1499,15 @@ func initOfficialBlockTextures() {
 		}
 	}
 	loadSingle(35, "white_wool")
+	for colorIndex := 0; colorIndex < 16; colorIndex++ {
+		itemID := inventory.FirstColoredBannerItem + int32(colorIndex)
+		item, ok := inventory.ModernCreativeItemByID(itemID)
+		if !ok {
+			continue
+		}
+		color := strings.TrimSuffix(item.Texture, "_banner")
+		loadSingle(inventory.ColoredBannerTextureBase+int32(colorIndex), color+"_wool")
+	}
 	loadSingle(43, "stone")
 	loadBlock(44, "smooth_stone", "smooth_stone", "smooth_stone_slab_side")
 	loadSingle(126, "oak_planks")

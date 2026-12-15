@@ -351,6 +351,9 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
+	if colorIndex, ok := inventory.ColoredBannerColorIndex(itemID); ok {
+		return renderColoredBannerIcon(colorIndex), true
+	}
 	// Java renders shields from the built-in entity model and has no standalone
 	// 2D item texture in the bundled asset index. Keep it legible in this 2D
 	// inventory renderer until modeled item icons are supported.

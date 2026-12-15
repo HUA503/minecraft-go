@@ -11,6 +11,8 @@ type ModernCreativeItemDefinition struct {
 	MaxStack  int
 }
 
+const FirstColoredBannerItem int32 = 30000
+
 const (
 	ItemRedstoneTorch          int32 = 16618
 	ItemFrame                  int32 = 16600
@@ -201,6 +203,22 @@ const (
 const FirstSignItem int32 = 16700
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
+	{FirstColoredBannerItem + 0, "minecraft:white_banner", "白色旗帜", "white_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 1, "minecraft:orange_banner", "橙色旗帜", "orange_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 2, "minecraft:magenta_banner", "品红色旗帜", "magenta_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 3, "minecraft:light_blue_banner", "淡蓝色旗帜", "light_blue_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 4, "minecraft:yellow_banner", "黄色旗帜", "yellow_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 5, "minecraft:lime_banner", "黄绿色旗帜", "lime_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 6, "minecraft:pink_banner", "粉红色旗帜", "pink_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 7, "minecraft:gray_banner", "灰色旗帜", "gray_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 8, "minecraft:light_gray_banner", "浅灰色旗帜", "light_gray_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 9, "minecraft:cyan_banner", "青色旗帜", "cyan_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 10, "minecraft:purple_banner", "紫色旗帜", "purple_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 11, "minecraft:blue_banner", "蓝色旗帜", "blue_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 12, "minecraft:brown_banner", "棕色旗帜", "brown_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 13, "minecraft:green_banner", "绿色旗帜", "green_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 14, "minecraft:red_banner", "红色旗帜", "red_banner", CreativeDecoration, 16},
+	{FirstColoredBannerItem + 15, "minecraft:black_banner", "黑色旗帜", "black_banner", CreativeDecoration, 16},
 	{FirstSignItem + 0, "minecraft:oak_sign", "橡木告示牌", "oak_sign", CreativeFunctional, 16},
 	{FirstSignItem + 1, "minecraft:oak_hanging_sign", "橡木悬挂式告示牌", "oak_hanging_sign", CreativeFunctional, 16},
 	{FirstSignItem + 2, "minecraft:spruce_sign", "云杉木告示牌", "spruce_sign", CreativeFunctional, 16},
@@ -503,4 +521,11 @@ func ModernCreativeItemByName(name string) (ModernCreativeItemDefinition, bool) 
 
 func ModernCreativeItemDefinitions() []ModernCreativeItemDefinition {
 	return append([]ModernCreativeItemDefinition(nil), modernCreativeItemDefinitions[:]...)
+}
+
+func ColoredBannerColorIndex(itemID int32) (int, bool) {
+	if itemID < FirstColoredBannerItem || itemID >= FirstColoredBannerItem+16 {
+		return 0, false
+	}
+	return int(itemID - FirstColoredBannerItem), true
 }

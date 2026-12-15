@@ -27,6 +27,26 @@ func (e *Engine) removeUnsupportedSigns(support world.BlockPos) []unsupportedSig
 		}
 		for _, pos := range positions {
 			state := e.GetBlock(pos.X, pos.Y, pos.Z)
+			if itemID, _, facing, wall, ok := inventory.ColoredBannerStateProperties(state); ok {
+				attached := world.BlockPos{X: pos.X, Y: pos.Y - 1, Z: pos.Z}
+				if wall {
+					attached.Y = pos.Y
+					switch facing {
+					case inventory.SignFacingNorth:
+						attached.Z++
+					case inventory.SignFacingSouth:
+						attached.Z--
+					case inventory.SignFacingWest:
+						attached.X++
+					case inventory.SignFacingEast:
+						attached.X--
+					}
+				}
+				if attached == current && e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
+					drops = append(drops, unsupportedSignDrop{position: pos, itemID: itemID})
+				}
+				continue
+			}
 			if itemID, _, _, waterlogged, ok := inventory.HangingSignStateProperties(state); ok {
 				attached := world.BlockPos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
 				if attached == current {
