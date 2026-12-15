@@ -5503,13 +5503,10 @@ func (c *Client) RenderFrame() {
 	// Pass 1: Render opaque and alpha-cutout terrain before translucent blocks.
 	for _, sec := range visibleSections {
 		mesh := sec.mesh
-		for i := 0; i+2 < len(mesh.Indices); i += 3 {
+		for i := 0; i+2 < mesh.OpaqueIndexCount; i += 3 {
 			v0, v1, v2, valid := meshTriangle(mesh, i)
 			if !valid {
 				continue
-			}
-			if render.IsTranslucentBlock(v0.BlockID) {
-				continue // Water, glass, and portals are composited after opaque terrain.
 			}
 			wx0, wy0, wz0 := mesh.WorldPosition(v0)
 			wx1, wy1, wz1 := mesh.WorldPosition(v1)
@@ -5638,12 +5635,9 @@ func (c *Client) RenderFrame() {
 	translucent := c.translucentScratch[:0]
 	for _, sec := range visibleSections {
 		mesh := sec.mesh
-		for i := 0; i+2 < len(mesh.Indices); i += 3 {
+		for i := mesh.OpaqueIndexCount; i+2 < len(mesh.Indices); i += 3 {
 			v0, v1, v2, valid := meshTriangle(mesh, i)
 			if !valid {
-				continue
-			}
-			if !render.IsTranslucentBlock(v0.BlockID) {
 				continue
 			}
 			wx0, wy0, wz0 := mesh.WorldPosition(v0)

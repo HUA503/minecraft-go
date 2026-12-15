@@ -36,11 +36,12 @@ func DecodeLightingMultiplier(value uint16) float32 {
 
 // Mesh holds generated geometry buffers for rendering.
 type Mesh struct {
-	Vertices []Vertex
-	Indices  []uint32
-	OriginX  int32
-	OriginY  int32
-	OriginZ  int32
+	Vertices         []Vertex
+	Indices          []uint32
+	OpaqueIndexCount int // first opaque/cutout index range; remaining indices are translucent
+	OriginX          int32
+	OriginY          int32
+	OriginZ          int32
 }
 
 // WorldPosition adds the mesh's integer world origin in float64 space, after
@@ -523,7 +524,39 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 		}
 	}
 
+	partitionMeshIndices(mesh)
 	return mesh
+}
+
+// partitionMeshIndices stably places opaque/cutout triangles before
+// translucent triangles. RenderFrame can then submit each pass without
+// rescanning and reclassifying the entire section twice every frame.
+func partitionMeshIndices(mesh *Mesh) {
+	if mesh == nil || len(mesh.Indices) < 3 || len(mesh.Indices)%3 != 0 {
+		return
+	}
+	opaqueIndices := 0
+	for i := 0; i+2 < len(mesh.Indices); i += 3 {
+		vertex := mesh.Indices[i]
+		if uint64(vertex) < uint64(len(mesh.Vertices)) && !IsTranslucentBlock(mesh.Vertices[int(vertex)].BlockID) {
+			opaqueIndices += 3
+		}
+	}
+	ordered := make([]uint32, len(mesh.Indices))
+	opaqueOffset, translucentOffset := 0, opaqueIndices
+	for i := 0; i+2 < len(mesh.Indices); i += 3 {
+		indices := mesh.Indices[i : i+3]
+		vertex := indices[0]
+		if uint64(vertex) < uint64(len(mesh.Vertices)) && !IsTranslucentBlock(mesh.Vertices[int(vertex)].BlockID) {
+			copy(ordered[opaqueOffset:opaqueOffset+3], indices)
+			opaqueOffset += 3
+		} else {
+			copy(ordered[translucentOffset:translucentOffset+3], indices)
+			translucentOffset += 3
+		}
+	}
+	mesh.Indices = ordered
+	mesh.OpaqueIndexCount = opaqueIndices
 }
 
 // BuildSectionMeshAtOrigin builds the same section geometry in local coordinates
