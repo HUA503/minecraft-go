@@ -46,6 +46,18 @@ func TestJava263SpecialCubeItemsHaveVanillaSprites(t *testing.T) {
 	}
 }
 
+func TestChiseledBookshelfHasVanillaInventorySprite(t *testing.T) {
+	if got := GetOfficialItemTextureName(inventory.ItemChiseledBookshelf); got != "chiseled_bookshelf_empty" {
+		t.Fatalf("chiseled bookshelf item texture = %q, want chiseled_bookshelf_empty", got)
+	}
+	if _, ok := GetOfficialItemSprite(inventory.ItemChiseledBookshelf); !ok {
+		t.Fatal("chiseled bookshelf has no official inventory sprite")
+	}
+	if Textures[inventory.ItemChiseledBookshelf] == nil {
+		t.Fatal("chiseled bookshelf world texture is not registered")
+	}
+}
+
 func TestJava263IronChainHasOfficialSpriteAndAxisMeshes(t *testing.T) {
 	if got := GetOfficialItemTextureName(inventory.ItemIronChain); got != "iron_chain" {
 		t.Fatalf("iron chain texture = %q, want iron_chain", got)
