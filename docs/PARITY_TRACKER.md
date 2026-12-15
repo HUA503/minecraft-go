@@ -356,7 +356,7 @@ The table counts Java 26.3 tab references; entries that appear in more than one 
 ## 2026-12-15 客户端崩溃定位信息
 
 - 启动时将客户端可执行文件的解析路径和工作目录写入 `crash.log`，便于区分桌面快捷方式启动的安装包、旧构建和开发目录副本。新增路径诊断回归；客户端全量测试、全仓测试、`go vet ./...`、`go build ./...` 与 `git diff --check` 通过。本轮未打开 GUI。
-- 当前用户配置目录中的最后一条 Minecraft-Go 日志仍是 2026-12-11 的 CLI 测试记录，包含测试注入 panic，没有新近的实际游戏崩溃堆栈可供根因定位；后续仍需实际复现或取得新的 `crash.log`/WER 转储。游戏功能及与 Java 版的物品、界面、成就和生态差距仍未完成。
+- 当前用户配置目录中的最后一条 Minecraft-Go 日志仍是 2026-12-11 的 CLI 测试记录，包含测试注入 panic，没有新近的实际游戏崩溃堆栈。Windows WER 留有 2026-11-18 15:42 的 `AppHangB1`，目标路径为 `D:\project\feed\minecraft-go\bin\client.exe`；归档仅有 `Report.wer`，无线程堆栈或转储，且不能确认它对应当前源码/二进制。后续仍需实际复现或取得新的 `crash.log`/WER 转储。游戏功能及与 Java 版的物品、界面、成就和生态差距仍未完成。
 
 ## 2026-12-15 区块网格顶点内存
 
