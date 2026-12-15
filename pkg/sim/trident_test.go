@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestThrownTridentDamagesMobAndDropsWornStack(t *testing.T) {
@@ -69,6 +70,36 @@ func TestThrownTridentStopsAtBlockAndCanBePickedUpWithDamage(t *testing.T) {
 	if got := inv.Slots[0]; got.ItemID != inventory.ItemTrident || got.Damage != 41 {
 		t.Fatalf("picked-up trident = %+v, want original damage 41; drops=%+v players=%+v", got, engine.GetItemDrops(), engine.GetPlayerList())
 	}
+}
+
+func TestThrownTridentRingsBellOnImpact(t *testing.T) {
+	engine := NewEngine()
+	engine.SetWorldTime(18000)
+	bellPos := world.BlockPos{X: 0, Y: 65, Z: 2}
+	engine.SetBlock(0, 64, 2, inventory.ItemStone)
+	engine.SetBlock(bellPos.X, bellPos.Y, bellPos.Z,
+		inventory.BellBlockState(inventory.BellFacingNorth, inventory.BellAttachmentFloor, false))
+	if got := engine.GetBlock(bellPos.X, bellPos.Y, bellPos.Z); got == 0 {
+		t.Fatal("bell fixture was not placed")
+	}
+	if hit := RaycastBlocks(Vec3{X: 0.5, Y: 65.5, Z: 0}, Vec3{Z: 1}, 3, engine.GetBlock); !hit.Hit || hit.BlockX != bellPos.X || hit.BlockY != bellPos.Y || hit.BlockZ != bellPos.Z {
+		t.Fatalf("trident test raycast=%+v", hit)
+	}
+	engine.SpawnTridentProjectile(17,
+		inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1},
+		Vec3{X: 0.5, Y: 65.5, Z: 0}, Vec3{Z: 3}, false)
+	engine.Tick()
+
+	for len(engine.Events) > 0 {
+		event := <-engine.Events
+		if event.Type == "bell_ring" {
+			if event.PlayerID != -1 || event.BlockPos != bellPos {
+				t.Fatalf("projectile bell event=%+v, want position %v and world event owner", event, bellPos)
+			}
+			return
+		}
+	}
+	t.Fatal("trident impact did not ring the bell")
 }
 
 func TestTridentProjectileRejectsInvalidLaunch(t *testing.T) {

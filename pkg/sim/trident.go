@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 // TridentProjectile is a thrown, recoverable trident. Velocity is measured in
@@ -143,6 +144,11 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 		}
 		if blockHit.Hit {
 			projectile.Position = blockHit.HitPos
+			if _, _, _, isBell := inventory.BellStateProperties(getBlock(blockHit.BlockX, blockHit.BlockY, blockHit.BlockZ)); isBell {
+				// Vanilla bells react to projectile impacts as well as player use.
+				// The event is consumed by the normal server/client sound path.
+				e.queueBellRingEvent(-1, world.BlockPos{X: blockHit.BlockX, Y: blockHit.BlockY, Z: blockHit.BlockZ})
+			}
 			e.hitTargetBlockLocked(blockHit, 20)
 			if projectile.Recoverable {
 				e.spawnItemDropStackLocked(projectile.Stack, projectile.Position, Vec3{}, 0.25)

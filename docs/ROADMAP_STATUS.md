@@ -3,6 +3,11 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Bell projectile interaction (2026-12-15)
+
+- Thrown tridents now trigger the existing world-level `bell_ring` event when their collision ray hits a bell. This uses the bell's real partial collision shape and reaches the same sound event path as player use and redstone activation. A headless simulation regression verifies the impact position and world-event ownership. The client was not opened.
+- Remaining bell gaps include arrows and other projectile types, swing animation, vanilla sound assets, raid/villager signaling, exact model/UV comparison, and wall double-attachment rules.
+
 ## Written and enchanted books (2026-12-15)
 
 - Added `minecraft:written_book` and `minecraft:enchanted_book` to the Tools creative catalog with their bundled Java item icons, canonical registry names, and single-item stack limits. Chiseled bookshelves now accept these alongside ordinary books and writable books; slot insertion preserves item components through the existing inventory and block-entity persistence paths.
