@@ -294,7 +294,7 @@ func TestBarrelInventoryPersistsAndSpillsOnBreak(t *testing.T) {
 	}
 	defer engine.CloseStorage()
 	pos := world.BlockPos{X: -3, Y: 64, Z: 7}
-	barrelState := inventory.BarrelBlockState(inventory.BarrelFacingEast, true)
+	barrelState := inventory.BarrelBlockState(inventory.BarrelFacingEast, true, true)
 	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, barrelState) {
 		t.Fatal("place barrel")
 	}
@@ -325,6 +325,9 @@ func TestBarrelInventoryPersistsAndSpillsOnBreak(t *testing.T) {
 	player := reloaded.AddPlayer("barrel-breaker", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})
 	if got := reloaded.BreakBlock(player.ID, pos); got != inventory.ItemBarrel {
 		t.Fatalf("breaking barrel returned %d, want barrel item", got)
+	}
+	if got := reloaded.GetBlockIfLoaded(pos.X, pos.Y, pos.Z); got != inventory.FluidBlockState(false, 0) {
+		t.Fatalf("breaking saved waterlogged barrel left state %d, want source water", got)
 	}
 	foundContents := false
 	for _, drop := range reloaded.ItemDrops {
