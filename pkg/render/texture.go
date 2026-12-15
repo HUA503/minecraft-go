@@ -956,6 +956,43 @@ func initDefaultTextures() {
 	Textures[122] = &BlockFaceTextures{Top: eggTex, Bottom: eggTex, Side: eggTex}
 }
 
+func chiseledBookshelfFrontTexture(empty, occupied [16][16]uint32, mask uint8) BlockTexture {
+	front := BlockTexture(empty)
+	regions := [...][4]int{
+		{1, 1, 5, 7}, {6, 1, 10, 7}, {11, 1, 15, 7},
+		{1, 9, 5, 15}, {6, 9, 10, 15}, {11, 9, 15, 15},
+	}
+	for slot, region := range regions {
+		if mask&(uint8(1)<<slot) == 0 {
+			continue
+		}
+		for y := region[1]; y < region[3]; y++ {
+			for x := region[0]; x < region[2]; x++ {
+				front[y][x] = occupied[y][x]
+			}
+		}
+	}
+	// The two narrow divider columns also contain book-edge pixels when either
+	// neighboring slot is occupied in the vanilla full-books texture.
+	for row := 0; row < 2; row++ {
+		base := row * 3
+		y0, y1 := 1, 7
+		if row == 1 {
+			y0, y1 = 9, 15
+		}
+		for divider := 0; divider < 2; divider++ {
+			if mask&(uint8(1)<<(base+divider)) == 0 && mask&(uint8(1)<<(base+divider+1)) == 0 {
+				continue
+			}
+			x := 5 + divider*5
+			for y := y0; y < y1; y++ {
+				front[y][x] = occupied[y][x]
+			}
+		}
+	}
+	return front
+}
+
 // initOfficialBlockTextures loads authentic official textures from embedded Mojang vanilla assets.
 func initOfficialBlockTextures() {
 	loadBlock := func(id int32, top, bottom, side string) {
@@ -1071,6 +1108,28 @@ func initOfficialBlockTextures() {
 			}
 		} else {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
+		}
+	}
+	if bookshelf, ok := inventory.ExtendedBlockByID(inventory.ItemChiseledBookshelf); ok {
+		if empty, emptyOK := GetOfficialTexture("block", "chiseled_bookshelf_empty"); emptyOK {
+			if occupied, occupiedOK := GetOfficialTexture("block", "chiseled_bookshelf_occupied"); occupiedOK {
+				if top, topOK := GetOfficialTexture("block", bookshelf.TextureTop); topOK {
+					if bottom, bottomOK := GetOfficialTexture("block", bookshelf.TextureBottom); bottomOK {
+						if side, sideOK := GetOfficialTexture("block", bookshelf.TextureSide); sideOK {
+							frontFaces := [...]int{5, 0, 4, 1} // north, east, south, west
+							for facing := 0; facing < 4; facing++ {
+								for mask := uint8(0); mask < 1<<inventory.ChiseledBookshelfSlotCount; mask++ {
+									state := inventory.ChiseledBookshelfBlockState(facing, mask)
+									textures := &BlockFaceTextures{Top: top, Bottom: bottom, Side: side}
+									frontTexture := chiseledBookshelfFrontTexture(empty, occupied, mask)
+									textures.SideFaces[frontFaces[facing]] = &frontTexture
+									Textures[state] = textures
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	}
 	for index := 0; index < 13; index++ {
