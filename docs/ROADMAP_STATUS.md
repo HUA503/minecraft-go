@@ -271,3 +271,9 @@ It is not a claim of vanilla parity.
 - Added written and enchanted books as distinct creative items and allowed both, alongside regular and writable books, in chiseled bookshelf slots. Targeted checks, full `go test -count=1 ./...`, `go build ./...`, and `go vet ./...` passed. Book editing and enchanted-book payload creation remain unsupported.
 - Player melee kills of the Ender Dragon now unlock `minecraft:end/kill_dragon`; nonlethal hits do not. Added a regression through `Client.AttackMob`, plus an explicit simulation target ID instead of a magic number. Full tests/build/vet and diff checks passed; game GUI was not launched.
 - The current creative-tab audit has 1,567 references and 71 remaining misses (55 direct item names and 16 family selectors). Rendering, item behavior, achievement coverage, and current-version UI still have substantial gaps; this batch does not claim parity.
+
+### 2026-12-15 wood shelf catalog slice
+
+- Registered all 13 Java 26.3 wood shelf variants in the Functional creative tab, resolving the concrete shelf references there and the duplicated oak-shelf reference in Redstone. Each has a namespaced registry entry, Chinese display label, bundled matching wood texture, and a recipe yielding six shelves from six matching stripped logs/stems or stripped bamboo blocks.
+- Inventory and renderer regressions verify the 13 catalog items, registry identities, recipe outputs/inputs, bundled textures, and inventory sprites. Creative audit is now 1,566 implemented catalog items, with 57 unresolved tab references (41 concrete names and 16 family selectors).
+- This is not a complete shelf implementation: the world still uses generic full-cube geometry and has no three-slot storage/display, powered-state texture, connected-shelf hotbar exchange, or persistence for shelf contents. Do not count shelf parity as complete until those are implemented and verified.

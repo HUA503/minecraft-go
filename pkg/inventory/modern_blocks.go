@@ -49,6 +49,8 @@ const (
 	FirstCopperBulbItem        int32 = 17420
 	LastCopperBulbItem         int32 = FirstCopperBulbItem + 3
 	ItemChiseledBookshelf      int32 = 17440
+	FirstWoodShelfItem         int32 = 17450
+	LastWoodShelfItem          int32 = FirstWoodShelfItem + 12
 	CopperBulbStateBase        int32 = 54500
 	ChiseledBookshelfStateBase int32 = 54600
 
@@ -206,6 +208,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		extendedBlockDisplayNames[name] = color.display + "潜影盒"
 	}
 	definitions = append(definitions, copperBulbDefinitions()...)
+	definitions = append(definitions, woodShelfBlockDefinitions()...)
 	definitions = append(definitions, modernFullCubeDefinitions()...)
 	definitions = append(definitions, infestedBlockDefinitions()...)
 	definitions = append(definitions, ExtendedBlockDefinition{

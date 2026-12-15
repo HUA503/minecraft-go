@@ -135,6 +135,21 @@ func (cm *CraftingManager) registerDefaults() {
 		Pattern: []int32{ItemHayBale, ItemHayBale, ItemHayBale},
 		Output:  ItemStack{ItemID: ItemStrawBed, Count: 4},
 	})
+	for _, shelf := range woodShelfDefinitions {
+		ingredient, ok := ExtendedBlockByName(shelf.ingredient)
+		if !ok {
+			continue
+		}
+		cm.Recipes = append(cm.Recipes, Recipe{
+			Width: 3, Height: 3,
+			Pattern: []int32{
+				ingredient.RuntimeID, ingredient.RuntimeID, ingredient.RuntimeID,
+				ItemAir, ItemAir, ItemAir,
+				ingredient.RuntimeID, ingredient.RuntimeID, ingredient.RuntimeID,
+			},
+			Output: ItemStack{ItemID: shelf.itemID, Count: 6},
+		})
+	}
 	cm.registerSpearRecipes()
 
 	// 1. Oak Log -> 4 Oak Planks (1x1)
