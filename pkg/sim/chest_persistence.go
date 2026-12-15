@@ -369,7 +369,8 @@ func (e *Engine) ChestSnapshot(pos world.BlockPos) inventory.ChestBlockEntity {
 }
 
 func isBookshelfBook(itemID int32) bool {
-	return itemID == inventory.ItemBook || itemID == inventory.ItemWritableBook
+	return itemID == inventory.ItemBook || itemID == inventory.ItemWritableBook ||
+		itemID == inventory.ItemWrittenBook || itemID == inventory.ItemEnchantedBook
 }
 
 // UseChiseledBookshelfSlot inserts one book into an empty slot or removes the

@@ -1154,6 +1154,8 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:spyglass",
 		"minecraft:map",
 		"minecraft:writable_book",
+		"minecraft:written_book",
+		"minecraft:enchanted_book",
 		"minecraft:wind_charge",
 		"minecraft:ender_pearl",
 		"minecraft:ender_eye",

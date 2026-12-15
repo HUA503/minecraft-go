@@ -3,6 +3,12 @@
 This file records the current implementation boundary between work batches.
 It is not a claim of vanilla parity.
 
+## Written and enchanted books (2026-12-15)
+
+- Added `minecraft:written_book` and `minecraft:enchanted_book` to the Tools creative catalog with their bundled Java item icons, canonical registry names, and single-item stack limits. Chiseled bookshelves now accept these alongside ordinary books and writable books; slot insertion preserves item components through the existing inventory and block-entity persistence paths.
+- The catalog now contains 1,453 unique entries. The Java tab-reference audit checks 1,567 references and reports 71 unmatched names: 55 direct item/block names and 16 dynamic family selectors.
+- Creating/editing written-book content, enchanting books, and full component editing remain unimplemented. The game window was not opened.
+
 ## Save safety and streaming (2026-12-15)
 
 - A failed simulation tick prevents both autosave and unload from snapshotting damaged state. A tick failure during detached disk I/O leaves live data dirty and resident. A write already in flight can still finish with its earlier snapshot.

@@ -68,6 +68,29 @@ func TestChiseledBookshelfFailedRemovalKeepsBook(t *testing.T) {
 	}
 }
 
+func TestChiseledBookshelfAcceptsEachVanillaBookItem(t *testing.T) {
+	for _, itemID := range []int32{
+		inventory.ItemBook,
+		inventory.ItemWritableBook,
+		inventory.ItemWrittenBook,
+		inventory.ItemEnchantedBook,
+	} {
+		t.Run(inventory.CreativeItemDisplayName(itemID), func(t *testing.T) {
+			e := NewEngine()
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			e.SetBlock(pos.X, pos.Y, pos.Z, inventory.ChiseledBookshelfBlockState(0, 0))
+			player := e.AddPlayer("book-variant", [16]byte{byte(itemID)}, Vec3{X: 12, Y: 66, Z: 12})
+			player.Inventory.Slots[0] = inventory.ItemStack{ItemID: itemID, Count: 1}
+			if !e.UseChiseledBookshelfSlot(player.ID, pos, 0) {
+				t.Fatal("could not insert book type")
+			}
+			if got := e.ChestSnapshot(pos).Slots[0]; got.ItemID != itemID || got.Count != 1 {
+				t.Fatalf("stored stack=%+v, want item %d x1", got, itemID)
+			}
+		})
+	}
+}
+
 func TestChiseledBookshelfPersistsSlotsAndLastInteractedSlot(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {

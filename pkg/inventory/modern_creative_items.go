@@ -142,6 +142,8 @@ const (
 	ItemClock                int32 = 16413
 	ItemMap                  int32 = 16414
 	ItemWritableBook         int32 = 16415
+	ItemWrittenBook          int32 = 16465
+	ItemEnchantedBook        int32 = 16466
 	ItemElytra               int32 = 16416
 	ItemSaddle               int32 = 16417
 	ItemHarness              int32 = 16418
@@ -403,6 +405,8 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemClock, "minecraft:clock", "时钟", "clock_00", CreativeTools, 64},
 	{ItemMap, "minecraft:map", "地图", "map", CreativeTools, 64},
 	{ItemWritableBook, "minecraft:writable_book", "书与笔", "writable_book", CreativeTools, 1},
+	{ItemWrittenBook, "minecraft:written_book", "成书", "written_book", CreativeTools, 1},
+	{ItemEnchantedBook, "minecraft:enchanted_book", "附魔书", "enchanted_book", CreativeTools, 1},
 	{ItemElytra, "minecraft:elytra", "鞘翅", "elytra", CreativeTools, 1},
 	{ItemSaddle, "minecraft:saddle", "鞍", "saddle", CreativeTools, 1},
 	{ItemHarness, "minecraft:harness", "挽具", "white_harness", CreativeTools, 1},
