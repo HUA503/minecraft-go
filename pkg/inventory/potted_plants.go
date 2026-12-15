@@ -12,6 +12,7 @@ type pottedPlantDefinition struct {
 
 var pottedPlantDefinitions = []pottedPlantDefinition{
 	{6, "oak_sapling"},
+	{10063, "poplar_sapling"},
 	{FirstAdditionalSapling, "spruce_sapling"}, {FirstAdditionalSapling + 1, "birch_sapling"},
 	{FirstAdditionalSapling + 2, "jungle_sapling"}, {FirstAdditionalSapling + 3, "acacia_sapling"},
 	{FirstAdditionalSapling + 4, "dark_oak_sapling"}, {FirstAdditionalSapling + 5, "mangrove_propagule"},
@@ -23,11 +24,12 @@ var pottedPlantDefinitions = []pottedPlantDefinition{
 	{FirstSmallFlower + 6, "pink_tulip"}, {FirstSmallFlower + 7, "oxeye_daisy"},
 	{FirstSmallFlower + 8, "cornflower"}, {FirstSmallFlower + 9, "lily_of_the_valley"},
 	{ItemDandelion, "dandelion"}, {ItemPoppy, "poppy"}, {ItemWitherRose, "wither_rose"},
+	{ItemGoldenDandelion, "golden_dandelion"},
 	{ItemTorchflower, "torchflower"}, {ItemClosedEyeblossom, "closed_eyeblossom"}, {ItemOpenEyeblossom, "open_eyeblossom"},
 	{ItemBrownMushroom, "brown_mushroom"}, {ItemRedMushroom, "red_mushroom"},
 	{ItemCrimsonFungus, "crimson_fungus"}, {ItemWarpedFungus, "warped_fungus"},
 	{ItemCrimsonRoots, "crimson_roots"}, {ItemWarpedRoots, "warped_roots"},
-	{ItemLargeFern, "fern"}, {32, "dead_bush"}, {81, "cactus"},
+	{33, "fern"}, {32, "dead_bush"}, {81, "cactus"},
 	{ItemBamboo, "bamboo"},
 }
 

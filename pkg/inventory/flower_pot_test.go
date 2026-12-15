@@ -45,6 +45,9 @@ func TestFlowerPotCraftingRecipe(t *testing.T) {
 }
 
 func TestPottedPlantRegistryAndPersistenceRoundTrip(t *testing.T) {
+	if len(pottedPlantDefinitions) != 39 {
+		t.Fatalf("potted plant states=%d, want 39 including poplar sapling and golden dandelion", len(pottedPlantDefinitions))
+	}
 	for _, definition := range pottedPlantDefinitions {
 		state, ok := PottedPlantBlockState(definition.item)
 		if !ok || !IsPottedPlantBlock(state) || BlockItemForState(state) != ItemFlowerPot {
@@ -63,7 +66,7 @@ func TestPottedPlantRegistryAndPersistenceRoundTrip(t *testing.T) {
 			t.Fatalf("potted collision boxes=(%v,%v)", boxes, ok)
 		}
 	}
-	if _, ok := PottedPlantBlockState(ItemTallGrass); ok {
-		t.Fatal("tall grass must not be accepted as a potted fern")
+	if _, ok := PottedPlantBlockState(ItemLargeFern); ok {
+		t.Fatal("large fern is not a pottable item; Java's potted fern uses the fern item")
 	}
 }
