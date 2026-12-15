@@ -35,21 +35,22 @@ var modernOreDropRanges = map[string][2]int{
 var extendedBlockDefinitions = buildExtendedBlockDefinitions()
 
 const (
-	ItemStonecutter       int32 = 14500
-	ItemCartographyTable  int32 = 14501
-	ItemFletchingTable    int32 = 14502
-	ItemSmithingTable     int32 = 14503
-	ItemSmoker            int32 = 14504
-	ItemBlastFurnace      int32 = 14505
-	ItemComposter         int32 = 14506
-	ItemBarrel            int32 = 17200
-	ItemShulkerBox        int32 = 17400
-	FirstDyedShulkerBox   int32 = 17401
-	LastDyedShulkerBox    int32 = FirstDyedShulkerBox + 15
-	FirstCopperBulbItem   int32 = 17420
-	LastCopperBulbItem    int32 = FirstCopperBulbItem + 3
-	ItemChiseledBookshelf int32 = 17440
-	CopperBulbStateBase   int32 = 54500
+	ItemStonecutter            int32 = 14500
+	ItemCartographyTable       int32 = 14501
+	ItemFletchingTable         int32 = 14502
+	ItemSmithingTable          int32 = 14503
+	ItemSmoker                 int32 = 14504
+	ItemBlastFurnace           int32 = 14505
+	ItemComposter              int32 = 14506
+	ItemBarrel                 int32 = 17200
+	ItemShulkerBox             int32 = 17400
+	FirstDyedShulkerBox        int32 = 17401
+	LastDyedShulkerBox         int32 = FirstDyedShulkerBox + 15
+	FirstCopperBulbItem        int32 = 17420
+	LastCopperBulbItem         int32 = FirstCopperBulbItem + 3
+	ItemChiseledBookshelf      int32 = 17440
+	CopperBulbStateBase        int32 = 54500
+	ChiseledBookshelfStateBase int32 = 54600
 
 	FirstCushionBlock         int32 = 16200
 	LastCushionBlock          int32 = FirstCushionBlock + 15
@@ -1932,6 +1933,9 @@ func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
 	if definition, ok := copperBulbStateDefinition(runtimeID); ok {
 		return definition, true
 	}
+	if IsChiseledBookshelfBlock(runtimeID) {
+		runtimeID = ItemChiseledBookshelf
+	}
 	definition, ok := extendedBlockByID[runtimeID]
 	return definition, ok
 }
@@ -1949,9 +1953,9 @@ func IsChestOrBarrelBlock(blockID int32) bool {
 	return itemID == ItemChest || itemID == ItemBarrel
 }
 
-// IsContainerBlock reports blocks backed by the shared 27-slot local container.
+// IsContainerBlock reports blocks backed by the local block-entity storage map.
 func IsContainerBlock(blockID int32) bool {
-	return IsChestOrBarrelBlock(blockID) || IsShulkerBoxBlock(blockID)
+	return IsChestOrBarrelBlock(blockID) || IsShulkerBoxBlock(blockID) || IsChiseledBookshelfBlock(blockID)
 }
 
 func IsShulkerBoxItem(itemID int32) bool {
@@ -1960,6 +1964,30 @@ func IsShulkerBoxItem(itemID int32) bool {
 
 func IsShulkerBoxBlock(blockID int32) bool {
 	return IsShulkerBoxItem(BlockItemForState(blockID))
+}
+
+const ChiseledBookshelfSlotCount = 6
+
+// ChiseledBookshelfBlockState packs the horizontal facing and six occupied-slot
+// flags into an internal state ID. mask bit zero is slot zero.
+func ChiseledBookshelfBlockState(facing int, occupiedMask uint8) int32 {
+	if facing < 0 || facing > 3 || occupiedMask >= 1<<ChiseledBookshelfSlotCount {
+		return 0
+	}
+	return ChiseledBookshelfStateBase + int32(facing*(1<<ChiseledBookshelfSlotCount)) + int32(occupiedMask)
+}
+
+func ChiseledBookshelfStateProperties(state int32) (facing int, occupiedMask uint8, ok bool) {
+	offset := state - ChiseledBookshelfStateBase
+	if offset < 0 || offset >= 4*(1<<ChiseledBookshelfSlotCount) {
+		return 0, 0, false
+	}
+	return int(offset >> ChiseledBookshelfSlotCount), uint8(offset & ((1 << ChiseledBookshelfSlotCount) - 1)), true
+}
+
+func IsChiseledBookshelfBlock(state int32) bool {
+	_, _, ok := ChiseledBookshelfStateProperties(state)
+	return ok || state == ItemChiseledBookshelf
 }
 
 var copperBulbOxidationNames = [...]string{"copper", "exposed_copper", "weathered_copper", "oxidized_copper"}

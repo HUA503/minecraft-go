@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -14,6 +15,16 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 		if exists {
 			return name, map[string]string{"lit": strconv.FormatBool(lit), "powered": strconv.FormatBool(powered)}, true
 		}
+	}
+	if facing, occupiedMask, ok := ChiseledBookshelfStateProperties(state); ok {
+		props := map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}
+		for slot := 0; slot < ChiseledBookshelfSlotCount; slot++ {
+			props[fmt.Sprintf("slot_%d_occupied", slot)] = strconv.FormatBool(occupiedMask&uint8(1<<slot) != 0)
+		}
+		return "minecraft:chiseled_bookshelf", props, true
+	}
+	if state == ItemChiseledBookshelf {
+		return "minecraft:chiseled_bookshelf", nil, true
 	}
 	if name, ok := PottedPlantRegistryName(state); ok {
 		return name, nil, true
@@ -370,6 +381,38 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 			return 0, false
 		}
 		return CopperBulbBlockState(definition.RuntimeID, lit, powered), true
+	}
+	if name == "minecraft:chiseled_bookshelf" {
+		if len(props) == 0 {
+			return ItemChiseledBookshelf, true
+		}
+		facing := 0
+		if text, exists := props["facing"]; exists {
+			parsed, ok := parseHorizontalFacing(text)
+			if !ok {
+				return 0, false
+			}
+			facing = parsed
+		}
+		allowed := []string{"facing"}
+		mask := uint8(0)
+		for slot := 0; slot < ChiseledBookshelfSlotCount; slot++ {
+			key := fmt.Sprintf("slot_%d_occupied", slot)
+			allowed = append(allowed, key)
+			if text, exists := props[key]; exists {
+				occupied, err := strconv.ParseBool(text)
+				if err != nil {
+					return 0, false
+				}
+				if occupied {
+					mask |= uint8(1 << slot)
+				}
+			}
+		}
+		if !onlyBlockStateProperties(props, allowed...) {
+			return 0, false
+		}
+		return ChiseledBookshelfBlockState(facing, mask), true
 	}
 	if state, ok := PottedPlantStateFromRegistryName(name); ok && len(props) == 0 {
 		return state, true

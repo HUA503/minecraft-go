@@ -2,13 +2,17 @@ package inventory
 
 import "reflect"
 
-// ChestBlockEntity stores the 27 slots of one ordinary Java chest.
+// ChestBlockEntity stores container slots. Ordinary chests use all 27 slots;
+// chiseled bookshelves use the first six, one book per slot.
 // Double-chest pairing is handled by the simulation/container layer.
 type ChestBlockEntity struct {
-	Slots [27]ItemStack
+	Slots              [27]ItemStack
+	LastInteractedSlot int
 }
 
-func NewChestBlockEntity() *ChestBlockEntity { return &ChestBlockEntity{} }
+func NewChestBlockEntity() *ChestBlockEntity {
+	return &ChestBlockEntity{LastInteractedSlot: -1}
+}
 
 // InsertOne inserts one valid item into a compatible stack or the first empty slot.
 func (c *ChestBlockEntity) InsertOne(stack ItemStack) bool {

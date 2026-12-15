@@ -76,6 +76,13 @@ func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear boo
 			return comparatorContainerSignal(len(hopper.Slots), hopper.Slots[:])
 		}
 	case inventory.IsContainerBlock(state):
+		if inventory.IsChiseledBookshelfBlock(state) {
+			if shelf := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]; shelf != nil &&
+				shelf.LastInteractedSlot >= 0 && shelf.LastInteractedSlot < inventory.ChiseledBookshelfSlotCount {
+				return shelf.LastInteractedSlot + 1
+			}
+			return 0
+		}
 		var first, second []inventory.ItemStack
 		if chest := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]; chest != nil {
 			first = chest.Slots[:]

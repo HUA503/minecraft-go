@@ -2863,6 +2863,9 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if blockID >= inventory.FirstCopperBulbItem && blockID <= inventory.LastCopperBulbItem {
 		blockID = inventory.CopperBulbBlockState(blockID, false, false)
 	}
+	if blockID == inventory.ItemChiseledBookshelf {
+		blockID = inventory.ChiseledBookshelfBlockState(0, 0)
+	}
 	if itemID, facing, waterlogged, isWallHangingSign := inventory.WallHangingSignStateProperties(blockID); isWallHangingSign {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
 			return false

@@ -204,6 +204,7 @@ type Client struct {
 	lastRemotePos            sim.Vec3
 	targetedPos              world.BlockPos
 	targetedFace             world.BlockPos
+	targetedHitPos           sim.Vec3
 	hasTarget                bool
 	targetedFrame            sim.ItemFrameEntity
 	hasTargetedFrame         bool
@@ -3625,6 +3626,7 @@ func (c *Client) UpdateRaycastTarget() {
 		c.hasTarget = true
 		c.targetedPos = world.BlockPos{X: res.BlockX, Y: res.BlockY, Z: res.BlockZ}
 		c.targetedFace = world.BlockPos{X: res.FaceX, Y: res.FaceY, Z: res.FaceZ}
+		c.targetedHitPos = res.HitPos
 		blockDistance = origin.DistanceTo(res.HitPos)
 	} else {
 		c.hasTarget = false
@@ -4809,6 +4811,10 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	sel := c.player.Inventory.GetSelectedItem()
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		oldState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if inventory.IsChiseledBookshelfBlock(oldState) {
+			c.useChiseledBookshelf()
+			return
+		}
 		if oldState == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(oldState) {
 			_, plantCanBePotted := inventory.PottedPlantBlockState(sel.ItemID)
 			if inventory.IsPottedPlantBlock(oldState) || plantCanBePotted {
@@ -9275,6 +9281,10 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			if c.hasTarget && c.engine != nil {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if inventory.IsChiseledBookshelfBlock(targetID) {
+					c.useChiseledBookshelf()
+					return
+				}
 				if targetID == 58 { // Crafting Table
 					c.showInventoryGUI = true
 					c.isCraftingTableOpen = true
