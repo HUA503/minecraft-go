@@ -23,6 +23,11 @@ It is not a claim of vanilla parity.
 - The existing Stray spawn egg now creates a persisted `minecraft:stray` mob. It shares the implemented skeleton hostile pursuit and daylight-burning behavior, uses the bundled Stray texture with the skeleton model, counts toward hostile/spawn caps and sculk XP, and drops bones/arrows. Headless tests cover spawn-egg use, mob identity round-trip, drops, daylight damage, and combat-safe overlap.
 - This is a basic skeleton-family approximation: bow use, tipped-slowness arrows, cold-biome natural spawning, Stray overlay layers, exact loot rolls/equipment and model comparison remain incomplete. No client window was opened.
 
+## Husk mob increment (2026-12-15)
+
+- The Husk spawn egg now creates a persisted `minecraft:husk` mob. It reuses zombie pursuit and geometry, is counted as hostile and awards sculk XP, drops rotten flesh, uses the bundled Husk texture, and correctly avoids skeleton/zombie daylight burning. Spawn egg, identity/drop, texture and sunlight behavior have headless regressions.
+- Hunger attacks, water conversion immunity, desert-biome natural spawning, exact model/loot and Java comparison remain incomplete. No client window was opened.
+
 ## Bell projectile interaction (2026-12-15)
 
 - Thrown tridents now trigger the existing world-level `bell_ring` event when their collision ray hits a bell. The multiplayer server now echoes the validated event to the triggering player as well as peers. Clients use the event for sound and a short damped bell-body swing while keeping the support bracket fixed; this is a procedural approximation, not the Java model animation. Wall brackets now occupy the edge indicated by the wall-facing/support state. Headless simulation, server-broadcast and client transform tests pass; the client was not opened.

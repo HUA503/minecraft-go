@@ -40,6 +40,7 @@ const (
 	MobTurtle
 	MobSilverfish
 	MobStray
+	MobHusk
 )
 
 func (m MobType) String() string {
@@ -72,6 +73,8 @@ func (m MobType) String() string {
 		return "Silverfish"
 	case MobStray:
 		return "Stray"
+	case MobHusk:
+		return "Husk"
 	default:
 		return "Unknown"
 	}
@@ -290,7 +293,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
 			continue
 		}
-		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobSilverfish) {
+		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobHusk || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobSilverfish) {
 			continue
 		}
 		dx := p.Position.X - m.Position.X
@@ -305,7 +308,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 
 	// 3. AI Behavior Dispatch
 	switch m.Type {
-	case MobZombie:
+	case MobZombie, MobHusk:
 		m.tickZombieAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSkeleton, MobStray:
 		m.tickSkeletonAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
@@ -961,7 +964,7 @@ func (m *MobEntity) DeathDrops() []inventory.ItemStack {
 // rabbit foot uses the Java base 10% drop chance before any Looting bonus.
 func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 	switch m.Type {
-	case MobZombie:
+	case MobZombie, MobHusk:
 		return []inventory.ItemStack{
 			{ItemID: 367, Count: 1}, // Rotten Flesh
 		}

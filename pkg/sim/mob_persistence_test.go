@@ -92,6 +92,24 @@ func TestStrayEntityUsesVanillaIdentityAndDrops(t *testing.T) {
 	}
 }
 
+func TestHuskEntityUsesVanillaIdentityAndDrops(t *testing.T) {
+	mob := NewMobEntity(18, MobHusk, Vec3{X: 4.5, Y: 65, Z: 6.5})
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode husk: %v", err)
+	}
+	if encoded.GetString("id") != "minecraft:husk" {
+		t.Fatalf("husk entity name=%q, want minecraft:husk", encoded.GetString("id"))
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobHusk {
+		t.Fatalf("husk entity round trip=(%+v,%v,%v)", decoded, recognized, err)
+	}
+	if drops := decoded.DeathDrops(); len(drops) != 1 || drops[0].ItemID != 367 {
+		t.Fatalf("husk drops=%+v, want rotten flesh", drops)
+	}
+}
+
 func TestMalformedMobEntityDoesNotPartiallyRestoreChunkMobs(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {

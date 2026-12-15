@@ -268,7 +268,7 @@ func TestTickAndNaturalSpawningDropNilEntityEntriesWithoutPanicking(t *testing.T
 
 func TestHostileMobAIHandlesExactPlayerOverlap(t *testing.T) {
 	position := Vec3{X: 0.5, Y: 64, Z: 0.5}
-	for _, mobType := range []MobType{MobZombie, MobSkeleton, MobStray, MobCreeper, MobEnderman, MobSpider} {
+	for _, mobType := range []MobType{MobZombie, MobHusk, MobSkeleton, MobStray, MobCreeper, MobEnderman, MobSpider} {
 		t.Run(mobType.String(), func(t *testing.T) {
 			engine := NewEngine()
 			engine.WorldTime = 13000 // spiders are hostile at night
@@ -288,6 +288,20 @@ func TestHostileMobAIHandlesExactPlayerOverlap(t *testing.T) {
 				t.Fatalf("overlap corrupted mob state: %+v", mob)
 			}
 		})
+	}
+}
+
+func TestHuskDoesNotBurnInDaylight(t *testing.T) {
+	engine := NewEngine()
+	engine.WorldTime = 6000
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	husk := engine.SpawnMob(MobHusk, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	if husk == nil {
+		t.Fatal("failed to spawn husk")
+	}
+	husk.TickMob(engine)
+	if husk.BurningTicks != 0 || husk.Health != husk.MaxHealth {
+		t.Fatalf("daylight husk state: burning=%d health=%.1f, want no ignition or damage", husk.BurningTicks, husk.Health)
 	}
 }
 
