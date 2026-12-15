@@ -121,6 +121,9 @@ type MobEntity struct {
 	IsBaby            bool
 	AgeTicks          int32 // Negative ticks remaining before an ageable baby becomes an adult
 	AgeLocked         bool  // Golden dandelion prevents AgeTicks from advancing
+	LoveTicks         int32 // Ticks remaining in the breeding-ready state
+	LovePlayerID      int32 // Player who last fed this mob
+	BreedingCooldown  int32 // Ticks until this adult may breed again
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -231,6 +234,15 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 	}
 	if m.HopCooldown > 0 {
 		m.HopCooldown--
+	}
+	if m.LoveTicks > 0 {
+		m.LoveTicks--
+		if m.LoveTicks == 0 {
+			m.LovePlayerID = 0
+		}
+	}
+	if m.BreedingCooldown > 0 {
+		m.BreedingCooldown--
 	}
 	if m.Type != MobZombie && m.Type != MobHusk && m.Type != MobZombieVillager && m.Type != MobSkeleton && m.Type != MobStray {
 		if m.WitherEffectTicks == 0 && mobTouchesWitherRose(engine, m, getBlock) {

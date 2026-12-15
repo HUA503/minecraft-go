@@ -89,6 +89,9 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 		locked = 1
 	}
 	entity.Put("MinecraftGoMobAgeLocked", &nbt.ByteTag{Value: locked})
+	entity.Put("MinecraftGoMobLoveTicks", &nbt.IntTag{Value: mob.LoveTicks})
+	entity.Put("MinecraftGoMobLovePlayerID", &nbt.IntTag{Value: mob.LovePlayerID})
+	entity.Put("MinecraftGoMobBreedingCooldown", &nbt.IntTag{Value: mob.BreedingCooldown})
 	if mob.Type == MobRabbit {
 		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
 	}
@@ -169,6 +172,27 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved mob age lock")
 		}
 		mob.AgeLocked = lockedTag.Value == 1
+	}
+	if rawLove := entity.Get("MinecraftGoMobLoveTicks"); rawLove != nil {
+		loveTag, ok := rawLove.(*nbt.IntTag)
+		if !ok || loveTag == nil || loveTag.Value < 0 || loveTag.Value > 600 {
+			return nil, true, fmt.Errorf("invalid saved mob love timer")
+		}
+		mob.LoveTicks = loveTag.Value
+	}
+	if rawLovePlayer := entity.Get("MinecraftGoMobLovePlayerID"); rawLovePlayer != nil {
+		playerTag, ok := rawLovePlayer.(*nbt.IntTag)
+		if !ok || playerTag == nil || playerTag.Value < 0 || (mob.LoveTicks == 0 && playerTag.Value != 0) {
+			return nil, true, fmt.Errorf("invalid saved mob love player")
+		}
+		mob.LovePlayerID = playerTag.Value
+	}
+	if rawCooldown := entity.Get("MinecraftGoMobBreedingCooldown"); rawCooldown != nil {
+		cooldownTag, ok := rawCooldown.(*nbt.IntTag)
+		if !ok || cooldownTag == nil || cooldownTag.Value < 0 || cooldownTag.Value > 6000 {
+			return nil, true, fmt.Errorf("invalid saved mob breeding cooldown")
+		}
+		mob.BreedingCooldown = cooldownTag.Value
 	}
 	if kind == MobRabbit {
 		variant, ok := entity.Get("MinecraftGoRabbitVariant").(*nbt.ByteTag)

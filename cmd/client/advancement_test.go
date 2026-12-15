@@ -33,14 +33,38 @@ func TestHusbandryAdvancementsUseVanillaRootParents(t *testing.T) {
 	if !ok || root.ParentID != "" || root.Column != 2 || root.Row != 0 {
 		t.Fatalf("husbandry root node=%+v exists=%v", root, ok)
 	}
+	if root.Title != "世界充满朋友和食物" {
+		t.Errorf("husbandry root title=%q", root.Title)
+	}
 	for id, wantParent := range map[string]string{
-		"minecraft:husbandry/plant_seed":    "minecraft:husbandry/root",
-		"minecraft:husbandry/balanced_diet": "minecraft:husbandry/root",
+		"minecraft:husbandry/plant_seed":      "minecraft:husbandry/root",
+		"minecraft:husbandry/breed_an_animal": "minecraft:husbandry/root",
+		"minecraft:husbandry/balanced_diet":   "minecraft:husbandry/root",
 	} {
 		if node, exists := nodes[id]; !exists || node.ParentID != wantParent {
 			t.Errorf("advancement %s parent=%q exists=%v, want %q", id, node.ParentID, exists, wantParent)
 		}
 	}
+}
+
+func TestAnimalBreedingEventUnlocksParrotsAndTheBats(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("breeder", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+	engine.Events <- sim.WorldEvent{Type: "animal_bred", PlayerID: player.ID}
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:husbandry/breed_an_animal"] {
+		t.Fatal("animal_bred event did not unlock breed_an_animal")
+	}
+	for _, node := range client.advancementNodes() {
+		if node.ID == "minecraft:husbandry/breed_an_animal" {
+			if node.ParentID != "minecraft:husbandry/root" || !node.Unlocked {
+				t.Fatalf("breed_an_animal node=%+v", node)
+			}
+			return
+		}
+	}
+	t.Fatal("breed_an_animal is absent from the advancement tree")
 }
 
 func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {

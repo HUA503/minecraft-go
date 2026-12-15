@@ -592,6 +592,8 @@ func validMobState(mob *MobEntity) bool {
 	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
 		mob.AgeTicks <= 0 && mob.AgeTicks >= -24000 && (!mob.AgeLocked || (mob.IsBaby && mobCanAge(mob.Type))) &&
+		mob.LoveTicks >= 0 && mob.LoveTicks <= 600 && mob.BreedingCooldown >= 0 && mob.BreedingCooldown <= 6000 &&
+		mob.LovePlayerID >= 0 && (mob.LoveTicks > 0 || mob.LovePlayerID == 0) &&
 		validPlayerKinematics(mob.Position, mob.Yaw, mob.Pitch) && finiteMovementDelta(mob.Velocity) &&
 		!math.IsNaN(float64(mob.Health)) && !math.IsInf(float64(mob.Health), 0) &&
 		!math.IsNaN(float64(mob.MaxHealth)) && !math.IsInf(float64(mob.MaxHealth), 0) &&
@@ -6025,6 +6027,7 @@ func (e *Engine) Tick() {
 	}
 	e.mu.Lock()
 	engineLocked = true
+	e.tryBreedAnimalsLocked()
 	e.updateBrittleIceContactsLocked()
 	e.tickCampfireContactDamageLocked()
 	e.mu.Unlock()

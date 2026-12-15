@@ -4062,7 +4062,7 @@ func balancedDietFoodIDs() []int32 {
 
 func (c *Client) recordFoodEaten(itemID int32) {
 	if _, consumable := inventory.FoodRegistry[itemID]; consumable {
-		c.UnlockAdvancement("minecraft:husbandry/root", "鹦鹉和蝙蝠")
+		c.UnlockAdvancement("minecraft:husbandry/root", "世界充满朋友和食物")
 	}
 	if !slices.Contains(balancedDietFoodIDs(), itemID) {
 		return
@@ -4168,7 +4168,8 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		"minecraft:adventure/sleep_in_bed":     355, // bed
 		"minecraft:adventure/totem_of_undying": inventory.ItemTotemOfUndying,
 		"minecraft:adventure/throw_trident":    inventory.ItemTrident,
-		"minecraft:husbandry/root":             inventory.ItemWheatSeeds,
+		"minecraft:husbandry/root":             inventory.ItemWheat,
+		"minecraft:husbandry/breed_an_animal":  inventory.ItemWheat,
 		"minecraft:husbandry/plant_seed":       inventory.ItemWheatSeeds,
 		"minecraft:husbandry/balanced_diet":    inventory.ItemApple,
 	}
@@ -4201,8 +4202,9 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},
 		{"minecraft:adventure/totem_of_undying", "死而复生", "minecraft:adventure/root", "adventure", "冒险", 3, 1},
 		{"minecraft:adventure/throw_trident", "抖包袱", "minecraft:adventure/root", "adventure", "冒险", 3, 2},
-		{"minecraft:husbandry/root", "鹦鹉和蝙蝠", "", "husbandry", "农牧", 2, 0},
+		{"minecraft:husbandry/root", "世界充满朋友和食物", "", "husbandry", "农牧", 2, 0},
 		{"minecraft:husbandry/plant_seed", "一粒种子", "minecraft:husbandry/root", "husbandry", "农牧", 1, 1},
+		{"minecraft:husbandry/breed_an_animal", "鹦鹉和蝙蝠", "minecraft:husbandry/root", "husbandry", "农牧", 2, 1},
 		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/root", "husbandry", "农牧", 3, 1},
 	}
 	nodes := make([]render.AdvancementNode, 0, len(definitions))
@@ -4863,6 +4865,23 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		c.isSwinging = true
 		c.swingProgress = 0
 		return
+	}
+	if isRightDown && c.isLocal && c.camera != nil && c.placeCooldown <= 0 {
+		origin := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
+		lx, ly, lz := c.camera.GetLookVector()
+		reach := 5.0
+		if c.hasTarget {
+			reach = origin.DistanceTo(c.targetedHitPos)
+		}
+		_, targeted, fed := c.engine.FeedMobInFront(c.player.ID, origin, sim.Vec3{X: lx, Y: ly, Z: lz}, reach)
+		if targeted {
+			if fed {
+				c.isSwinging = true
+				c.swingProgress = 0
+				c.placeCooldown = 0.3
+			}
+			return
+		}
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		bedState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
@@ -6070,6 +6089,9 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "animal_bred" && event.PlayerID == c.player.ID {
+				c.UnlockAdvancement("minecraft:husbandry/breed_an_animal", "鹦鹉和蝙蝠")
+			}
 			if event.Type == "bell_ring" {
 				c.startBellSwing(event.BlockPos)
 				sound.PlayHardwareFeedback("minecraft:block.bell.use")
