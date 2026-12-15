@@ -87,58 +87,7 @@ var NeighborOffsets = [6][3]int32{
 
 // IsOpaqueCube returns whether a block is a solid, fully opaque 1x1x1 cube that hides neighbor faces.
 func IsOpaqueCube(blockID int32) bool {
-	if inventory.IsWoodShelfBlock(blockID) {
-		return false
-	}
-	if inventory.IsWoodSignBlock(blockID) {
-		return false
-	}
-	if _, ok := inventory.CakeStateProperties(blockID); ok {
-		return false
-	}
-	if _, _, isFluid := inventory.FluidStateProperties(blockID); isFluid {
-		return false
-	}
-	if inventory.IsCrop(blockID) || inventory.IsFarmland(blockID) {
-		return false
-	}
-	if inventory.IsExtendedLeaves(blockID) || inventory.IsExtendedFoliage(blockID) || inventory.IsStainedGlassBlock(blockID) || inventory.IsTintedGlassBlock(blockID) {
-		return false
-	}
-	if boxes, ok := inventory.BlockCollisionBoxes(blockID); ok {
-		for _, box := range boxes {
-			if box.MinX > 0 || box.MinY > 0 || box.MinZ > 0 || box.MaxX < 1 || box.MaxY < 1 || box.MaxZ < 1 {
-				return false
-			}
-		}
-		return len(boxes) > 0
-	}
-	switch blockID {
-	case 0: // Air
-		return false
-	case 8, 9: // Water
-		return false
-	case 10, 11: // Lava
-		return false
-	case 18: // Oak Leaves (cutout alpha)
-		return false
-	case 20: // Glass (transparent)
-		return false
-	case 90: // Nether portal (translucent)
-		return false
-	case 6, 31, 32: // Sapling, tall grass, dead bush
-		return false
-	case 37, 38: // Dandelion, Poppy
-		return false
-	case 50: // Torch
-		return false
-	case 65: // Ladder
-		return false
-	case 83: // Sugar Cane
-		return false
-	default:
-		return true
-	}
+	return inventory.IsOpaqueFullBlock(blockID)
 }
 
 // IsTranslucentBlock identifies blocks that must be sorted and blended after
