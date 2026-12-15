@@ -35,7 +35,7 @@ func FuzzBuildSectionMeshArbitraryBlockState(f *testing.F) {
 			t.Fatal("mesh builder returned nil")
 		}
 		for index, vertex := range mesh.Vertices {
-			for _, coordinate := range [...]float32{vertex.X, vertex.Y, vertex.Z, vertex.U, vertex.V, vertex.NormalX, vertex.NormalY, vertex.NormalZ, vertex.LightingMult} {
+			for _, coordinate := range [...]float32{vertex.X, vertex.Y, vertex.Z, vertex.U, vertex.V, vertex.LightingMult} {
 				if math.IsNaN(float64(coordinate)) || math.IsInf(float64(coordinate), 0) {
 					t.Fatalf("vertex %d contains non-finite coordinate/value: %+v", index, vertex)
 				}

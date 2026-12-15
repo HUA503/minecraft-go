@@ -32,8 +32,8 @@ func TestWoodSignStatesRenderAsBoardsRatherThanCubes(t *testing.T) {
 				if len(mesh.Vertices) != test.verts {
 					t.Fatalf("mesh vertices=%d, want %d", len(mesh.Vertices), test.verts)
 				}
-				if mesh.Vertices[0].NormalX == mesh.Vertices[4].NormalX && mesh.Vertices[0].NormalZ == mesh.Vertices[4].NormalZ {
-					t.Fatal("front and back sign faces have the same normal")
+				if mesh.Vertices[0].FaceIndex == mesh.Vertices[4].FaceIndex {
+					t.Fatal("front and back sign faces have the same face direction")
 				}
 				for index, vertex := range mesh.Vertices {
 					if vertex.X < 0 || vertex.X > 1 || vertex.Y < 0 || vertex.Y > 1 || vertex.Z < 0 || vertex.Z > 1 {

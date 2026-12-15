@@ -10,9 +10,6 @@ import (
 type Vertex struct {
 	X, Y, Z      float32
 	U, V         float32
-	NormalX      float32
-	NormalY      float32
-	NormalZ      float32
 	BlockID      int32
 	FaceIndex    uint8 // 0: +X, 1: -X, 2: +Y, 3: -Y, 4: +Z, 5: -Z, 6: crossed quad
 	LightLevel   uint8
@@ -770,13 +767,12 @@ func addIcicleMesh(mesh *Mesh, x, y, z, state int32) {
 }
 
 func appendPointedDripstoneFace(mesh *Mesh, x, y, z, state int32, face int, points [4][3]float32) {
-	normal := FaceNormals[face]
 	uv := [4][2]float32{{0, 1}, {0, 0}, {1, 0}, {1, 1}}
 	base := uint32(len(mesh.Vertices))
 	for i, point := range points {
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
-			U: uv[i][0], V: uv[i][1], NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
+			U: uv[i][0], V: uv[i][1],
 			BlockID: inventory.BlockTextureForState(state), FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 		})
 	}
@@ -790,7 +786,7 @@ func addVineMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	}
 	fx, fy, fz := float32(x), float32(y), float32(z)
 	const inset = float32(1.0 / 1024)
-	addPlane := func(points [4][3]float32, normal [3]float32, face int) {
+	addPlane := func(points [4][3]float32, face int) {
 		base := uint32(len(mesh.Vertices))
 		for i, point := range points {
 			u, v := float32(0), float32(0)
@@ -804,7 +800,6 @@ func addVineMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 			}
 			mesh.Vertices = append(mesh.Vertices, Vertex{
 				X: point[0], Y: point[1], Z: point[2], U: u, V: v,
-				NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
 				BlockID: inventory.BlockTextureForState(blockID), FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 			})
 		}
@@ -815,23 +810,23 @@ func addVineMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	}
 	if faces&inventory.VineFaceNorth != 0 {
 		zPlane := fz + inset
-		addPlane([4][3]float32{{fx, fy, zPlane}, {fx, fy + 1, zPlane}, {fx + 1, fy + 1, zPlane}, {fx + 1, fy, zPlane}}, [3]float32{0, 0, 1}, 4)
+		addPlane([4][3]float32{{fx, fy, zPlane}, {fx, fy + 1, zPlane}, {fx + 1, fy + 1, zPlane}, {fx + 1, fy, zPlane}}, 4)
 	}
 	if faces&inventory.VineFaceSouth != 0 {
 		zPlane := fz + 1 - inset
-		addPlane([4][3]float32{{fx + 1, fy, zPlane}, {fx + 1, fy + 1, zPlane}, {fx, fy + 1, zPlane}, {fx, fy, zPlane}}, [3]float32{0, 0, -1}, 5)
+		addPlane([4][3]float32{{fx + 1, fy, zPlane}, {fx + 1, fy + 1, zPlane}, {fx, fy + 1, zPlane}, {fx, fy, zPlane}}, 5)
 	}
 	if faces&inventory.VineFaceWest != 0 {
 		xPlane := fx + inset
-		addPlane([4][3]float32{{xPlane, fy, fz + 1}, {xPlane, fy + 1, fz + 1}, {xPlane, fy + 1, fz}, {xPlane, fy, fz}}, [3]float32{1, 0, 0}, 1)
+		addPlane([4][3]float32{{xPlane, fy, fz + 1}, {xPlane, fy + 1, fz + 1}, {xPlane, fy + 1, fz}, {xPlane, fy, fz}}, 1)
 	}
 	if faces&inventory.VineFaceEast != 0 {
 		xPlane := fx + 1 - inset
-		addPlane([4][3]float32{{xPlane, fy, fz}, {xPlane, fy + 1, fz}, {xPlane, fy + 1, fz + 1}, {xPlane, fy, fz + 1}}, [3]float32{-1, 0, 0}, 0)
+		addPlane([4][3]float32{{xPlane, fy, fz}, {xPlane, fy + 1, fz}, {xPlane, fy + 1, fz + 1}, {xPlane, fy, fz + 1}}, 0)
 	}
 	if faces&inventory.VineFaceUp != 0 {
 		yPlane := fy + 1 - inset
-		addPlane([4][3]float32{{fx, yPlane, fz}, {fx, yPlane, fz + 1}, {fx + 1, yPlane, fz + 1}, {fx + 1, yPlane, fz}}, [3]float32{0, -1, 0}, 2)
+		addPlane([4][3]float32{{fx, yPlane, fz}, {fx, yPlane, fz + 1}, {fx + 1, yPlane, fz + 1}, {fx + 1, yPlane, fz}}, 2)
 	}
 }
 
@@ -854,10 +849,10 @@ func addSporeBlossomMesh(mesh *Mesh, x, y, z int32) {
 func addHorizontalSporePetal(mesh *Mesh, x0, y, z0, x1, z1 float32) {
 	base := uint32(len(mesh.Vertices))
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: x0, Y: y, Z: z0, U: 0, V: 0, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
-		Vertex{X: x0, Y: y, Z: z1, U: 0, V: 1, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
-		Vertex{X: x1, Y: y, Z: z1, U: 1, V: 1, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
-		Vertex{X: x1, Y: y, Z: z0, U: 1, V: 0, NormalY: -1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x0, Y: y, Z: z0, U: 0, V: 0, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x0, Y: y, Z: z1, U: 0, V: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x1, Y: y, Z: z1, U: 1, V: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x1, Y: y, Z: z0, U: 1, V: 0, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
 	)
 	mesh.Indices = append(mesh.Indices,
 		base, base+1, base+2, base, base+2, base+3,
@@ -870,10 +865,10 @@ func addGroundPetalPlantMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	base := uint32(len(mesh.Vertices))
 	petalY := fy + 0.075
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.05, U: 0, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.95, U: 0, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.95, U: 1, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.05, U: 1, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.05, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.95, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.95, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.05, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
 	)
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 	stemID := inventory.GroundPetalStemTextureID(blockID)
@@ -889,10 +884,10 @@ func addLeafLitterMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	base := uint32(len(mesh.Vertices))
 	height := fy + 0.0625
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: fx, Y: height, Z: fz, U: 0, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx, Y: height, Z: fz + 1, U: 0, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 1, Y: height, Z: fz + 1, U: 1, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 1, Y: height, Z: fz, U: 1, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx, Y: height, Z: fz, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx, Y: height, Z: fz + 1, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 1, Y: height, Z: fz + 1, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 1, Y: height, Z: fz, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
 	)
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }
@@ -938,10 +933,10 @@ func addCoralFanMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	base := uint32(len(mesh.Vertices))
 	height := fy + 0.1
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.03, U: 0, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.97, U: 0, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.97, U: 1, V: 1, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.03, U: 1, V: 0, NormalY: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.03, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.97, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.97, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.03, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
 	)
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }
@@ -1114,12 +1109,11 @@ func addWoodShelfPanel(mesh *Mesh, x, y, z, texture int32, facing int, uv [4]flo
 		}
 	}
 	face := [...]int{5, 0, 4, 1}[facing]
-	normal := FaceNormals[face]
 	base := uint32(len(mesh.Vertices))
 	for _, corner := range corners {
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: float32(x) + corner.x, Y: float32(y) + corner.y, Z: float32(z) + corner.z,
-			U: corner.u, V: corner.v, NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
+			U: corner.u, V: corner.v,
 			BlockID: texture, FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 		})
 	}
@@ -1340,7 +1334,6 @@ func calcAO(s1, s2, c bool) float32 {
 
 func addFaceQuad(mesh *Mesh, x, y, z int32, face int, blockID int32, getBlock func(x, y, z int32) int32, isOpaque func(int32) bool) {
 	fx, fy, fz := float32(x), float32(y), float32(z)
-	norm := FaceNormals[face]
 	baseIdx := uint32(len(mesh.Vertices))
 
 	isSolid := func(bx, by, bz int32) bool {
@@ -1455,9 +1448,6 @@ func addFaceQuad(mesh *Mesh, x, y, z int32, face int, blockID int32, getBlock fu
 			Z:            corners[i][2],
 			U:            uvs[i][0],
 			V:            uvs[i][1],
-			NormalX:      norm[0],
-			NormalY:      norm[1],
-			NormalZ:      norm[2],
 			BlockID:      inventory.BlockTextureForState(blockID),
 			FaceIndex:    uint8(face),
 			LightingMult: FaceLighting[face] * ao[i],
@@ -1873,11 +1863,10 @@ func signFaceIndex(normal [3]float32) int {
 func addSignQuad(mesh *Mesh, blockID int32, face int, vertices [4][3]float32) {
 	base := uint32(len(mesh.Vertices))
 	uv := [4][2]float32{{0, 1}, {0, 0}, {1, 0}, {1, 1}}
-	normal := FaceNormals[face]
 	for index, vertex := range vertices {
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: vertex[0], Y: vertex[1], Z: vertex[2], U: uv[index][0], V: uv[index][1],
-			NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2], BlockID: blockID,
+			BlockID:   blockID,
 			FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 		})
 	}

@@ -34,7 +34,7 @@ func TestSporeBlossomUsesOfficialTexturesAndHangingMesh(t *testing.T) {
 		if vertex.BlockID != wantTexture {
 			t.Errorf("vertex %d texture ID = %d, want %d", index, vertex.BlockID, wantTexture)
 		}
-		if index < 8 && (vertex.NormalY != -1 || vertex.FaceIndex != 3) {
+		if index < 8 && vertex.FaceIndex != 3 {
 			t.Errorf("petal vertex %d is not on a horizontal, downward-visible face: %+v", index, vertex)
 		}
 		if index < 8 && vertex.Y > 0.28 {
@@ -71,7 +71,7 @@ func TestGroundPetalPlantsUseOfficialTexturesAndThinTopMeshes(t *testing.T) {
 			continue
 		}
 		for i := 0; i < 4; i++ {
-			if mesh.Vertices[i].BlockID != itemID || mesh.Vertices[i].FaceIndex != 2 || mesh.Vertices[i].NormalY != 1 || mesh.Vertices[i].Y != 0.075 {
+			if mesh.Vertices[i].BlockID != itemID || mesh.Vertices[i].FaceIndex != 2 || mesh.Vertices[i].Y != 0.075 {
 				t.Errorf("ground petal top vertex %d for %d has wrong texture/orientation/height: %+v", i, itemID, mesh.Vertices[i])
 			}
 		}
