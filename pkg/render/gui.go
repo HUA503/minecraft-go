@@ -1191,14 +1191,15 @@ func drawTitleImageRegion(fb *Framebuffer, x, y, scale int, image *RawImage, wid
 // AdvancementNode describes one unlocked or locked node in the local
 // advancement graph. Column and Row are stable logical positions, not pixels.
 type AdvancementNode struct {
-	ID       string
-	Title    string
-	ParentID string
-	TabID    string
-	TabTitle string
-	Column   int
-	Row      int
-	Unlocked bool
+	ID         string
+	Title      string
+	IconItemID int32
+	ParentID   string
+	TabID      string
+	TabTitle   string
+	Column     int
+	Row        int
+	Unlocked   bool
 }
 
 // DrawAdvancementScreen renders advancement nodes and their parent links.
@@ -1302,9 +1303,14 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 		if node.Unlocked {
 			mark = "✓"
 		}
-		fb.DrawText5x7(cardX+5, cardY+(cardH-7)/2, mark, text, 1)
-		labelX := cardX + 18
-		labelWidth := max(0, cardW-22)
+		labelX := cardX + 23
+		labelWidth := max(0, cardW-39)
+		if node.IconItemID > 0 && cardH >= 20 {
+			fb.DrawItemIcon(cardX+4, cardY+(cardH-16)/2, node.IconItemID)
+		} else {
+			fb.DrawText5x7(cardX+5, cardY+(cardH-7)/2, mark, text, 1)
+		}
+		fb.DrawText5x7(cardX+cardW-12, cardY+(cardH-7)/2, mark, text, 1)
 		if labelWidth > 0 {
 			drawCreativeSearchText(fb, labelX, cardY+(cardH-7)/2, node.Title, text, 1, labelWidth)
 		}

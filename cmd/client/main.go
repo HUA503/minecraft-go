@@ -4063,6 +4063,33 @@ func (c *Client) runSimulationTick(tick func()) bool {
 }
 
 func (c *Client) advancementNodes() []render.AdvancementNode {
+	iconItemIDs := map[string]int32{
+		"minecraft:story/root":                 inventory.ItemGrass,
+		"minecraft:story/mine_wood":            inventory.ItemOakLog,
+		"minecraft:story/mine_stone":           inventory.ItemStonePickaxe,
+		"minecraft:story/upgrade_tools":        inventory.ItemCraftingTable,
+		"minecraft:story/mine_diamond":         inventory.ItemDiamond,
+		"minecraft:story/form_obsidian":        259, // flint and steel
+		"minecraft:story/lava_bucket":          inventory.ItemLavaBucket,
+		"minecraft:story/deflect_arrow":        inventory.ItemShield,
+		"minecraft:story/smelt_iron":           inventory.ItemIronIngot,
+		"minecraft:story/iron_tools":           inventory.ItemIronPickaxe,
+		"minecraft:story/obtain_armor":         inventory.ItemIronChestplate,
+		"minecraft:story/shiny_gear":           inventory.ItemDiamondChestplate,
+		"minecraft:story/enter_the_nether":     inventory.ItemObsidian,
+		"minecraft:story/enter_the_end":        inventory.ItemEnderPearl,
+		"minecraft:nether/root":                inventory.ItemObsidian,
+		"minecraft:end/root":                   inventory.ItemEnderPearl,
+		"minecraft:end/kill_dragon":            122, // dragon egg
+		"minecraft:adventure/root":             inventory.ItemStoneSword,
+		"minecraft:adventure/kill_a_mob":       inventory.ItemIronSword,
+		"minecraft:adventure/sleep_in_bed":     355, // bed
+		"minecraft:adventure/totem_of_undying": inventory.ItemTotemOfUndying,
+		"minecraft:adventure/throw_trident":    inventory.ItemTrident,
+		"minecraft:husbandry/root":             inventory.ItemWheatSeeds,
+		"minecraft:husbandry/plant_seed":       inventory.ItemWheatSeeds,
+		"minecraft:husbandry/balanced_diet":    inventory.ItemApple,
+	}
 	definitions := []struct {
 		ID, Title, Parent, TabID, TabTitle string
 		Column, Row                        int
@@ -4102,7 +4129,8 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		seen[advancement.ID] = struct{}{}
 		nodes = append(nodes, render.AdvancementNode{
 			ID: advancement.ID, Title: advancement.Title, ParentID: advancement.Parent,
-			TabID: advancement.TabID, TabTitle: advancement.TabTitle,
+			IconItemID: iconItemIDs[advancement.ID],
+			TabID:      advancement.TabID, TabTitle: advancement.TabTitle,
 			Column: advancement.Column, Row: advancement.Row, Unlocked: c.advancements[advancement.ID],
 		})
 	}

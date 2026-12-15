@@ -556,7 +556,7 @@ func TestCreativeTabIconsUseJava263ReferenceItems(t *testing.T) {
 func TestAdvancementScreenDrawsTreeNodesAndLinks(t *testing.T) {
 	fb := NewFramebuffer(640, 480)
 	nodes := []AdvancementNode{
-		{ID: "root", Title: "进入世界", TabID: "minecraft", TabTitle: "Minecraft", Column: 1, Row: 0, Unlocked: true},
+		{ID: "root", Title: "进入世界", IconItemID: inventory.ItemOakLog, TabID: "minecraft", TabTitle: "Minecraft", Column: 1, Row: 0, Unlocked: true},
 		{ID: "child", Title: "获取木头", ParentID: "root", TabID: "minecraft", TabTitle: "Minecraft", Column: 1, Row: 1},
 		{ID: "branch", Title: "种下种子", ParentID: "root", TabID: "minecraft", TabTitle: "Minecraft", Column: 2, Row: 1, Unlocked: true},
 		{ID: "nether", Title: "进入下界", TabID: "nether", TabTitle: "下界", Column: 1, Row: 0},
@@ -574,6 +574,19 @@ func TestAdvancementScreenDrawsTreeNodesAndLinks(t *testing.T) {
 	}
 	if colors[0xFF51451F] == 0 || colors[0xFF252525] == 0 {
 		t.Fatal("advancement tree node cards were not filled")
+	}
+	withoutIcon := append([]AdvancementNode(nil), nodes...)
+	withoutIcon[0].IconItemID = 0
+	plain := NewFramebuffer(640, 480)
+	plain.DrawAdvancementScreen(withoutIcon, 0)
+	differentPixels := 0
+	for i, pixel := range fb.Color {
+		if pixel != plain.Color[i] {
+			differentPixels++
+		}
+	}
+	if differentPixels < 8 {
+		t.Fatalf("advancement node icon did not render; changed %d pixels", differentPixels)
 	}
 
 	// The smallest supported framebuffer should clip the graph cleanly.
