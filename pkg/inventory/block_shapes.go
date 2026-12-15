@@ -198,6 +198,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if boxes, ok := BellModelBoxes(blockID); ok {
+		return boxes, true
+	}
 	if IsScaffolding(blockID) {
 		return ScaffoldingCollisionBoxes(), true
 	}
@@ -673,6 +676,9 @@ func BlockItemForState(blockID int32) int32 {
 	}
 	if _, _, _, ok := BarrelWaterloggedStateProperties(blockID); ok {
 		return ItemBarrel
+	}
+	if _, _, _, ok := BellStateProperties(blockID); ok {
+		return ItemBell
 	}
 	if itemID, _, _, _, _, ok := CampfireStateProperties(blockID); ok {
 		return itemID

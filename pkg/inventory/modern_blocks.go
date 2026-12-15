@@ -43,6 +43,7 @@ const (
 	ItemBlastFurnace           int32 = 14505
 	ItemComposter              int32 = 14506
 	ItemBarrel                 int32 = 17200
+	ItemBell                   int32 = 17600
 	ItemShulkerBox             int32 = 17400
 	FirstDyedShulkerBox        int32 = 17401
 	LastDyedShulkerBox         int32 = FirstDyedShulkerBox + 15
@@ -169,6 +170,7 @@ func CushionItemID(colorIndex int) (int32, bool) {
 func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions := []ExtendedBlockDefinition{
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
+		{RuntimeID: ItemBell, Name: "minecraft:bell", TextureTop: "bell_top", TextureBottom: "bell_bottom", TextureSide: "bell_side", TextureItem: "bell", Category: CreativeFunctional, Hardness: 5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemBell},
 		{RuntimeID: ItemChiseledBookshelf, Name: "minecraft:chiseled_bookshelf", TextureTop: "chiseled_bookshelf_top", TextureBottom: "chiseled_bookshelf_side", TextureSide: "chiseled_bookshelf_side", TextureItem: "chiseled_bookshelf_empty", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemChiseledBookshelf},
 		{RuntimeID: ItemFlowerPot, Name: "minecraft:flower_pot", TextureTop: "flower_pot", TextureBottom: "flower_pot", TextureSide: "flower_pot", TextureItem: "flower_pot", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemFlowerPot},
 		{RuntimeID: ItemShulkerBox, Name: "minecraft:shulker_box", TextureTop: "shulker_box", TextureBottom: "shulker_box", TextureSide: "shulker_box", TextureItem: "shulker_box", Category: CreativeFunctional, Hardness: 2, HarvestTool: ToolPickaxe, DropRuntimeID: ItemShulkerBox},
@@ -193,6 +195,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		{RuntimeID: 10100, Name: "minecraft:red_shrub", TextureTop: "red_shrub", TextureBottom: "red_shrub", TextureSide: "red_shrub", Category: CreativeNatural, Hardness: 0.1, DropRuntimeID: 10100},
 	}
 	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
+	extendedBlockDisplayNames["minecraft:bell"] = "铃铛"
 	extendedBlockDisplayNames["minecraft:chiseled_bookshelf"] = "雕纹书架"
 	extendedBlockDisplayNames["minecraft:flower_pot"] = "花盆"
 	extendedBlockDisplayNames["minecraft:shulker_box"] = "潜影盒"
@@ -1960,6 +1963,9 @@ func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
 	}
 	if _, _, _, ok := BarrelWaterloggedStateProperties(runtimeID); ok {
 		runtimeID = ItemBarrel
+	}
+	if _, _, _, ok := BellStateProperties(runtimeID); ok {
+		runtimeID = ItemBell
 	}
 	definition, ok := extendedBlockByID[runtimeID]
 	return definition, ok

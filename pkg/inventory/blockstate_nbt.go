@@ -71,6 +71,15 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 			"waterlogged": strconv.FormatBool(waterlogged),
 		}, true
 	}
+	if facing, attachment, powered, ok := BellStateProperties(state); ok {
+		facingNames := [...]string{"north", "east", "south", "west"}
+		attachmentNames := [...]string{"floor", "ceiling", "single_wall", "double_wall"}
+		return "minecraft:bell", map[string]string{
+			"facing":     facingNames[facing],
+			"attachment": attachmentNames[attachment],
+			"powered":    strconv.FormatBool(powered),
+		}, true
+	}
 	if name, props, ok := CampfireStateNBT(state); ok {
 		return name, props, true
 	}
@@ -557,6 +566,19 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 			waterlogged = parsed
 		}
 		return BarrelBlockState(facing, open, waterlogged), onlyBlockStateProperties(props, "facing", "open", "waterlogged")
+	}
+	if name == "minecraft:bell" {
+		facing, facingOK := parseHorizontalFacing(props["facing"])
+		attachmentNames := map[string]BellAttachment{
+			"floor": BellAttachmentFloor, "ceiling": BellAttachmentCeiling,
+			"single_wall": BellAttachmentSingleWall, "double_wall": BellAttachmentDoubleWall,
+		}
+		attachment, attachmentOK := attachmentNames[props["attachment"]]
+		powered, poweredOK := parseRequiredBool(props, "powered")
+		if !facingOK || !attachmentOK || !poweredOK || !onlyBlockStateProperties(props, "facing", "attachment", "powered") {
+			return 0, false
+		}
+		return BellBlockState(BellFacing(facing), attachment, powered), true
 	}
 	if name == "minecraft:campfire" || name == "minecraft:soul_campfire" {
 		facing, facingOK := parseHorizontalFacing(props["facing"])

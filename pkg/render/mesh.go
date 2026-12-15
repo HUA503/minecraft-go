@@ -315,6 +315,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, inventory.ScaffoldingModelBoxes(), getBlock, isOpaque)
 					continue
 				}
+				if boxes, isBell := inventory.BellModelBoxes(blockID); isBell {
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
+					continue
+				}
 				if _, _, _, isStair := inventory.StairStateProperties(blockID); isStair {
 					addStairBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue

@@ -4510,6 +4510,12 @@ func (c *Client) PlaceBlockInFront() bool {
 		facing, _, _ := inventory.BarrelStateProperties(placedBlockID)
 		placedBlockID = inventory.BarrelBlockState(facing, false, inventory.IsWaterBlock(hitBlockID))
 	}
+	if selected.ItemID == inventory.ItemBell {
+		placedBlockID = inventory.BellPlacementState(res.FaceX, res.FaceY, res.FaceZ, c.camera.Yaw)
+		if placedBlockID == 0 {
+			return false
+		}
+	}
 	if inventory.IsWoodShelfItem(selected.ItemID) {
 		placedBlockID = inventory.WoodShelfPlacementState(selected.ItemID, c.camera.Yaw)
 	}
