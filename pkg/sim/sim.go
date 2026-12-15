@@ -5822,7 +5822,7 @@ func (e *Engine) Tick() {
 
 	// Tick Ender Dragon Boss when in End dimension
 	if e.CurrentDimension == 2 && e.EnderDragon != nil {
-		e.tickEnderDragon()
+		e.tickEnderDragonLocked()
 	}
 
 	var activeMobs []*MobEntity
@@ -6933,7 +6933,8 @@ func (e *Engine) GetEndCrystals() []EndCrystal {
 	return res
 }
 
-func (e *Engine) tickEnderDragon() {
+// tickEnderDragonLocked advances the dragon while Engine.mu is held by Tick.
+func (e *Engine) tickEnderDragonLocked() {
 	dragon := e.EnderDragon
 	if dragon == nil {
 		return
