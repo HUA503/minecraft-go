@@ -7800,7 +7800,7 @@ func main() {
 	if *serverAddr != "" {
 		isSP = false
 	}
-	writeCrashLog("CLIENT MODE: " + clientModeDescription(isSP, *cliMode, *benchmark))
+	writeCrashLog("CLIENT MODE: " + clientModeDescription(isSP, *cliMode, *benchmark) + "\n" + clientLaunchPaths())
 
 	client := NewClient(*serverAddr, *username, isSP, *width, *height)
 	if configDir, err := os.UserConfigDir(); err == nil {
@@ -7907,6 +7907,24 @@ func clientModeDescription(singleplayer, cliMode, benchmark bool) string {
 		interfaceMode = "cli"
 	}
 	return interfaceMode + " " + mode
+}
+
+// clientLaunchPaths records the resolved executable and working directory so
+// crash reports can distinguish the installed launcher binary from a stale
+// build or a binary started from another checkout.
+func clientLaunchPaths() string {
+	var details strings.Builder
+	if executable, err := os.Executable(); err == nil {
+		fmt.Fprintf(&details, "CLIENT EXECUTABLE: %s\n", executable)
+	} else {
+		fmt.Fprintf(&details, "CLIENT EXECUTABLE: unavailable (%v)\n", err)
+	}
+	if workingDirectory, err := os.Getwd(); err == nil {
+		fmt.Fprintf(&details, "CLIENT WORKING DIRECTORY: %s", workingDirectory)
+	} else {
+		fmt.Fprintf(&details, "CLIENT WORKING DIRECTORY: unavailable (%v)", err)
+	}
+	return details.String()
 }
 
 // configureRuntimeCrashOutput mirrors otherwise-unhandled runtime panics and
