@@ -131,13 +131,13 @@ func BellModelBoxes(state int32) ([]BlockBox, bool) {
 		bracket := BlockBox{MinX: 5.0 / 16, MinY: 12.0 / 16, MinZ: 5.0 / 16, MaxX: 11.0 / 16, MaxY: 1, MaxZ: 11.0 / 16}
 		switch facing {
 		case BellFacingNorth:
-			bracket.MinZ, bracket.MaxZ = 12.0/16, 1
-		case BellFacingEast:
-			bracket.MinX, bracket.MaxX = 0, 4.0/16
-		case BellFacingSouth:
 			bracket.MinZ, bracket.MaxZ = 0, 4.0/16
-		case BellFacingWest:
+		case BellFacingEast:
 			bracket.MinX, bracket.MaxX = 12.0/16, 1
+		case BellFacingSouth:
+			bracket.MinZ, bracket.MaxZ = 12.0/16, 1
+		case BellFacingWest:
+			bracket.MinX, bracket.MaxX = 0, 4.0/16
 		}
 		boxes = append(boxes, bracket)
 	}

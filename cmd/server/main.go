@@ -430,13 +430,7 @@ func (s *Server) broadcastLoop() {
 
 		switch ev.Type {
 		case "bell_ring":
-			pkt := &protocol.BellRingPacket{X: ev.BlockPos.X, Y: ev.BlockPos.Y, Z: ev.BlockPos.Z}
-			for _, sess := range sessions {
-				_, playerID, _, _ := sess.snapshot()
-				if playerID != ev.PlayerID {
-					_ = sess.Send(pkt)
-				}
-			}
+			s.broadcastBellRing(ev, sessions)
 		case "block_update":
 			pkt := &protocol.BlockUpdatePacket{
 				X:       ev.BlockPos.X,
@@ -463,6 +457,15 @@ func (s *Server) broadcastLoop() {
 				}
 			}
 		}
+	}
+}
+
+func (s *Server) broadcastBellRing(event sim.WorldEvent, sessions []*ClientSession) {
+	pkt := &protocol.BellRingPacket{X: event.BlockPos.X, Y: event.BlockPos.Y, Z: event.BlockPos.Z}
+	for _, sess := range sessions {
+		// The triggering player also needs the authoritative ring event so its
+		// client can play the sound and animate the bell.
+		_ = sess.Send(pkt)
 	}
 }
 

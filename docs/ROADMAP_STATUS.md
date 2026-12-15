@@ -5,8 +5,8 @@ It is not a claim of vanilla parity.
 
 ## Bell projectile interaction (2026-12-15)
 
-- Thrown tridents now trigger the existing world-level `bell_ring` event when their collision ray hits a bell. This uses the bell's real partial collision shape and reaches the same sound event path as player use and redstone activation. A headless simulation regression verifies the impact position and world-event ownership. The client was not opened.
-- Remaining bell gaps include arrows and other projectile types, swing animation, vanilla sound assets, raid/villager signaling, exact model/UV comparison, and wall double-attachment rules.
+- Thrown tridents now trigger the existing world-level `bell_ring` event when their collision ray hits a bell. The multiplayer server now echoes the validated event to the triggering player as well as peers. Clients use the event for sound and a short damped bell-body swing while keeping the support bracket fixed; this is a procedural approximation, not the Java model animation. Wall brackets now occupy the edge indicated by the wall-facing/support state. Headless simulation, server-broadcast and client transform tests pass; the client was not opened.
+- Remaining bell gaps include arrows and other projectile types, vanilla sound assets, raid/villager signaling, exact model/UV and swing comparison, and wall double-attachment rules.
 
 ## Written and enchanted books (2026-12-15)
 

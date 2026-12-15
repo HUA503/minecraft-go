@@ -93,3 +93,21 @@ func TestBellModelBoxesStayInsideBlock(t *testing.T) {
 		}
 	}
 }
+
+func TestWallBellBracketsFaceTheirSupport(t *testing.T) {
+	tests := []struct {
+		facing BellFacing
+		check  func(BlockBox) bool
+	}{
+		{BellFacingNorth, func(box BlockBox) bool { return box.MinZ == 0 && box.MaxZ == 4.0/16 }},
+		{BellFacingEast, func(box BlockBox) bool { return box.MinX == 12.0/16 && box.MaxX == 1 }},
+		{BellFacingSouth, func(box BlockBox) bool { return box.MinZ == 12.0/16 && box.MaxZ == 1 }},
+		{BellFacingWest, func(box BlockBox) bool { return box.MinX == 0 && box.MaxX == 4.0/16 }},
+	}
+	for _, test := range tests {
+		boxes, ok := BellModelBoxes(BellBlockState(test.facing, BellAttachmentSingleWall, false))
+		if !ok || len(boxes) != 2 || !test.check(boxes[1]) {
+			t.Errorf("facing %d bracket=%+v valid=%v does not sit on the support-facing edge", test.facing, boxes, ok)
+		}
+	}
+}

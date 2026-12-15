@@ -191,6 +191,8 @@ type Client struct {
 	meshJobsWake             chan struct{}
 	meshWorkerStopped        bool // protected by meshJobsMu
 	meshWorkerOnce           sync.Once
+	bellSwingMu              sync.Mutex
+	bellSwingStarted         map[world.BlockPos]time.Time
 	autosaveWG               sync.WaitGroup
 	autosaveRunning          atomic.Bool
 	streamJobsMu             sync.Mutex
@@ -1547,6 +1549,7 @@ func NewClient(serverAddr, username string, isSingleplayer bool, width, height i
 		craftingMgr:        inventory.NewCraftingManager(),
 		isLocal:            isSingleplayer,
 		meshCache:          make(map[[3]int32]*render.Mesh),
+		bellSwingStarted:   make(map[world.BlockPos]time.Time),
 		meshRevisions:      make(map[[3]int32]uint64),
 		meshJobsPending:    make(map[[3]int32]sectionMeshJob),
 		meshJobsRunning:    make(map[[3]int32]sectionMeshJob),
@@ -3117,6 +3120,7 @@ func (c *Client) networkReceiveLoop() {
 			}
 			if c.engine != nil && world.ValidBlockCoordinates(bell.X, bell.Y, bell.Z) {
 				if _, _, _, ok := inventory.BellStateProperties(c.engine.GetBlockIfLoaded(bell.X, bell.Y, bell.Z)); ok {
+					c.startBellSwing(world.BlockPos{X: bell.X, Y: bell.Y, Z: bell.Z})
 					sound.PlayHardwareFeedback("minecraft:block.bell.use")
 				}
 			}
@@ -5495,6 +5499,8 @@ func (c *Client) RenderFrame() {
 
 	// 2. Render cached 3D chunk meshes in opaque and sorted translucent passes.
 	cameraTransform := render.NewCameraTransform(c.camera, c.framebuf.Width, c.framebuf.Height)
+	frameTime := time.Now()
+	bellSwings := c.bellSwingSnapshot(frameTime)
 	c.meshMu.RLock()
 	camX, camY, camZ := c.camera.X, c.camera.Y, c.camera.Z
 
@@ -5539,32 +5545,40 @@ func (c *Client) RenderFrame() {
 			wx0, wy0, wz0 := mesh.WorldPosition(v0)
 			wx1, wy1, wz1 := mesh.WorldPosition(v1)
 			wx2, wy2, wz2 := mesh.WorldPosition(v2)
+			animated0, animated1, animated2 := false, false, false
+			if len(bellSwings) > 0 {
+				wx0, wy0, wz0, animated0 = animateBellBodyPoint(wx0, wy0, wz0, v0.BlockID, bellSwings, frameTime)
+				wx1, wy1, wz1, animated1 = animateBellBodyPoint(wx1, wy1, wz1, v1.BlockID, bellSwings, frameTime)
+				wx2, wy2, wz2, animated2 = animateBellBodyPoint(wx2, wy2, wz2, v2.BlockID, bellSwings, frameTime)
+			}
 
 			// World-space exact normal culling for planar voxel face
-			switch v0.FaceIndex {
-			case 0: // +X face (visible only if camX > v0.X)
-				if camX <= wx0 {
-					continue
-				}
-			case 1: // -X face (visible only if camX < v0.X)
-				if camX >= wx0 {
-					continue
-				}
-			case 2: // +Y face (top, visible only if camY > v0.Y)
-				if camY <= wy0 {
-					continue
-				}
-			case 3: // -Y face (bottom, visible only if camY < v0.Y)
-				if camY >= wy0 {
-					continue
-				}
-			case 4: // +Z face (visible only if camZ > v0.Z)
-				if camZ <= wz0 {
-					continue
-				}
-			case 5: // -Z face (visible only if camZ < v0.Z)
-				if camZ >= wz0 {
-					continue
+			if !animated0 && !animated1 && !animated2 {
+				switch v0.FaceIndex {
+				case 0: // +X face (visible only if camX > v0.X)
+					if camX <= wx0 {
+						continue
+					}
+				case 1: // -X face (visible only if camX < v0.X)
+					if camX >= wx0 {
+						continue
+					}
+				case 2: // +Y face (top, visible only if camY > v0.Y)
+					if camY <= wy0 {
+						continue
+					}
+				case 3: // -Y face (bottom, visible only if camY < v0.Y)
+					if camY >= wy0 {
+						continue
+					}
+				case 4: // +Z face (visible only if camZ > v0.Z)
+					if camZ <= wz0 {
+						continue
+					}
+				case 5: // -Z face (visible only if camZ < v0.Z)
+					if camZ >= wz0 {
+						continue
+					}
 				}
 			}
 
@@ -5993,6 +6007,7 @@ func (c *Client) processLocalWorldEvents() {
 		select {
 		case event := <-c.engine.Events:
 			if event.Type == "bell_ring" {
+				c.startBellSwing(event.BlockPos)
 				sound.PlayHardwareFeedback("minecraft:block.bell.use")
 			}
 			if event.Type == "player_totem_used" && event.PlayerID == c.player.ID {
