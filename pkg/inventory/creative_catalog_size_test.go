@@ -187,6 +187,30 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	}
 }
 
+func TestCreativeFamilyVariantCoverageAudit(t *testing.T) {
+	byName := make(map[string]CreativeItem)
+	for _, item := range CreativeCatalog(CreativeAll) {
+		byName[creativeItemRegistryName(item.ID)] = item
+	}
+	missingBannerVariants := 0
+	for _, category := range []CreativeCategory{CreativeDecoration, CreativeFunctional, CreativeRedstone} {
+		for _, selector := range vanillaCreativeTabOrder[category] {
+			for _, name := range creativeFamilyVariantRegistryNames(selector) {
+				if _, ok := byName[name]; !ok {
+					if selector != "minecraft:banner" || !strings.HasSuffix(name, "_banner") {
+						t.Errorf("creative family %s references unavailable item %s", selector, name)
+						continue
+					}
+					missingBannerVariants++
+				}
+			}
+		}
+	}
+	if missingBannerVariants != 32 {
+		t.Fatalf("missing colored banner appearances across Decoration and Functional tabs = %d, want 32 until banner items/blocks are implemented", missingBannerVariants)
+	}
+}
+
 func isCreativeFamilySelector(name string) bool {
 	switch name {
 	case "minecraft:wool", "minecraft:wool_stairs", "minecraft:carpet", "minecraft:dyed_terracotta",

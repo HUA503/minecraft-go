@@ -8,6 +8,10 @@ It is not a claim of vanilla parity.
 - Opaque and translucent terrain now receive a smooth sky-brightness multiplier synchronized with the sky's sunset/night/sunrise intervals. Daylight keeps the existing face and ambient-occlusion shading; nighttime uses a visible ambient floor. Boundary tests cover all transitions and wrapped negative world times.
 - This is a global terrain brightness pass, not Java's per-block sky/block light engine. Caves do not yet receive spatially propagated skylight, emissive blocks do not cast light, and light updates do not spread between blocks.
 
+## Creative family expansion audit (2026-12-15)
+
+- The dynamic family audit now resolves every color-expanded family except banners and records 32 missing tab appearances: 16 colored banner items are absent from each of Decoration and Functional. These entries cannot be added as catalog-only items because the existing catalog invariant requires Decoration entries to be placeable; a complete increment needs the banner item, orientation states, support behavior, model/texture, drops, and save/load mapping together.
+
 ## Bell projectile interaction (2026-12-15)
 
 - Thrown tridents now trigger the existing world-level `bell_ring` event when their collision ray hits a bell. The multiplayer server now echoes the validated event to the triggering player as well as peers. Clients use the event for sound and a short damped bell-body swing while keeping the support bracket fixed; this is a procedural approximation, not the Java model animation. Wall brackets now occupy the edge indicated by the wall-facing/support state. Headless simulation, server-broadcast and client transform tests pass; the client was not opened.
