@@ -21,6 +21,10 @@ It is not a claim of vanilla parity.
 
 - Added the vanilla `minecraft:husbandry/root` node (“The Parrots and the Bats”) and corrected `plant_seed` and `balanced_diet` to be sibling children of that root. A successfully consumed registered food or drink unlocks the root; cake and non-consumable items do not. Balanced Diet still tracks its exact separate 40-food criterion set. Headless client tests cover the graph and trigger boundary. The remaining Java Husbandry advancements, toast art/timing, descriptions, rewards and runtime visual comparison remain incomplete; GUI was not opened.
 
+## Trident advancement trigger (2026-12-15)
+
+- Added the vanilla Adventure advancement `minecraft:adventure/throw_trident` (“抖包袱”). A successful trident hit emits a thrower-scoped simulation event; the local client grants the advancement only when the owner is the local player. Simulation/client tests cover the hit, event ownership, graph parent and other-player rejection. Other projectile advancements and complete Adventure criteria remain open; GUI was not opened.
+
 ## Comparator and circuit updates (2026-12-15)
 
 - The creative catalog contains 1,429 unique entries. Comparators support a two-tick delay, directional comparison and subtraction, paired chests across chunk edges, barrels, hoppers, furnaces, composters and cakes. Wire strengths decay from the source value. Local save files retain analog output. A palette without the project runtime ID needs a simulation update to recompute it.

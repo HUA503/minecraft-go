@@ -121,6 +121,10 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 				e.silverfishCallForHelpLocked(hitMob)
 				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
 				hitMob.Velocity = hitMob.Velocity.Add(look.Scale(0.3)).Add(Vec3{Y: 0.1})
+				select {
+				case e.Events <- WorldEvent{Type: "trident_hit_entity", PlayerID: projectile.OwnerID}:
+				default:
+				}
 				if hitMob.Health <= 0 {
 					hitMob.Health = 0
 					hitMob.IsAlive = false

@@ -4086,6 +4086,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:adventure/kill_a_mob", "怪物猎人", "minecraft:adventure/root", "adventure", "冒险", 2, 1},
 		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},
 		{"minecraft:adventure/totem_of_undying", "死而复生", "minecraft:adventure/root", "adventure", "冒险", 3, 1},
+		{"minecraft:adventure/throw_trident", "抖包袱", "minecraft:adventure/root", "adventure", "冒险", 3, 2},
 		{"minecraft:husbandry/root", "鹦鹉和蝙蝠", "", "husbandry", "农牧", 2, 0},
 		{"minecraft:husbandry/plant_seed", "一粒种子", "minecraft:husbandry/root", "husbandry", "农牧", 1, 1},
 		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/root", "husbandry", "农牧", 3, 1},
@@ -5883,6 +5884,9 @@ func (c *Client) processLocalWorldEvents() {
 			}
 			if event.Type == "shield_blocked_arrow" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:story/deflect_arrow", "今天不行，谢谢")
+			}
+			if event.Type == "trident_hit_entity" && event.PlayerID == c.player.ID {
+				c.UnlockAdvancement("minecraft:adventure/throw_trident", "抖包袱")
 			}
 			if event.Type == "player_teleport" && event.PlayerID == c.player.ID {
 				c.camera.X = event.Position.X

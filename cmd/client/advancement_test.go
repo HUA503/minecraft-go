@@ -264,6 +264,43 @@ func TestTotemUseUnlocksPostmortalForLocalPlayerOnly(t *testing.T) {
 	})
 }
 
+func TestThrownTridentUnlocksAdvancementOnlyForThrower(t *testing.T) {
+	newHit := func() (*sim.Engine, *sim.PlayerEntity) {
+		engine := sim.NewEngine()
+		player := engine.AddPlayer("trident-advancement", [16]byte{44}, sim.Vec3{X: .5, Y: 64, Z: .5})
+		engine.SpawnMob(sim.MobZombie, sim.Vec3{Y: 64, Z: 3})
+		engine.SpawnTridentProjectile(player.ID, inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, sim.Vec3{Y: 65}, sim.Vec3{Z: 3}, true)
+		engine.Tick()
+		return engine, player
+	}
+
+	engine, player := newHit()
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:adventure/throw_trident"] {
+		t.Fatal("hitting a mob with a trident did not unlock throw_trident")
+	}
+	found := false
+	for _, node := range client.advancementNodes() {
+		if node.ID == "minecraft:adventure/throw_trident" {
+			found = true
+			if node.ParentID != "minecraft:adventure/root" || !node.Unlocked {
+				t.Errorf("throw_trident node=%+v", node)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("throw_trident is absent from the advancement tree")
+	}
+
+	engine, player = newHit()
+	other := &Client{isLocal: true, engine: engine, player: &sim.PlayerEntity{ID: player.ID + 1}, advancements: make(map[string]bool)}
+	other.processLocalWorldEvents()
+	if other.advancements["minecraft:adventure/throw_trident"] {
+		t.Fatal("a different player's trident hit unlocked throw_trident")
+	}
+}
+
 func TestMonsterHunterAdvancementTriggersForAnySupportedMob(t *testing.T) {
 	for _, mobType := range []sim.MobType{
 		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobCow, sim.MobPig,

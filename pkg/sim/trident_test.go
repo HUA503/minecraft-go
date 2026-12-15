@@ -31,6 +31,24 @@ func TestThrownTridentDamagesMobAndDropsWornStack(t *testing.T) {
 	}
 }
 
+func TestThrownTridentHitEmitsThrowerScopedEvent(t *testing.T) {
+	engine := NewEngine()
+	engine.SetWorldTime(18000)
+	engine.SpawnMob(MobZombie, Vec3{Y: 64, Z: 3})
+	engine.SpawnTridentProjectile(27, inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, Vec3{Y: 65}, Vec3{Z: 3}, true)
+	engine.Tick()
+	for len(engine.Events) > 0 {
+		event := <-engine.Events
+		if event.Type == "trident_hit_entity" {
+			if event.PlayerID != 27 {
+				t.Fatalf("trident hit event owner=%d, want 27", event.PlayerID)
+			}
+			return
+		}
+	}
+	t.Fatal("trident hit did not emit an advancement event")
+}
+
 func TestThrownTridentStopsAtBlockAndCanBePickedUpWithDamage(t *testing.T) {
 	engine := NewEngine()
 	engine.SetWorldTime(18000)
