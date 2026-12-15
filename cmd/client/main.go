@@ -3107,6 +3107,19 @@ func (c *Client) networkReceiveLoop() {
 					log.Printf("[Client] Ignoring sign text update at %v: %v", pos, err)
 				}
 			}
+		case 0x2B: // BellRingPacket
+			var bell protocol.BellRingPacket
+			if err := bell.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid bell event: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			if c.engine != nil && world.ValidBlockCoordinates(bell.X, bell.Y, bell.Z) {
+				if _, _, _, ok := inventory.BellStateProperties(c.engine.GetBlockIfLoaded(bell.X, bell.Y, bell.Z)); ok {
+					sound.PlayHardwareFeedback("minecraft:block.bell.use")
+				}
+			}
 		case 0x1A: // PlayerPositionPacket
 			var pos protocol.PlayerPositionPacket
 			if err := pos.Decode(raw.Reader()); err != nil {
@@ -4774,6 +4787,15 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			c.placeCooldown = .3
 			return
 		}
+		if _, _, _, isBell := inventory.BellStateProperties(state); isBell && c.engine.RingBell(c.player.ID, c.targetedPos) {
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BellRingPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z})
+			}
+			c.placeCooldown = .3
+			c.isSwinging = true
+			c.swingProgress = 0
+			return
+		}
 	}
 	if c.updateShieldUse(isRightDown) {
 		return
@@ -5970,6 +5992,9 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "bell_ring" {
+				sound.PlayHardwareFeedback("minecraft:block.bell.use")
+			}
 			if event.Type == "player_totem_used" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:adventure/totem_of_undying", "死而复生")
 			}

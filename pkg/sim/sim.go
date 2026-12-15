@@ -172,7 +172,7 @@ type ItemDrop struct {
 
 // WorldEvent represents a simulation event to broadcast to connected clients.
 type WorldEvent struct {
-	Type     string // "block_update", "player_move", "player_join", "player_leave", "player_death", "player_respawn", "item_pickup", "dimension_change", "shield_blocked_arrow", "player_totem_used"
+	Type     string // "block_update", "bell_ring", "player_move", "player_join", "player_leave", "player_death", "player_respawn", "item_pickup", "dimension_change", "shield_blocked_arrow", "player_totem_used"
 	PlayerID int32
 	BlockPos world.BlockPos
 	BlockID  int32
@@ -1706,12 +1706,18 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 		e.refreshRedstoneLampsAroundLocked(pos)
 		e.refreshCopperBulbsAroundLocked(pos)
 		e.refreshWoodShelvesAroundLocked(pos)
+		e.refreshRedstoneBellsAroundLocked(pos)
 	}
 	if oldState != state && inventory.IsWoodShelfBlock(state) && !inventory.IsWoodShelfBlock(oldState) {
 		e.refreshWoodShelfLocked(pos)
 	}
 	if oldState != state && inventory.IsCopperBulbState(state) && !inventory.IsCopperBulbState(oldState) {
 		e.refreshCopperBulbLocked(pos)
+	}
+	if oldState != state {
+		if _, _, _, isBell := inventory.BellStateProperties(state); isBell {
+			e.refreshRedstoneBellLocked(pos)
+		}
 	}
 	if oldState != state {
 		if inventory.IsWoodSignBlock(oldState) && !inventory.IsWoodSignBlock(state) {
@@ -1849,6 +1855,12 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 	}
 	if actualState == effectiveState {
 		return true
+	}
+	if requestedFacing, requestedAttachment, _, requestedBell := inventory.BellStateProperties(effectiveState); requestedBell {
+		if actualFacing, actualAttachment, _, actualBell := inventory.BellStateProperties(actualState); actualBell &&
+			actualFacing == requestedFacing && actualAttachment == requestedAttachment {
+			return true
+		}
 	}
 	if inventory.IsRedstoneWire(actualState) && inventory.IsRedstoneWire(effectiveState) {
 		return true

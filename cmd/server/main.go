@@ -429,6 +429,14 @@ func (s *Server) broadcastLoop() {
 		s.mu.Unlock()
 
 		switch ev.Type {
+		case "bell_ring":
+			pkt := &protocol.BellRingPacket{X: ev.BlockPos.X, Y: ev.BlockPos.Y, Z: ev.BlockPos.Z}
+			for _, sess := range sessions {
+				_, playerID, _, _ := sess.snapshot()
+				if playerID != ev.PlayerID {
+					_ = sess.Send(pkt)
+				}
+			}
 		case "block_update":
 			pkt := &protocol.BlockUpdatePacket{
 				X:       ev.BlockPos.X,
@@ -780,6 +788,13 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 						(powered || bu.Y <= 0 || !sim.IsSolidBlock(sess.server.simEngine.GetBlock(bu.X, bu.Y-1, bu.Z))) {
 						return nil
 					}
+					if _, _, _, isBell := inventory.BellStateProperties(bu.BlockID); isBell {
+						dx, dy, dz, validSupport := inventory.BellSupportOffset(bu.BlockID)
+						sx, sy, sz := bu.X+dx, bu.Y+dy, bu.Z+dz
+						if !validSupport || !world.ValidBlockCoordinates(sx, sy, sz) || !sim.IsSolidBlock(sess.server.simEngine.GetBlock(sx, sy, sz)) {
+							return nil
+						}
+					}
 					if _, _, powered, isButton := inventory.ButtonStateProperties(bu.BlockID); isButton {
 						sx, sy, sz, _ := inventory.ButtonSupportOffset(bu.BlockID)
 						if powered || !world.ValidBlockCoordinates(bu.X+sx, bu.Y+sy, bu.Z+sz) ||
@@ -796,6 +811,17 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 				sess.server.mu.Lock()
 				sess.server.modifiedBlocks[pos] = appliedState
 				sess.server.mu.Unlock()
+			}
+
+		case 0x2B: // BellRingPacket
+			var bell protocol.BellRingPacket
+			if err := bell.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid bell ring request: %w", err)
+			}
+			pos := world.BlockPos{X: bell.X, Y: bell.Y, Z: bell.Z}
+			if world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) && sess.canInteractWithBlock(pos) {
+				_, playerID, _, _ := sess.snapshot()
+				sess.server.simEngine.RingBell(playerID, pos)
 			}
 
 		case 0x2A: // SignTextUpdate

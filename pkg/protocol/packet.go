@@ -364,6 +364,24 @@ type SignTextUpdatePacket struct {
 	Lines [4]string
 }
 
+// BellRingPacket is a project-local request/event that plays a bell sound at
+// one block position. The server validates player reach and block identity.
+type BellRingPacket struct {
+	X int32
+	Y int32
+	Z int32
+}
+
+func (p *BellRingPacket) PacketID() int32 { return 0x2B }
+func (p *BellRingPacket) Encode(w io.Writer) error {
+	return WritePosition(w, p.X, p.Y, p.Z)
+}
+func (p *BellRingPacket) Decode(r io.Reader) error {
+	var err error
+	p.X, p.Y, p.Z, err = ReadPosition(r)
+	return err
+}
+
 func (p *SignTextUpdatePacket) PacketID() int32 { return 0x2A }
 func (p *SignTextUpdatePacket) Encode(w io.Writer) error {
 	if err := validateSignPacketLines(p.Lines); err != nil {

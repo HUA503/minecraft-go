@@ -30,3 +30,32 @@ func TestLocalClientPlacesBellAgainstClickedWall(t *testing.T) {
 		t.Fatalf("remaining bell stack=%d, want 0", got)
 	}
 }
+
+func TestRightClickRingsTargetedBell(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	pos := world.BlockPos{X: 1, Y: 64, Z: 1}
+	engine.SetBlock(pos.X, pos.Y-1, pos.Z, inventory.ItemStone)
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.BellBlockState(inventory.BellFacingNorth, inventory.BellAttachmentFloor, false))
+	for len(engine.Events) > 0 {
+		<-engine.Events
+	}
+	player := engine.AddPlayer("bell-click-test", [16]byte{}, sim.Vec3{X: 1.5, Y: 64, Z: 1.5})
+	for len(engine.Events) > 0 {
+		<-engine.Events
+	}
+	client := &Client{isLocal: true, engine: engine, player: player, hasTarget: true, targetedPos: pos}
+	client.UpdateRightClick(true, 1.0/60)
+	if client.placeCooldown <= 0 || !client.isSwinging {
+		t.Fatalf("right click did not consume bell interaction: cooldown=%v swinging=%v", client.placeCooldown, client.isSwinging)
+	}
+	select {
+	case event := <-engine.Events:
+		if event.Type != "bell_ring" || event.PlayerID != player.ID || event.BlockPos != pos {
+			t.Fatalf("right click emitted event %+v", event)
+		}
+	default:
+		t.Fatal("right click did not queue a bell ring")
+	}
+}

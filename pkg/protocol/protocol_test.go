@@ -275,3 +275,25 @@ func TestSignTextUpdateRoundTripAndBounds(t *testing.T) {
 		t.Fatal("expected overlong sign line to be rejected")
 	}
 }
+
+func TestBellRingPacketRoundTrip(t *testing.T) {
+	original := &BellRingPacket{X: -301, Y: 64, Z: 987}
+	var encoded bytes.Buffer
+	if err := SendPacket(&encoded, original); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := ReadRawPacket(&encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != original.PacketID() {
+		t.Fatalf("packet ID = %#x, want %#x", raw.ID, original.PacketID())
+	}
+	var decoded BellRingPacket
+	if err := decoded.Decode(bytes.NewReader(raw.Data)); err != nil {
+		t.Fatal(err)
+	}
+	if decoded != *original {
+		t.Fatalf("bell packet mismatch: %+v != %+v", decoded, *original)
+	}
+}

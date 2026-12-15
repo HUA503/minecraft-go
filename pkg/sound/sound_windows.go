@@ -38,6 +38,10 @@ func playHardwareFeedbackEvent(name string) {
 		procBeep.Call(220, 90)
 	case "minecraft:block.hit":
 		procBeep.Call(700, 15)
+	case "minecraft:block.bell.use":
+		procBeep.Call(880, 90)
+		procBeep.Call(1175, 120)
+		procBeep.Call(880, 110)
 	case "minecraft:player.eat":
 		procBeep.Call(580, 20)
 		procBeep.Call(420, 25)
