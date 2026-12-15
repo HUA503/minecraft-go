@@ -16,7 +16,7 @@ var pottedPlantDefinitions = []pottedPlantDefinition{
 	{FirstAdditionalSapling + 2, "jungle_sapling"}, {FirstAdditionalSapling + 3, "acacia_sapling"},
 	{FirstAdditionalSapling + 4, "dark_oak_sapling"}, {FirstAdditionalSapling + 5, "mangrove_propagule"},
 	{FirstAdditionalSapling + 6, "cherry_sapling"}, {FirstAdditionalSapling + 7, "pale_oak_sapling"},
-	{FirstAdditionalSapling + 8, "azalea"}, {FirstAdditionalSapling + 9, "flowering_azalea"},
+	{FirstAdditionalSapling + 8, "azalea_bush"}, {FirstAdditionalSapling + 9, "flowering_azalea_bush"},
 	{FirstSmallFlower, "blue_orchid"}, {FirstSmallFlower + 1, "allium"},
 	{FirstSmallFlower + 2, "azure_bluet"}, {FirstSmallFlower + 3, "red_tulip"},
 	{FirstSmallFlower + 4, "orange_tulip"}, {FirstSmallFlower + 5, "white_tulip"},
