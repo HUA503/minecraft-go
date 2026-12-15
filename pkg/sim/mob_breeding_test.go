@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestFeedMobInFrontConsumesSpeciesFoodAndStartsLove(t *testing.T) {
@@ -92,6 +93,34 @@ func TestBreedReadyPairCreatesBabyAndCooldown(t *testing.T) {
 		}
 	default:
 		t.Fatal("breeding did not emit animal_bred event")
+	}
+}
+
+func TestTurtleBreedingLaysEggsOnSand(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	engine.SetBlock(8, 64, 8, 12) // sand
+	first := engine.SpawnMob(MobTurtle, Vec3{X: 8.25, Y: 65, Z: 8.5})
+	second := engine.SpawnMob(MobTurtle, Vec3{X: 8.75, Y: 65, Z: 8.5})
+	if first == nil || second == nil {
+		t.Fatal("failed to spawn parent turtles")
+	}
+	first.LoveTicks, first.LovePlayerID = 300, 1
+	second.LoveTicks, second.LovePlayerID = 300, 1
+	engine.mobMu.Lock()
+	engine.mu.Lock()
+	engine.tryBreedAnimalsLocked()
+	engine.mu.Unlock()
+	engine.mobMu.Unlock()
+
+	eggs, hatch, ok := inventory.TurtleEggStateProperties(engine.GetBlock(8, 65, 8))
+	if !ok || eggs < 1 || eggs > 4 || hatch != 0 {
+		t.Fatalf("turtle egg state=(%d,%d,%v), want 1-4 fresh eggs", eggs, hatch, ok)
+	}
+	if got := len(engine.GetMobs()); got != 2 {
+		t.Fatalf("turtle breeding created %d mobs, want parents only; offspring hatch from eggs", got)
 	}
 }
 

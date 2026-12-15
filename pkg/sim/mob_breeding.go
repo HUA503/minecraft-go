@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 const (
@@ -147,12 +148,33 @@ func (e *Engine) tryBreedAnimalsLocked() {
 				Y: math.Max(first.Position.Y, second.Position.Y),
 				Z: (first.Position.Z + second.Position.Z) / 2,
 			}
-			baby := e.spawnMobLocked(first.Type, babyPosition)
-			if baby == nil {
-				continue
+			if first.Type == MobTurtle {
+				eggPos, ok := e.findTurtleEggSiteLocked(babyPosition)
+				if !ok {
+					continue
+				}
+				eggCount := int(e.nextRandomTickValueLocked()%4) + 1
+				oldEggs, _, existingEgg := inventory.TurtleEggStateProperties(e.getBlockLocked(eggPos.X, eggPos.Y, eggPos.Z))
+				if existingEgg {
+					eggCount += oldEggs
+				}
+				if eggCount > 4 {
+					eggCount = 4
+				}
+				e.setBlockLocked(eggPos.X, eggPos.Y, eggPos.Z, inventory.TurtleEggBlockState(eggCount, 0))
+				if !inventory.IsTurtleEggBlock(e.getBlockLocked(eggPos.X, eggPos.Y, eggPos.Z)) {
+					continue
+				}
+				e.markChunkDirtyLocked(first.Dimension, eggPos)
+				babyPosition = Vec3{X: float64(eggPos.X) + 0.5, Y: float64(eggPos.Y), Z: float64(eggPos.Z) + 0.5}
+			} else {
+				baby := e.spawnMobLocked(first.Type, babyPosition)
+				if baby == nil {
+					continue
+				}
+				baby.IsBaby = true
+				baby.AgeTicks = -24000
 			}
-			baby.IsBaby = true
-			baby.AgeTicks = -24000
 			owner := first.LovePlayerID
 			if owner == 0 {
 				owner = second.LovePlayerID
@@ -172,6 +194,38 @@ func (e *Engine) tryBreedAnimalsLocked() {
 			break
 		}
 	}
+}
+
+func (e *Engine) findTurtleEggSiteLocked(center Vec3) (world.BlockPos, bool) {
+	baseX, baseY, baseZ := int32(math.Floor(center.X)), int32(math.Floor(center.Y)), int32(math.Floor(center.Z))
+	bestDistance := int(^uint(0) >> 1)
+	var best world.BlockPos
+	found := false
+	for y := baseY - 2; y <= baseY+1; y++ {
+		for z := baseZ - 8; z <= baseZ+8; z++ {
+			for x := baseX - 8; x <= baseX+8; x++ {
+				ground := e.getBlockLocked(x, y, z)
+				name, ok := inventory.ItemRegistryName(inventory.BlockItemForState(ground))
+				if !ok || (name != "minecraft:sand" && name != "minecraft:red_sand" && name != "minecraft:suspicious_sand") {
+					continue
+				}
+				eggPos := world.BlockPos{X: x, Y: y + 1, Z: z}
+				eggs, _, existingEgg := inventory.TurtleEggStateProperties(e.getBlockLocked(eggPos.X, eggPos.Y, eggPos.Z))
+				if !existingEgg && e.getBlockLocked(eggPos.X, eggPos.Y, eggPos.Z) != inventory.ItemAir {
+					continue
+				}
+				if existingEgg && eggs >= 4 {
+					continue
+				}
+				dx, dz := x-baseX, z-baseZ
+				distance := int(dx*dx + dz*dz)
+				if distance < bestDistance {
+					best, bestDistance, found = eggPos, distance, true
+				}
+			}
+		}
+	}
+	return best, found
 }
 
 func readyToBreed(mob *MobEntity, dimension int) bool {
