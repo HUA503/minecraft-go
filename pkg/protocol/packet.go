@@ -53,6 +53,7 @@ type RawPacket struct {
 }
 
 const maxPacketSize = 2 * 1024 * 1024
+const maxLoginProperties = 1024
 
 func (r *RawPacket) Reader() io.Reader {
 	return bytes.NewReader(r.Data)
@@ -250,6 +251,9 @@ func (p *LoginSuccessPacket) Decode(r io.Reader) error {
 	propCount, _, err := ReadVarInt(r)
 	if err != nil {
 		return err
+	}
+	if propCount < 0 || propCount > maxLoginProperties {
+		return fmt.Errorf("invalid login property count %d (maximum %d)", propCount, maxLoginProperties)
 	}
 	if propCount > 0 {
 		// skip properties for minimal flow

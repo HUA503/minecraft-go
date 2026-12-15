@@ -3,6 +3,7 @@ package protocol
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -32,6 +33,25 @@ func TestVarIntRoundTrip(t *testing.T) {
 		if readN != n {
 			t.Fatalf("bytes read mismatch: got %d, expected %d", readN, n)
 		}
+	}
+}
+
+func TestLoginSuccessRejectsInvalidPropertyCounts(t *testing.T) {
+	for _, propertyCount := range []int32{-1, maxLoginProperties + 1} {
+		t.Run(strings.ReplaceAll(fmt.Sprint(propertyCount), "-", "negative_"), func(t *testing.T) {
+			var payload bytes.Buffer
+			payload.Write(make([]byte, 16))
+			if err := WriteString(&payload, "player"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := WriteVarInt(&payload, propertyCount); err != nil {
+				t.Fatal(err)
+			}
+			var packet LoginSuccessPacket
+			if err := packet.Decode(&payload); err == nil {
+				t.Fatalf("LoginSuccessPacket.Decode accepted property count %d", propertyCount)
+			}
+		})
 	}
 }
 
