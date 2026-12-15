@@ -379,8 +379,11 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addComposterMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
-				if blockID == inventory.ItemFlowerPot {
+				if blockID == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(blockID) {
 					addFlowerPotMesh(mesh, originX+x, originY+y, originZ+z, getBlock, isOpaque)
+					if plant, ok := inventory.PottedPlantItem(blockID); ok {
+						addPottedPlantMesh(mesh, originX+x, originY+y, originZ+z, plant)
+					}
 					continue
 				}
 				if itemID, facing, lit, _, _, isCampfire := inventory.CampfireStateProperties(blockID); isCampfire {
@@ -588,6 +591,18 @@ func addFlowerPotMesh(mesh *Mesh, x, y, z int32, getBlock func(int32, int32, int
 				vertex.V = (face.uv[1] + vertex.V*(face.uv[3]-face.uv[1])) / 16
 			}
 		}
+	}
+}
+
+func addPottedPlantMesh(mesh *Mesh, x, y, z, plant int32) {
+	start := len(mesh.Vertices)
+	addCrossedQuads(mesh, x, y, z, plant)
+	for i := start; i < len(mesh.Vertices); i++ {
+		vertex := &mesh.Vertices[i]
+		localX, localY, localZ := vertex.X-float32(x), vertex.Y-float32(y), vertex.Z-float32(z)
+		vertex.X = float32(x) + .25 + localX*.5
+		vertex.Z = float32(z) + .25 + localZ*.5
+		vertex.Y = float32(y) + 6.0/16 + localY*9.0/16
 	}
 }
 

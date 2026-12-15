@@ -2001,6 +2001,12 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 // BreakBlockWithTool processes player mining using held tool, enforcing authentic harvest requirements and tool wear.
 func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID int32) (int32, bool) {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if origBlock == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(origBlock) {
+		if e.breakFlowerPot(playerID, pos, origBlock) {
+			return inventory.ItemFlowerPot, true
+		}
+		return inventory.ItemAir, false
+	}
 	composterLevel, isMatureComposter := inventory.ComposterStateProperties(origBlock)
 	isMatureComposter = isMatureComposter && composterLevel == 8
 	if inventory.IsCocoaPod(origBlock) {
@@ -2400,6 +2406,12 @@ func (e *Engine) removeKelpAbove(playerID int32, pos world.BlockPos, collect boo
 // BreakBlock processes player mining, updates block to Air, and adds dropped item to inventory.
 func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if origBlock == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(origBlock) {
+		if e.breakFlowerPot(playerID, pos, origBlock) {
+			return inventory.ItemFlowerPot
+		}
+		return inventory.ItemAir
+	}
 	composterLevel, isMatureComposter := inventory.ComposterStateProperties(origBlock)
 	isMatureComposter = isMatureComposter && composterLevel == 8
 	if inventory.IsCocoaPod(origBlock) {

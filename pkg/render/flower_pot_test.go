@@ -38,3 +38,27 @@ func TestFlowerPotUsesBundledTextureAndOpenShellMesh(t *testing.T) {
 		t.Fatalf("flower pot textures pot=%v dirt=%v interior-dirt-top=%v", foundPotTexture, foundDirtTexture, foundInteriorDirtTop)
 	}
 }
+
+func TestPottedFlowerMeshIncludesPlantAndPot(t *testing.T) {
+	potted, ok := inventory.PottedPlantBlockState(inventory.ItemDandelion)
+	if !ok {
+		t.Fatal("dandelion cannot be potted")
+	}
+	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		if x == 1 && y == 2 && z == 3 {
+			return potted
+		}
+		return inventory.ItemAir
+	}, 0, 0, 0)
+	potTexture, plantTexture := false, false
+	for _, vertex := range mesh.Vertices {
+		potTexture = potTexture || vertex.BlockID == inventory.ItemFlowerPot
+		plantTexture = plantTexture || vertex.BlockID == inventory.ItemDandelion
+		if vertex.BlockID == inventory.ItemDandelion && (vertex.Y < 2+6.0/16 || vertex.Y > 2+15.0/16 || vertex.X < 1.25 || vertex.X > 1.75 || vertex.Z < 3.25 || vertex.Z > 3.75) {
+			t.Fatalf("potted plant vertex outside scaled plant model: %+v", vertex)
+		}
+	}
+	if !potTexture || !plantTexture {
+		t.Fatalf("potted mesh textures pot=%v plant=%v", potTexture, plantTexture)
+	}
+}

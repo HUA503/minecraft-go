@@ -11,10 +11,11 @@ It is not a claim of vanilla parity.
 - Player item component NBT is cloned under a shared node budget before background autosave or level save; malformed/deep data aborts the level write. Shutdown now bounds the wait for active chunk-stream jobs and leaves the world and region handles available for retry if they do not finish in time.
 - Follow-up tests cover the bounded shutdown path and ensure storage stays usable until the worker becomes idle. The race detector was attempted with an available cross C compiler, but its Windows runtime does not link in this toolchain. This does not substitute for a runtime race audit on a supported host.
 
-## Flower pot core (2026-12-15)
+## Flower pot contents (2026-12-15)
 
-- Added the Functional creative flower pot with its official item/block texture, Java block-state identity, three-brick U-shaped recipe, 5/16–11/16 footprint and 6/16 height. Java permits placement over air; the collision shell remains stepable. Support removal does not remove a pot. The model now draws the four shell walls, mapped pot UV regions and the 4×4 dirt interior from the bundled vanilla texture atlas.
-- Potted contents are still missing: plant insertion/removal, the separate `potted_*` block states and models, contents in block drops, and runtime visual comparison. The item catalog now has 1,429 entries; the Java 26.3 direct-tab audit has 77 unmapped references (61 direct names and 16 dynamic family selectors). Focused inventory, simulation and render tests pass; the game window was not opened.
+- Added separate project block states and Java `potted_*` registry names for the flower, sapling, mushroom, fungus, root and other plant items already represented in this catalog. States round-trip through chunk block-state NBT and share the vanilla pot collision shell. Right-clicking an empty pot with a supported plant consumes one item in survival and plants it; right-clicking a filled pot returns the plant. Breaking a filled pot returns both the pot and its plant. Creative use does not consume the held plant. Potted block states remain absent from creative inventory.
+- The renderer draws the existing open pot mesh and adds scaled crossed quads for the plant. This is a usable visual approximation; exact per-plant Java model geometry, the separate fern item mapping, runtime visual comparison and sound parity remain open. The game window was not opened. Focused inventory, simulation and renderer tests pass.
+- Catalog size remains 1,429. The Java 26.3 direct-tab audit still has 77 unmapped references (61 direct names and 16 dynamic family selectors); flower pot states do not add catalog entries.
 
 ## Comparator and circuit updates (2026-12-15)
 

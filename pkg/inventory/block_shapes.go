@@ -231,7 +231,7 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if blockID == ItemFrogspawn {
 		return []BlockBox{{MinY: 0, MaxX: 1, MaxY: 2.0 / 16, MaxZ: 1}}, true
 	}
-	if blockID == ItemFlowerPot {
+	if blockID == ItemFlowerPot || IsPottedPlantBlock(blockID) {
 		return FlowerPotModelBoxes(), true
 	}
 	if blockID == ItemSnifferEgg {
@@ -623,6 +623,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if IsPottedPlantBlock(blockID) {
+		return ItemFlowerPot
+	}
 	if blockID == RedstoneLampOff {
 		return ItemRedstoneLamp
 	}

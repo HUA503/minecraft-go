@@ -40,3 +40,43 @@ func TestFlowerPotPlacementOverAirSteppingAndBreak(t *testing.T) {
 		t.Fatalf("breaking flower pot inventory=%+v, want two flower pots", held)
 	}
 }
+
+func TestFlowerPotPlantingRemovalAndDrops(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("potted-plant", [16]byte{82}, Vec3{X: .5, Y: 70, Z: .5})
+	pos := world.BlockPos{X: 4, Y: 64, Z: 4}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemFlowerPot) {
+		t.Fatal("failed to place test flower pot")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemDandelion, Count: 2}
+	state, used := engine.UseFlowerPot(player.ID, pos)
+	wantState, _ := inventory.PottedPlantBlockState(inventory.ItemDandelion)
+	if !used || state != wantState || engine.GetBlock(pos.X, pos.Y, pos.Z) != wantState {
+		t.Fatalf("planting result state=%d used=%v block=%d want=%d", state, used, engine.GetBlock(pos.X, pos.Y, pos.Z), wantState)
+	}
+	if stack := player.Inventory.GetSelectedItem(); stack.ItemID != inventory.ItemDandelion || stack.Count != 1 {
+		t.Fatalf("planting inventory=%+v, want one dandelion", stack)
+	}
+	state, used = engine.UseFlowerPot(player.ID, pos)
+	if !used || state != inventory.ItemFlowerPot {
+		t.Fatalf("removing plant result state=%d used=%v", state, used)
+	}
+	if stack := player.Inventory.GetSelectedItem(); stack.ItemID != inventory.ItemDandelion || stack.Count != 2 {
+		t.Fatalf("removed plant inventory=%+v, want two dandelions", stack)
+	}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, wantState) {
+		t.Fatal("failed to restore potted state")
+	}
+	if got := engine.BreakBlock(player.ID, pos); got != inventory.ItemFlowerPot {
+		t.Fatalf("break returned %d, want flower pot", got)
+	}
+	count := 0
+	for _, stack := range player.Inventory.Slots {
+		if stack.ItemID == inventory.ItemDandelion {
+			count += stack.Count
+		}
+	}
+	if count != 3 {
+		t.Fatalf("breaking potted plant left %d dandelions, want 3", count)
+	}
+}

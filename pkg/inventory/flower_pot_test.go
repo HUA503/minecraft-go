@@ -43,3 +43,27 @@ func TestFlowerPotCraftingRecipe(t *testing.T) {
 		t.Fatalf("flower pot crafting result=(%+v,%v)", got, ok)
 	}
 }
+
+func TestPottedPlantRegistryAndPersistenceRoundTrip(t *testing.T) {
+	for _, definition := range pottedPlantDefinitions {
+		state, ok := PottedPlantBlockState(definition.item)
+		if !ok || !IsPottedPlantBlock(state) || BlockItemForState(state) != ItemFlowerPot {
+			t.Fatalf("potted state for item %d: state=%d valid=%v", definition.item, state, ok)
+		}
+		want := "minecraft:potted_" + definition.name
+		name, properties, ok := BlockStateNBT(state)
+		if !ok || name != want || len(properties) != 0 {
+			t.Fatalf("BlockStateNBT(%d)=(%q,%v,%v), want %q", state, name, properties, ok, want)
+		}
+		decoded, ok := BlockStateFromNBT(name, properties)
+		if !ok || decoded != state {
+			t.Fatalf("BlockStateFromNBT(%q)=(%d,%v), want %d", name, decoded, ok, state)
+		}
+		if boxes, ok := BlockCollisionBoxes(state); !ok || len(boxes) != 5 {
+			t.Fatalf("potted collision boxes=(%v,%v)", boxes, ok)
+		}
+	}
+	if _, ok := PottedPlantBlockState(ItemTallGrass); ok {
+		t.Fatal("tall grass must not be accepted as a potted fern")
+	}
+}

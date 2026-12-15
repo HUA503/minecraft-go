@@ -4761,6 +4761,22 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	sel := c.player.Inventory.GetSelectedItem()
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		oldState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if oldState == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(oldState) {
+			_, plantCanBePotted := inventory.PottedPlantBlockState(sel.ItemID)
+			if inventory.IsPottedPlantBlock(oldState) || plantCanBePotted {
+				newState, used := c.engine.UseFlowerPot(c.player.ID, c.targetedPos)
+				if used {
+					c.RebuildAffectedMeshes(c.targetedPos)
+					if c.conn != nil {
+						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+					}
+					c.placeCooldown = 0.3
+					c.isSwinging = true
+					c.swingProgress = 0
+				}
+				return
+			}
+		}
 		if _, isComposter := inventory.ComposterStateProperties(oldState); isComposter {
 			newState, used := c.engine.UseComposter(c.player.ID, c.targetedPos)
 			if used {
