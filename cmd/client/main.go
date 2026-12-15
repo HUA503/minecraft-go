@@ -5516,9 +5516,9 @@ func (c *Client) RenderFrame() {
 			vx1, vy1, vz1 := cameraTransform.ToViewSpace(wx1, wy1, wz1)
 			vx2, vy2, vz2 := cameraTransform.ToViewSpace(wx2, wy2, wz2)
 
-			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: v0.FaceIndex, LightingMult: v0.LightingMult}
-			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: v1.FaceIndex, LightingMult: v1.LightingMult}
-			vv2 := render.ViewVertex{X: vx2, Y: vy2, Z: vz2, U: v2.U, V: v2.V, BlockID: v2.BlockID, FaceIndex: v2.FaceIndex, LightingMult: v2.LightingMult}
+			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: int(v0.FaceIndex), LightingMult: v0.LightingMult}
+			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: int(v1.FaceIndex), LightingMult: v1.LightingMult}
+			vv2 := render.ViewVertex{X: vx2, Y: vy2, Z: vz2, U: v2.U, V: v2.V, BlockID: v2.BlockID, FaceIndex: int(v2.FaceIndex), LightingMult: v2.LightingMult}
 
 			clipped, count := render.ClipTriangleNear(vv0, vv1, vv2, 0.10)
 			for ci := 0; ci < count; ci++ {
@@ -5657,9 +5657,9 @@ func (c *Client) RenderFrame() {
 			vx1, vy1, vz1 := cameraTransform.ToViewSpace(wx1, wy1, wz1)
 			vx2, vy2, vz2 := cameraTransform.ToViewSpace(wx2, wy2, wz2)
 
-			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: v0.FaceIndex, LightingMult: v0.LightingMult}
-			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: v1.FaceIndex, LightingMult: v1.LightingMult}
-			vv2 := render.ViewVertex{X: vx2, Y: vy2, Z: vz2, U: v2.U, V: v2.V, BlockID: v2.BlockID, FaceIndex: v2.FaceIndex, LightingMult: v2.LightingMult}
+			vv0 := render.ViewVertex{X: vx0, Y: vy0, Z: vz0, U: v0.U, V: v0.V, BlockID: v0.BlockID, FaceIndex: int(v0.FaceIndex), LightingMult: v0.LightingMult}
+			vv1 := render.ViewVertex{X: vx1, Y: vy1, Z: vz1, U: v1.U, V: v1.V, BlockID: v1.BlockID, FaceIndex: int(v1.FaceIndex), LightingMult: v1.LightingMult}
+			vv2 := render.ViewVertex{X: vx2, Y: vy2, Z: vz2, U: v2.U, V: v2.V, BlockID: v2.BlockID, FaceIndex: int(v2.FaceIndex), LightingMult: v2.LightingMult}
 
 			clipped, count := render.ClipTriangleNear(vv0, vv1, vv2, 0.10)
 			for ci := 0; ci < count; ci++ {
@@ -5674,7 +5674,7 @@ func (c *Client) RenderFrame() {
 				depth := (tri.V0.Z + tri.V1.Z + tri.V2.Z) / 3
 				translucent = append(translucent, translucentTriangle{
 					v0: sv0, v1: sv1, v2: sv2, depth: depth,
-					blockID: v0.BlockID, faceIndex: v0.FaceIndex,
+					blockID: v0.BlockID, faceIndex: int(v0.FaceIndex),
 				})
 			}
 		}

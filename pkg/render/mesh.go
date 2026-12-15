@@ -14,7 +14,7 @@ type Vertex struct {
 	NormalY      float32
 	NormalZ      float32
 	BlockID      int32
-	FaceIndex    int // 0: +X, 1: -X, 2: +Y, 3: -Y, 4: +Z, 5: -Z
+	FaceIndex    uint8 // 0: +X, 1: -X, 2: +Y, 3: -Y, 4: +Z, 5: -Z, 6: crossed quad
 	LightLevel   uint8
 	LightingMult float32
 }
@@ -777,7 +777,7 @@ func appendPointedDripstoneFace(mesh *Mesh, x, y, z, state int32, face int, poin
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
 			U: uv[i][0], V: uv[i][1], NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
-			BlockID: inventory.BlockTextureForState(state), FaceIndex: face, LightingMult: FaceLighting[face],
+			BlockID: inventory.BlockTextureForState(state), FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
@@ -805,7 +805,7 @@ func addVineMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 			mesh.Vertices = append(mesh.Vertices, Vertex{
 				X: point[0], Y: point[1], Z: point[2], U: u, V: v,
 				NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
-				BlockID: inventory.BlockTextureForState(blockID), FaceIndex: face, LightingMult: FaceLighting[face],
+				BlockID: inventory.BlockTextureForState(blockID), FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 			})
 		}
 		mesh.Indices = append(mesh.Indices,
@@ -1120,7 +1120,7 @@ func addWoodShelfPanel(mesh *Mesh, x, y, z, texture int32, facing int, uv [4]flo
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: float32(x) + corner.x, Y: float32(y) + corner.y, Z: float32(z) + corner.z,
 			U: corner.u, V: corner.v, NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2],
-			BlockID: texture, FaceIndex: face, LightingMult: FaceLighting[face],
+			BlockID: texture, FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
@@ -1459,7 +1459,7 @@ func addFaceQuad(mesh *Mesh, x, y, z int32, face int, blockID int32, getBlock fu
 			NormalY:      norm[1],
 			NormalZ:      norm[2],
 			BlockID:      inventory.BlockTextureForState(blockID),
-			FaceIndex:    face,
+			FaceIndex:    uint8(face),
 			LightingMult: FaceLighting[face] * ao[i],
 		})
 	}
@@ -1878,7 +1878,7 @@ func addSignQuad(mesh *Mesh, blockID int32, face int, vertices [4][3]float32) {
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: vertex[0], Y: vertex[1], Z: vertex[2], U: uv[index][0], V: uv[index][1],
 			NormalX: normal[0], NormalY: normal[1], NormalZ: normal[2], BlockID: blockID,
-			FaceIndex: face, LightingMult: FaceLighting[face],
+			FaceIndex: uint8(face), LightingMult: FaceLighting[face],
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)

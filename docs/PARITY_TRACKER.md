@@ -357,3 +357,8 @@ The table counts Java 26.3 tab references; entries that appear in more than one 
 
 - 启动时将客户端可执行文件的解析路径和工作目录写入 `crash.log`，便于区分桌面快捷方式启动的安装包、旧构建和开发目录副本。新增路径诊断回归；客户端全量测试、全仓测试、`go vet ./...`、`go build ./...` 与 `git diff --check` 通过。本轮未打开 GUI。
 - 当前用户配置目录中的最后一条 Minecraft-Go 日志仍是 2026-12-11 的 CLI 测试记录，包含测试注入 panic，没有新近的实际游戏崩溃堆栈可供根因定位；后续仍需实际复现或取得新的 `crash.log`/WER 转储。游戏功能及与 Java 版的物品、界面、成就和生态差距仍未完成。
+
+## 2026-12-15 区块网格顶点内存
+
+- `render.Vertex.FaceIndex` 改为 `uint8`：网格面编号只使用 0–6，不再为每个顶点保存 64 位 `int`。顶点大小固定回归限制为不超过 44 字节。Windows/amd64 实心区块基准中，20 次迭代的单锁快照由 411,440 B/op 降至 337,712 B/op（减少 73,728 B，约 17.9%）；逐样本读锁由 386,864 B/op 降至 313,136 B/op（同样减少 73,728 B，约 19.1%）。此项减少网格缓存内存压力，但尚不能据此证明用户闪退根因已修复。
+- `go test -count=1 ./...`、`go vet ./...`、`go build ./...` 与 `git diff --check` 通过；未启动 GUI。完整闪退根因和剩余的原版内容/UI差距仍未解决。
