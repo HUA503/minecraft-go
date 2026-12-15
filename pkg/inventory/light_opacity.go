@@ -27,7 +27,7 @@ func IsOpaqueFullBlock(blockID int32) bool {
 		return len(boxes) > 0
 	}
 	switch blockID {
-	case 0, 6, 8, 9, 10, 11, 18, 20, 31, 32, 37, 38, 50, 65, 83, 90:
+	case 0, 6, 8, 9, 10, 11, 18, 20, 31, 32, 37, 38, 50, 65, 79, 83, 90:
 		return false
 	default:
 		return true

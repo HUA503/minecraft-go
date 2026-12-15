@@ -100,7 +100,7 @@ func IsTranslucentBlock(blockID int32) bool {
 		return true
 	}
 	switch blockID {
-	case 20, 90: // Glass, nether portal
+	case 20, 79, 90: // Glass, ice, nether portal
 		return true
 	default:
 		return false
@@ -181,7 +181,7 @@ func isCutoutCube(blockID int32) bool {
 	if inventory.IsExtendedLeaves(blockID) {
 		return true
 	}
-	return blockID == 18 || blockID == 20 || blockID == 90
+	return blockID == 18 || blockID == 20 || blockID == 79 || blockID == 90
 }
 
 // BuildSectionMesh generates face-culled geometry for a 16x16x16 section.

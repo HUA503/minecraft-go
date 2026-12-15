@@ -1016,18 +1016,28 @@ func TestWaterInternalFaceCullingAndDepthStability(t *testing.T) {
 }
 
 func TestTransparentBlockClassificationAndPortalFaceCulling(t *testing.T) {
-	for _, id := range []int32{8, 9, 20, 90} {
+	for _, id := range []int32{8, 9, 20, 79, 90} {
 		if !IsTranslucentBlock(id) {
 			t.Errorf("block %d should use the transparent render pass", id)
 		}
 	}
-	for _, id := range []int32{1, 18, 58} {
+	for _, id := range []int32{1, 18, 58, 174, 14225} {
 		if IsTranslucentBlock(id) {
 			t.Errorf("block %d should not use the transparent render pass", id)
 		}
 	}
 	if IsOpaqueCube(90) {
 		t.Fatal("nether portal must not occlude neighboring opaque geometry")
+	}
+	if IsOpaqueCube(79) {
+		t.Fatal("ice must not occlude neighboring opaque geometry")
+	}
+	iceBlocks := map[[3]int32]int32{{0, 0, 0}: 79, {1, 0, 0}: 79}
+	iceMesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		return iceBlocks[[3]int32{x, y, z}]
+	}, 0, 0, 0)
+	if len(iceMesh.Vertices) != 40 {
+		t.Fatalf("two adjacent ice blocks should cull their shared face, got %d vertices", len(iceMesh.Vertices))
 	}
 
 	blocks := map[[3]int32]int32{{0, 0, 0}: 90, {1, 0, 0}: 90}
