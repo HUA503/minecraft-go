@@ -1,9 +1,11 @@
 package main
 
 import (
+	"math"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
@@ -41,5 +43,54 @@ func TestWoodShelfHitMapsThreeFrontSlots(t *testing.T) {
 	}
 	if _, ok := woodShelfSlotAtHit(pos, world.BlockPos{Z: 1}, sim.Vec3{X: 4.5, Y: 65.5, Z: 10}, states[0]); ok {
 		t.Fatal("accepted a back face as the shelf front")
+	}
+}
+
+func TestDrawWoodShelfDisplayProjectsOfficialItemSprite(t *testing.T) {
+	engine := sim.NewEngine()
+	fb := render.NewFramebuffer(200, 160)
+	fb.Clear(0)
+	camera := render.NewCamera(.5, .5, -2)
+	client := &Client{engine: engine, framebuf: fb, camera: camera}
+	display := sim.WoodShelfDisplay{
+		Position: world.BlockPos{},
+		BlockID:  inventory.WoodShelfStateBase + inventory.WoodShelfFacingNorth,
+	}
+	display.Items[1] = inventory.ItemDiamond
+	client.drawWoodShelfDisplay(display)
+	painted := 0
+	for _, pixel := range fb.Color {
+		if pixel != 0 {
+			painted++
+		}
+	}
+	if painted == 0 {
+		t.Fatal("shelf display did not draw the stored item's official sprite")
+	}
+}
+
+func TestWoodShelfDisplaySlotsFaceOutwardAndAlignWithClickableColumns(t *testing.T) {
+	pos := world.BlockPos{X: 4, Y: 65, Z: 9}
+	for _, tc := range []struct {
+		facing int
+		want   [3][3]float64
+		yaw    float64
+	}{
+		{inventory.WoodShelfFacingNorth, [3][3]float64{{4 + 5.0/6, 65.5, 9 + 13.0/16}, {4.5, 65.5, 9 + 13.0/16}, {4 + 1.0/6, 65.5, 9 + 13.0/16}}, 180},
+		{inventory.WoodShelfFacingEast, [3][3]float64{{4 + 3.0/16, 65.5, 9 + 5.0/6}, {4 + 3.0/16, 65.5, 9.5}, {4 + 3.0/16, 65.5, 9 + 1.0/6}}, 90},
+		{inventory.WoodShelfFacingSouth, [3][3]float64{{4 + 1.0/6, 65.5, 9 + 3.0/16}, {4.5, 65.5, 9 + 3.0/16}, {4 + 5.0/6, 65.5, 9 + 3.0/16}}, 0},
+		{inventory.WoodShelfFacingWest, [3][3]float64{{4 + 13.0/16, 65.5, 9 + 1.0/6}, {4 + 13.0/16, 65.5, 9.5}, {4 + 13.0/16, 65.5, 9 + 5.0/6}}, -90},
+	} {
+		state := inventory.WoodShelfStateBase + int32(tc.facing)
+		for slot := 0; slot < inventory.WoodShelfSlotCount; slot++ {
+			x, y, z, yaw, ok := woodShelfDisplayTransform(pos, state, slot)
+			got := [3]float64{x, y, z}
+			if !ok || math.Abs(x-tc.want[slot][0]) > 1e-9 || math.Abs(y-tc.want[slot][1]) > 1e-9 || math.Abs(z-tc.want[slot][2]) > 1e-9 || math.Abs(yaw-tc.yaw) > 1e-9 {
+				t.Errorf("facing=%d slot=%d display transform=%v yaw=%v ok=%v, want %v yaw=%v", tc.facing, slot, got, yaw, ok, tc.want[slot], tc.yaw)
+			}
+		}
+	}
+	if _, _, _, _, ok := woodShelfDisplayTransform(pos, inventory.WoodShelfStateBase, inventory.WoodShelfSlotCount); ok {
+		t.Fatal("accepted an out-of-range display slot")
 	}
 }

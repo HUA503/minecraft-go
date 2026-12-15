@@ -443,6 +443,57 @@ func (e *Engine) ChestSnapshot(pos world.BlockPos) inventory.ChestBlockEntity {
 	return inventory.ChestBlockEntity{LastInteractedSlot: -1}
 }
 
+// WoodShelfDisplay is a detached snapshot used by the client to render the
+// item sprites stored in the shelf's three slots.
+type WoodShelfDisplay struct {
+	Position world.BlockPos
+	BlockID  int32
+	Items    [inventory.WoodShelfSlotCount]int32
+}
+
+// GetWoodShelfDisplays returns shelf block entities in stable position order.
+func (e *Engine) GetWoodShelfDisplays() []WoodShelfDisplay {
+	if e == nil {
+		return nil
+	}
+	e.mu.RLock()
+	dimension := e.CurrentDimension
+	displays := make([]WoodShelfDisplay, 0)
+	for key, chest := range e.chests {
+		if key.Dimension != dimension || chest == nil {
+			continue
+		}
+		blockID := e.getBlockLocked(key.Position.X, key.Position.Y, key.Position.Z)
+		if !inventory.IsWoodShelfBlock(blockID) {
+			continue
+		}
+		display := WoodShelfDisplay{Position: key.Position, BlockID: blockID}
+		hasContents := false
+		for slot := range display.Items {
+			if !chest.Slots[slot].IsEmpty() {
+				display.Items[slot] = chest.Slots[slot].ItemID
+				hasContents = true
+			}
+		}
+		if !hasContents {
+			continue
+		}
+		displays = append(displays, display)
+	}
+	e.mu.RUnlock()
+	sort.Slice(displays, func(i, j int) bool {
+		a, b := displays[i].Position, displays[j].Position
+		if a.X != b.X {
+			return a.X < b.X
+		}
+		if a.Y != b.Y {
+			return a.Y < b.Y
+		}
+		return a.Z < b.Z
+	})
+	return displays
+}
+
 func isBookshelfBook(itemID int32) bool {
 	return itemID == inventory.ItemBook || itemID == inventory.ItemWritableBook ||
 		itemID == inventory.ItemWrittenBook || itemID == inventory.ItemEnchantedBook

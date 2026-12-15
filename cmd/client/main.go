@@ -5563,6 +5563,9 @@ func (c *Client) RenderFrame() {
 		for _, frame := range c.engine.GetItemFrames() {
 			c.drawItemFrame(frame)
 		}
+		for _, shelf := range c.engine.GetWoodShelfDisplays() {
+			c.drawWoodShelfDisplay(shelf)
+		}
 		for _, projectile := range c.engine.GetTridentProjectiles() {
 			c.drawTridentProjectile(projectile)
 		}

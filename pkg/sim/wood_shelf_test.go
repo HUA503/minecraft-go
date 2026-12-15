@@ -111,3 +111,33 @@ func TestWoodShelfRejectsSlotsOutsideThreeVisiblePositions(t *testing.T) {
 		t.Fatal("accepted an item in an invalid shelf slot")
 	}
 }
+
+func TestWoodShelfDisplaySnapshotsIncludeStoredItemsOnlyAndAreDetached(t *testing.T) {
+	e := NewEngine()
+	first := world.BlockPos{X: 1, Y: 64, Z: 2}
+	second := world.BlockPos{X: 3, Y: 64, Z: 2}
+	chestPos := world.BlockPos{X: 5, Y: 64, Z: 2}
+	e.SetBlock(first.X, first.Y, first.Z, inventory.WoodShelfPlacementState(inventory.FirstWoodShelfItem, 0))
+	e.SetBlock(second.X, second.Y, second.Z, inventory.WoodShelfPlacementState(inventory.FirstWoodShelfItem+1, 90))
+	e.SetBlock(chestPos.X, chestPos.Y, chestPos.Z, inventory.ItemChest)
+	if !e.UpdateChest(second, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[2] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 4}
+		return chest
+	}) {
+		t.Fatal("seed second shelf")
+	}
+	if !e.UpdateChest(chestPos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 1}
+		return chest
+	}) {
+		t.Fatal("seed chest")
+	}
+	displays := e.GetWoodShelfDisplays()
+	if len(displays) != 1 || displays[0].Position != second || displays[0].Items[2] != inventory.ItemDiamond {
+		t.Fatalf("shelf display snapshots=%+v", displays)
+	}
+	displays[0].Items[2] = inventory.ItemAir
+	if got := e.ChestSnapshot(second).Slots[2].ItemID; got != inventory.ItemDiamond {
+		t.Fatalf("mutating display snapshot changed stored item ID to %d", got)
+	}
+}
