@@ -542,6 +542,35 @@ func (e *Engine) refreshCopperBulbLocked(pos world.BlockPos) {
 	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CopperBulbBlockState(itemID, lit, powered))
 }
 
+func (e *Engine) refreshWoodShelvesAroundLocked(changed world.BlockPos) {
+	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
+		shelf := world.BlockPos{X: changed.X + offset.X, Y: changed.Y + offset.Y, Z: changed.Z + offset.Z}
+		if inventory.IsWoodShelfBlock(e.getBlockLocked(shelf.X, shelf.Y, shelf.Z)) {
+			e.refreshWoodShelfLocked(shelf)
+		}
+	}
+}
+
+func (e *Engine) refreshWoodShelfLocked(pos world.BlockPos) {
+	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	itemID, facing, wasPowered, ok := inventory.WoodShelfStateProperties(state)
+	if !ok {
+		return
+	}
+	powered := false
+	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
+		sourcePos := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
+		source := e.getBlockLocked(sourcePos.X, sourcePos.Y, sourcePos.Z)
+		if power, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && power > 0 || redstonePowerTo(source, sourcePos, pos) > 0 {
+			powered = true
+			break
+		}
+	}
+	if powered != wasPowered {
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.WoodShelfBlockState(itemID, facing, powered))
+	}
+}
+
 func (e *Engine) removeUnsupportedRedstoneWire(support world.BlockPos) {
 	pos := world.BlockPos{X: support.X, Y: support.Y + 1, Z: support.Z}
 	if _, _, ok := inventory.RedstoneWireStateProperties(e.GetBlock(pos.X, pos.Y, pos.Z)); !ok {

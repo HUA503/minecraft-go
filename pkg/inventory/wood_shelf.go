@@ -53,7 +53,9 @@ func WoodShelfItemDefinitions() []int32 {
 const WoodShelfSlotCount = 3
 
 const (
-	WoodShelfStateBase int32 = 54860
+	WoodShelfStateBase     int32 = 54860
+	woodShelfStatesPerWood       = 4
+	woodShelfPoweredOffset       = int32((LastWoodShelfItem - FirstWoodShelfItem + 1) * woodShelfStatesPerWood)
 )
 
 const (
@@ -75,20 +77,35 @@ func WoodShelfPlacementState(itemID int32, yaw float64) int32 {
 	}
 	yawQuarter := int(math.Floor((angle+45)/90)) % 4
 	facing := (4 - yawQuarter) % 4
-	return WoodShelfStateBase + (itemID-FirstWoodShelfItem)*4 + int32(facing)
+	return WoodShelfBlockState(itemID, facing, false)
 }
 
-func WoodShelfStateProperties(state int32) (itemID int32, facing int, ok bool) {
-	offset := state - WoodShelfStateBase
-	if offset < 0 || offset >= int32((LastWoodShelfItem-FirstWoodShelfItem+1)*4) {
-		return 0, 0, false
+func WoodShelfBlockState(itemID int32, facing int, powered bool) int32 {
+	if !IsWoodShelfItem(itemID) || facing < WoodShelfFacingNorth || facing > WoodShelfFacingWest {
+		return 0
 	}
-	return FirstWoodShelfItem + offset/4, int(offset % 4), true
+	offset := (itemID-FirstWoodShelfItem)*woodShelfStatesPerWood + int32(facing)
+	if powered {
+		offset += woodShelfPoweredOffset
+	}
+	return WoodShelfStateBase + offset
+}
+
+func WoodShelfStateProperties(state int32) (itemID int32, facing int, powered bool, ok bool) {
+	offset := state - WoodShelfStateBase
+	if offset < 0 || offset >= 2*woodShelfPoweredOffset {
+		return 0, 0, false, false
+	}
+	if offset >= woodShelfPoweredOffset {
+		offset -= woodShelfPoweredOffset
+		powered = true
+	}
+	return FirstWoodShelfItem + offset/woodShelfStatesPerWood, int(offset % woodShelfStatesPerWood), powered, true
 }
 
 // WoodShelfFrontFace returns the outward-facing hit side for a shelf state.
 func WoodShelfFrontFace(state int32) (faceX, faceZ int32, ok bool) {
-	_, facing, ok := WoodShelfStateProperties(state)
+	_, facing, _, ok := WoodShelfStateProperties(state)
 	if !ok {
 		return 0, 0, false
 	}
@@ -115,7 +132,7 @@ func WoodShelfModelBoxes(state int32) ([]BlockBox, bool) {
 		{MinX: 0, MinY: 0, MinZ: 11.0 / 16, MaxX: 1, MaxY: 4.0 / 16, MaxZ: 13.0 / 16},
 		{MinX: 0, MinY: 12.0 / 16, MinZ: 11.0 / 16, MaxX: 1, MaxY: 1, MaxZ: 13.0 / 16},
 	}
-	_, facing, _ := WoodShelfStateProperties(state)
+	_, facing, _, _ := WoodShelfStateProperties(state)
 	for i := range boxes {
 		boxes[i] = rotateShelfBox(boxes[i], facing)
 	}

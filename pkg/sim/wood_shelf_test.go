@@ -47,6 +47,48 @@ func TestWoodShelfSwapsSelectedStackAndCreativeReplacesSlot(t *testing.T) {
 	}
 }
 
+func TestPoweredWoodShelfSwapsThreeSlotsAndTracksRedstone(t *testing.T) {
+	e := NewEngine()
+	shelfPos := world.BlockPos{X: 14, Y: 66, Z: 14}
+	leverPos := world.BlockPos{X: shelfPos.X + 1, Y: shelfPos.Y, Z: shelfPos.Z}
+	cp := shelfPos.ToChunkPos()
+	e.LoadGeneratedChunk(cp, world.NewChunk(cp))
+	e.SetBlock(shelfPos.X, shelfPos.Y, shelfPos.Z, inventory.WoodShelfBlockState(inventory.FirstWoodShelfItem, inventory.WoodShelfFacingNorth, false))
+	player := e.AddPlayer("powered-wood-shelf", [16]byte{}, Vec3{X: 14, Y: 66, Z: 14})
+	for i := 0; i < 3; i++ {
+		player.Inventory.Slots[6+i] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: i + 1}
+	}
+	if !e.UpdateChest(shelfPos, func(shelf inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		for i := 0; i < 3; i++ {
+			shelf.Slots[i] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: i + 4}
+		}
+		return shelf
+	}) {
+		t.Fatal("seed powered shelf")
+	}
+	e.SetBlock(leverPos.X, leverPos.Y, leverPos.Z, inventory.LeverBlockState(inventory.LeverFaceFloor, inventory.WoodShelfFacingNorth, true))
+	state := e.GetBlock(shelfPos.X, shelfPos.Y, shelfPos.Z)
+	if _, _, powered, ok := inventory.WoodShelfStateProperties(state); !ok || !powered {
+		t.Fatalf("shelf did not power from adjacent lever: state=%d properties=(%v,%v)", state, powered, ok)
+	}
+	if !e.UseWoodShelfSlot(player.ID, shelfPos, 0) {
+		t.Fatal("powered bulk interaction failed")
+	}
+	for i := 0; i < 3; i++ {
+		if got, want := player.Inventory.Slots[6+i], (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: i + 4}); got != want {
+			t.Errorf("hotbar slot %d=%+v, want %+v", 6+i, got, want)
+		}
+		if got, want := e.ChestSnapshot(shelfPos).Slots[i], (inventory.ItemStack{ItemID: inventory.ItemApple, Count: i + 1}); got != want {
+			t.Errorf("shelf slot %d=%+v, want %+v", i, got, want)
+		}
+	}
+	e.SetBlock(leverPos.X, leverPos.Y, leverPos.Z, inventory.LeverBlockState(inventory.LeverFaceFloor, inventory.WoodShelfFacingNorth, false))
+	state = e.GetBlock(shelfPos.X, shelfPos.Y, shelfPos.Z)
+	if _, _, powered, ok := inventory.WoodShelfStateProperties(state); !ok || powered {
+		t.Fatalf("shelf did not unpower after lever off: state=%d properties=(%v,%v)", state, powered, ok)
+	}
+}
+
 func TestWoodShelfContentsPersistAsVanillaShelfBlockEntity(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {

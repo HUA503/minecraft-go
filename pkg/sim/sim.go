@@ -1705,6 +1705,10 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 		inventory.IsComparatorBlock(oldState) || inventory.IsComparatorBlock(state)) {
 		e.refreshRedstoneLampsAroundLocked(pos)
 		e.refreshCopperBulbsAroundLocked(pos)
+		e.refreshWoodShelvesAroundLocked(pos)
+	}
+	if oldState != state && inventory.IsWoodShelfBlock(state) && !inventory.IsWoodShelfBlock(oldState) {
+		e.refreshWoodShelfLocked(pos)
 	}
 	if oldState != state && inventory.IsCopperBulbState(state) && !inventory.IsCopperBulbState(oldState) {
 		e.refreshCopperBulbLocked(pos)

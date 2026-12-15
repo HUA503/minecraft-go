@@ -10,12 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
-	if itemID, facing, ok := WoodShelfStateProperties(state); ok {
+	if itemID, facing, powered, ok := WoodShelfStateProperties(state); ok {
 		name, exists := ItemRegistryName(itemID)
 		if !exists {
 			return "", nil, false
 		}
-		return name, map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}, true
+		return name, map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing], "powered": strconv.FormatBool(powered)}, true
 	}
 	if itemID, lit, powered, ok := CopperBulbStateProperties(state); ok {
 		name, exists := ItemRegistryName(itemID)
@@ -383,13 +383,17 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 	if definition, ok := ExtendedBlockByName(name); ok && IsWoodShelfItem(definition.RuntimeID) {
 		facing, facingOK := parseHorizontalFacing(props["facing"])
+		powered, poweredOK := false, true
 		if len(props) == 0 {
 			facing, facingOK = WoodShelfFacingNorth, true
+		} else if value, exists := props["powered"]; exists {
+			parsed, err := strconv.ParseBool(value)
+			powered, poweredOK = parsed, err == nil
 		}
-		if !facingOK || !onlyBlockStateProperties(props, "facing") {
+		if !facingOK || !poweredOK || !onlyBlockStateProperties(props, "facing", "powered") {
 			return 0, false
 		}
-		return WoodShelfStateBase + (definition.RuntimeID-FirstWoodShelfItem)*4 + int32(facing), true
+		return WoodShelfBlockState(definition.RuntimeID, facing, powered), true
 	}
 	if definition, ok := ExtendedBlockByName(name); ok && definition.RuntimeID >= FirstCopperBulbItem && definition.RuntimeID <= LastCopperBulbItem {
 		lit, litOK := parseRequiredBool(props, "lit")

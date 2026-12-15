@@ -626,7 +626,7 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
-	if itemID, _, ok := WoodShelfStateProperties(blockID); ok {
+	if itemID, _, _, ok := WoodShelfStateProperties(blockID); ok {
 		return itemID
 	}
 	if IsChiseledBookshelfBlock(blockID) {

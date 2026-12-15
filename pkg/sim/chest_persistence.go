@@ -385,7 +385,8 @@ func (e *Engine) UseWoodShelfSlot(playerID int32, pos world.BlockPos, slot int) 
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !inventory.IsWoodShelfBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
+	blockState := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	if !inventory.IsWoodShelfBlock(blockState) {
 		return false
 	}
 	player := e.Players[playerID]
@@ -406,11 +407,31 @@ func (e *Engine) UseWoodShelfSlot(playerID int32, pos world.BlockPos, slot int) 
 	if selected < 0 || selected >= 9 {
 		return false
 	}
-	playerStack := updatedInventory.Slots[selected]
-	if playerStack.IsEmpty() && playerStack != (inventory.ItemStack{}) {
-		return false
+	if _, _, powered, ok := inventory.WoodShelfStateProperties(blockState); ok && powered {
+		// A powered shelf exchanges all three visible slots with the rightmost
+		// three hotbar slots. Validate every stack first so the swap is atomic.
+		for shelfSlot := 0; shelfSlot < inventory.WoodShelfSlotCount; shelfSlot++ {
+			hotbarSlot := 6 + shelfSlot
+			if !validShelfInteractionStack(updatedShelf.Slots[shelfSlot]) || !validShelfInteractionStack(updatedInventory.Slots[hotbarSlot]) {
+				return false
+			}
+		}
+		for shelfSlot := 0; shelfSlot < inventory.WoodShelfSlotCount; shelfSlot++ {
+			hotbarSlot := 6 + shelfSlot
+			updatedShelf.Slots[shelfSlot], updatedInventory.Slots[hotbarSlot] = cloneShelfStack(updatedInventory.Slots[hotbarSlot]), cloneShelfStack(updatedShelf.Slots[shelfSlot])
+		}
+		for index := inventory.WoodShelfSlotCount; index < len(updatedShelf.Slots); index++ {
+			if !updatedShelf.Slots[index].IsEmpty() {
+				return false
+			}
+		}
+		e.chests[key] = &updatedShelf
+		*player.Inventory = updatedInventory
+		e.markChunkDirtyLocked(key.Dimension, pos)
+		return true
 	}
-	if !playerStack.IsEmpty() && (playerStack.ItemID <= inventory.ItemAir || playerStack.Count <= 0 || playerStack.Count > inventory.GetMaxStackSize(playerStack.ItemID)) {
+	playerStack := updatedInventory.Slots[selected]
+	if !validShelfInteractionStack(playerStack) {
 		return false
 	}
 	if player.GameMode == 1 {
@@ -427,6 +448,13 @@ func (e *Engine) UseWoodShelfSlot(playerID int32, pos world.BlockPos, slot int) 
 	*player.Inventory = updatedInventory
 	e.markChunkDirtyLocked(key.Dimension, pos)
 	return true
+}
+
+func validShelfInteractionStack(stack inventory.ItemStack) bool {
+	if stack.IsEmpty() {
+		return stack == (inventory.ItemStack{})
+	}
+	return stack.ItemID > inventory.ItemAir && stack.Count > 0 && stack.Count <= inventory.GetMaxStackSize(stack.ItemID)
 }
 
 func cloneShelfStack(stack inventory.ItemStack) inventory.ItemStack {

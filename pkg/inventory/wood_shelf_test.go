@@ -64,30 +64,32 @@ func TestJava263WoodShelvesAreCreativeItemsWithMatchingRecipes(t *testing.T) {
 func TestWoodShelfFacingStatesPreserveItemAndCreateOpenRackModel(t *testing.T) {
 	for _, itemID := range WoodShelfItemDefinitions() {
 		for facing := 0; facing < 4; facing++ {
-			state := WoodShelfStateBase + (itemID-FirstWoodShelfItem)*4 + int32(facing)
-			gotItem, gotFacing, ok := WoodShelfStateProperties(state)
-			if !ok || gotItem != itemID || gotFacing != facing || BlockItemForState(state) != itemID || BlockTextureForState(state) != itemID {
-				t.Fatalf("shelf state %d decoded as (%d,%d,%v), block item=%d texture=%d", state, gotItem, gotFacing, ok, BlockItemForState(state), BlockTextureForState(state))
-			}
-			boxes, ok := WoodShelfModelBoxes(state)
-			if !ok || len(boxes) != 3 {
-				t.Fatalf("shelf state %d model has %d boxes, ok=%v", state, len(boxes), ok)
-			}
-			for _, box := range boxes {
-				if box.MinX < 0 || box.MinY < 0 || box.MinZ < 0 || box.MaxX > 1 || box.MaxY > 1 || box.MaxZ > 1 || box.MinX >= box.MaxX || box.MinY >= box.MaxY || box.MinZ >= box.MaxZ {
-					t.Errorf("shelf state %d has invalid model box %+v", state, box)
+			for _, powered := range []bool{false, true} {
+				state := WoodShelfBlockState(itemID, facing, powered)
+				gotItem, gotFacing, gotPowered, ok := WoodShelfStateProperties(state)
+				if !ok || gotItem != itemID || gotFacing != facing || gotPowered != powered || BlockItemForState(state) != itemID || BlockTextureForState(state) != itemID {
+					t.Fatalf("shelf state %d decoded as (%d,%d,%v,%v), block item=%d texture=%d", state, gotItem, gotFacing, gotPowered, ok, BlockItemForState(state), BlockTextureForState(state))
 				}
-			}
-			if collision, ok := BlockCollisionBoxes(state); !ok || len(collision) != len(boxes) {
-				t.Errorf("shelf state %d collision boxes=%d, ok=%v", state, len(collision), ok)
-			}
-			name, properties, ok := BlockStateNBT(state)
-			if !ok {
-				t.Fatalf("could not encode shelf state %d", state)
-			}
-			restored, ok := BlockStateFromNBT(name, properties)
-			if !ok || restored != state {
-				t.Errorf("shelf state %d NBT round trip=(%d,%v), properties=%v", state, restored, ok, properties)
+				boxes, ok := WoodShelfModelBoxes(state)
+				if !ok || len(boxes) != 3 {
+					t.Fatalf("shelf state %d model has %d boxes, ok=%v", state, len(boxes), ok)
+				}
+				for _, box := range boxes {
+					if box.MinX < 0 || box.MinY < 0 || box.MinZ < 0 || box.MaxX > 1 || box.MaxY > 1 || box.MaxZ > 1 || box.MinX >= box.MaxX || box.MinY >= box.MaxY || box.MinZ >= box.MaxZ {
+						t.Errorf("shelf state %d has invalid model box %+v", state, box)
+					}
+				}
+				if collision, ok := BlockCollisionBoxes(state); !ok || len(collision) != len(boxes) {
+					t.Errorf("shelf state %d collision boxes=%d, ok=%v", state, len(collision), ok)
+				}
+				name, properties, ok := BlockStateNBT(state)
+				if !ok {
+					t.Fatalf("could not encode shelf state %d", state)
+				}
+				restored, ok := BlockStateFromNBT(name, properties)
+				if !ok || restored != state {
+					t.Errorf("shelf state %d NBT round trip=(%d,%v), properties=%v", state, restored, ok, properties)
+				}
 			}
 		}
 	}
@@ -108,7 +110,11 @@ func TestWoodShelfFacingStatesPreserveItemAndCreateOpenRackModel(t *testing.T) {
 			t.Errorf("yaw %v front=(%d,%d,%v), want (%d,%d)", tc.yaw, faceX, faceZ, ok, tc.faceX, tc.faceZ)
 		}
 	}
-	if _, ok := BlockStateFromNBT("minecraft:oak_shelf", map[string]string{"facing": "north", "powered": "true"}); ok {
+	if _, ok := BlockStateFromNBT("minecraft:oak_shelf", map[string]string{"facing": "north", "powered": "false", "waterlogged": "false"}); ok {
 		t.Fatal("accepted a non-vanilla property on a shelf")
+	}
+	legacy, ok := BlockStateFromNBT("minecraft:oak_shelf", map[string]string{"facing": "east"})
+	if !ok || legacy != WoodShelfBlockState(FirstWoodShelfItem, WoodShelfFacingEast, false) {
+		t.Fatalf("legacy shelf state without powered property=(%d,%v)", legacy, ok)
 	}
 }
