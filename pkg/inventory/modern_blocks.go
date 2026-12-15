@@ -506,6 +506,13 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeNatural, Hardness: 0.2, DropRuntimeID: ItemShelfMushroom,
 	})
 	extendedBlockDisplayNames["minecraft:shelf_mushroom"] = "架子蘑菇"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemScaffolding, Name: "minecraft:scaffolding",
+		TextureTop: "scaffolding_top", TextureBottom: "scaffolding_bottom",
+		TextureSide: "scaffolding_side", TextureItem: "scaffolding_side",
+		Category: CreativeFunctional, Hardness: 0.4, DropRuntimeID: ItemScaffolding,
+	})
+	extendedBlockDisplayNames["minecraft:scaffolding"] = "脚手架"
 	return definitions
 }
 
@@ -1745,6 +1752,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if IsScaffolding(blockID) {
+		return ItemScaffolding
+	}
 	if _, _, _, ok := WoodShelfStateProperties(blockID); ok {
 		return BlockItemForState(blockID)
 	}
@@ -1939,6 +1949,9 @@ func ExtendedBlockDefinitions() []ExtendedBlockDefinition {
 
 // ExtendedBlockByID resolves an internal runtime ID to its namespaced definition.
 func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
+	if IsScaffolding(runtimeID) {
+		runtimeID = ItemScaffolding
+	}
 	if definition, ok := copperBulbStateDefinition(runtimeID); ok {
 		return definition, true
 	}

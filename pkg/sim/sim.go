@@ -2865,6 +2865,39 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if inventory.IsScaffolding(blockID) {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
+			return false
+		}
+		old := e.GetBlock(pos.X, pos.Y, pos.Z)
+		if !inventory.IsReplaceableBlock(old) {
+			return false
+		}
+		below := e.GetBlock(pos.X, pos.Y-1, pos.Z)
+		distance, supported := 0, IsSolidBlock(below)
+		if inventory.IsScaffolding(below) {
+			if d, _, _, ok := inventory.ScaffoldingStateProperties(below); ok {
+				distance, supported = d, true
+			} else {
+				distance, supported = 0, true
+			}
+		}
+		for _, offset := range [][2]int32{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+			neighbor := e.GetBlock(pos.X+offset[0], pos.Y, pos.Z+offset[1])
+			if d, _, _, ok := inventory.ScaffoldingStateProperties(neighbor); ok && d < 6 && (!supported || d+1 < distance) {
+				distance, supported = d+1, true
+			}
+		}
+		if !supported || distance > 6 {
+			return false
+		}
+		state := inventory.ScaffoldingState(distance, !inventory.IsScaffolding(below), inventory.IsWaterBlock(old))
+		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemScaffolding)
+		return true
+	}
 	if itemID, _, _, ok := inventory.CopperBulbStateProperties(blockID); ok {
 		blockID = itemID
 	}

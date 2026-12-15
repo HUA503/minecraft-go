@@ -10,6 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if properties, ok := ScaffoldingStateNBT(state); ok {
+		return "minecraft:scaffolding", properties, true
+	}
+	if state == ItemScaffolding {
+		return "minecraft:scaffolding", map[string]string{"distance": "0", "bottom": "true", "waterlogged": "false"}, true
+	}
 	if itemID, facing, powered, ok := WoodShelfStateProperties(state); ok {
 		name, exists := ItemRegistryName(itemID)
 		if !exists {
@@ -381,6 +387,18 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:scaffolding" {
+		if len(props) == 0 {
+			return ScaffoldingState(0, true, false), true
+		}
+		distance, distanceErr := strconv.Atoi(props["distance"])
+		bottom, bottomErr := strconv.ParseBool(props["bottom"])
+		waterlogged, waterloggedErr := strconv.ParseBool(props["waterlogged"])
+		if distanceErr != nil || bottomErr != nil || waterloggedErr != nil || distance < 0 || distance > 7 || !onlyBlockStateProperties(props, "distance", "bottom", "waterlogged") {
+			return 0, false
+		}
+		return ScaffoldingState(distance, bottom, waterlogged), true
+	}
 	if definition, ok := ExtendedBlockByName(name); ok && IsWoodShelfItem(definition.RuntimeID) {
 		facing, facingOK := parseHorizontalFacing(props["facing"])
 		powered, poweredOK := false, true

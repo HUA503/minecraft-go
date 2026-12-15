@@ -24,6 +24,17 @@ func NewCraftingManager() *CraftingManager {
 }
 
 func (cm *CraftingManager) registerDefaults() {
+	// Bamboo and string craft six vanilla scaffolding blocks.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemBamboo, ItemString, ItemBamboo,
+			ItemBamboo, ItemAir, ItemBamboo,
+			ItemBamboo, ItemAir, ItemBamboo,
+		},
+		Output: ItemStack{ItemID: ItemScaffolding, Count: 6},
+	})
+
 	// Three bricks form a flower pot.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 3, Height: 3,
