@@ -444,7 +444,7 @@ func TestAmbientOcclusionSmoothLighting(t *testing.T) {
 	foundShadedVertex := false
 	for _, v := range mesh.Vertices {
 		if v.BlockID == 1 && v.FaceIndex == 2 && v.Y == 1.0 {
-			if v.LightingMult < FaceLighting[2] {
+			if DecodeLightingMultiplier(v.LightingMult) < FaceLighting[2] {
 				foundShadedVertex = true
 				break
 			}
@@ -467,7 +467,7 @@ func TestAmbientOcclusionReadsDiagonalBlockAcrossSectionCorner(t *testing.T) {
 		mesh := BuildSectionMesh(getBlock, 0, 0, 0)
 		for _, vertex := range mesh.Vertices {
 			if vertex.BlockID == 1 && vertex.FaceIndex == 0 && vertex.X == 16 && vertex.Y == 16 && vertex.Z == 16 {
-				return vertex.LightingMult
+				return DecodeLightingMultiplier(vertex.LightingMult)
 			}
 		}
 		t.Fatal("could not find target cube's +X corner vertex")
@@ -482,7 +482,7 @@ func TestAmbientOcclusionReadsDiagonalBlockAcrossSectionCorner(t *testing.T) {
 		t.Fatalf("unoccluded corner light = %v, want %v", withoutDiagonal, FaceLighting[0])
 	}
 	want := FaceLighting[0] * 0.8
-	if withDiagonal != want {
+	if difference := math.Abs(float64(withDiagonal - want)); difference > 1/float64(maxLightingMultiplier) {
 		t.Fatalf("diagonal block AO light = %v, want %v", withDiagonal, want)
 	}
 }

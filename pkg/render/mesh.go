@@ -13,7 +13,25 @@ type Vertex struct {
 	BlockID      int32
 	FaceIndex    uint8 // 0: +X, 1: -X, 2: +Y, 3: -Y, 4: +Z, 5: -Z, 6: crossed quad
 	LightLevel   uint8
-	LightingMult float32
+	LightingMult uint16 // normalized [0, 1] fixed point; decoded at render submission
+}
+
+const maxLightingMultiplier = uint16(^uint16(0))
+
+func encodeLightingMultiplier(value float32) uint16 {
+	if math.IsNaN(float64(value)) || value <= 0 {
+		return 0
+	}
+	if value >= 1 {
+		return maxLightingMultiplier
+	}
+	return uint16(math.Round(float64(value) * float64(maxLightingMultiplier)))
+}
+
+// DecodeLightingMultiplier converts the compact mesh value to the float used
+// by clipping and rasterization.
+func DecodeLightingMultiplier(value uint16) float32 {
+	return float32(value) / float32(maxLightingMultiplier)
 }
 
 // Mesh holds generated geometry buffers for rendering.
@@ -672,7 +690,7 @@ func addIceCrystalMesh(mesh *Mesh, x, y, z, state int32, facing inventory.Amethy
 			point = rotate(point)
 			mesh.Vertices = append(mesh.Vertices, Vertex{
 				X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
-				U: uvs[index][0], V: uvs[index][1], BlockID: textureID, FaceIndex: 6, LightingMult: 1,
+				U: uvs[index][0], V: uvs[index][1], BlockID: textureID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(1),
 			})
 		}
 		mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
@@ -759,7 +777,7 @@ func addIcicleMesh(mesh *Mesh, x, y, z, state int32) {
 		for i, point := range plane {
 			mesh.Vertices = append(mesh.Vertices, Vertex{
 				X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
-				U: uv[i][0], V: uv[i][1], BlockID: state, FaceIndex: 6, LightingMult: 1,
+				U: uv[i][0], V: uv[i][1], BlockID: state, FaceIndex: 6, LightingMult: encodeLightingMultiplier(1),
 			})
 		}
 		mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
@@ -773,7 +791,7 @@ func appendPointedDripstoneFace(mesh *Mesh, x, y, z, state int32, face int, poin
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: float32(x) + point[0], Y: float32(y) + point[1], Z: float32(z) + point[2],
 			U: uv[i][0], V: uv[i][1],
-			BlockID: inventory.BlockTextureForState(state), FaceIndex: uint8(face), LightingMult: FaceLighting[face],
+			BlockID: inventory.BlockTextureForState(state), FaceIndex: uint8(face), LightingMult: encodeLightingMultiplier(FaceLighting[face]),
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
@@ -800,7 +818,7 @@ func addVineMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 			}
 			mesh.Vertices = append(mesh.Vertices, Vertex{
 				X: point[0], Y: point[1], Z: point[2], U: u, V: v,
-				BlockID: inventory.BlockTextureForState(blockID), FaceIndex: uint8(face), LightingMult: FaceLighting[face],
+				BlockID: inventory.BlockTextureForState(blockID), FaceIndex: uint8(face), LightingMult: encodeLightingMultiplier(FaceLighting[face]),
 			})
 		}
 		mesh.Indices = append(mesh.Indices,
@@ -849,10 +867,10 @@ func addSporeBlossomMesh(mesh *Mesh, x, y, z int32) {
 func addHorizontalSporePetal(mesh *Mesh, x0, y, z0, x1, z1 float32) {
 	base := uint32(len(mesh.Vertices))
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: x0, Y: y, Z: z0, U: 0, V: 0, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
-		Vertex{X: x0, Y: y, Z: z1, U: 0, V: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
-		Vertex{X: x1, Y: y, Z: z1, U: 1, V: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
-		Vertex{X: x1, Y: y, Z: z0, U: 1, V: 0, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: 0.95},
+		Vertex{X: x0, Y: y, Z: z0, U: 0, V: 0, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: x0, Y: y, Z: z1, U: 0, V: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: x1, Y: y, Z: z1, U: 1, V: 1, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: x1, Y: y, Z: z0, U: 1, V: 0, BlockID: inventory.ItemSporeBlossom, FaceIndex: 3, LightingMult: encodeLightingMultiplier(0.95)},
 	)
 	mesh.Indices = append(mesh.Indices,
 		base, base+1, base+2, base, base+2, base+3,
@@ -865,10 +883,10 @@ func addGroundPetalPlantMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	base := uint32(len(mesh.Vertices))
 	petalY := fy + 0.075
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.05, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.95, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.95, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.05, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.05, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 0.05, Y: petalY, Z: fz + 0.95, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.95, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 0.95, Y: petalY, Z: fz + 0.05, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
 	)
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 	stemID := inventory.GroundPetalStemTextureID(blockID)
@@ -884,10 +902,10 @@ func addLeafLitterMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	base := uint32(len(mesh.Vertices))
 	height := fy + 0.0625
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: fx, Y: height, Z: fz, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx, Y: height, Z: fz + 1, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 1, Y: height, Z: fz + 1, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 1, Y: height, Z: fz, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx, Y: height, Z: fz, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx, Y: height, Z: fz + 1, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 1, Y: height, Z: fz + 1, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 1, Y: height, Z: fz, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
 	)
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }
@@ -933,10 +951,10 @@ func addCoralFanMesh(mesh *Mesh, x, y, z int32, blockID int32) {
 	base := uint32(len(mesh.Vertices))
 	height := fy + 0.1
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.03, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.97, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.97, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
-		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.03, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: 0.95},
+		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.03, U: 0, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 0.03, Y: height, Z: fz + 0.97, U: 0, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.97, U: 1, V: 1, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
+		Vertex{X: fx + 0.97, Y: height, Z: fz + 0.03, U: 1, V: 0, BlockID: blockID, FaceIndex: 2, LightingMult: encodeLightingMultiplier(0.95)},
 	)
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
 }
@@ -1114,7 +1132,7 @@ func addWoodShelfPanel(mesh *Mesh, x, y, z, texture int32, facing int, uv [4]flo
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: float32(x) + corner.x, Y: float32(y) + corner.y, Z: float32(z) + corner.z,
 			U: corner.u, V: corner.v,
-			BlockID: texture, FaceIndex: uint8(face), LightingMult: FaceLighting[face],
+			BlockID: texture, FaceIndex: uint8(face), LightingMult: encodeLightingMultiplier(FaceLighting[face]),
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
@@ -1450,7 +1468,7 @@ func addFaceQuad(mesh *Mesh, x, y, z int32, face int, blockID int32, getBlock fu
 			V:            uvs[i][1],
 			BlockID:      inventory.BlockTextureForState(blockID),
 			FaceIndex:    uint8(face),
-			LightingMult: FaceLighting[face] * ao[i],
+			LightingMult: encodeLightingMultiplier(FaceLighting[face] * ao[i]),
 		})
 	}
 
@@ -1496,18 +1514,18 @@ func addCrossedQuads(mesh *Mesh, x, y, z int32, blockID int32) {
 
 	// Diagonal 1: (x0, fy, z0) [bottom, V=1] -> (x0, yTop, z0) [top, V=0] -> (x1, yTop, z1) [top, V=0] -> (x1, fy, z1) [bottom, V=1]
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: x0, Y: fy, Z: z0, U: 0, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
-		Vertex{X: x0, Y: yTop, Z: z0, U: 0, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
-		Vertex{X: x1, Y: yTop, Z: z1, U: 1, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
-		Vertex{X: x1, Y: fy, Z: z1, U: 1, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
+		Vertex{X: x0, Y: fy, Z: z0, U: 0, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
+		Vertex{X: x0, Y: yTop, Z: z0, U: 0, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
+		Vertex{X: x1, Y: yTop, Z: z1, U: 1, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
+		Vertex{X: x1, Y: fy, Z: z1, U: 1, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
 	)
 
 	// Diagonal 2: (x0, fy, z1) [bottom, V=1] -> (x0, yTop, z1) [top, V=0] -> (x1, yTop, z0) [top, V=0] -> (x1, fy, z0) [bottom, V=1]
 	mesh.Vertices = append(mesh.Vertices,
-		Vertex{X: x0, Y: fy, Z: z1, U: 0, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
-		Vertex{X: x0, Y: yTop, Z: z1, U: 0, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
-		Vertex{X: x1, Y: yTop, Z: z0, U: 1, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
-		Vertex{X: x1, Y: fy, Z: z0, U: 1, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: lightMult},
+		Vertex{X: x0, Y: fy, Z: z1, U: 0, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
+		Vertex{X: x0, Y: yTop, Z: z1, U: 0, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
+		Vertex{X: x1, Y: yTop, Z: z0, U: 1, V: 0, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
+		Vertex{X: x1, Y: fy, Z: z0, U: 1, V: 1, BlockID: blockID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(lightMult)},
 	)
 
 	// Add double-sided indices (front and back) for both diagonals
@@ -1585,7 +1603,7 @@ func appendDripleafQuad(mesh *Mesh, x, y, z float32, points [4][3]float32, textu
 	for index, point := range points {
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: x + point[0], Y: y + point[1], Z: z + point[2],
-			U: uv[index][0], V: uv[index][1], BlockID: textureID, FaceIndex: 6, LightingMult: 0.95,
+			U: uv[index][0], V: uv[index][1], BlockID: textureID, FaceIndex: 6, LightingMult: encodeLightingMultiplier(0.95),
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3, base+2, base+1, base, base+3, base+2, base)
@@ -1659,7 +1677,7 @@ func addLadderQuad(mesh *Mesh, x, y, z int32, getBlock func(x, y, z int32) int32
 	for i, vertex := range vertices {
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: vertex[0], Y: vertex[1], Z: vertex[2], U: uv[i][0], V: uv[i][1],
-			BlockID: 65, FaceIndex: 6, LightingMult: 0.9,
+			BlockID: 65, FaceIndex: 6, LightingMult: encodeLightingMultiplier(0.9),
 		})
 	}
 	mesh.Indices = append(mesh.Indices,
@@ -1867,7 +1885,7 @@ func addSignQuad(mesh *Mesh, blockID int32, face int, vertices [4][3]float32) {
 		mesh.Vertices = append(mesh.Vertices, Vertex{
 			X: vertex[0], Y: vertex[1], Z: vertex[2], U: uv[index][0], V: uv[index][1],
 			BlockID:   blockID,
-			FaceIndex: uint8(face), LightingMult: FaceLighting[face],
+			FaceIndex: uint8(face), LightingMult: encodeLightingMultiplier(FaceLighting[face]),
 		})
 	}
 	mesh.Indices = append(mesh.Indices, base, base+1, base+2, base, base+2, base+3)
