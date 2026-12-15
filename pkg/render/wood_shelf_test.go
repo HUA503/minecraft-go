@@ -29,8 +29,8 @@ func TestWoodShelfSectionMeshUsesOpenRackGeometry(t *testing.T) {
 		}
 		return 0
 	}, 0, 0, 0)
-	if len(mesh.Vertices) != 6*6*4 {
-		t.Fatalf("shelf mesh has %d vertices, want 144 for six cuboids", len(mesh.Vertices))
+	if len(mesh.Vertices) != 3*6*4 {
+		t.Fatalf("shelf mesh has %d vertices, want 72 for the back and two boards", len(mesh.Vertices))
 	}
 	for _, vertex := range mesh.Vertices {
 		if vertex.BlockID != inventory.FirstWoodShelfItem {

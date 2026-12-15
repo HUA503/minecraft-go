@@ -104,24 +104,20 @@ func WoodShelfFrontFace(state int32) (faceX, faceZ int32, ok bool) {
 	}
 }
 
-// WoodShelfModelBoxes describes the visible rack. Collision remains a full
-// cube, while the renderer uses these five cuboids to produce the open front.
+// WoodShelfModelBoxes follows the 26.3 vanilla shelf body: a 3-pixel back,
+// plus 2-pixel top and bottom boards that protrude 2 pixels from the back.
 func WoodShelfModelBoxes(state int32) ([]BlockBox, bool) {
 	if !IsWoodShelfItem(BlockItemForState(state)) {
 		return nil, false
 	}
 	boxes := []BlockBox{
-		{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 1, MaxZ: 2.0 / 16},
-		{MinX: 0, MinY: 0, MinZ: 0, MaxX: 2.0 / 16, MaxY: 1, MaxZ: 1},
-		{MinX: 14.0 / 16, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 1, MaxZ: 1},
-		{MinX: 0, MinY: 2.0 / 16, MinZ: 0, MaxX: 1, MaxY: 4.0 / 16, MaxZ: 1},
-		{MinX: 0, MinY: 7.0 / 16, MinZ: 0, MaxX: 1, MaxY: 9.0 / 16, MaxZ: 1},
-		{MinX: 0, MinY: 12.0 / 16, MinZ: 0, MaxX: 1, MaxY: 14.0 / 16, MaxZ: 1},
+		{MinX: 0, MinY: 0, MinZ: 13.0 / 16, MaxX: 1, MaxY: 1, MaxZ: 1},
+		{MinX: 0, MinY: 0, MinZ: 11.0 / 16, MaxX: 1, MaxY: 4.0 / 16, MaxZ: 13.0 / 16},
+		{MinX: 0, MinY: 12.0 / 16, MinZ: 11.0 / 16, MaxX: 1, MaxY: 1, MaxZ: 13.0 / 16},
 	}
 	_, facing, _ := WoodShelfStateProperties(state)
-	turns := (2 - facing + 4) % 4
 	for i := range boxes {
-		boxes[i] = rotateShelfBox(boxes[i], turns)
+		boxes[i] = rotateShelfBox(boxes[i], facing)
 	}
 	return boxes, true
 }

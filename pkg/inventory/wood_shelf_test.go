@@ -70,13 +70,16 @@ func TestWoodShelfFacingStatesPreserveItemAndCreateOpenRackModel(t *testing.T) {
 				t.Fatalf("shelf state %d decoded as (%d,%d,%v), block item=%d texture=%d", state, gotItem, gotFacing, ok, BlockItemForState(state), BlockTextureForState(state))
 			}
 			boxes, ok := WoodShelfModelBoxes(state)
-			if !ok || len(boxes) != 6 {
+			if !ok || len(boxes) != 3 {
 				t.Fatalf("shelf state %d model has %d boxes, ok=%v", state, len(boxes), ok)
 			}
 			for _, box := range boxes {
 				if box.MinX < 0 || box.MinY < 0 || box.MinZ < 0 || box.MaxX > 1 || box.MaxY > 1 || box.MaxZ > 1 || box.MinX >= box.MaxX || box.MinY >= box.MaxY || box.MinZ >= box.MaxZ {
 					t.Errorf("shelf state %d has invalid model box %+v", state, box)
 				}
+			}
+			if collision, ok := BlockCollisionBoxes(state); !ok || len(collision) != len(boxes) {
+				t.Errorf("shelf state %d collision boxes=%d, ok=%v", state, len(collision), ok)
 			}
 			name, properties, ok := BlockStateNBT(state)
 			if !ok {
