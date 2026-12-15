@@ -553,3 +553,5 @@
 - 创造栏加入铁活板门及官方纹理，使用 2×2 铁锭配方；状态包含朝向、开关和上下半位置，支持放置、碰撞、模型图标及按电源状态开关。Search 目录由 938 增至 939。
 - 铁活板门不会被玩家右键手动切换；新增 `SetIronTrapdoorPowered` 状态入口，但现有红石组件尚未与世界方块和门类更新集成，因此还不能由游戏内红石电路自动驱动。
 - 全量条目清单核对更新为 1,484 个原版分类条目中 516 个未映射（474 个唯一注册名）。门支撑失效、红石传播、状态协议及原版截图对照仍未完成。
+
+# 2026-12-15 Java 26.3 books and dragon advancement: creative catalog is now 1,453 items. Added written/enchanted books and bookshelf compatibility for all four vanilla book families. Normal player attacks now grant `minecraft:end/kill_dragon` only on lethal Ender Dragon damage. Targeted tests, full `go test -count=1 ./...`, `go build ./...`, and `go vet ./...` passed. Creative audit: 1,567 tab references, 71 unmapped (55 direct names, 16 family selectors). Book editing/enchantment data, most advancement criteria, rendering, world ecology, and UI remain incomplete. GUI was not opened.

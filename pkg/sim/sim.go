@@ -745,6 +745,10 @@ func (e *Engine) UseGoldenDandelionInFront(playerID int32, origin, look Vec3, re
 	return closest.ID, true
 }
 
+// EnderDragonAttackTargetID identifies the Ender Dragon in AttackMobInFront
+// results. The dragon is not part of the regular mob entity list.
+const EnderDragonAttackTargetID int32 = -999
+
 func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float32) (int32, bool, bool, Vec3, MobType) {
 	if !validDamageAmount(damage) || !validPlayerKinematics(origin, 0, 0) ||
 		math.IsNaN(reach) || math.IsInf(reach, 0) || reach <= 0 ||
@@ -784,7 +788,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 				dot := dir.X*look.X + dir.Y*look.Y + dir.Z*look.Z
 				if dot > 0.55 {
 					killed := e.damageEnderDragonLocked(damage)
-					return -999, killed, true, e.EnderDragon.Position, 0
+					return EnderDragonAttackTargetID, killed, true, e.EnderDragon.Position, 0
 				}
 			}
 		}

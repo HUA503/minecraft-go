@@ -7036,7 +7036,12 @@ func (c *Client) AttackMob() bool {
 		}
 
 		if killed {
-			c.recordKilledMob(mobType)
+			if mobID == sim.EnderDragonAttackTargetID {
+				c.UnlockAdvancement("minecraft:end/root", "末地")
+				c.UnlockAdvancement("minecraft:end/kill_dragon", "解放末地")
+			} else {
+				c.recordKilledMob(mobType)
+			}
 			sound.PlayHardwareFeedback("minecraft:entity.generic.death")
 			// Mob death puff particles
 			for i := 0; i < 16; i++ {

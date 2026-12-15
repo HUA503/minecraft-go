@@ -265,3 +265,9 @@ It is not a claim of vanilla parity.
 - The perspective rasterizer now normalizes barycentric edge weights once per scanline and advances them by their constant horizontal gradients. This removes three per-covered-pixel float64 multiplications while keeping the existing float32 attribute interpolation, depth test, texture sampling, alpha handling, and fog path.
 - `go test ./pkg/render`, `go test ./...`, `go build ./...`, and `go vet ./...` pass with the GUI closed.
 - The prepared-world benchmark still renders 80 sections / 54,696 triangles. Timings in this session varied from 9.1 to 53.0 ms/frame across repeated 200-frame runs (a separate 300-frame run was 18.5 ms/frame), so they are too noisy to establish a speedup. Re-run on a quiet machine before claiming a performance gain.
+
+### 2026-12-15 creative and advancement follow-up
+
+- Added written and enchanted books as distinct creative items and allowed both, alongside regular and writable books, in chiseled bookshelf slots. Targeted checks, full `go test -count=1 ./...`, `go build ./...`, and `go vet ./...` passed. Book editing and enchanted-book payload creation remain unsupported.
+- Player melee kills of the Ender Dragon now unlock `minecraft:end/kill_dragon`; nonlethal hits do not. Added a regression through `Client.AttackMob`, plus an explicit simulation target ID instead of a magic number. Full tests/build/vet and diff checks passed; game GUI was not launched.
+- The current creative-tab audit has 1,567 references and 71 remaining misses (55 direct item names and 16 family selectors). Rendering, item behavior, achievement coverage, and current-version UI still have substantial gaps; this batch does not claim parity.

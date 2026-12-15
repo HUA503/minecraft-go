@@ -154,6 +154,38 @@ func TestEnteringEndUnlocksRootButNotDragonAdvancement(t *testing.T) {
 	}
 }
 
+func TestKillingEnderDragonWithPlayerAttackUnlocksAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("dragon-advancement", [16]byte{}, sim.Vec3{})
+	player.Inventory = inventory.NewPlayerInventory()
+	engine.CurrentDimension = 2
+	engine.EnderDragon = &sim.EnderDragon{
+		Position: sim.Vec3{Z: 2}, Health: 2, MaxHealth: 200, IsAlive: true,
+	}
+	client := &Client{
+		engine: engine, player: player, camera: render.NewCamera(0, 0, 0),
+		advancements: make(map[string]bool),
+	}
+
+	if !client.AttackMob() {
+		t.Fatal("player attack did not hit the Ender Dragon")
+	}
+	if client.advancements["minecraft:end/kill_dragon"] {
+		t.Fatal("nonlethal dragon hit unlocked kill_dragon")
+	}
+
+	// A second ordinary fist hit is lethal after reducing the fixture's health.
+	engine.EnderDragon.Health = 1
+	if !client.AttackMob() {
+		t.Fatal("lethal player attack did not hit the Ender Dragon")
+	}
+	for _, id := range []string{"minecraft:end/root", "minecraft:end/kill_dragon"} {
+		if !client.advancements[id] {
+			t.Errorf("lethal dragon attack did not unlock %s", id)
+		}
+	}
+}
+
 func TestSleepingInVanillaBedUnlocksAdventureAdvancement(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("sleep-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
