@@ -65,6 +65,36 @@ func TestBarrelRegistryCreativeAndBlockState(t *testing.T) {
 	}
 }
 
+func TestTrappedChestRegistryCreativeAndBlockState(t *testing.T) {
+	if !IsPlaceableBlock(ItemTrappedChest) || !IsChestOrBarrelBlock(ItemTrappedChest) || !IsContainerBlock(ItemTrappedChest) {
+		t.Fatal("trapped chest is not registered as a placeable container")
+	}
+	if got := BlockItemForState(ItemTrappedChest); got != ItemTrappedChest {
+		t.Fatalf("trapped chest block item = %d", got)
+	}
+	if name, ok := ItemRegistryName(ItemTrappedChest); !ok || name != "minecraft:trapped_chest" {
+		t.Fatalf("trapped chest item registry name = %q, %t", name, ok)
+	}
+	if name, props, ok := BlockStateNBT(ItemTrappedChest); !ok || name != "minecraft:trapped_chest" || len(props) != 0 {
+		t.Fatalf("trapped chest block state NBT = %q, %v, %t", name, props, ok)
+	}
+	if got, ok := BlockStateFromNBT("minecraft:trapped_chest", map[string]string{"facing": "east", "type": "left", "waterlogged": "false"}); !ok || got != ItemTrappedChest {
+		t.Fatalf("trapped chest restored as %d, %t", got, ok)
+	}
+	if _, ok := BlockStateFromNBT("minecraft:trapped_chest", map[string]string{"facing": "up"}); ok {
+		t.Fatal("unsupported trapped chest properties were accepted")
+	}
+	found := false
+	for _, item := range CreativeCatalog(CreativeRedstone) {
+		if item.ID == ItemTrappedChest && creativeItemRegistryName(item.ID) == "minecraft:trapped_chest" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("trapped chest missing from redstone creative tab")
+	}
+}
+
 func TestBarrelPlacementFacesClickedSideOrPlayer(t *testing.T) {
 	tests := []struct {
 		name   string

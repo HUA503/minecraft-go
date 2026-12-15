@@ -1984,7 +1984,7 @@ func ExtendedBlockByName(name string) (ExtendedBlockDefinition, bool) {
 // backed by ChestBlockEntity-compatible inventory state.
 func IsChestOrBarrelBlock(blockID int32) bool {
 	itemID := BlockItemForState(blockID)
-	return itemID == ItemChest || itemID == ItemBarrel
+	return itemID == ItemChest || itemID == ItemTrappedChest || itemID == ItemBarrel
 }
 
 // IsContainerBlock reports blocks backed by the local block-entity storage map.

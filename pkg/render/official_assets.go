@@ -430,6 +430,8 @@ func GetOfficialItemTextureName(itemID int32) string {
 	switch itemID {
 	case inventory.ItemComparator:
 		return "comparator"
+	case inventory.ItemTripwireHook:
+		return "tripwire_hook"
 	case inventory.ItemTarget:
 		return "target_top"
 	case inventory.ItemRepeater:

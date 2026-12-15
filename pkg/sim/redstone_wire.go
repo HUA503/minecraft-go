@@ -246,6 +246,18 @@ func redstonePowerTo(state int32, source, target world.BlockPos) int {
 	return redstoneSourcePower(state)
 }
 
+// redstonePowerToLocked adds container signals to the ordinary block sources.
+// The caller holds Engine.mu.
+func (e *Engine) redstonePowerToLocked(state int32, source, target world.BlockPos) int {
+	if inventory.BlockItemForState(state) == inventory.ItemTrappedChest {
+		key := ChestKey{Dimension: e.CurrentDimension, Position: source}
+		if viewers := e.chestViewers[key]; len(viewers) > 0 {
+			return min(len(viewers), 15)
+		}
+	}
+	return redstonePowerTo(state, source, target)
+}
+
 func (e *Engine) tickRedstoneRepeatersLocked() {
 	dimension := e.CurrentDimension
 	if dimension < 0 || dimension >= len(e.redstoneRepeaters) {
@@ -264,7 +276,7 @@ func (e *Engine) tickRedstoneRepeatersLocked() {
 		key := redstoneRepeaterKey{dimension: dimension, position: pos}
 		direction := redstoneWireDirections[facing]
 		rear := world.BlockPos{X: pos.X - direction.X, Y: pos.Y, Z: pos.Z - direction.Z}
-		input := redstonePowerTo(e.getBlockLocked(rear.X, rear.Y, rear.Z), rear, pos)
+		input := e.redstonePowerToLocked(e.getBlockLocked(rear.X, rear.Y, rear.Z), rear, pos)
 		if wirePower, _, isWire := inventory.RedstoneWireStateProperties(e.getBlockLocked(rear.X, rear.Y, rear.Z)); isWire && wirePower > input {
 			input = wirePower
 		}
@@ -425,7 +437,7 @@ func (e *Engine) tickRedstoneWiresLocked() {
 			if inventory.IsTargetBlock(sourceState) {
 				continue
 			}
-			if power := redstonePowerTo(sourceState, sourcePos, pos); power > inputPower {
+			if power := e.redstonePowerToLocked(sourceState, sourcePos, pos); power > inputPower {
 				inputPower = power
 			}
 		}
@@ -496,7 +508,7 @@ func (e *Engine) refreshRedstoneLampLocked(lamp world.BlockPos) {
 			powered = true
 			break
 		}
-		if redstonePowerTo(neighbor, sourcePos, lamp) > 0 {
+		if e.redstonePowerToLocked(neighbor, sourcePos, lamp) > 0 {
 			powered = true
 			break
 		}
@@ -528,7 +540,7 @@ func (e *Engine) refreshCopperBulbLocked(pos world.BlockPos) {
 	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
 		sourcePos := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
 		source := e.getBlockLocked(sourcePos.X, sourcePos.Y, sourcePos.Z)
-		if power, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && power > 0 || redstonePowerTo(source, sourcePos, pos) > 0 {
+		if power, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && power > 0 || e.redstonePowerToLocked(source, sourcePos, pos) > 0 {
 			powered = true
 			break
 		}
@@ -561,7 +573,7 @@ func (e *Engine) refreshWoodShelfLocked(pos world.BlockPos) {
 	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
 		sourcePos := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
 		source := e.getBlockLocked(sourcePos.X, sourcePos.Y, sourcePos.Z)
-		if power, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && power > 0 || redstonePowerTo(source, sourcePos, pos) > 0 {
+		if power, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && power > 0 || e.redstonePowerToLocked(source, sourcePos, pos) > 0 {
 			powered = true
 			break
 		}

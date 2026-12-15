@@ -221,6 +221,7 @@ type Engine struct {
 	campfires             map[FurnaceKey]*inventory.CampfireBlockEntity
 	hoppers               map[HopperKey]*inventory.HopperBlockEntity
 	chests                map[ChestKey]*inventory.ChestBlockEntity
+	chestViewers          map[ChestKey]map[int32]struct{}
 	itemFrames            map[ItemFrameKey]ItemFrameEntity
 	unloadingChunks       map[chunkRuntimeKey]struct{}
 	buttonReleaseAt       map[world.BlockPos]int64
@@ -294,6 +295,7 @@ func NewEngine() *Engine {
 		campfires:             make(map[FurnaceKey]*inventory.CampfireBlockEntity),
 		hoppers:               make(map[HopperKey]*inventory.HopperBlockEntity),
 		chests:                make(map[ChestKey]*inventory.ChestBlockEntity),
+		chestViewers:          make(map[ChestKey]map[int32]struct{}),
 		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
 		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
 		buttonReleaseAt:       make(map[world.BlockPos]int64),
@@ -1835,6 +1837,9 @@ func (e *Engine) SetBlockChecked(x, y, z int32, state int32) bool {
 		return false
 	}
 	actualState := e.World[cp].GetBlock(x, y, z)
+	if inventory.BlockItemForState(actualState) != inventory.ItemTrappedChest {
+		delete(e.chestViewers, ChestKey{Dimension: dimension, Position: world.BlockPos{X: x, Y: y, Z: z}})
+	}
 	key := HopperKey{Dimension: dimension, Position: world.BlockPos{X: x, Y: y, Z: z}}
 	chestKey := ChestKey{Dimension: dimension, Position: world.BlockPos{X: x, Y: y, Z: z}}
 	if inventory.IsContainerBlock(actualState) {

@@ -56,7 +56,7 @@ func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear boo
 	}
 	if !rear {
 		if inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || state == 152 {
-			return redstonePowerTo(state, pos, toward)
+			return e.redstonePowerToLocked(state, pos, toward)
 		}
 		return 0
 	}
@@ -112,7 +112,7 @@ func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear boo
 		}
 		return comparatorContainerSignal(capacity, first, second)
 	}
-	return redstonePowerTo(state, pos, toward)
+	return e.redstonePowerToLocked(state, pos, toward)
 }
 
 func (e *Engine) comparatorOutputLocked(pos world.BlockPos, facing int, subtract bool) int {

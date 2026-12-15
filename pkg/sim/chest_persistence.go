@@ -16,6 +16,8 @@ func containerBlockEntityID(blockID int32) string {
 	switch inventory.BlockItemForState(blockID) {
 	case inventory.ItemChest:
 		return "minecraft:chest"
+	case inventory.ItemTrappedChest:
+		return "minecraft:trapped_chest"
 	case inventory.ItemBarrel:
 		return "minecraft:barrel"
 	case inventory.ItemChiseledBookshelf:
@@ -260,7 +262,7 @@ func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk)
 	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(tracked))
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel" &&
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:barrel" &&
 			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf") {
 			merged = append(merged, entity)
 			continue
@@ -313,7 +315,7 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 	restored := make(map[ChestKey]*inventory.ChestBlockEntity)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel" &&
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:barrel" &&
 			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf") {
 			continue
 		}
@@ -694,7 +696,12 @@ func pairedChestInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world.
 }
 
 func chestPartnerInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world.BlockPos) (world.BlockPos, bool) {
-	if chunk := worldChunks[pos.ToChunkPos()]; chunk == nil || chunk.GetBlock(pos.X, pos.Y, pos.Z) != inventory.ItemChest {
+	chunk := worldChunks[pos.ToChunkPos()]
+	if chunk == nil {
+		return world.BlockPos{}, false
+	}
+	blockState := chunk.GetBlock(pos.X, pos.Y, pos.Z)
+	if !inventory.IsChestOrBarrelBlock(blockState) || inventory.BlockItemForState(blockState) == inventory.ItemBarrel {
 		return world.BlockPos{}, false
 	}
 	// Java pairs only one chest along one horizontal axis. Prefer X so a
@@ -705,7 +712,7 @@ func chestPartnerInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world
 			continue
 		}
 		neighbor := worldChunks[candidate.ToChunkPos()]
-		if neighbor != nil && neighbor.GetBlock(candidate.X, candidate.Y, candidate.Z) == inventory.ItemChest {
+		if neighbor != nil && neighbor.GetBlock(candidate.X, candidate.Y, candidate.Z) == blockState {
 			return candidate, true
 		}
 	}
@@ -803,6 +810,7 @@ func (e *Engine) dropChestContentsLocked(dimension int, pos world.BlockPos) {
 		}
 		delete(e.chests, key)
 	}
+	delete(e.chestViewers, key)
 	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
 		return
 	}
@@ -821,7 +829,7 @@ func (e *Engine) dropChestContentsLocked(dimension int, pos world.BlockPos) {
 		x, _ := entity.Get("x").(*nbt.IntTag)
 		y, _ := entity.Get("y").(*nbt.IntTag)
 		z, _ := entity.Get("z").(*nbt.IntTag)
-		if id != nil && (id.Value == "minecraft:chest" || id.Value == "minecraft:barrel" || id.Value == "minecraft:shulker_box" || id.Value == "minecraft:chiseled_bookshelf") && x != nil && y != nil && z != nil &&
+		if id != nil && (id.Value == "minecraft:chest" || id.Value == "minecraft:trapped_chest" || id.Value == "minecraft:barrel" || id.Value == "minecraft:shulker_box" || id.Value == "minecraft:chiseled_bookshelf") && x != nil && y != nil && z != nil &&
 			x.Value == pos.X && y.Value == pos.Y && z.Value == pos.Z {
 			removed = true
 			continue

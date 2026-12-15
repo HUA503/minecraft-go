@@ -714,8 +714,8 @@ func GetItemSprite16x16(itemID int32) [16][16]uint32 {
 	if official, ok := GetOfficialItemSprite(itemID); ok {
 		return official
 	}
-	if itemID == inventory.ItemChest {
-		return generateChestItemSprite()
+	if itemID == inventory.ItemChest || itemID == inventory.ItemTrappedChest {
+		return generateChestItemSprite(itemID == inventory.ItemTrappedChest)
 	}
 
 	// 2. If placeable voxel block, render 3D isometric cube using block textures
@@ -811,11 +811,17 @@ type chestScreenPoint struct {
 // generateChestItemSprite projects the Java chest block-entity model into the
 // same 16x16 isometric item-icon space used for block items. Its UV rectangles
 // follow ChestModel.createSingleBodyLayer in the 26.3 client model.
-func generateChestItemSprite() [16][16]uint32 {
+func generateChestItemSprite(trapped bool) [16][16]uint32 {
 	var out [16][16]uint32
-	texture, ok := GetOfficialImage("entity/chest/normal.png")
+	texturePath := "entity/chest/normal.png"
+	itemID := inventory.ItemChest
+	if trapped {
+		texturePath = "entity/chest/trapped.png"
+		itemID = inventory.ItemTrappedChest
+	}
+	texture, ok := GetOfficialImage(texturePath)
 	if !ok || texture.Width != 64 || texture.Height != 64 {
-		return RenderIsometricBlock16x16(inventory.ItemChest)
+		return RenderIsometricBlock16x16(itemID)
 	}
 	project := func(point chestModelPoint) chestScreenPoint {
 		return chestScreenPoint{

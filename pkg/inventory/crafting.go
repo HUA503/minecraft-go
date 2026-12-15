@@ -443,6 +443,10 @@ func (cm *CraftingManager) registerDefaults() {
 		},
 		Output: ItemStack{ItemID: ItemChest, Count: 1},
 	})
+	cm.Recipes = append(cm.Recipes,
+		Recipe{Width: 1, Height: 3, Pattern: []int32{ItemIronIngot, ItemStick, ItemOakPlanks}, Output: ItemStack{ItemID: ItemTripwireHook, Count: 2}},
+		Recipe{Width: 2, Height: 1, Shapeless: true, Pattern: []int32{ItemChest, ItemTripwireHook}, Output: ItemStack{ItemID: ItemTrappedChest, Count: 1}},
+	)
 
 	// A barrel uses the vanilla #planks and #wooden_slabs ingredient tags. The
 	// two tags are independent, so mixed wood types are valid as in Java.

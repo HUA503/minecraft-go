@@ -456,10 +456,15 @@ func (c *Client) openChest(pos world.BlockPos) {
 		if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(blockID); ok {
 			c.currentChestTitle = "木桶"
 			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, true, waterlogged))
+		} else if inventory.BlockItemForState(blockID) == inventory.ItemTrappedChest {
+			c.currentChestTitle = "陷阱箱"
 		} else if inventory.IsShulkerBoxBlock(blockID) {
 			c.currentChestTitle = inventory.CreativeItemDisplayName(inventory.BlockItemForState(blockID))
 		}
 		c.currentChestPartner, c.hasCurrentChestPartner = c.engine.ChestPartner(pos)
+		if c.player != nil && inventory.BlockItemForState(blockID) == inventory.ItemTrappedChest {
+			c.engine.SetTrappedChestViewer(pos, c.player.ID, true)
+		}
 	}
 	c.showInventoryGUI = false
 	c.isCraftingTableOpen = false
@@ -474,6 +479,9 @@ func (c *Client) closeChest() {
 	}
 	if c.isChestOpen && c.engine != nil {
 		pos := c.currentChestPos
+		if c.player != nil {
+			c.engine.SetTrappedChestViewer(pos, c.player.ID, false)
+		}
 		if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
 			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, false, waterlogged))
 		}

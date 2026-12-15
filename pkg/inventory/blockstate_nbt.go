@@ -10,6 +10,9 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if state == ItemTrappedChest {
+		return "minecraft:trapped_chest", nil, true
+	}
 	if name, props, ok := ColoredBannerStateNBT(state); ok {
 		return name, props, true
 	}
@@ -400,6 +403,25 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:trapped_chest" {
+		if !onlyBlockStateProperties(props, "facing", "type", "waterlogged") {
+			return 0, false
+		}
+		if value, exists := props["facing"]; exists {
+			if _, ok := parseHorizontalFacing(value); !ok {
+				return 0, false
+			}
+		}
+		if value, exists := props["type"]; exists && value != "single" && value != "left" && value != "right" {
+			return 0, false
+		}
+		if value, exists := props["waterlogged"]; exists {
+			if _, err := strconv.ParseBool(value); err != nil {
+				return 0, false
+			}
+		}
+		return ItemTrappedChest, true
+	}
 	if strings.HasSuffix(name, "_wall_banner") || strings.HasSuffix(name, "_banner") {
 		if state, ok := ColoredBannerStateFromNBT(name, props); ok {
 			return state, true

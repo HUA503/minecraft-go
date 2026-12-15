@@ -63,7 +63,7 @@ func (e *Engine) refreshRedstoneBellLocked(pos world.BlockPos) {
 	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
 		sourcePos := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
 		source := e.getBlockLocked(sourcePos.X, sourcePos.Y, sourcePos.Z)
-		if wirePower, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && wirePower > 0 || redstonePowerTo(source, sourcePos, pos) > 0 {
+		if wirePower, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && wirePower > 0 || e.redstonePowerToLocked(source, sourcePos, pos) > 0 {
 			powered = true
 			break
 		}
