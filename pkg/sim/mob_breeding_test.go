@@ -51,6 +51,25 @@ func TestAnimalBreedingFoodMatchesSpecies(t *testing.T) {
 	}
 }
 
+func TestFeedMobDoesNotReadOutsideHotbar(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	player := engine.AddPlayer("breeder", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.Inventory.SelectedHotbar = 9
+	player.Inventory.Slots[9] = inventory.ItemStack{ItemID: inventory.ItemWheat, Count: 1}
+	mob := engine.SpawnMob(MobCow, Vec3{X: 0.5, Y: 64, Z: 2.5})
+	if mob == nil {
+		t.Fatal("failed to spawn cow")
+	}
+	_, targeted, fed := engine.FeedMobInFront(player.ID, Vec3{X: 0.5, Y: 65, Z: 0.5}, Vec3{Z: 1}, 5)
+	if !targeted || fed {
+		t.Fatalf("FeedMobInFront() targeted=%v fed=%v, want target but no feed", targeted, fed)
+	}
+	if got := player.Inventory.Slots[9]; got != (inventory.ItemStack{ItemID: inventory.ItemWheat, Count: 1}) {
+		t.Fatalf("non-hotbar wheat was modified: %+v", got)
+	}
+}
+
 func TestBreedReadyPairCreatesBabyAndCooldown(t *testing.T) {
 	engine := NewEngine()
 	defer engine.CloseStorage()

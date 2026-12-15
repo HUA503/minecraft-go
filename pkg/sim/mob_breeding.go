@@ -61,7 +61,7 @@ func (e *Engine) FeedMobInFront(playerID int32, origin, look Vec3, reach float64
 		return mobType, true, false
 	}
 	slotIndex := player.Inventory.SelectedHotbar
-	if slotIndex < 0 || slotIndex >= len(player.Inventory.Slots) {
+	if slotIndex < 0 || slotIndex >= 9 || slotIndex >= len(player.Inventory.Slots) {
 		return mobType, true, false
 	}
 	stack := &player.Inventory.Slots[slotIndex]
