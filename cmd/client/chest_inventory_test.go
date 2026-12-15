@@ -130,6 +130,32 @@ func TestLocalClientPlacesBarrelFacingClickedSurface(t *testing.T) {
 	}
 }
 
+func TestLocalClientPlacesBarrelIntoWaterAndKeepsWaterloggedState(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(0, 64, 2, inventory.FluidBlockState(false, 0))
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	loadClientTestChunkNeighborhood(engine)
+	player := engine.AddPlayer("barrel-water-placement-test", [16]byte{}, sim.Vec3{X: 12, Y: 64, Z: 12})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBarrel, Count: 1}
+	camera := render.NewCamera(.5, 66, .5)
+	camera.Pitch = -30
+	client := &Client{
+		isLocal: true, engine: engine, player: player, camera: camera,
+		hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 64, Z: 2},
+	}
+	if !client.PlaceBlockInFront() {
+		t.Fatal("placement ray did not place barrel into the water")
+	}
+	state := engine.GetBlockIfLoaded(0, 64, 2)
+	if _, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(state); !ok || !waterlogged {
+		t.Fatalf("barrel placed in water state=%d waterlogged=%v valid=%v", state, waterlogged, ok)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 0 {
+		t.Fatalf("remaining barrel stack=%d, want 0", got)
+	}
+}
+
 func TestLocalClientPlacesWoodSignFacingClickedWall(t *testing.T) {
 	engine := sim.NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})
