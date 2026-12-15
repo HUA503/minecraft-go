@@ -39,6 +39,7 @@ const (
 	MobBat
 	MobTurtle
 	MobSilverfish
+	MobStray
 )
 
 func (m MobType) String() string {
@@ -69,6 +70,8 @@ func (m MobType) String() string {
 		return "Turtle"
 	case MobSilverfish:
 		return "Silverfish"
+	case MobStray:
+		return "Stray"
 	default:
 		return "Unknown"
 	}
@@ -218,7 +221,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 	if m.HopCooldown > 0 {
 		m.HopCooldown--
 	}
-	if m.Type != MobZombie && m.Type != MobSkeleton {
+	if m.Type != MobZombie && m.Type != MobSkeleton && m.Type != MobStray {
 		if m.WitherEffectTicks == 0 && mobTouchesWitherRose(engine, m, getBlock) {
 			m.WitherEffectTicks = 41
 		}
@@ -230,8 +233,8 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 		}
 	}
 
-	// Daylight burning for undead (Zombie & Skeleton)
-	if (m.Type == MobZombie || m.Type == MobSkeleton) && engine.WorldTime >= 0 && engine.WorldTime <= 12000 {
+	// Daylight burning for undead (Zombie, Skeleton and Stray).
+	if (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobStray) && engine.WorldTime >= 0 && engine.WorldTime <= 12000 {
 		footX := int32(math.Floor(m.Position.X))
 		footY := int32(math.Floor(m.Position.Y))
 		footZ := int32(math.Floor(m.Position.Z))
@@ -287,7 +290,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
 			continue
 		}
-		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobSilverfish) {
+		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobSilverfish) {
 			continue
 		}
 		dx := p.Position.X - m.Position.X
@@ -304,7 +307,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 	switch m.Type {
 	case MobZombie:
 		m.tickZombieAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
-	case MobSkeleton:
+	case MobSkeleton, MobStray:
 		m.tickSkeletonAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobCreeper:
 		m.tickCreeperAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
@@ -962,7 +965,7 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 		return []inventory.ItemStack{
 			{ItemID: 367, Count: 1}, // Rotten Flesh
 		}
-	case MobSkeleton:
+	case MobSkeleton, MobStray:
 		return []inventory.ItemStack{
 			{ItemID: 352, Count: 2}, // Bones
 			{ItemID: 262, Count: 2}, // Arrows

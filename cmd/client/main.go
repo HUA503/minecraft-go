@@ -3966,7 +3966,7 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobSilverfish {
+	if mobType < sim.MobZombie || mobType > sim.MobStray {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -5404,6 +5404,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobTurtle, true
 	case "silverfish":
 		return sim.MobSilverfish, true
+	case "stray":
+		return sim.MobStray, true
 	default:
 		return 0, false
 	}
@@ -6169,6 +6171,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/zombie/zombie.png")
 	case sim.MobSkeleton:
 		mobTex, _ = render.GetOfficialImage("entity/skeleton/skeleton.png")
+	case sim.MobStray:
+		mobTex, _ = render.GetOfficialImage("entity/skeleton/stray.png")
 	case sim.MobCreeper:
 		mobTex, _ = render.GetOfficialImage("entity/creeper/creeper.png")
 	case sim.MobCow:
@@ -6225,7 +6229,7 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		c.renderTextured3DBox(pos.X-legOffX, pos.Y+0.36, pos.Z-legOffZ, 0.11, 0.35, 0.12, yaw, -walkSwing, mobTex, legUV, fbLeg, tint)
 		c.renderTextured3DBox(pos.X+legOffX, pos.Y+0.36, pos.Z+legOffZ, 0.11, 0.35, 0.12, yaw, walkSwing, mobTex, legUV, fbLeg, tint)
 
-	case sim.MobSkeleton:
+	case sim.MobSkeleton, sim.MobStray:
 		headUV := makeBoxFaceUVs(64, 32, [4]float32{8, 0, 16, 8}, [4]float32{16, 0, 24, 8}, [4]float32{24, 8, 32, 16}, [4]float32{8, 8, 16, 16}, [4]float32{16, 8, 24, 16}, [4]float32{0, 8, 8, 16})
 		fbBone := [6]uint32{0xFFE8E8E8, 0xFFE8E8E8, 0xFFE8E8E8, 0xFFE8E8E8, 0xFFE8E8E8, 0xFFE8E8E8}
 		c.renderTextured3DBox(pos.X, pos.Y+1.45, pos.Z, 0.20, 0.20, 0.20, yaw, pitch, mobTex, headUV, fbBone, tint)

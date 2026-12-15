@@ -74,6 +74,24 @@ func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	}
 }
 
+func TestStrayEntityUsesVanillaIdentityAndDrops(t *testing.T) {
+	mob := NewMobEntity(17, MobStray, Vec3{X: 4.5, Y: 65, Z: 6.5})
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode stray: %v", err)
+	}
+	if encoded.GetString("id") != "minecraft:stray" {
+		t.Fatalf("stray entity name=%q, want minecraft:stray", encoded.GetString("id"))
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobStray {
+		t.Fatalf("stray entity round trip=(%+v,%v,%v)", decoded, recognized, err)
+	}
+	if drops := decoded.DeathDrops(); len(drops) != 2 || drops[0].ItemID != 352 || drops[1].ItemID != 262 {
+		t.Fatalf("stray drops=%+v, want bones and arrows", drops)
+	}
+}
+
 func TestMalformedMobEntityDoesNotPartiallyRestoreChunkMobs(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {

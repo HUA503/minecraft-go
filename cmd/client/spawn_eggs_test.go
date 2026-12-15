@@ -28,6 +28,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"bat", sim.MobBat},
 		{"turtle", sim.MobTurtle},
 		{"silverfish", sim.MobSilverfish},
+		{"stray", sim.MobStray},
 	}
 	for _, tc := range cases {
 		got, ok := spawnEggMobType(tc.name)
@@ -37,6 +38,39 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 	}
 	if _, ok := spawnEggMobType("warden"); ok {
 		t.Fatal("unsupported warden egg resolved to a simulated mob")
+	}
+}
+
+func TestStrayUsesBundledVanillaTexture(t *testing.T) {
+	if image, ok := render.GetOfficialImage("entity/skeleton/stray.png"); !ok || image == nil || image.Width != 64 || image.Height != 32 {
+		t.Fatalf("stray texture=%v exists=%v, want bundled 64x32 image", image, ok)
+	}
+}
+
+func TestStraySpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) {
+	var strayEgg inventory.SpawnEggDefinition
+	for _, egg := range inventory.SpawnEggDefinitions() {
+		if egg.EntityName == "stray" {
+			strayEgg = egg
+			break
+		}
+	}
+	if strayEgg.RuntimeID == 0 {
+		t.Fatal("Java stray spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("stray test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: strayEgg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, 0.05)
+
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobStray {
+		t.Fatalf("spawned mobs = %+v, want one stray", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("stray egg count = %d, want 1", got)
 	}
 }
 
