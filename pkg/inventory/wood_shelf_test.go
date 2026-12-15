@@ -60,3 +60,52 @@ func TestJava263WoodShelvesAreCreativeItemsWithMatchingRecipes(t *testing.T) {
 		}
 	}
 }
+
+func TestWoodShelfFacingStatesPreserveItemAndCreateOpenRackModel(t *testing.T) {
+	for _, itemID := range WoodShelfItemDefinitions() {
+		for facing := 0; facing < 4; facing++ {
+			state := WoodShelfStateBase + (itemID-FirstWoodShelfItem)*4 + int32(facing)
+			gotItem, gotFacing, ok := WoodShelfStateProperties(state)
+			if !ok || gotItem != itemID || gotFacing != facing || BlockItemForState(state) != itemID || BlockTextureForState(state) != itemID {
+				t.Fatalf("shelf state %d decoded as (%d,%d,%v), block item=%d texture=%d", state, gotItem, gotFacing, ok, BlockItemForState(state), BlockTextureForState(state))
+			}
+			boxes, ok := WoodShelfModelBoxes(state)
+			if !ok || len(boxes) != 6 {
+				t.Fatalf("shelf state %d model has %d boxes, ok=%v", state, len(boxes), ok)
+			}
+			for _, box := range boxes {
+				if box.MinX < 0 || box.MinY < 0 || box.MinZ < 0 || box.MaxX > 1 || box.MaxY > 1 || box.MaxZ > 1 || box.MinX >= box.MaxX || box.MinY >= box.MaxY || box.MinZ >= box.MaxZ {
+					t.Errorf("shelf state %d has invalid model box %+v", state, box)
+				}
+			}
+			name, properties, ok := BlockStateNBT(state)
+			if !ok {
+				t.Fatalf("could not encode shelf state %d", state)
+			}
+			restored, ok := BlockStateFromNBT(name, properties)
+			if !ok || restored != state {
+				t.Errorf("shelf state %d NBT round trip=(%d,%v), properties=%v", state, restored, ok, properties)
+			}
+		}
+	}
+	if state := WoodShelfPlacementState(FirstWoodShelfItem, 0); state != WoodShelfStateBase+WoodShelfFacingNorth {
+		t.Errorf("yaw 0 placement state=%d", state)
+	}
+	if state := WoodShelfPlacementState(FirstWoodShelfItem, 90); state != WoodShelfStateBase+WoodShelfFacingWest {
+		t.Errorf("yaw 90 placement state=%d", state)
+	}
+	for _, tc := range []struct {
+		yaw          float64
+		facing       int
+		faceX, faceZ int32
+	}{{0, WoodShelfFacingNorth, 0, -1}, {90, WoodShelfFacingWest, -1, 0}, {180, WoodShelfFacingSouth, 0, 1}, {270, WoodShelfFacingEast, 1, 0}} {
+		state := WoodShelfPlacementState(FirstWoodShelfItem, tc.yaw)
+		faceX, faceZ, ok := WoodShelfFrontFace(state)
+		if !ok || faceX != tc.faceX || faceZ != tc.faceZ {
+			t.Errorf("yaw %v front=(%d,%d,%v), want (%d,%d)", tc.yaw, faceX, faceZ, ok, tc.faceX, tc.faceZ)
+		}
+	}
+	if _, ok := BlockStateFromNBT("minecraft:oak_shelf", map[string]string{"facing": "north", "powered": "true"}); ok {
+		t.Fatal("accepted a non-vanilla property on a shelf")
+	}
+}

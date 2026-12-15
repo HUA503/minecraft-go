@@ -20,3 +20,24 @@ func TestJava263WoodShelfItemsHaveOfficialTextures(t *testing.T) {
 		}
 	}
 }
+
+func TestWoodShelfSectionMeshUsesOpenRackGeometry(t *testing.T) {
+	state := inventory.WoodShelfStateBase + (inventory.FirstWoodShelfItem-inventory.FirstWoodShelfItem)*4 + inventory.WoodShelfFacingNorth
+	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		if x == 2 && y == 3 && z == 4 {
+			return state
+		}
+		return 0
+	}, 0, 0, 0)
+	if len(mesh.Vertices) != 6*6*4 {
+		t.Fatalf("shelf mesh has %d vertices, want 144 for six cuboids", len(mesh.Vertices))
+	}
+	for _, vertex := range mesh.Vertices {
+		if vertex.BlockID != inventory.FirstWoodShelfItem {
+			t.Fatalf("shelf mesh texture block ID=%d", vertex.BlockID)
+		}
+		if vertex.X < 2 || vertex.X > 3 || vertex.Y < 3 || vertex.Y > 4 || vertex.Z < 4 || vertex.Z > 5 {
+			t.Fatalf("shelf mesh vertex outside its block: %+v", vertex)
+		}
+	}
+}

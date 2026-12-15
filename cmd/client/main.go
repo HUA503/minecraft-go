@@ -4482,6 +4482,9 @@ func (c *Client) PlaceBlockInFront() bool {
 			return false
 		}
 	}
+	if inventory.IsWoodShelfItem(selected.ItemID) {
+		placedBlockID = inventory.WoodShelfPlacementState(selected.ItemID, c.camera.Yaw)
+	}
 	if inventory.IsAmethystBudItem(selected.ItemID) {
 		if state, ok := inventory.AmethystBudPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ, false); ok {
 			placedBlockID = state

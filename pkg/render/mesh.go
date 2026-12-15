@@ -71,6 +71,9 @@ var NeighborOffsets = [6][3]int32{
 
 // IsOpaqueCube returns whether a block is a solid, fully opaque 1x1x1 cube that hides neighbor faces.
 func IsOpaqueCube(blockID int32) bool {
+	if inventory.IsWoodShelfBlock(blockID) {
+		return false
+	}
 	if inventory.IsWoodSignBlock(blockID) {
 		return false
 	}
@@ -358,6 +361,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 				}
 				if inventory.IsWoodSignBlock(blockID) {
 					addWoodSignMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					continue
+				}
+				if boxes, ok := inventory.WoodShelfModelBoxes(blockID); ok {
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
 					continue
 				}
 				if inventory.IsBambooBlock(blockID) {

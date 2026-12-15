@@ -7,7 +7,11 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
-func woodShelfSlotAtHit(pos, face world.BlockPos, hit sim.Vec3) (int, bool) {
+func woodShelfSlotAtHit(pos, face world.BlockPos, hit sim.Vec3, state int32) (int, bool) {
+	frontX, frontZ, ok := inventory.WoodShelfFrontFace(state)
+	if !ok || face != (world.BlockPos{X: frontX, Z: frontZ}) {
+		return 0, false
+	}
 	var columnPosition float64
 	switch face {
 	case world.BlockPos{Z: -1}:
@@ -35,7 +39,8 @@ func (c *Client) useWoodShelf() bool {
 	if c == nil || !c.isLocal || c.engine == nil || c.player == nil || c.player.Inventory == nil || !c.hasTarget {
 		return false
 	}
-	slot, ok := woodShelfSlotAtHit(c.targetedPos, c.targetedFace, c.targetedHitPos)
+	state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+	slot, ok := woodShelfSlotAtHit(c.targetedPos, c.targetedFace, c.targetedHitPos, state)
 	if !ok {
 		return false
 	}

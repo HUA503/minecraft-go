@@ -1,5 +1,7 @@
 package inventory
 
+import "math"
+
 type woodShelfDefinition struct {
 	itemID     int32
 	wood       string
@@ -49,6 +51,87 @@ func WoodShelfItemDefinitions() []int32 {
 }
 
 const WoodShelfSlotCount = 3
+
+const (
+	WoodShelfStateBase int32 = 54860
+)
+
+const (
+	WoodShelfFacingNorth = iota
+	WoodShelfFacingEast
+	WoodShelfFacingSouth
+	WoodShelfFacingWest
+)
+
+// WoodShelfPlacementState encodes the block's horizontal front. Shelves face
+// the player, like the vanilla placement rule.
+func WoodShelfPlacementState(itemID int32, yaw float64) int32 {
+	if !IsWoodShelfItem(itemID) {
+		return 0
+	}
+	angle := math.Mod(yaw, 360)
+	if angle < 0 {
+		angle += 360
+	}
+	yawQuarter := int(math.Floor((angle+45)/90)) % 4
+	facing := (4 - yawQuarter) % 4
+	return WoodShelfStateBase + (itemID-FirstWoodShelfItem)*4 + int32(facing)
+}
+
+func WoodShelfStateProperties(state int32) (itemID int32, facing int, ok bool) {
+	offset := state - WoodShelfStateBase
+	if offset < 0 || offset >= int32((LastWoodShelfItem-FirstWoodShelfItem+1)*4) {
+		return 0, 0, false
+	}
+	return FirstWoodShelfItem + offset/4, int(offset % 4), true
+}
+
+// WoodShelfFrontFace returns the outward-facing hit side for a shelf state.
+func WoodShelfFrontFace(state int32) (faceX, faceZ int32, ok bool) {
+	_, facing, ok := WoodShelfStateProperties(state)
+	if !ok {
+		return 0, 0, false
+	}
+	switch facing {
+	case WoodShelfFacingNorth:
+		return 0, -1, true
+	case WoodShelfFacingEast:
+		return 1, 0, true
+	case WoodShelfFacingSouth:
+		return 0, 1, true
+	default:
+		return -1, 0, true
+	}
+}
+
+// WoodShelfModelBoxes describes the visible rack. Collision remains a full
+// cube, while the renderer uses these five cuboids to produce the open front.
+func WoodShelfModelBoxes(state int32) ([]BlockBox, bool) {
+	if !IsWoodShelfItem(BlockItemForState(state)) {
+		return nil, false
+	}
+	boxes := []BlockBox{
+		{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 1, MaxZ: 2.0 / 16},
+		{MinX: 0, MinY: 0, MinZ: 0, MaxX: 2.0 / 16, MaxY: 1, MaxZ: 1},
+		{MinX: 14.0 / 16, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 1, MaxZ: 1},
+		{MinX: 0, MinY: 2.0 / 16, MinZ: 0, MaxX: 1, MaxY: 4.0 / 16, MaxZ: 1},
+		{MinX: 0, MinY: 7.0 / 16, MinZ: 0, MaxX: 1, MaxY: 9.0 / 16, MaxZ: 1},
+		{MinX: 0, MinY: 12.0 / 16, MinZ: 0, MaxX: 1, MaxY: 14.0 / 16, MaxZ: 1},
+	}
+	_, facing, _ := WoodShelfStateProperties(state)
+	turns := (2 - facing + 4) % 4
+	for i := range boxes {
+		boxes[i] = rotateShelfBox(boxes[i], turns)
+	}
+	return boxes, true
+}
+
+func rotateShelfBox(box BlockBox, facing int) BlockBox {
+	for turn := 0; turn < facing; turn++ {
+		box = BlockBox{MinX: box.MinZ, MinY: box.MinY, MinZ: 1 - box.MaxX, MaxX: box.MaxZ, MaxY: box.MaxY, MaxZ: 1 - box.MinX}
+	}
+	return box
+}
 
 func IsWoodShelfItem(itemID int32) bool {
 	return itemID >= FirstWoodShelfItem && itemID <= LastWoodShelfItem
