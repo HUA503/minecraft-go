@@ -2082,6 +2082,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 		e.mu.Unlock()
 	}
 	e.removeUnsupportedLevers(pos)
+	e.removeUnsupportedBells(pos, playerID, false)
 	e.removeUnsupportedRedstoneWire(pos)
 	e.removeUnsupportedRepeaters(pos)
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
@@ -2496,6 +2497,7 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		e.mu.Unlock()
 	}
 	e.removeUnsupportedRedstoneWire(pos)
+	e.removeUnsupportedBells(pos, playerID, true)
 	e.removeUnsupportedRepeaters(pos)
 	if count := e.removeUnsupportedPointedDripstone(pos); count > 0 {
 		e.mu.Lock()
@@ -2911,6 +2913,22 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		}
 		e.giveScaffoldingDrops(playerID, e.updateScaffoldingNetwork(pos), true)
 		e.consumePlacedBlockItem(playerID, inventory.ItemScaffolding)
+		return true
+	}
+	if _, _, _, isBell := inventory.BellStateProperties(blockID); isBell {
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
+			return false
+		}
+		dx, dy, dz, validSupport := inventory.BellSupportOffset(blockID)
+		support := world.BlockPos{X: pos.X + dx, Y: pos.Y + dy, Z: pos.Z + dz}
+		if !validSupport || !world.ValidBlockCoordinates(support.X, support.Y, support.Z) || !IsSolidBlock(e.GetBlock(support.X, support.Y, support.Z)) {
+			return false
+		}
+		if e.placementIntersectsPlayer(doorPosState{pos: pos, state: blockID}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, blockID) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemBell)
 		return true
 	}
 	if itemID, _, _, ok := inventory.CopperBulbStateProperties(blockID); ok {

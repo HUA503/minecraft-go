@@ -23,8 +23,8 @@ func TestLocalClientPlacesBellAgainstClickedWall(t *testing.T) {
 	}
 	state := engine.GetBlockIfLoaded(0, 64, 1)
 	facing, attachment, powered, ok := inventory.BellStateProperties(state)
-	if !ok || facing != inventory.BellFacingNorth || attachment != inventory.BellAttachmentSingleWall || powered {
-		t.Fatalf("placed bell state=(%d,%d,%v,%v), want north-facing unpowered wall bell", facing, attachment, powered, ok)
+	if !ok || facing != inventory.BellFacingSouth || attachment != inventory.BellAttachmentSingleWall || powered {
+		t.Fatalf("placed bell state=(%d,%d,%v,%v), want south-facing unpowered wall bell attached north", facing, attachment, powered, ok)
 	}
 	if got := player.Inventory.Slots[0].Count; got != 0 {
 		t.Fatalf("remaining bell stack=%d, want 0", got)

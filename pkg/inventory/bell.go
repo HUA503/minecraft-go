@@ -58,16 +58,43 @@ func BellPlacementState(faceX, faceY, faceZ int32, yaw float64) int32 {
 	}
 	switch {
 	case faceX < 0:
-		return BellBlockState(BellFacingWest, BellAttachmentSingleWall, false)
-	case faceX > 0:
 		return BellBlockState(BellFacingEast, BellAttachmentSingleWall, false)
+	case faceX > 0:
+		return BellBlockState(BellFacingWest, BellAttachmentSingleWall, false)
 	case faceZ < 0:
-		return BellBlockState(BellFacingNorth, BellAttachmentSingleWall, false)
-	case faceZ > 0:
 		return BellBlockState(BellFacingSouth, BellAttachmentSingleWall, false)
+	case faceZ > 0:
+		return BellBlockState(BellFacingNorth, BellAttachmentSingleWall, false)
 	default:
 		return 0
 	}
+}
+
+// BellSupportOffset returns the direction from a bell to the block that
+// carries it. Wall-mounted bell facings point toward the support block.
+func BellSupportOffset(state int32) (int32, int32, int32, bool) {
+	facing, attachment, _, ok := BellStateProperties(state)
+	if !ok {
+		return 0, 0, 0, false
+	}
+	switch attachment {
+	case BellAttachmentFloor:
+		return 0, -1, 0, true
+	case BellAttachmentCeiling:
+		return 0, 1, 0, true
+	case BellAttachmentSingleWall, BellAttachmentDoubleWall:
+		switch facing {
+		case BellFacingNorth:
+			return 0, 0, -1, true
+		case BellFacingEast:
+			return 1, 0, 0, true
+		case BellFacingSouth:
+			return 0, 0, 1, true
+		case BellFacingWest:
+			return -1, 0, 0, true
+		}
+	}
+	return 0, 0, 0, false
 }
 
 func bellFacingFromYaw(yaw float64) BellFacing {

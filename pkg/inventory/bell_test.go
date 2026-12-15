@@ -61,10 +61,10 @@ func TestBellPlacementFaceAndYaw(t *testing.T) {
 	}{
 		{face: [3]int32{0, 1, 0}, yaw: 0, facing: BellFacingNorth, attachment: BellAttachmentFloor},
 		{face: [3]int32{0, -1, 0}, yaw: 90, facing: BellFacingWest, attachment: BellAttachmentCeiling},
-		{face: [3]int32{-1, 0, 0}, facing: BellFacingWest, attachment: BellAttachmentSingleWall},
-		{face: [3]int32{1, 0, 0}, facing: BellFacingEast, attachment: BellAttachmentSingleWall},
-		{face: [3]int32{0, 0, -1}, facing: BellFacingNorth, attachment: BellAttachmentSingleWall},
-		{face: [3]int32{0, 0, 1}, facing: BellFacingSouth, attachment: BellAttachmentSingleWall},
+		{face: [3]int32{-1, 0, 0}, facing: BellFacingEast, attachment: BellAttachmentSingleWall},
+		{face: [3]int32{1, 0, 0}, facing: BellFacingWest, attachment: BellAttachmentSingleWall},
+		{face: [3]int32{0, 0, -1}, facing: BellFacingSouth, attachment: BellAttachmentSingleWall},
+		{face: [3]int32{0, 0, 1}, facing: BellFacingNorth, attachment: BellAttachmentSingleWall},
 	}
 	for _, test := range tests {
 		state := BellPlacementState(test.face[0], test.face[1], test.face[2], test.yaw)
