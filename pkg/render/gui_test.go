@@ -154,23 +154,34 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 	chest.Slots[26] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}
 	fb.DrawChestGUI(chest, inv, inventory.ItemStack{}, 120, 120)
 	chestBackground, hasChestBackground := GetOfficialImage("gui/container/generic_54.png")
-	if !hasChestBackground || chestBackground.Width != 256 || chestBackground.Height < 222 {
-		t.Fatalf("expected bundled vanilla generic chest GUI texture, got present=%v image=%+v", hasChestBackground, chestBackground)
+	checkChestBackground := func(label string, x, y int) {
+		t.Helper()
+		if hasChestBackground && chestBackground.Width == 256 && chestBackground.Height >= 222 {
+			if got, want := fb.Color[(y+10)*fb.Width+x+150], chestBackground.Pixels[10*chestBackground.Width+150]; got != want {
+				t.Fatalf("%s GUI background pixel=%08X, want exact texture pixel %08X", label, got, want)
+			}
+			return
+		}
+		slotImage, ok := GetOfficialImage("gui/sprites/container/slot.png")
+		if !ok || slotImage.Width != 18 || slotImage.Height != 18 {
+			t.Fatalf("%s fallback has no official slot sprite: present=%v image=%+v", label, ok, slotImage)
+		}
+		slotX, slotY := x+10*chestScale, y+20*chestScale
+		got, want := fb.Color[slotY*fb.Width+slotX], slotImage.Pixels[2*slotImage.Width+2]
+		if got != want {
+			t.Fatalf("%s fallback slot pixel=%08X, want sprite pixel %08X", label, got, want)
+		}
 	}
 	chestX := fb.Width/2 - 176*chestScale/2
 	chestY := fb.Height/2 - 166*chestScale/2
-	if got, want := fb.Color[(chestY+10)*fb.Width+chestX+150], chestBackground.Pixels[10*chestBackground.Width+150]; got != want {
-		t.Fatalf("chest GUI background pixel=%08X, want exact texture pixel %08X", got, want)
-	}
+	checkChestBackground("chest", chestX, chestY)
 	fb.DrawChestGUI(nil, inv, inventory.ItemStack{}, 120, 120) // Empty blocks remain safe to draw.
 	doubleChest := inventory.NewChestBlockEntity()
 	doubleChest.Slots[26] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 2}
 	fb.DrawDoubleChestGUI(chest, doubleChest, inv, inventory.ItemStack{}, 120, 120)
 	doubleChestX := fb.Width/2 - 176*chestScale/2
 	doubleChestY := fb.Height/2 - 222*chestScale/2
-	if got, want := fb.Color[(doubleChestY+10)*fb.Width+doubleChestX+150], chestBackground.Pixels[10*chestBackground.Width+150]; got != want {
-		t.Fatalf("double chest GUI background pixel=%08X, want exact texture pixel %08X", got, want)
-	}
+	checkChestBackground("double chest", doubleChestX, doubleChestY)
 
 	spBtn, mpBtn, qBtn := fb.DrawTitleScreen(50, 50)
 	if spBtn[2] <= 0 || mpBtn[2] <= 0 || qBtn[2] <= 0 {

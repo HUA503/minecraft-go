@@ -175,6 +175,15 @@ func drawContainerBackground(fb *Framebuffer, texture string, x, y, scale int) b
 	return true
 }
 
+func drawFallbackContainerSlot(fb *Framebuffer, slotImage *RawImage, hasSlotImage bool, x, y, scale int) {
+	if hasSlotImage && slotImage.Width == 18 && slotImage.Height == 18 {
+		fb.DrawRawImageScaled(x, y, scale, slotImage)
+		return
+	}
+	fb.DrawRect(x, y, 18*scale, 18*scale, 0xFF8B8B8B)
+	fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0xFF373737)
+}
+
 func drawPlayerEquipmentSlots(fb *Framebuffer, inv *inventory.PlayerInventory, x, y, scale, mouseX, mouseY int) {
 	slot, ok := GetOfficialImage("gui/sprites/container/slot.png")
 	if !ok || slot.Width != 18 || slot.Height != 18 {
@@ -906,9 +915,13 @@ func (fb *Framebuffer) DrawContainerGUI(title string, chest *inventory.ChestBloc
 		fb.DrawRect(gx+(guiWidth-1)*scale, gy, scale, guiHeight*scale, 0xFFFFFFFF)
 		fb.DrawRect(gx, gy+(guiHeight-1)*scale, guiWidth*scale, scale, 0xFFFFFFFF)
 	}
+	slotImage, hasSlotImage := GetOfficialImage("gui/sprites/container/slot.png")
 	fb.DrawText5x7(gx+8*scale, gy+6*scale, title, 0xFF404040, scale)
 	fb.DrawText5x7(gx+8*scale, gy+76*scale, "物品栏", 0xFF404040, scale)
 	drawSlot := func(item inventory.ItemStack, slotX, slotY int) {
+		if !hasBackground {
+			drawFallbackContainerSlot(fb, slotImage, hasSlotImage, slotX, slotY, scale)
+		}
 		if !item.IsEmpty() {
 			fb.DrawItemIconScaled(slotX+scale, slotY+scale, item.ItemID, scale)
 			drawBundleOccupancyBar(fb, item, slotX, slotY, scale)
@@ -972,9 +985,13 @@ func (fb *Framebuffer) DrawDoubleChestGUI(first, second *inventory.ChestBlockEnt
 		fb.DrawRect(gx+(guiWidth-1)*scale, gy, scale, guiHeight*scale, 0xFFFFFFFF)
 		fb.DrawRect(gx, gy+(guiHeight-1)*scale, guiWidth*scale, scale, 0xFFFFFFFF)
 	}
+	slotImage, hasSlotImage := GetOfficialImage("gui/sprites/container/slot.png")
 	fb.DrawText5x7(gx+8*scale, gy+6*scale, "大型箱子", 0xFF404040, scale)
 	fb.DrawText5x7(gx+8*scale, gy+128*scale, "物品栏", 0xFF404040, scale)
 	drawSlot := func(item inventory.ItemStack, slotX, slotY int) {
+		if !hasBackground {
+			drawFallbackContainerSlot(fb, slotImage, hasSlotImage, slotX, slotY, scale)
+		}
 		if !item.IsEmpty() {
 			fb.DrawItemIconScaled(slotX+scale, slotY+scale, item.ItemID, scale)
 			drawBundleOccupancyBar(fb, item, slotX, slotY, scale)
