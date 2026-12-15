@@ -1016,12 +1016,12 @@ func TestWaterInternalFaceCullingAndDepthStability(t *testing.T) {
 }
 
 func TestTransparentBlockClassificationAndPortalFaceCulling(t *testing.T) {
-	for _, id := range []int32{8, 9, 20, 79, 90} {
+	for _, id := range []int32{8, 9, 20, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, 79, 90} {
 		if !IsTranslucentBlock(id) {
 			t.Errorf("block %d should use the transparent render pass", id)
 		}
 	}
-	for _, id := range []int32{1, 18, 58, 174, 14225} {
+	for _, id := range []int32{1, 18, 58, 174, 14225, inventory.ItemPackedIce, inventory.ItemBlueIce} {
 		if IsTranslucentBlock(id) {
 			t.Errorf("block %d should not use the transparent render pass", id)
 		}
@@ -1029,15 +1029,19 @@ func TestTransparentBlockClassificationAndPortalFaceCulling(t *testing.T) {
 	if IsOpaqueCube(90) {
 		t.Fatal("nether portal must not occlude neighboring opaque geometry")
 	}
-	if IsOpaqueCube(79) {
-		t.Fatal("ice must not occlude neighboring opaque geometry")
+	for _, id := range []int32{79, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock} {
+		if IsOpaqueCube(id) {
+			t.Errorf("translucent block %d must not occlude neighboring opaque geometry", id)
+		}
 	}
-	iceBlocks := map[[3]int32]int32{{0, 0, 0}: 79, {1, 0, 0}: 79}
-	iceMesh := BuildSectionMesh(func(x, y, z int32) int32 {
-		return iceBlocks[[3]int32{x, y, z}]
-	}, 0, 0, 0)
-	if len(iceMesh.Vertices) != 40 {
-		t.Fatalf("two adjacent ice blocks should cull their shared face, got %d vertices", len(iceMesh.Vertices))
+	for _, id := range []int32{79, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock} {
+		blocks := map[[3]int32]int32{{0, 0, 0}: id, {1, 0, 0}: id}
+		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+			return blocks[[3]int32{x, y, z}]
+		}, 0, 0, 0)
+		if len(mesh.Vertices) != 40 {
+			t.Errorf("two adjacent translucent blocks %d should cull their shared face, got %d vertices", id, len(mesh.Vertices))
+		}
 	}
 
 	blocks := map[[3]int32]int32{{0, 0, 0}: 90, {1, 0, 0}: 90}
