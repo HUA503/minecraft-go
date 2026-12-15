@@ -128,6 +128,18 @@ func TestMeshWorkerCachesEmptySectionsWithoutBuildingTerrainGeometry(t *testing.
 	}
 }
 
+func TestSectionMeshBuildPanicReturnsErrorAndEmptyFallback(t *testing.T) {
+	mesh, err := buildSectionMeshWithPanicFallback([3]int32{1, 2, 3}, func() *render.Mesh {
+		panic("injected mesh builder failure")
+	})
+	if err == nil {
+		t.Fatal("section mesh panic was swallowed without reporting a failure")
+	}
+	if mesh == nil || len(mesh.Vertices) != 0 || len(mesh.Indices) != 0 {
+		t.Fatalf("panic fallback mesh = %#v, want non-nil empty mesh", mesh)
+	}
+}
+
 func TestChunkStreamingSchedulesOnlyNonEmptySectionsForMeshing(t *testing.T) {
 	engine := sim.NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})

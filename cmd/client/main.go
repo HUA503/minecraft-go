@@ -289,24 +289,31 @@ type Client struct {
 	deathTitleBtnRect      [4]int
 }
 
-func buildSectionMeshSafely(engine *sim.Engine, key [3]int32) (mesh *render.Mesh) {
+func buildSectionMeshSafely(engine *sim.Engine, key [3]int32) (mesh *render.Mesh, buildErr error) {
+	return buildSectionMeshWithPanicFallback(key, func() *render.Mesh {
+		originX, originY, originZ := key[0]*16, key[1]*16, key[2]*16
+		if engine.SectionIsEmpty(originX, originY, originZ) {
+			return &render.Mesh{}
+		}
+		blocks := engine.SnapshotSectionBlocks(originX, originY, originZ)
+		return render.BuildSectionMeshAtOrigin(blocks.GetBlock, originX, originY, originZ)
+	})
+}
+
+func buildSectionMeshWithPanicFallback(key [3]int32, build func() *render.Mesh) (mesh *render.Mesh, buildErr error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			stack := debug.Stack()
 			msg := fmt.Sprintf("CLIENT SECTION MESH BUILD PANIC at section %v: %v\n\nStack:\n%s", key, recovered, stack)
 			log.Print(msg)
 			writeCrashLog(msg)
-			// Keep a failed section empty so one malformed chunk cannot crash or
-			// repeatedly stall the render loop while the rest of the world loads.
+			// Keep the failed section empty so other chunks remain renderable, and
+			// return the failure so the client can show its recovery warning.
 			mesh = &render.Mesh{}
+			buildErr = fmt.Errorf("build section mesh %v: %v", key, recovered)
 		}
 	}()
-	originX, originY, originZ := key[0]*16, key[1]*16, key[2]*16
-	if engine.SectionIsEmpty(originX, originY, originZ) {
-		return &render.Mesh{}
-	}
-	blocks := engine.SnapshotSectionBlocks(originX, originY, originZ)
-	return render.BuildSectionMeshAtOrigin(blocks.GetBlock, originX, originY, originZ)
+	return build(), nil
 }
 
 func meshTriangle(mesh *render.Mesh, index int) (render.Vertex, render.Vertex, render.Vertex, bool) {
@@ -2798,7 +2805,10 @@ func (c *Client) processMeshJob(job sectionMeshJob) {
 		c.meshMu.Unlock()
 		return
 	}
-	mesh := buildSectionMeshSafely(job.engine, job.key)
+	mesh, buildErr := buildSectionMeshSafely(job.engine, job.key)
+	if buildErr != nil {
+		c.chunkStreamFailed.Store(true)
+	}
 	if !c.meshJobWithinCurrentRadius(job.key) {
 		return
 	}
