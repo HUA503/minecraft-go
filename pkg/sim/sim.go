@@ -1700,6 +1700,10 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 		inventory.IsRepeaterBlock(oldState) || inventory.IsRepeaterBlock(state) ||
 		inventory.IsComparatorBlock(oldState) || inventory.IsComparatorBlock(state)) {
 		e.refreshRedstoneLampsAroundLocked(pos)
+		e.refreshCopperBulbsAroundLocked(pos)
+	}
+	if oldState != state && inventory.IsCopperBulbState(state) && !inventory.IsCopperBulbState(oldState) {
+		e.refreshCopperBulbLocked(pos)
 	}
 	if oldState != state {
 		if inventory.IsWoodSignBlock(oldState) && !inventory.IsWoodSignBlock(state) {
@@ -2853,6 +2857,12 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	if itemID, _, _, ok := inventory.CopperBulbStateProperties(blockID); ok {
+		blockID = itemID
+	}
+	if blockID >= inventory.FirstCopperBulbItem && blockID <= inventory.LastCopperBulbItem {
+		blockID = inventory.CopperBulbBlockState(blockID, false, false)
+	}
 	if itemID, facing, waterlogged, isWallHangingSign := inventory.WallHangingSignStateProperties(blockID); isWallHangingSign {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) {
 			return false

@@ -9,6 +9,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if itemID, lit, powered, ok := CopperBulbStateProperties(state); ok {
+		name, exists := ItemRegistryName(itemID)
+		if exists {
+			return name, map[string]string{"lit": strconv.FormatBool(lit), "powered": strconv.FormatBool(powered)}, true
+		}
+	}
 	if name, ok := PottedPlantRegistryName(state); ok {
 		return name, nil, true
 	}
@@ -357,6 +363,14 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if definition, ok := ExtendedBlockByName(name); ok && definition.RuntimeID >= FirstCopperBulbItem && definition.RuntimeID <= LastCopperBulbItem {
+		lit, litOK := parseRequiredBool(props, "lit")
+		powered, poweredOK := parseRequiredBool(props, "powered")
+		if !litOK || !poweredOK || !onlyBlockStateProperties(props, "lit", "powered") {
+			return 0, false
+		}
+		return CopperBulbBlockState(definition.RuntimeID, lit, powered), true
+	}
 	if state, ok := PottedPlantStateFromRegistryName(name); ok && len(props) == 0 {
 		return state, true
 	}

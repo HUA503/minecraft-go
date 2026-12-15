@@ -181,7 +181,7 @@ func (e *Engine) refreshRedstoneWireConnectionsLocked(changed world.BlockPos) {
 }
 
 func redstoneConnectsTo(state int32) bool {
-	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || inventory.IsTargetBlock(state) {
+	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || inventory.IsTargetBlock(state) || inventory.IsCopperBulbState(state) {
 		return true
 	}
 	switch state {
@@ -507,6 +507,39 @@ func (e *Engine) refreshRedstoneLampLocked(lamp world.BlockPos) {
 	} else if !powered && state == 124 {
 		e.setBlockLocked(lamp.X, lamp.Y, lamp.Z, 123)
 	}
+}
+
+func (e *Engine) refreshCopperBulbsAroundLocked(changed world.BlockPos) {
+	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
+		bulb := world.BlockPos{X: changed.X + offset.X, Y: changed.Y + offset.Y, Z: changed.Z + offset.Z}
+		if inventory.IsCopperBulbState(e.getBlockLocked(bulb.X, bulb.Y, bulb.Z)) {
+			e.refreshCopperBulbLocked(bulb)
+		}
+	}
+}
+
+func (e *Engine) refreshCopperBulbLocked(pos world.BlockPos) {
+	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	itemID, lit, wasPowered, ok := inventory.CopperBulbStateProperties(state)
+	if !ok {
+		return
+	}
+	powered := false
+	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
+		sourcePos := world.BlockPos{X: pos.X + offset.X, Y: pos.Y + offset.Y, Z: pos.Z + offset.Z}
+		source := e.getBlockLocked(sourcePos.X, sourcePos.Y, sourcePos.Z)
+		if power, _, isWire := inventory.RedstoneWireStateProperties(source); isWire && power > 0 || redstonePowerTo(source, sourcePos, pos) > 0 {
+			powered = true
+			break
+		}
+	}
+	if powered == wasPowered {
+		return
+	}
+	if powered {
+		lit = !lit
+	}
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.CopperBulbBlockState(itemID, lit, powered))
 }
 
 func (e *Engine) removeUnsupportedRedstoneWire(support world.BlockPos) {

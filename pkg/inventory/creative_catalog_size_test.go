@@ -8,7 +8,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1446
+const expectedCreativeCatalogSize = 1450
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
@@ -73,6 +73,41 @@ func TestShulkerBoxItemsAreCataloguedPlaceableAndNonStackable(t *testing.T) {
 	}
 }
 
+func TestCopperBulbsCatalogStatesAndVanillaPaletteRoundTrip(t *testing.T) {
+	items := CreativeCatalogView(CreativeFunctional)
+	for oxidation := int32(0); oxidation < 4; oxidation++ {
+		itemID := FirstCopperBulbItem + oxidation
+		name, ok := ItemRegistryName(itemID)
+		if !ok || !strings.HasSuffix(name, "_bulb") {
+			t.Fatalf("copper bulb item %d registry=(%q,%t)", itemID, name, ok)
+		}
+		found := false
+		for _, item := range items {
+			found = found || item.ID == itemID
+		}
+		if !found || !IsPlaceableBlock(itemID) {
+			t.Errorf("functional catalog/placeable lookup misses %s", name)
+		}
+		for _, lit := range []bool{false, true} {
+			for _, powered := range []bool{false, true} {
+				state := CopperBulbBlockState(itemID, lit, powered)
+				gotItem, gotLit, gotPowered, valid := CopperBulbStateProperties(state)
+				if !valid || gotItem != itemID || gotLit != lit || gotPowered != powered || BlockItemForState(state) != itemID {
+					t.Fatalf("copper bulb state %d decoded=(%d,%t,%t,%t)", state, gotItem, gotLit, gotPowered, valid)
+				}
+				blockName, properties, valid := BlockStateNBT(state)
+				if !valid || blockName != name {
+					t.Fatalf("state %d palette=(%q,%v,%t), want %q", state, blockName, properties, valid, name)
+				}
+				parsed, valid := BlockStateFromNBT(blockName, properties)
+				if !valid || parsed != state {
+					t.Errorf("palette round trip %s %v = (%d,%t), want %d", blockName, properties, parsed, valid, state)
+				}
+			}
+		}
+	}
+}
+
 func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 	woods := []string{"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "poplar", "bamboo", "crimson", "warped"}
 	for index, wood := range woods {
@@ -103,8 +138,8 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 44,
-		CreativeRedstone: 18, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
+		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 43,
+		CreativeRedstone: 17, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	wantFamilySelectors := map[CreativeCategory]int{
@@ -144,11 +179,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1565 || missing != 75 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 75 unmapped", total, missing)
+	if total != 1565 || missing != 73 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 73 unmapped", total, missing)
 	}
-	if familySelectors != 16 || missing-familySelectors != 59 {
-		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 75/16/59", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 16 || missing-familySelectors != 57 {
+		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 73/16/57", missing, familySelectors, missing-familySelectors)
 	}
 }
 

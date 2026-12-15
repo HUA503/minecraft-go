@@ -46,6 +46,9 @@ const (
 	ItemShulkerBox       int32 = 17400
 	FirstDyedShulkerBox  int32 = 17401
 	LastDyedShulkerBox   int32 = FirstDyedShulkerBox + 15
+	FirstCopperBulbItem  int32 = 17420
+	LastCopperBulbItem   int32 = FirstCopperBulbItem + 3
+	CopperBulbStateBase  int32 = 54500
 
 	FirstCushionBlock         int32 = 16200
 	LastCushionBlock          int32 = FirstCushionBlock + 15
@@ -198,6 +201,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		})
 		extendedBlockDisplayNames[name] = color.display + "潜影盒"
 	}
+	definitions = append(definitions, copperBulbDefinitions()...)
 	definitions = append(definitions, modernFullCubeDefinitions()...)
 	definitions = append(definitions, infestedBlockDefinitions()...)
 	definitions = append(definitions, ExtendedBlockDefinition{
@@ -1734,6 +1738,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if IsCopperBulbState(blockID) {
+		return blockID
+	}
 	if _, _, powered, _, ok := ComparatorStateProperties(blockID); ok {
 		if powered {
 			return RedstoneComparatorTextureOn
@@ -1919,6 +1926,9 @@ func ExtendedBlockDefinitions() []ExtendedBlockDefinition {
 
 // ExtendedBlockByID resolves an internal runtime ID to its namespaced definition.
 func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
+	if definition, ok := copperBulbStateDefinition(runtimeID); ok {
+		return definition, true
+	}
 	definition, ok := extendedBlockByID[runtimeID]
 	return definition, ok
 }
@@ -1947,6 +1957,75 @@ func IsShulkerBoxItem(itemID int32) bool {
 
 func IsShulkerBoxBlock(blockID int32) bool {
 	return IsShulkerBoxItem(BlockItemForState(blockID))
+}
+
+var copperBulbOxidationNames = [...]string{"copper", "exposed_copper", "weathered_copper", "oxidized_copper"}
+
+func CopperBulbBlockState(itemID int32, lit, powered bool) int32 {
+	oxidation := itemID - FirstCopperBulbItem
+	if oxidation < 0 || oxidation > 3 {
+		return 0
+	}
+	state := CopperBulbStateBase + oxidation*4
+	if lit {
+		state++
+	}
+	if powered {
+		state += 2
+	}
+	return state
+}
+
+func CopperBulbStateProperties(state int32) (itemID int32, lit, powered, ok bool) {
+	offset := state - CopperBulbStateBase
+	if offset < 0 || offset >= 16 {
+		return 0, false, false, false
+	}
+	itemID = FirstCopperBulbItem + offset/4
+	return itemID, offset&1 != 0, offset&2 != 0, true
+}
+
+func IsCopperBulbState(state int32) bool {
+	_, _, _, ok := CopperBulbStateProperties(state)
+	return ok
+}
+
+func copperBulbDefinitions() []ExtendedBlockDefinition {
+	definitions := make([]ExtendedBlockDefinition, 0, 4)
+	for oxidation, prefix := range copperBulbOxidationNames {
+		itemID := FirstCopperBulbItem + int32(oxidation)
+		name := "minecraft:" + prefix + "_bulb"
+		texture := prefix + "_bulb"
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: itemID, Name: name, TextureTop: texture, TextureBottom: texture,
+			TextureSide: texture, TextureItem: texture, Category: CreativeFunctional,
+			Hardness: 3, HarvestTool: ToolPickaxe, DropRuntimeID: itemID,
+		})
+		localizedOxidation := [...]string{"铜", "斑驳的铜", "风化的铜", "氧化的铜"}[oxidation]
+		extendedBlockDisplayNames[name] = localizedOxidation + "灯泡"
+	}
+	return definitions
+}
+
+func copperBulbStateDefinition(state int32) (ExtendedBlockDefinition, bool) {
+	itemID, lit, powered, ok := CopperBulbStateProperties(state)
+	if !ok {
+		return ExtendedBlockDefinition{}, false
+	}
+	base, exists := extendedBlockByID[itemID]
+	if !exists {
+		return ExtendedBlockDefinition{}, false
+	}
+	texture := base.TextureItem
+	if lit {
+		texture += "_lit"
+	}
+	if powered {
+		texture += "_powered"
+	}
+	base.RuntimeID = state
+	base.TextureTop, base.TextureBottom, base.TextureSide, base.TextureItem = texture, texture, texture, texture
+	return base, true
 }
 
 // BlockDropCountRange returns the base quantity range before enchantment bonuses.
