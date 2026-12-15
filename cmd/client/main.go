@@ -441,9 +441,12 @@ func (c *Client) openChest(pos world.BlockPos) {
 	c.currentChestTitle = "箱子"
 	c.currentChestPartner, c.hasCurrentChestPartner = world.BlockPos{}, false
 	if c.engine != nil {
-		if facing, _, ok := inventory.BarrelStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
+		blockID := c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)
+		if facing, _, ok := inventory.BarrelStateProperties(blockID); ok {
 			c.currentChestTitle = "木桶"
 			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, true))
+		} else if inventory.IsShulkerBoxBlock(blockID) {
+			c.currentChestTitle = inventory.CreativeItemDisplayName(inventory.BlockItemForState(blockID))
 		}
 		c.currentChestPartner, c.hasCurrentChestPartner = c.engine.ChestPartner(pos)
 	}
@@ -5262,7 +5265,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.placeCooldown = 0.3
 					return
 				}
-				if inventory.IsChestOrBarrelBlock(targetID) {
+				if inventory.IsContainerBlock(targetID) {
 					c.openChest(c.targetedPos)
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
@@ -9301,7 +9304,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					wnd.SetMouseCaptured(false)
 					return
 				}
-				if inventory.IsChestOrBarrelBlock(targetID) {
+				if inventory.IsContainerBlock(targetID) {
 					c.openChest(c.targetedPos)
 					wnd.SetMouseCaptured(false)
 					return

@@ -37,6 +37,25 @@ func TestRenderIsometricBlock16x16(t *testing.T) {
 	}
 }
 
+func TestShulkerBoxItemsUseTheirOfficialColorTextures(t *testing.T) {
+	ids := []int32{inventory.ItemShulkerBox}
+	for id := inventory.FirstDyedShulkerBox; id <= inventory.LastDyedShulkerBox; id++ {
+		ids = append(ids, id)
+	}
+	for _, id := range ids {
+		definition, ok := inventory.ExtendedBlockByID(id)
+		if !ok {
+			t.Fatalf("missing shulker definition for runtime ID %d", id)
+		}
+		if _, ok := GetOfficialTexture("block", definition.TextureItem); !ok {
+			t.Errorf("shulker %s has no official item model texture %q", definition.Name, definition.TextureItem)
+		}
+		if _, ok := GetOfficialItemSprite(id); !ok {
+			t.Errorf("shulker %s has no rendered item icon", definition.Name)
+		}
+	}
+}
+
 func TestOfficialItemImageIsCachedRGBAViewOfSprite(t *testing.T) {
 	first, ok := GetOfficialItemImage(inventory.ItemDiamond)
 	if !ok || first == nil {

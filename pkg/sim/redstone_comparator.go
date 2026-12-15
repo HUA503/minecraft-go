@@ -72,7 +72,7 @@ func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear boo
 		if hopper := e.hoppers[HopperKey{Dimension: e.CurrentDimension, Position: pos}]; hopper != nil {
 			return comparatorContainerSignal(len(hopper.Slots), hopper.Slots[:])
 		}
-	case inventory.IsChestOrBarrelBlock(state):
+	case inventory.IsContainerBlock(state):
 		var first, second []inventory.ItemStack
 		if chest := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]; chest != nil {
 			first = chest.Slots[:]

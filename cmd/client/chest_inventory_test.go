@@ -69,6 +69,27 @@ func TestBarrelOpensItsOwn27SlotContainer(t *testing.T) {
 	}
 }
 
+func TestShulkerBoxOpensItsOwnContainerWithLocalizedColorTitle(t *testing.T) {
+	engine := sim.NewEngine()
+	pos := world.BlockPos{X: 7, Y: 64, Z: 9}
+	shulker := inventory.FirstDyedShulkerBox + 4
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, shulker) {
+		t.Fatal("place shulker box")
+	}
+	client := &Client{engine: engine, cursorItem: inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}}
+	client.openChest(pos)
+	wantTitle := inventory.CreativeItemDisplayName(shulker)
+	if !client.isChestOpen || client.currentChestTitle != wantTitle || client.hasCurrentChestPartner {
+		t.Fatalf("shulker open state: open=%v title=%q partner=%v, want %q", client.isChestOpen, client.currentChestTitle, client.hasCurrentChestPartner, wantTitle)
+	}
+	if !client.clickChestSlot(pos, 26, 1) {
+		t.Fatal("shulker inventory rejected a slot update")
+	}
+	if got := engine.ChestSnapshot(pos).Slots[26]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}) {
+		t.Fatalf("shulker last slot=%+v", got)
+	}
+}
+
 func TestLocalClientPlacesBarrelFacingClickedSurface(t *testing.T) {
 	engine := sim.NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})

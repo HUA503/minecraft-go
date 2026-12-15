@@ -8,7 +8,13 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1429
+const expectedCreativeCatalogSize = 1446
+
+func TestCreativeCatalogHasExpectedSize(t *testing.T) {
+	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
+		t.Fatalf("creative catalog has %d items, want %d", got, expectedCreativeCatalogSize)
+	}
+}
 
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
@@ -33,6 +39,37 @@ func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	}
 	if !foundFarmland {
 		t.Fatal("farmland is missing from the Natural creative tab")
+	}
+}
+
+func TestShulkerBoxItemsAreCataloguedPlaceableAndNonStackable(t *testing.T) {
+	items := CreativeCatalogView(CreativeFunctional)
+	want := []int32{ItemShulkerBox}
+	for id := FirstDyedShulkerBox; id <= LastDyedShulkerBox; id++ {
+		want = append(want, id)
+	}
+	for _, id := range want {
+		name, ok := ItemRegistryName(id)
+		if !ok {
+			t.Fatalf("shulker runtime ID %d has no registry name", id)
+		}
+		definition, exists := ExtendedBlockByID(id)
+		if !exists || definition.Name != name {
+			t.Fatalf("shulker definition for %d = %+v, exists=%v; registry=%q", id, definition, exists, name)
+		}
+		if !IsPlaceableBlock(id) || GetMaxStackSize(id) != 1 {
+			t.Errorf("shulker %s placeable=%v max stack=%d; want placeable, stack 1", name, IsPlaceableBlock(id), GetMaxStackSize(id))
+		}
+		found := false
+		for _, item := range items {
+			if item.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("Functional creative tab is missing %s", name)
+		}
 	}
 }
 
@@ -66,7 +103,7 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 11, CreativeNatural: 0, CreativeFunctional: 45,
+		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 44,
 		CreativeRedstone: 18, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
@@ -107,11 +144,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1565 || missing != 77 {
-		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 77 unmapped", total, missing)
+	if total != 1565 || missing != 75 {
+		t.Errorf("direct creative tab references=%d unmatched=%d, want 1565 references and 75 unmapped", total, missing)
 	}
-	if familySelectors != 16 || missing-familySelectors != 61 {
-		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 77/16/61", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 16 || missing-familySelectors != 59 {
+		t.Errorf("unmapped references=%d family selectors=%d direct names=%d, want 75/16/59", missing, familySelectors, missing-familySelectors)
 	}
 }
 
@@ -136,6 +173,7 @@ func TestCreativeColorFamiliesHaveAllSixteenConcreteVariants(t *testing.T) {
 		{CreativeDecoration, "_carpet"}, {CreativeDecoration, "_terracotta"},
 		{CreativeDecoration, "_concrete"}, {CreativeDecoration, "_concrete_stairs"},
 		{CreativeDecoration, "_concrete_powder"}, {CreativeDecoration, "_glazed_terracotta"},
+		{CreativeDecoration, "_shulker_box"}, {CreativeFunctional, "_shulker_box"},
 		{CreativeRedstone, "_wool"},
 	}
 	for _, family := range families {

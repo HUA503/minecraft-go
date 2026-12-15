@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strings"
 
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
@@ -399,7 +398,7 @@ func IsBundleItem(itemID int32) bool {
 }
 
 func isShulkerBoxItem(itemID int32) bool {
-	return strings.Contains(creativeItemRegistryName(itemID), "shulker_box")
+	return IsShulkerBoxItem(itemID)
 }
 
 // BundleOccupancy returns the vanilla-style 0..64 fullness units used by a
@@ -659,6 +658,9 @@ func (inv *PlayerInventory) SwapSelectedWithOffhand() bool {
 
 // GetMaxStackSize returns the canonical maximum stack size for the given item.
 func GetMaxStackSize(itemID int32) int {
+	if IsShulkerBoxItem(itemID) {
+		return 1
+	}
 	if itemID == ItemSnifferEgg {
 		return 1
 	}

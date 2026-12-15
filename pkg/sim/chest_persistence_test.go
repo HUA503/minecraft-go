@@ -79,6 +79,56 @@ func TestChestBlockEntitySaveLoadAndDetachedSnapshot(t *testing.T) {
 	}
 }
 
+func TestShulkerBoxInventoryPersistsUnderVanillaBlockEntityType(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("attach storage: %v", err)
+	}
+	defer engine.CloseStorage()
+	pos := world.BlockPos{X: 17, Y: 70, Z: -2}
+	cp := pos.ToChunkPos()
+	engine.LoadGeneratedChunk(cp, world.NewChunk(cp))
+	shulker := inventory.FirstDyedShulkerBox + 4
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, shulker) {
+		t.Fatal("place shulker box")
+	}
+	if !engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[5] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 12}
+		return chest
+	}) {
+		t.Fatal("write shulker inventory")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save shulker chunk: %v", err)
+	}
+	saved, err := storage.LoadChunk(cp)
+	if err != nil {
+		t.Fatalf("read saved shulker chunk: %v", err)
+	}
+	entities, err := saved.BlockEntities()
+	if err != nil || len(entities) != 1 || entities[0].GetString("id") != "minecraft:shulker_box" {
+		t.Fatalf("saved shulker block entities=%#v err=%v", entities, err)
+	}
+	if items, ok := entities[0].Get("Items").(*nbt.ListTag); !ok || len(items.Elements) != 1 {
+		t.Fatalf("saved shulker Items=%#v", entities[0].Get("Items"))
+	}
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("attach reloaded engine: %v", err)
+	}
+	defer reloaded.CloseStorage()
+	if _, err := reloaded.GetChunkInDimensionWithError(0, cp); err != nil {
+		t.Fatalf("reload shulker chunk: %v", err)
+	}
+	if got := reloaded.ChestSnapshot(pos).Slots[5]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 12}) {
+		t.Fatalf("reloaded shulker slot = %+v", got)
+	}
+}
+
 func TestChestUpdateRejectsInvalidContentsWithoutChangingState(t *testing.T) {
 	engine := NewEngine()
 	pos := world.BlockPos{X: 4, Y: 64, Z: 4}

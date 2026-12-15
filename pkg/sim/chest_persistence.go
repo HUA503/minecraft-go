@@ -10,6 +10,9 @@ import (
 )
 
 func containerBlockEntityID(blockID int32) string {
+	if inventory.IsShulkerBoxBlock(blockID) {
+		return "minecraft:shulker_box"
+	}
 	switch inventory.BlockItemForState(blockID) {
 	case inventory.ItemChest:
 		return "minecraft:chest"
@@ -222,14 +225,14 @@ func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk)
 	}
 	tracked := make(map[world.BlockPos]*inventory.ChestBlockEntity)
 	for key, chest := range e.chests {
-		if key.Dimension == dimension && key.Position.ToChunkPos() == chunk.Pos && inventory.IsChestOrBarrelBlock(chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z)) {
+		if key.Dimension == dimension && key.Position.ToChunkPos() == chunk.Pos && inventory.IsContainerBlock(chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z)) {
 			tracked[key.Position] = chest
 		}
 	}
 	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(tracked))
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel") {
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel" && id.Value != "minecraft:shulker_box") {
 			merged = append(merged, entity)
 			continue
 		}
@@ -281,7 +284,7 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 	restored := make(map[ChestKey]*inventory.ChestBlockEntity)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel") {
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:barrel" && id.Value != "minecraft:shulker_box") {
 			continue
 		}
 		x, xOK := entity.Get("x").(*nbt.IntTag)
@@ -383,7 +386,7 @@ func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBloc
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !inventory.IsChestOrBarrelBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
+	if !inventory.IsContainerBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
 		return false
 	}
 	if e.chests == nil {

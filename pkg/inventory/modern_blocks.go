@@ -43,6 +43,9 @@ const (
 	ItemBlastFurnace     int32 = 14505
 	ItemComposter        int32 = 14506
 	ItemBarrel           int32 = 17200
+	ItemShulkerBox       int32 = 17400
+	FirstDyedShulkerBox  int32 = 17401
+	LastDyedShulkerBox   int32 = FirstDyedShulkerBox + 15
 
 	FirstCushionBlock         int32 = 16200
 	LastCushionBlock          int32 = FirstCushionBlock + 15
@@ -160,6 +163,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions := []ExtendedBlockDefinition{
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		{RuntimeID: ItemFlowerPot, Name: "minecraft:flower_pot", TextureTop: "flower_pot", TextureBottom: "flower_pot", TextureSide: "flower_pot", TextureItem: "flower_pot", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemFlowerPot},
+		{RuntimeID: ItemShulkerBox, Name: "minecraft:shulker_box", TextureTop: "shulker_box", TextureBottom: "shulker_box", TextureSide: "shulker_box", TextureItem: "shulker_box", Category: CreativeFunctional, Hardness: 2, HarvestTool: ToolPickaxe, DropRuntimeID: ItemShulkerBox},
 		baseExtendedBlock(10000, "minecraft:cinnabar", "cinnabar", "cinnabar", "cinnabar", CreativeBlocks),
 		baseExtendedBlock(10001, "minecraft:polished_cinnabar", "polished_cinnabar", "polished_cinnabar", "polished_cinnabar", CreativeBlocks),
 		baseExtendedBlock(10002, "minecraft:chiseled_cinnabar", "chiseled_cinnabar", "chiseled_cinnabar", "chiseled_cinnabar", CreativeBlocks),
@@ -182,6 +186,18 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	}
 	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
 	extendedBlockDisplayNames["minecraft:flower_pot"] = "花盆"
+	extendedBlockDisplayNames["minecraft:shulker_box"] = "潜影盒"
+	for colorIndex, color := range cushionColors {
+		name := "minecraft:" + color.name + "_shulker_box"
+		definitions = append(definitions, ExtendedBlockDefinition{
+			RuntimeID: FirstDyedShulkerBox + int32(colorIndex), Name: name,
+			TextureTop: color.name + "_shulker_box", TextureBottom: color.name + "_shulker_box",
+			TextureSide: color.name + "_shulker_box", TextureItem: color.name + "_shulker_box",
+			Category: CreativeFunctional, Hardness: 2, HarvestTool: ToolPickaxe,
+			DropRuntimeID: FirstDyedShulkerBox + int32(colorIndex),
+		})
+		extendedBlockDisplayNames[name] = color.display + "潜影盒"
+	}
 	definitions = append(definitions, modernFullCubeDefinitions()...)
 	definitions = append(definitions, infestedBlockDefinitions()...)
 	definitions = append(definitions, ExtendedBlockDefinition{
@@ -1918,6 +1934,19 @@ func ExtendedBlockByName(name string) (ExtendedBlockDefinition, bool) {
 func IsChestOrBarrelBlock(blockID int32) bool {
 	itemID := BlockItemForState(blockID)
 	return itemID == ItemChest || itemID == ItemBarrel
+}
+
+// IsContainerBlock reports blocks backed by the shared 27-slot local container.
+func IsContainerBlock(blockID int32) bool {
+	return IsChestOrBarrelBlock(blockID) || IsShulkerBoxBlock(blockID)
+}
+
+func IsShulkerBoxItem(itemID int32) bool {
+	return itemID == ItemShulkerBox || itemID >= FirstDyedShulkerBox && itemID <= LastDyedShulkerBox
+}
+
+func IsShulkerBoxBlock(blockID int32) bool {
+	return IsShulkerBoxItem(BlockItemForState(blockID))
 }
 
 // BlockDropCountRange returns the base quantity range before enchantment bonuses.
