@@ -1191,6 +1191,9 @@ func (c *Client) SaveAndQuitToTitle() error {
 		if err := c.waitForChunkStreamBeforeStorageClose(); err != nil {
 			return c.retainWorldAfterSaveFailure(err)
 		}
+		if err := c.waitForMeshJobsBeforeStorageClose(); err != nil {
+			return c.retainWorldAfterSaveFailure(err)
+		}
 		c.engine.Stop()
 		if err := c.engine.SaveAll(); err != nil {
 			return c.retainWorldAfterSaveFailure(fmt.Errorf("save chunks: %w", err))
@@ -2233,6 +2236,21 @@ func (c *Client) waitForMeshJobsIdleUntil(deadline time.Time) bool {
 		}
 		time.Sleep(min(time.Millisecond, time.Until(deadline)))
 	}
+}
+
+// waitForMeshJobsBeforeStorageClose prevents an in-flight section build from
+// performing lazy chunk reads after the final world save or storage close.
+// The cache generation is invalidated before this wait, so queued work exits
+// without installing stale meshes. On timeout the world remains open for retry.
+func (c *Client) waitForMeshJobsBeforeStorageClose() error {
+	timeout := c.chunkStreamDrainTimeout
+	if timeout <= 0 {
+		timeout = chunkStreamShutdownTimeout
+	}
+	if c.waitForMeshJobsIdleUntil(time.Now().Add(timeout)) {
+		return nil
+	}
+	return fmt.Errorf("section mesh jobs did not become idle within %s; world storage remains open", timeout)
 }
 
 func (c *Client) benchmarkSceneStats(radius int32) (bool, int, int, error) {

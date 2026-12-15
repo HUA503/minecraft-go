@@ -41,4 +41,17 @@ func TestScaffoldingPlacementUsesSupportRangeAndWaterState(t *testing.T) {
 	if !ok || !wet {
 		t.Fatalf("waterlogged scaffolding state=(%v,%v)", wet, ok)
 	}
+
+	engine.BreakBlock(player.ID, world.BlockPos{X: 8, Y: 63, Z: 8})
+	for _, pos := range []world.BlockPos{base, next} {
+		if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+			t.Fatalf("unsupported scaffolding remained at %+v: state=%d", pos, got)
+		}
+	}
+	if got := engine.GetBlock(water.X, water.Y, water.Z); !inventory.IsWaterBlock(got) {
+		t.Fatalf("waterlogged scaffolding removal left block %d, want source water", got)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 8 {
+		t.Fatalf("scaffolding stack after support collapse=%d, want original count 8", got)
+	}
 }
