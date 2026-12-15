@@ -9,6 +9,33 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
+func TestDrawRectClipsAndRejectsInvalidFramebuffers(t *testing.T) {
+	var nilFramebuffer *Framebuffer
+	nilFramebuffer.DrawRect(0, 0, 1, 1, 0xFFFFFFFF)
+
+	fb := &Framebuffer{Width: 4, Height: 3, Color: make([]uint32, 12)}
+	fb.DrawRect(-2, -1, 4, 3, 0xFF123456)
+	for y := 0; y < fb.Height; y++ {
+		for x := 0; x < fb.Width; x++ {
+			want := uint32(0)
+			if x < 2 && y < 2 {
+				want = 0xFF123456
+			}
+			if got := fb.Color[y*fb.Width+x]; got != want {
+				t.Fatalf("pixel (%d,%d) = %#08x, want %#08x", x, y, got, want)
+			}
+		}
+	}
+
+	short := &Framebuffer{Width: 4, Height: 3, Color: make([]uint32, 2)}
+	short.DrawRect(0, 0, math.MaxInt, math.MaxInt, 0xFFFFFFFF)
+	if short.Color[0] != 0 || short.Color[1] != 0 {
+		t.Fatal("DrawRect wrote through a framebuffer with inconsistent dimensions")
+	}
+	fb.DrawRect(math.MaxInt, 0, math.MaxInt, 1, 0xFFFFFFFF)
+	fb.DrawRect(0, math.MaxInt, 1, math.MaxInt, 0xFFFFFFFF)
+}
+
 func TestCommon26CubesHaveOfficialFaceTextures(t *testing.T) {
 	for _, block := range inventory.ExtendedBlockDefinitions() {
 		if block.RuntimeID < 14100 || block.RuntimeID >= 14120 {

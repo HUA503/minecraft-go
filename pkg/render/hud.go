@@ -10,17 +10,37 @@ import (
 
 // DrawRect fills a 2D rectangle in the framebuffer.
 func (fb *Framebuffer) DrawRect(x, y, w, h int, col uint32) {
-	for dy := 0; dy < h; dy++ {
-		py := y + dy
-		if py < 0 || py >= fb.Height {
-			continue
-		}
-		for dx := 0; dx < w; dx++ {
-			px := x + dx
-			if px < 0 || px >= fb.Width {
-				continue
-			}
-			fb.Color[py*fb.Width+px] = col
+	if fb == nil || w <= 0 || h <= 0 || fb.Width <= 0 || fb.Height <= 0 || fb.Height > len(fb.Color)/fb.Width {
+		return
+	}
+	left, top := int64(x), int64(y)
+	width, height := int64(w), int64(h)
+	if left >= int64(fb.Width) || top >= int64(fb.Height) {
+		return
+	}
+	if left < 0 {
+		width += left
+		left = 0
+	}
+	if top < 0 {
+		height += top
+		top = 0
+	}
+	if width <= 0 || height <= 0 {
+		return
+	}
+	right := int64(fb.Width)
+	if width < right-left {
+		right = left + width
+	}
+	bottom := int64(fb.Height)
+	if height < bottom-top {
+		bottom = top + height
+	}
+	for py := int(top); py < int(bottom); py++ {
+		row := py * fb.Width
+		for px := int(left); px < int(right); px++ {
+			fb.Color[row+px] = col
 		}
 	}
 }
