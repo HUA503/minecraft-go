@@ -5770,25 +5770,7 @@ func (c *Client) RenderFrame() {
 		}
 	}
 	if len(translucent) > 1 {
-		sort.SliceStable(translucent, func(i, j int) bool {
-			a, b := translucent[i], translucent[j]
-			if a.depth != b.depth {
-				return a.depth > b.depth
-			}
-			if a.blockID != b.blockID {
-				return a.blockID < b.blockID
-			}
-			if a.faceIndex != b.faceIndex {
-				return a.faceIndex < b.faceIndex
-			}
-			if a.v0.Y != b.v0.Y {
-				return a.v0.Y < b.v0.Y
-			}
-			if a.v0.X != b.v0.X {
-				return a.v0.X < b.v0.X
-			}
-			return a.v0.Depth < b.v0.Depth
-		})
+		slices.SortStableFunc(translucent, compareTranslucentTriangles)
 	}
 	for _, tri := range translucent {
 		c.framebuf.DrawTranslucentVoxelTrianglePerspective(tri.v0, tri.v1, tri.v2)
@@ -6026,6 +6008,46 @@ func (c *Client) RenderFrame() {
 
 	// 8. Draw in-game chat log & command input bar
 	c.framebuf.DrawChatOverlay(c.chatMessages, c.isChatOpen, c.chatInput)
+}
+
+func compareTranslucentTriangles(a, b translucentTriangle) int {
+	if a.depth != b.depth {
+		if a.depth > b.depth {
+			return -1
+		}
+		return 1
+	}
+	if a.blockID != b.blockID {
+		if a.blockID < b.blockID {
+			return -1
+		}
+		return 1
+	}
+	if a.faceIndex != b.faceIndex {
+		if a.faceIndex < b.faceIndex {
+			return -1
+		}
+		return 1
+	}
+	if a.v0.Y != b.v0.Y {
+		if a.v0.Y < b.v0.Y {
+			return -1
+		}
+		return 1
+	}
+	if a.v0.X != b.v0.X {
+		if a.v0.X < b.v0.X {
+			return -1
+		}
+		return 1
+	}
+	if a.v0.Depth < b.v0.Depth {
+		return -1
+	}
+	if a.v0.Depth > b.v0.Depth {
+		return 1
+	}
+	return 0
 }
 
 func (c *Client) processLocalWorldEvents() {
