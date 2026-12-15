@@ -103,7 +103,7 @@ func IsTranslucentBlock(blockID int32) bool {
 		return true
 	}
 	switch blockID {
-	case 20, inventory.ItemSlimeBlock, 79, 90: // Glass, slime, ice, nether portal
+	case inventory.ItemGlass, inventory.ItemSlimeBlock, inventory.ItemIce, inventory.ItemNetherPortal:
 		return true
 	default:
 		return inventory.IsHoneyBlock(blockID)
@@ -184,7 +184,7 @@ func isCutoutCube(blockID int32) bool {
 	if inventory.IsExtendedLeaves(blockID) {
 		return true
 	}
-	return blockID == 18 || blockID == 20 || blockID == inventory.ItemSlimeBlock || blockID == 79 || blockID == 90 || inventory.IsHoneyBlock(blockID) || inventory.IsBrittleIce(blockID)
+	return blockID == 18 || blockID == inventory.ItemGlass || blockID == inventory.ItemSlimeBlock || blockID == inventory.ItemIce || blockID == inventory.ItemNetherPortal || inventory.IsHoneyBlock(blockID) || inventory.IsBrittleIce(blockID)
 }
 
 // BuildSectionMesh generates face-culled geometry for a 16x16x16 section.

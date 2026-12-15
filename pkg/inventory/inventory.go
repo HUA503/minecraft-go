@@ -24,6 +24,8 @@ const (
 	ItemGrass          int32 = 2
 	ItemDirt           int32 = 3
 	ItemGlass          int32 = 20
+	ItemIce            int32 = 79
+	ItemNetherPortal   int32 = 90
 	ItemCobblestone    int32 = 4
 	ItemOakPlanks      int32 = 5
 	ItemOakLog         int32 = 17

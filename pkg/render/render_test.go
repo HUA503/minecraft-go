@@ -1016,7 +1016,7 @@ func TestWaterInternalFaceCullingAndDepthStability(t *testing.T) {
 }
 
 func TestTransparentBlockClassificationAndPortalFaceCulling(t *testing.T) {
-	for _, id := range []int32{8, 9, 20, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, inventory.ItemBrittleIce, inventory.BrittleIceBlockState(2), 79, 90} {
+	for _, id := range []int32{8, 9, inventory.ItemGlass, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, inventory.ItemBrittleIce, inventory.BrittleIceBlockState(2), inventory.ItemIce, inventory.ItemNetherPortal} {
 		if !IsTranslucentBlock(id) {
 			t.Errorf("block %d should use the transparent render pass", id)
 		}
@@ -1026,15 +1026,15 @@ func TestTransparentBlockClassificationAndPortalFaceCulling(t *testing.T) {
 			t.Errorf("block %d should not use the transparent render pass", id)
 		}
 	}
-	if IsOpaqueCube(90) {
+	if IsOpaqueCube(inventory.ItemNetherPortal) {
 		t.Fatal("nether portal must not occlude neighboring opaque geometry")
 	}
-	for _, id := range []int32{79, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, inventory.ItemBrittleIce, inventory.BrittleIceBlockState(2)} {
+	for _, id := range []int32{inventory.ItemIce, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, inventory.ItemBrittleIce, inventory.BrittleIceBlockState(2)} {
 		if IsOpaqueCube(id) {
 			t.Errorf("translucent block %d must not occlude neighboring opaque geometry", id)
 		}
 	}
-	for _, id := range []int32{79, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, inventory.ItemBrittleIce, inventory.BrittleIceBlockState(2)} {
+	for _, id := range []int32{inventory.ItemIce, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, inventory.ItemBrittleIce, inventory.BrittleIceBlockState(2)} {
 		blocks := map[[3]int32]int32{{0, 0, 0}: id, {1, 0, 0}: id}
 		mesh := BuildSectionMesh(func(x, y, z int32) int32 {
 			return blocks[[3]int32{x, y, z}]
@@ -1044,7 +1044,7 @@ func TestTransparentBlockClassificationAndPortalFaceCulling(t *testing.T) {
 		}
 	}
 
-	blocks := map[[3]int32]int32{{0, 0, 0}: 90, {1, 0, 0}: 90}
+	blocks := map[[3]int32]int32{{0, 0, 0}: inventory.ItemNetherPortal, {1, 0, 0}: inventory.ItemNetherPortal}
 	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
 		return blocks[[3]int32{x, y, z}]
 	}, 0, 0, 0)
