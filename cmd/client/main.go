@@ -3966,7 +3966,7 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobZombieVillager {
+	if mobType < sim.MobZombie || mobType > sim.MobCaveSpider {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -5396,6 +5396,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobEnderman, true
 	case "spider":
 		return sim.MobSpider, true
+	case "cave_spider":
+		return sim.MobCaveSpider, true
 	case "rabbit":
 		return sim.MobRabbit, true
 	case "bat":
@@ -6199,6 +6201,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/enderman/enderman.png")
 	case sim.MobSpider:
 		mobTex, _ = render.GetOfficialImage("entity/spider/spider.png")
+	case sim.MobCaveSpider:
+		mobTex, _ = render.GetOfficialImage("entity/spider/cave_spider.png")
 	case sim.MobSilverfish:
 		mobTex, _ = render.GetOfficialImage("entity/silverfish/silverfish.png")
 	case sim.MobRabbit:
@@ -6462,31 +6466,35 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		c.renderTextured3DBox(pos.X-legOffX, pos.Y+0.75, pos.Z-legOffZ, 0.05, 0.75, 0.05, yaw, -walkSwing*0.8, mobTex, limbUV, fbEnder, tint)
 		c.renderTextured3DBox(pos.X+legOffX, pos.Y+0.75, pos.Z+legOffZ, 0.05, 0.75, 0.05, yaw, walkSwing*0.8, mobTex, limbUV, fbEnder, tint)
 
-	case sim.MobSpider:
+	case sim.MobSpider, sim.MobCaveSpider:
 		fbSpider := [6]uint32{0xFF242020, 0xFF1C1818, 0xFF221E1E, 0xFF221E1E, 0xFF221E1E, 0xFF221E1E}
+		spiderScale := 1.0
+		if m.Type == sim.MobCaveSpider {
+			spiderScale = 0.6
+		}
 		// Thorax (central body)
 		bodyUV := makeUniformFaceUV(64, 32, 0, 0, 16, 12)
-		c.renderTextured3DBox(pos.X, pos.Y+0.35, pos.Z, 0.18, 0.16, 0.18, yaw, 0, mobTex, bodyUV, fbSpider, tint)
+		c.renderTextured3DBox(pos.X, pos.Y+0.35*spiderScale, pos.Z, 0.18*spiderScale, 0.16*spiderScale, 0.18*spiderScale, yaw, 0, mobTex, bodyUV, fbSpider, tint)
 
 		// Head (front)
-		headX := 0.32 * sinY
-		headZ := 0.32 * cosY
+		headX := 0.32 * spiderScale * sinY
+		headZ := 0.32 * spiderScale * cosY
 		headUV := makeUniformFaceUV(64, 32, 32, 4, 48, 16)
-		c.renderTextured3DBox(pos.X+headX, pos.Y+0.35, pos.Z+headZ, 0.16, 0.14, 0.16, yaw, pitch, mobTex, headUV, fbSpider, tint)
+		c.renderTextured3DBox(pos.X+headX, pos.Y+0.35*spiderScale, pos.Z+headZ, 0.16*spiderScale, 0.14*spiderScale, 0.16*spiderScale, yaw, pitch, mobTex, headUV, fbSpider, tint)
 
 		// Red Spider Eyes
-		eyeOffX := 0.06 * cosY
-		eyeOffZ := -0.06 * sinY
-		eyeFwdX := 0.47 * sinY
-		eyeFwdZ := 0.47 * cosY
-		c.render3DBox(pos.X-eyeOffX+eyeFwdX, pos.Y+0.37, pos.Z-eyeOffZ+eyeFwdZ, 0.03, 0.02, 0.02, yaw, pitch, 0xFFFF1515, 0xFFFF1515, 0xFFFF1515)
-		c.render3DBox(pos.X+eyeOffX+eyeFwdX, pos.Y+0.37, pos.Z+eyeOffZ+eyeFwdZ, 0.03, 0.02, 0.02, yaw, pitch, 0xFFFF1515, 0xFFFF1515, 0xFFFF1515)
+		eyeOffX := 0.06 * spiderScale * cosY
+		eyeOffZ := -0.06 * spiderScale * sinY
+		eyeFwdX := 0.47 * spiderScale * sinY
+		eyeFwdZ := 0.47 * spiderScale * cosY
+		c.render3DBox(pos.X-eyeOffX+eyeFwdX, pos.Y+0.37*spiderScale, pos.Z-eyeOffZ+eyeFwdZ, 0.03*spiderScale, 0.02*spiderScale, 0.02*spiderScale, yaw, pitch, 0xFFFF1515, 0xFFFF1515, 0xFFFF1515)
+		c.render3DBox(pos.X+eyeOffX+eyeFwdX, pos.Y+0.37*spiderScale, pos.Z+eyeOffZ+eyeFwdZ, 0.03*spiderScale, 0.02*spiderScale, 0.02*spiderScale, yaw, pitch, 0xFFFF1515, 0xFFFF1515, 0xFFFF1515)
 
 		// Abdomen (rear)
-		abX := -0.36 * sinY
-		abZ := -0.36 * cosY
+		abX := -0.36 * spiderScale * sinY
+		abZ := -0.36 * spiderScale * cosY
 		abUV := makeUniformFaceUV(64, 32, 0, 12, 24, 32)
-		c.renderTextured3DBox(pos.X+abX, pos.Y+0.42, pos.Z+abZ, 0.28, 0.22, 0.34, yaw, 0, mobTex, abUV, fbSpider, tint)
+		c.renderTextured3DBox(pos.X+abX, pos.Y+0.42*spiderScale, pos.Z+abZ, 0.28*spiderScale, 0.22*spiderScale, 0.34*spiderScale, yaw, 0, mobTex, abUV, fbSpider, tint)
 
 		// 8 Angled Legs (4 per side)
 		legUV := makeUniformFaceUV(64, 32, 18, 0, 24, 16)
@@ -6496,14 +6504,14 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			legSwing := math.Sin(float64(m.WalkDistance)*2.5+float64(i)*0.8) * 16.0
 
 			// Left leg
-			lx := -0.28*cosY + off*sinY
-			lz := 0.28*sinY + off*cosY
-			c.renderTextured3DBox(pos.X+lx, pos.Y+0.28, pos.Z+lz, 0.20, 0.04, 0.04, yaw+sideYaw, legSwing, mobTex, legUV, fbSpider, tint)
+			lx := (-0.28*cosY + off*sinY) * spiderScale
+			lz := (0.28*sinY + off*cosY) * spiderScale
+			c.renderTextured3DBox(pos.X+lx, pos.Y+0.28*spiderScale, pos.Z+lz, 0.20*spiderScale, 0.04*spiderScale, 0.04*spiderScale, yaw+sideYaw, legSwing, mobTex, legUV, fbSpider, tint)
 
 			// Right leg
-			rx := 0.28*cosY + off*sinY
-			rz := -0.28*sinY + off*cosY
-			c.renderTextured3DBox(pos.X+rx, pos.Y+0.28, pos.Z+rz, 0.20, 0.04, 0.04, yaw-sideYaw, -legSwing, mobTex, legUV, fbSpider, tint)
+			rx := (0.28*cosY + off*sinY) * spiderScale
+			rz := (-0.28*sinY + off*cosY) * spiderScale
+			c.renderTextured3DBox(pos.X+rx, pos.Y+0.28*spiderScale, pos.Z+rz, 0.20*spiderScale, 0.04*spiderScale, 0.04*spiderScale, yaw-sideYaw, -legSwing, mobTex, legUV, fbSpider, tint)
 		}
 
 	case sim.MobSilverfish:
@@ -6608,6 +6616,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			headH = 3.1
 		} else if m.Type == sim.MobSpider {
 			headH = 1.0
+		} else if m.Type == sim.MobCaveSpider {
+			headH = 0.6
 		} else if m.Type == sim.MobChicken {
 			headH = 0.9
 		} else if m.Type == sim.MobRabbit {

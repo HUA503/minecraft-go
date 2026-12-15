@@ -268,7 +268,7 @@ func TestTickAndNaturalSpawningDropNilEntityEntriesWithoutPanicking(t *testing.T
 
 func TestHostileMobAIHandlesExactPlayerOverlap(t *testing.T) {
 	position := Vec3{X: 0.5, Y: 64, Z: 0.5}
-	for _, mobType := range []MobType{MobZombie, MobHusk, MobSkeleton, MobStray, MobCreeper, MobEnderman, MobSpider} {
+	for _, mobType := range []MobType{MobZombie, MobHusk, MobSkeleton, MobStray, MobCreeper, MobEnderman, MobSpider, MobCaveSpider} {
 		t.Run(mobType.String(), func(t *testing.T) {
 			engine := NewEngine()
 			engine.WorldTime = 13000 // spiders are hostile at night
@@ -316,6 +316,61 @@ func TestZombieVillagerBurnsInDaylightLikeAZombie(t *testing.T) {
 	mob.TickMob(engine)
 	if mob.BurningTicks == 0 || mob.Health != mob.MaxHealth-1 {
 		t.Fatalf("daylight zombie villager state: burning=%d health=%.1f, want lit and one damage", mob.BurningTicks, mob.Health)
+	}
+}
+
+func TestCaveSpiderPoisonsOnDaylightAttackByDifficulty(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		difficulty      int
+		wantPoisonTicks int
+		wantHealth      float32
+	}{
+		{"easy", 1, 0, 18},
+		{"normal", 2, 140, 18},
+		{"hard", 3, 300, 17},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := NewEngine()
+			engine.WorldTime = 6000 // Unlike ordinary spiders, cave spiders stay hostile in daylight.
+			engine.Difficulty = tc.difficulty
+			player := engine.AddPlayer("cave spider target", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 1.5})
+			engine.SetBlock(0, 63, 0, inventory.ItemStone)
+			mob := engine.SpawnMob(MobCaveSpider, Vec3{X: 0.5, Y: 64, Z: 0.5})
+			if mob == nil {
+				t.Fatal("failed to spawn cave spider")
+			}
+			mob.TickMob(engine)
+			if player.Health != tc.wantHealth {
+				t.Fatalf("player health=%.1f, want %.1f", player.Health, tc.wantHealth)
+			}
+			poisonTicks := 0
+			for index := 0; index < player.EffectCount; index++ {
+				if player.ActiveEffects[index].ID == inventory.EffectPoison {
+					poisonTicks = player.ActiveEffects[index].DurationTicks
+				}
+			}
+			if poisonTicks != tc.wantPoisonTicks {
+				t.Fatalf("poison duration=%d ticks, want %d", poisonTicks, tc.wantPoisonTicks)
+			}
+		})
+	}
+}
+
+func TestCaveSpiderPoisonIsBlockedWithShieldedAttack(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("shielded cave spider target", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1}
+	player.ShieldBlocking = true
+	poison := inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: 140}
+	engine.DamagePlayerFromWithEffect(player.ID, 2, "spider", Vec3{X: 0.5, Y: 64, Z: 2.5}, &poison)
+	if player.Health != 20 {
+		t.Fatalf("shielded player health=%.1f, want 20", player.Health)
+	}
+	for index := 0; index < player.EffectCount; index++ {
+		if player.ActiveEffects[index].ID == inventory.EffectPoison {
+			t.Fatalf("shielded attack applied poison for %d ticks", player.ActiveEffects[index].DurationTicks)
+		}
 	}
 }
 

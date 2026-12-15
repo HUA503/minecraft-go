@@ -42,6 +42,7 @@ const (
 	MobStray
 	MobHusk
 	MobZombieVillager
+	MobCaveSpider
 )
 
 func (m MobType) String() string {
@@ -78,6 +79,8 @@ func (m MobType) String() string {
 		return "Husk"
 	case MobZombieVillager:
 		return "Zombie Villager"
+	case MobCaveSpider:
+		return "Cave Spider"
 	default:
 		return "Unknown"
 	}
@@ -146,6 +149,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 40.0
 	} else if mobType == MobSpider {
 		maxHP = 16.0
+	} else if mobType == MobCaveSpider {
+		maxHP = 12.0
 	} else if mobType == MobRabbit {
 		maxHP = 3.0
 	} else if mobType == MobBat {
@@ -296,7 +301,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
 			continue
 		}
-		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobHusk || m.Type == MobZombieVillager || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobSilverfish) {
+		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobHusk || m.Type == MobZombieVillager || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobCaveSpider || m.Type == MobSilverfish) {
 			continue
 		}
 		dx := p.Position.X - m.Position.X
@@ -319,7 +324,7 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 		m.tickCreeperAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobEnderman:
 		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
-	case MobSpider:
+	case MobSpider, MobCaveSpider:
 		m.tickSpiderAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSilverfish:
 		if m.tickSilverfishAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock) {
@@ -410,6 +415,8 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 		return 0.6, 0.4
 	case MobSpider:
 		return 0.7, 0.9
+	case MobCaveSpider:
+		return 0.35, 0.5
 	case MobSilverfish:
 		return 0.2, 0.3
 	case MobEnderman:
@@ -912,7 +919,7 @@ func (m *MobEntity) teleportRandomly(engine *Engine, getBlock func(int32, int32,
 func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
 	// Spider neutral in bright daylight unless provoked
 	isDay := engine.WorldTime >= 0 && engine.WorldTime <= 12000
-	isHostile := !isDay || m.HurtTime > 0
+	isHostile := m.Type == MobCaveSpider || !isDay || m.HurtTime > 0
 
 	if player == nil || dist > 16.0 || !isHostile {
 		m.tickPassiveAI(engine, getBlock)
@@ -951,7 +958,21 @@ func (m *MobEntity) tickSpiderAI(engine *Engine, player *PlayerEntity, dist floa
 		mobChest := m.Position.Add(Vec3{Y: 0.5})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
 		if hasLineOfSight(getBlock, mobChest, playerChest) {
-			engine.DamagePlayerFrom(player.ID, 3.0, "spider", m.Position)
+			if m.Type == MobCaveSpider {
+				damage := float32(2)
+				var poison *inventory.FoodStatusEffect
+				if engine.Difficulty == 3 {
+					damage = 3
+				}
+				if engine.Difficulty == 2 {
+					poison = &inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: 140}
+				} else if engine.Difficulty == 3 {
+					poison = &inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: 300}
+				}
+				engine.DamagePlayerFromWithEffect(player.ID, damage, "spider", m.Position, poison)
+			} else {
+				engine.DamagePlayerFrom(player.ID, 3.0, "spider", m.Position)
+			}
 			m.AttackCooldown = 20
 		}
 	}
@@ -984,7 +1005,7 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 		return []inventory.ItemStack{
 			{ItemID: 368, Count: 1}, // Ender Pearl
 		}
-	case MobSpider:
+	case MobSpider, MobCaveSpider:
 		return []inventory.ItemStack{
 			{ItemID: 287, Count: 2}, // String
 			{ItemID: 375, Count: 1}, // Spider Eye

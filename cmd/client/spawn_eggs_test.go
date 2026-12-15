@@ -25,6 +25,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"chicken", sim.MobChicken},
 		{"enderman", sim.MobEnderman},
 		{"spider", sim.MobSpider},
+		{"cave_spider", sim.MobCaveSpider},
 		{"rabbit", sim.MobRabbit},
 		{"bat", sim.MobBat},
 		{"turtle", sim.MobTurtle},
@@ -70,6 +71,32 @@ func TestZombieVillagerSpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) 
 	}
 }
 
+func TestCaveSpiderSpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) {
+	var egg inventory.SpawnEggDefinition
+	for _, definition := range inventory.SpawnEggDefinitions() {
+		if definition.EntityName == "cave_spider" {
+			egg = definition
+			break
+		}
+	}
+	if egg.RuntimeID == 0 {
+		t.Fatal("Java cave spider spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("cave spider test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: egg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, 0.05)
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobCaveSpider {
+		t.Fatalf("spawned mobs = %+v, want one cave spider", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("cave spider egg count = %d, want 1", got)
+	}
+}
+
 func TestStrayUsesBundledVanillaTexture(t *testing.T) {
 	if image, ok := render.GetOfficialImage("entity/skeleton/stray.png"); !ok || image == nil || image.Width != 64 || image.Height != 32 {
 		t.Fatalf("stray texture=%v exists=%v, want bundled 64x32 image", image, ok)
@@ -82,6 +109,12 @@ func TestHuskUsesBundledVanillaTexture(t *testing.T) {
 	}
 }
 
+func TestCaveSpiderUsesBundledVanillaTexture(t *testing.T) {
+	if image, ok := render.GetOfficialImage("entity/spider/cave_spider.png"); !ok || image == nil || image.Width != 64 || image.Height != 32 {
+		t.Fatalf("cave spider texture=%v exists=%v, want bundled 64x32 image", image, ok)
+	}
+}
+
 func TestUndeadVariantTexturesAreEmbeddedInCleanBuild(t *testing.T) {
 	assets := []struct {
 		path   string
@@ -91,6 +124,7 @@ func TestUndeadVariantTexturesAreEmbeddedInCleanBuild(t *testing.T) {
 		{"assets/textures/entity/skeleton/stray.png", 64, 32},
 		{"assets/textures/entity/zombie/husk.png", 64, 64},
 		{"assets/textures/entity/zombie_villager/zombie_villager.png", 64, 64},
+		{"assets/textures/entity/spider/cave_spider.png", 64, 32},
 	}
 	for _, asset := range assets {
 		data, err := render.EmbeddedTextures.ReadFile(asset.path)

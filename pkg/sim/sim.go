@@ -583,7 +583,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobZombieVillager
+	return mobType >= MobZombie && mobType <= MobCaveSpider
 }
 
 func validMobState(mob *MobEntity) bool {
@@ -5309,6 +5309,12 @@ func (e *Engine) DamagePlayer(id int32, amount float32, reason string) {
 // DamagePlayerFrom applies damage with its source position so directional
 // defenses such as shields can distinguish frontal hits from attacks behind.
 func (e *Engine) DamagePlayerFrom(id int32, amount float32, reason string, source Vec3) {
+	e.DamagePlayerFromWithEffect(id, amount, reason, source, nil)
+}
+
+// DamagePlayerFromWithEffect applies a directional hit and, if it is not
+// blocked by a shield and the player survives, optionally adds a status effect.
+func (e *Engine) DamagePlayerFromWithEffect(id int32, amount float32, reason string, source Vec3, effect *inventory.FoodStatusEffect) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	player := e.Players[id]
@@ -5346,6 +5352,14 @@ func (e *Engine) DamagePlayerFrom(id int32, amount float32, reason string, sourc
 		return
 	}
 	e.applyPlayerDamageLocked(player, amount, reason)
+	if effect != nil && player != nil && player.IsAlive {
+		e.addPlayerEffectLocked(player, *effect)
+		if snapshot, ok := e.clientPlayers[id]; ok {
+			snapshot.ActiveEffects = player.ActiveEffects
+			snapshot.EffectCount = player.EffectCount
+			e.clientPlayers[id] = snapshot
+		}
+	}
 }
 
 func shieldBlocksDamageReason(reason string) bool {
@@ -6697,7 +6711,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			continue
 		}
 		switch m.Type {
-		case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobSpider, MobEnderman, MobSilverfish:
+		case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobSpider, MobCaveSpider, MobEnderman, MobSilverfish:
 			hostileCount++
 		case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 			passiveCount++

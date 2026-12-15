@@ -74,6 +74,22 @@ func TestClientMobAndHUDRender(t *testing.T) {
 		t.Errorf("expected the textured bat model to render at least 30 pixels, got %d", batPixels)
 	}
 
+	caveSpider := client.engine.SpawnMob(sim.MobCaveSpider, sim.Vec3{X: 11.0, Y: 65.0, Z: 12.0})
+	if caveSpider == nil {
+		t.Fatal("failed to create cave spider render fixture")
+	}
+	fb.Clear(0xFF87CEEB)
+	client.drawMob(caveSpider)
+	var caveSpiderPixels int
+	for _, color := range fb.Color {
+		if color != 0xFF87CEEB {
+			caveSpiderPixels++
+		}
+	}
+	if caveSpiderPixels < 20 {
+		t.Errorf("expected cave spider model to render at least 20 pixels, got %d", caveSpiderPixels)
+	}
+
 	// Verify HUD rendering
 	var slots [9]inventory.ItemStack
 	slots[0] = inventory.ItemStack{ItemID: 270, Count: 1} // Wooden pickaxe

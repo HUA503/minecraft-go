@@ -128,6 +128,24 @@ func TestZombieVillagerEntityUsesVanillaIdentityAndDrops(t *testing.T) {
 	}
 }
 
+func TestCaveSpiderEntityUsesVanillaIdentityAndDrops(t *testing.T) {
+	mob := NewMobEntity(20, MobCaveSpider, Vec3{X: 4.5, Y: 65, Z: 6.5})
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode cave spider: %v", err)
+	}
+	if encoded.GetString("id") != "minecraft:cave_spider" {
+		t.Fatalf("entity name=%q, want minecraft:cave_spider", encoded.GetString("id"))
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobCaveSpider {
+		t.Fatalf("cave spider entity round trip=(%+v,%v,%v)", decoded, recognized, err)
+	}
+	if drops := decoded.DeathDrops(); len(drops) != 2 || drops[0].ItemID != 287 || drops[1].ItemID != 375 {
+		t.Fatalf("cave spider drops=%+v, want string and spider eye", drops)
+	}
+}
+
 func TestMalformedMobEntityDoesNotPartiallyRestoreChunkMobs(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {
