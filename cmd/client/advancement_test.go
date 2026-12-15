@@ -396,24 +396,38 @@ func TestThrownTridentUnlocksAdvancementOnlyForThrower(t *testing.T) {
 	}
 }
 
-func TestMonsterHunterAdvancementTriggersForAnySupportedMob(t *testing.T) {
+func TestMonsterHunterAdvancementOnlyTriggersForHostileMobs(t *testing.T) {
 	for _, mobType := range []sim.MobType{
-		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobCow, sim.MobPig,
-		sim.MobSheep, sim.MobChicken, sim.MobEnderman, sim.MobSpider, sim.MobRabbit, sim.MobBat,
-		sim.MobTurtle, sim.MobSilverfish, sim.MobStray, sim.MobHusk, sim.MobZombieVillager, sim.MobCaveSpider,
+		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman,
+		sim.MobSpider, sim.MobSilverfish, sim.MobStray, sim.MobHusk,
+		sim.MobZombieVillager, sim.MobCaveSpider,
 	} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordKilledMob(mobType)
 		if !client.advancements["minecraft:adventure/kill_a_mob"] {
 			t.Errorf("supported mob type %v did not unlock kill_a_mob", mobType)
 		}
+		if !client.advancements["minecraft:adventure/root"] {
+			t.Errorf("hostile mob type %v did not unlock adventure root", mobType)
+		}
+	}
+
+	for _, mobType := range []sim.MobType{sim.MobCow, sim.MobPig, sim.MobSheep, sim.MobChicken, sim.MobRabbit, sim.MobBat, sim.MobTurtle} {
+		client := &Client{advancements: make(map[string]bool)}
+		client.recordKilledMob(mobType)
+		if client.advancements["minecraft:adventure/kill_a_mob"] {
+			t.Errorf("passive mob type %v incorrectly unlocked kill_a_mob", mobType)
+		}
+		if !client.advancements["minecraft:adventure/root"] {
+			t.Errorf("passive mob type %v did not unlock adventure root", mobType)
+		}
 	}
 
 	for _, mobType := range []sim.MobType{sim.MobType(-1), sim.MobType(sim.MobCaveSpider + 1)} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordKilledMob(mobType)
-		if client.advancements["minecraft:adventure/kill_a_mob"] {
-			t.Errorf("unsupported mob type %v incorrectly unlocked kill_a_mob", mobType)
+		if client.advancements["minecraft:adventure/root"] || client.advancements["minecraft:adventure/kill_a_mob"] {
+			t.Errorf("unsupported mob type %v incorrectly unlocked an adventure advancement", mobType)
 		}
 	}
 }

@@ -3978,7 +3978,20 @@ func (c *Client) recordKilledMob(mobType sim.MobType) {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
-	c.UnlockAdvancement("minecraft:adventure/kill_a_mob", "怪物猎人")
+	if mobCountsForMonsterHunter(mobType) {
+		c.UnlockAdvancement("minecraft:adventure/kill_a_mob", "怪物猎人")
+	}
+}
+
+func mobCountsForMonsterHunter(mobType sim.MobType) bool {
+	switch mobType {
+	case sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman,
+		sim.MobSpider, sim.MobSilverfish, sim.MobStray, sim.MobHusk,
+		sim.MobZombieVillager, sim.MobCaveSpider:
+		return true
+	default:
+		return false
+	}
 }
 
 func (c *Client) recordBedSleep(itemID int32) {
