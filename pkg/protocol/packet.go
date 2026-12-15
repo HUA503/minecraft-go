@@ -268,6 +268,9 @@ func (p *LoginSuccessPacket) Decode(r io.Reader) error {
 			if err := binary.Read(r, binary.BigEndian, &hasSig); err != nil {
 				return err
 			}
+			if hasSig > 1 {
+				return fmt.Errorf("invalid login property signature flag %d", hasSig)
+			}
 			if hasSig != 0 {
 				if _, err := ReadString(r, 32767); err != nil {
 					return err

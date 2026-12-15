@@ -55,6 +55,28 @@ func TestLoginSuccessRejectsInvalidPropertyCounts(t *testing.T) {
 	}
 }
 
+func TestLoginSuccessRejectsInvalidPropertySignatureFlag(t *testing.T) {
+	var payload bytes.Buffer
+	payload.Write(make([]byte, 16))
+	if err := WriteString(&payload, "player"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteVarInt(&payload, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteString(&payload, "textures"); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteString(&payload, "value"); err != nil {
+		t.Fatal(err)
+	}
+	payload.WriteByte(2)
+	var packet LoginSuccessPacket
+	if err := packet.Decode(&payload); err == nil {
+		t.Fatal("LoginSuccessPacket.Decode accepted invalid signature flag 2")
+	}
+}
+
 func TestVarLongRoundTrip(t *testing.T) {
 	testCases := []int64{
 		0, 1, 127, 128, 255, 2147483647, 9223372036854775807, -1, -9223372036854775808,
