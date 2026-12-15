@@ -89,3 +89,35 @@ func TestLanternBreakRestoresWaterAndSupportLossDropsLantern(t *testing.T) {
 		t.Fatalf("hanging support break dropped %d soul lanterns, want 1", lanternDrops)
 	}
 }
+
+func TestBreakingWaterloggedBarrelRestoresSourceWater(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	chunk.SetBlock(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(inventory.BarrelFacingNorth, false, true))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	player := engine.AddPlayer("barrel", [16]byte{3}, Vec3{X: 2.5, Y: 64, Z: 2.5})
+	if _, harvested := engine.BreakBlockWithTool(player.ID, pos, inventory.ItemWoodenPickaxe); !harvested {
+		t.Fatal("failed to break waterlogged barrel")
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.FluidBlockState(false, 0) {
+		t.Fatalf("broken waterlogged barrel left state %d, want source water", got)
+	}
+}
+
+func TestPlaceWaterloggedBarrelIntoSourceWater(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	chunk.SetBlock(pos.X, pos.Y, pos.Z, inventory.FluidBlockState(false, 0))
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	player := engine.AddPlayer("barrel", [16]byte{4}, Vec3{X: 2.5, Y: 64, Z: 2.5})
+	player.GameMode = 1
+	state := inventory.BarrelBlockState(inventory.BarrelFacingNorth, false, true)
+	if !engine.PlaceBlock(player.ID, pos, state) {
+		t.Fatal("failed to place barrel into source water")
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != state {
+		t.Fatalf("placed barrel state = %d, want waterlogged state %d", got, state)
+	}
+}

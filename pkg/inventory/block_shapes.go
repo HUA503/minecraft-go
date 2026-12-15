@@ -671,7 +671,7 @@ func BlockItemForState(blockID int32) int32 {
 	if itemID, _, _, _, _, ok := SignStateProperties(blockID); ok {
 		return itemID
 	}
-	if _, _, ok := BarrelStateProperties(blockID); ok {
+	if _, _, _, ok := BarrelWaterloggedStateProperties(blockID); ok {
 		return ItemBarrel
 	}
 	if itemID, _, _, _, _, ok := CampfireStateProperties(blockID); ok {

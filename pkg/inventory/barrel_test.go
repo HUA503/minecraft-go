@@ -16,30 +16,35 @@ func TestBarrelRegistryCreativeAndBlockState(t *testing.T) {
 	if got := ExtendedBlockItemTextureName(ItemBarrel); got != "barrel_side" {
 		t.Fatalf("barrel item texture = %q", got)
 	}
-	if name, props, valid := BlockStateNBT(ItemBarrel); !valid || name != "minecraft:barrel" || props["facing"] != "up" || props["open"] != "false" {
+	if name, props, valid := BlockStateNBT(ItemBarrel); !valid || name != "minecraft:barrel" || props["facing"] != "up" || props["open"] != "false" || props["waterlogged"] != "false" {
 		t.Fatalf("barrel block state NBT = %q, %v, %v", name, props, valid)
 	}
 	if got, valid := BlockStateFromNBT("minecraft:barrel", nil); !valid || got != ItemBarrel {
 		t.Fatalf("restored barrel block state = %d, %v", got, valid)
 	}
+	if got, valid := BlockStateFromNBT("minecraft:barrel", map[string]string{"facing": "north", "open": "true", "waterlogged": "true"}); !valid || got != BarrelBlockState(BarrelFacingNorth, true, true) {
+		t.Fatalf("restored waterlogged barrel = %d, %v", got, valid)
+	}
 	facingNames := [...]string{"down", "up", "north", "south", "west", "east"}
 	for facing := BarrelFacingDown; facing <= BarrelFacingEast; facing++ {
 		for _, open := range []bool{false, true} {
-			state := BarrelBlockState(facing, open)
-			if state == 0 || !IsPlaceableBlock(state) || !IsChestOrBarrelBlock(state) || BlockItemForState(state) != ItemBarrel {
-				t.Errorf("barrel state %d is not recognized (facing=%d open=%v)", state, facing, open)
-			}
-			gotFacing, gotOpen, ok := BarrelStateProperties(state)
-			if !ok || gotFacing != facing || gotOpen != open {
-				t.Errorf("barrel state %d properties=(%d,%v,%v)", state, gotFacing, gotOpen, ok)
-			}
-			name, props, ok := BlockStateNBT(state)
-			if !ok || name != "minecraft:barrel" || props["facing"] != facingNames[facing] || props["open"] != map[bool]string{true: "true", false: "false"}[open] {
-				t.Errorf("barrel state %d NBT=(%q,%v,%v)", state, name, props, ok)
-			}
-			restored, ok := BlockStateFromNBT(name, props)
-			if !ok || restored != state {
-				t.Errorf("barrel state %d restored as %d (%v)", state, restored, ok)
+			for _, waterlogged := range []bool{false, true} {
+				state := BarrelBlockState(facing, open, waterlogged)
+				if state == 0 || !IsPlaceableBlock(state) || !IsChestOrBarrelBlock(state) || BlockItemForState(state) != ItemBarrel {
+					t.Errorf("barrel state %d is not recognized (facing=%d open=%v)", state, facing, open)
+				}
+				gotFacing, gotOpen, gotWaterlogged, ok := BarrelWaterloggedStateProperties(state)
+				if !ok || gotFacing != facing || gotOpen != open || gotWaterlogged != waterlogged {
+					t.Errorf("barrel state %d properties=(%d,%v,%v,%v)", state, gotFacing, gotOpen, gotWaterlogged, ok)
+				}
+				name, props, ok := BlockStateNBT(state)
+				if !ok || name != "minecraft:barrel" || props["facing"] != facingNames[facing] || props["open"] != map[bool]string{true: "true", false: "false"}[open] || props["waterlogged"] != map[bool]string{true: "true", false: "false"}[waterlogged] {
+					t.Errorf("barrel state %d NBT=(%q,%v,%v)", state, name, props, ok)
+				}
+				restored, ok := BlockStateFromNBT(name, props)
+				if !ok || restored != state {
+					t.Errorf("barrel state %d restored as %d (%v)", state, restored, ok)
+				}
 			}
 		}
 	}

@@ -1958,6 +1958,9 @@ func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
 	if IsChiseledBookshelfBlock(runtimeID) {
 		runtimeID = ItemChiseledBookshelf
 	}
+	if _, _, _, ok := BarrelWaterloggedStateProperties(runtimeID); ok {
+		runtimeID = ItemBarrel
+	}
 	definition, ok := extendedBlockByID[runtimeID]
 	return definition, ok
 }

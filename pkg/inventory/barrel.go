@@ -15,7 +15,7 @@ const (
 
 // BarrelBlockState encodes facing and lid state in the project-local runtime
 // ID range. ItemBarrel remains the vanilla default state: facing up, closed.
-func BarrelBlockState(facing BarrelFacing, open bool) int32 {
+func BarrelBlockState(facing BarrelFacing, open bool, waterlogged ...bool) int32 {
 	if facing < BarrelFacingDown || facing > BarrelFacingEast {
 		return 0
 	}
@@ -23,13 +23,28 @@ func BarrelBlockState(facing BarrelFacing, open bool) int32 {
 	if open {
 		index++
 	}
+	state := ItemBarrel + int32(index)
 	if index == 2 {
-		return ItemBarrel
+		state = ItemBarrel
 	}
 	if index < 2 {
-		return ItemBarrel + 1 + int32(index)
+		state = ItemBarrel + 1 + int32(index)
 	}
-	return ItemBarrel + int32(index)
+	if len(waterlogged) > 0 && waterlogged[0] {
+		state += 12
+	}
+	return state
+}
+
+// BarrelWaterloggedStateProperties includes the fluid bit while retaining the
+// older three-value decoder for callers that only care about facing and lid.
+func BarrelWaterloggedStateProperties(state int32) (BarrelFacing, bool, bool, bool) {
+	waterlogged := state >= ItemBarrel+12 && state < ItemBarrel+24
+	if waterlogged {
+		state -= 12
+	}
+	facing, open, ok := BarrelStateProperties(state)
+	return facing, open, waterlogged, ok
 }
 
 // BarrelStateProperties decodes a runtime barrel state.

@@ -2068,6 +2068,9 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	if _, _, waterlogged, ok := inventory.ScaffoldingStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
+	if _, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {
 		return 0, false
 	}
@@ -2477,6 +2480,9 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
 	if _, _, waterlogged, ok := inventory.ScaffoldingStateProperties(origBlock); ok && waterlogged {
+		removedState = inventory.FluidBlockState(false, 0)
+	}
+	if _, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(origBlock); ok && waterlogged {
 		removedState = inventory.FluidBlockState(false, 0)
 	}
 	if !e.SetBlockChecked(pos.X, pos.Y, pos.Z, removedState) {

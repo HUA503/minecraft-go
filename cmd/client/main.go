@@ -451,9 +451,9 @@ func (c *Client) openChest(pos world.BlockPos) {
 	c.currentChestPartner, c.hasCurrentChestPartner = world.BlockPos{}, false
 	if c.engine != nil {
 		blockID := c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)
-		if facing, _, ok := inventory.BarrelStateProperties(blockID); ok {
+		if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(blockID); ok {
 			c.currentChestTitle = "木桶"
-			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, true))
+			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, true, waterlogged))
 		} else if inventory.IsShulkerBoxBlock(blockID) {
 			c.currentChestTitle = inventory.CreativeItemDisplayName(inventory.BlockItemForState(blockID))
 		}
@@ -472,8 +472,8 @@ func (c *Client) closeChest() {
 	}
 	if c.isChestOpen && c.engine != nil {
 		pos := c.currentChestPos
-		if facing, _, ok := inventory.BarrelStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
-			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, false))
+		if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
+			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, false, waterlogged))
 		}
 	}
 	c.isChestOpen = false
@@ -4483,7 +4483,7 @@ func (c *Client) PlaceBlockInFront() bool {
 
 	getTargetBlock := func(x, y, z int32) int32 {
 		b := c.engine.GetBlockIfLoaded(x, y, z)
-		if _, _, isFluid := inventory.FluidStateProperties(b); isFluid && selected.ItemID != inventory.ItemFrogspawn {
+		if _, _, isFluid := inventory.FluidStateProperties(b); isFluid && selected.ItemID != inventory.ItemFrogspawn && selected.ItemID != inventory.ItemBarrel {
 			return 0
 		}
 		return b
@@ -4507,6 +4507,8 @@ func (c *Client) PlaceBlockInFront() bool {
 		if placedBlockID == 0 {
 			return false
 		}
+		facing, _, _ := inventory.BarrelStateProperties(placedBlockID)
+		placedBlockID = inventory.BarrelBlockState(facing, false, inventory.IsWaterBlock(hitBlockID))
 	}
 	if inventory.IsWoodShelfItem(selected.ItemID) {
 		placedBlockID = inventory.WoodShelfPlacementState(selected.ItemID, c.camera.Yaw)
@@ -4635,7 +4637,10 @@ func (c *Client) PlaceBlockInFront() bool {
 	if shelfState, isShelfMushroom := inventory.ShelfMushroomPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ); isShelfMushroom {
 		placedBlockID = shelfState
 	}
-	if placeFrogspawn {
+	if selected.ItemID == inventory.ItemBarrel && inventory.IsWaterBlock(hitBlockID) {
+		// Waterlogged blocks replace the source water they are placed into.
+		targetPos = world.BlockPos{X: res.BlockX, Y: res.BlockY, Z: res.BlockZ}
+	} else if placeFrogspawn {
 		// Frogspawn occupies the air block immediately above the targeted water surface.
 		targetPos = world.BlockPos{X: res.BlockX, Y: res.BlockY + 1, Z: res.BlockZ}
 	} else if stackCandle {
