@@ -92,6 +92,9 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	entity.Put("MinecraftGoMobLoveTicks", &nbt.IntTag{Value: mob.LoveTicks})
 	entity.Put("MinecraftGoMobLovePlayerID", &nbt.IntTag{Value: mob.LovePlayerID})
 	entity.Put("MinecraftGoMobBreedingCooldown", &nbt.IntTag{Value: mob.BreedingCooldown})
+	if mob.Type == MobChicken {
+		entity.Put("MinecraftGoChickenEggLayTicks", &nbt.IntTag{Value: mob.EggLayTicks})
+	}
 	if mob.Type == MobRabbit {
 		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
 	}
@@ -193,6 +196,13 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved mob breeding cooldown")
 		}
 		mob.BreedingCooldown = cooldownTag.Value
+	}
+	if rawEggLay := entity.Get("MinecraftGoChickenEggLayTicks"); rawEggLay != nil {
+		eggLayTag, ok := rawEggLay.(*nbt.IntTag)
+		if !ok || eggLayTag == nil || kind != MobChicken || eggLayTag.Value < 0 || eggLayTag.Value > 12000 {
+			return nil, true, fmt.Errorf("invalid saved chicken egg timer")
+		}
+		mob.EggLayTicks = eggLayTag.Value
 	}
 	if kind == MobRabbit {
 		variant, ok := entity.Get("MinecraftGoRabbitVariant").(*nbt.ByteTag)

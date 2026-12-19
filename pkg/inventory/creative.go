@@ -7,6 +7,9 @@ import (
 	"sync"
 )
 
+// ItemEgg is the legacy runtime ID used for the throwable egg item.
+const ItemEgg int32 = 344
+
 // CreativeCategory groups the catalog shown by the creative inventory.
 type CreativeCategory int
 

@@ -74,6 +74,22 @@ func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	}
 }
 
+func TestChickenEggTimerPersists(t *testing.T) {
+	mob := NewMobEntity(19, MobChicken, Vec3{X: 4.5, Y: 65, Z: 4.5})
+	mob.EggLayTicks = 3210
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode chicken: %v", err)
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil {
+		t.Fatalf("decode chicken=(%+v,%v,%v)", decoded, recognized, err)
+	}
+	if decoded.EggLayTicks != mob.EggLayTicks {
+		t.Fatalf("restored egg timer=%d, want %d", decoded.EggLayTicks, mob.EggLayTicks)
+	}
+}
+
 func TestStrayEntityUsesVanillaIdentityAndDrops(t *testing.T) {
 	mob := NewMobEntity(17, MobStray, Vec3{X: 4.5, Y: 65, Z: 6.5})
 	encoded, err := mobEntityNBT(mob)

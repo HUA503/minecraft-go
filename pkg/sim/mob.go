@@ -124,6 +124,7 @@ type MobEntity struct {
 	LoveTicks         int32 // Ticks remaining in the breeding-ready state
 	LovePlayerID      int32 // Player who last fed this mob
 	BreedingCooldown  int32 // Ticks until this adult may breed again
+	EggLayTicks       int32 // Ticks until an adult chicken lays its next egg
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -167,6 +168,10 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 	if mobType == MobRabbit {
 		variant = rabbitVariantForID(id)
 	}
+	var eggLayTicks int32
+	if mobType == MobChicken {
+		eggLayTicks = chickenEggLayInterval(id)
+	}
 	return &MobEntity{
 		ID:            id,
 		Type:          mobType,
@@ -178,7 +183,24 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		IsIdle:        true,
 		WanderTicks:   20 + int(id*11)%40,
 		BatTargetY:    pos.Y + 1.5,
+		EggLayTicks:   eggLayTicks,
 	}
+}
+
+// chickenEggLayInterval returns a stable per-chicken starting interval in the
+// vanilla 5-10 minute range (20 ticks per second). Stable initialization keeps
+// entity creation deterministic while allowing chickens to have staggered timers.
+func chickenEggLayInterval(id int32) int32 {
+	if id <= 0 {
+		return 6000
+	}
+	value := uint32(id) + 0x9e3779b9
+	value ^= value >> 16
+	value *= 0x7feb352d
+	value ^= value >> 15
+	value *= 0x846ca68b
+	value ^= value >> 16
+	return 6000 + int32(value%6001)
 }
 
 func rabbitVariantForID(id int32) RabbitVariant {
@@ -224,6 +246,22 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		if m.AgeTicks >= 0 {
 			m.AgeTicks = 0
 			m.IsBaby = false
+			if m.Type == MobChicken {
+				m.EggLayTicks = chickenEggLayInterval(m.ID)
+			}
+		}
+	}
+	if m.Type == MobChicken && !m.IsBaby {
+		if m.EggLayTicks > 0 {
+			m.EggLayTicks--
+		}
+		if m.EggLayTicks == 0 {
+			if engine.SpawnItemDropWithDelay(inventory.ItemEgg, 1, m.Position.Add(Vec3{Y: 0.35}), Vec3{Y: 0.12}, 0.3) != nil {
+				m.EggLayTicks = chickenEggLayInterval(m.ID)
+			} else {
+				// Preserve the egg if the world cannot accept the drop this tick.
+				m.EggLayTicks = 1
+			}
 		}
 	}
 

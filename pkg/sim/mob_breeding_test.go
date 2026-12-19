@@ -243,6 +243,50 @@ func TestEngineTickMakesAnimalsFollowBreedingFood(t *testing.T) {
 	}
 }
 
+func TestAdultChickenLaysEggAndResetsTimer(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	chicken := engine.SpawnMob(MobChicken, Vec3{X: 4.5, Y: 65, Z: 4.5})
+	if chicken == nil {
+		t.Fatal("failed to spawn chicken")
+	}
+	if chicken.EggLayTicks < 6000 || chicken.EggLayTicks > 12000 {
+		t.Fatalf("initial egg timer=%d, want 6000..12000 ticks", chicken.EggLayTicks)
+	}
+	chicken.EggLayTicks = 1
+	chicken.tickMobWithBlockReader(engine, engine.GetBlock)
+	drops := engine.GetItemDrops()
+	if len(drops) != 1 || drops[0].ItemID != inventory.ItemEgg || drops[0].Count != 1 {
+		t.Fatalf("egg drops=%+v, want one egg item", drops)
+	}
+	if chicken.EggLayTicks < 6000 || chicken.EggLayTicks > 12000 {
+		t.Fatalf("egg timer after laying=%d, want reset to 6000..12000", chicken.EggLayTicks)
+	}
+}
+
+func TestBabyChickenDoesNotLayEgg(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	chicken := engine.SpawnMob(MobChicken, Vec3{X: 4.5, Y: 65, Z: 4.5})
+	if chicken == nil {
+		t.Fatal("failed to spawn chicken")
+	}
+	chicken.IsBaby = true
+	chicken.AgeTicks = -100
+	chicken.EggLayTicks = 1
+	chicken.tickMobWithBlockReader(engine, engine.GetBlock)
+	if drops := engine.GetItemDrops(); len(drops) != 0 {
+		t.Fatalf("baby chicken laid eggs: %+v", drops)
+	}
+	if chicken.EggLayTicks != 1 {
+		t.Fatalf("baby chicken egg timer=%d, want paused at 1", chicken.EggLayTicks)
+	}
+}
+
 func TestTurtleBreedingLaysEggsOnSand(t *testing.T) {
 	engine := NewEngine()
 	defer engine.CloseStorage()
