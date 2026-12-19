@@ -28,6 +28,10 @@ const (
 	SlotCreativeTrash
 	SlotCreativeArmor
 	SlotOffhand
+	SlotLoomInput
+	SlotLoomOutput
+	SlotLoomPatternPrev
+	SlotLoomPatternNext
 )
 
 // GUISlotHit records the detected slot hit during mouse interactions.
@@ -163,6 +167,48 @@ func HitTestCraftingGUI(w, h, mouseX, mouseY int, is3x3 bool) GUISlotHit {
 		}
 	}
 
+	return GUISlotHit{Type: SlotNone, Index: -1}
+}
+
+// HitTestLoomGUI maps the banner, dye, template, output and pattern controls
+// in the loom window, then falls back to the player inventory slots.
+func HitTestLoomGUI(w, h, mouseX, mouseY int) GUISlotHit {
+	scale := CalculateGUIScaleFromDimensions(w, h)
+	gx, gy := w/2-88*scale, h/2-83*scale
+	for index, pos := range [][2]int{{30, 17}, {30, 35}, {30, 53}} {
+		sx, sy := gx+pos[0]*scale, gy+pos[1]*scale
+		if mouseX >= sx && mouseX < sx+18*scale && mouseY >= sy && mouseY < sy+18*scale {
+			return GUISlotHit{Type: SlotLoomInput, Index: index}
+		}
+	}
+	sx, sy := gx+124*scale, gy+35*scale
+	if mouseX >= sx && mouseX < sx+18*scale && mouseY >= sy && mouseY < sy+18*scale {
+		return GUISlotHit{Type: SlotLoomOutput, Index: 0}
+	}
+	for _, control := range []struct {
+		typ  GUISlotType
+		x, y int
+	}{{SlotLoomPatternPrev, 69, 43}, {SlotLoomPatternNext, 101, 43}} {
+		sx, sy := gx+control.x*scale, gy+control.y*scale
+		if mouseX >= sx && mouseX < sx+12*scale && mouseY >= sy && mouseY < sy+12*scale {
+			return GUISlotHit{Type: control.typ, Index: 0}
+		}
+	}
+	invX, invY := gx+8*scale, gy+84*scale
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			sx, sy := invX+col*18*scale, invY+row*18*scale
+			if mouseX >= sx && mouseX < sx+18*scale && mouseY >= sy && mouseY < sy+18*scale {
+				return GUISlotHit{Type: SlotInventory, Index: 9 + row*9 + col}
+			}
+		}
+	}
+	for col := 0; col < 9; col++ {
+		sx, sy := invX+col*18*scale, gy+142*scale
+		if mouseX >= sx && mouseX < sx+18*scale && mouseY >= sy && mouseY < sy+18*scale {
+			return GUISlotHit{Type: SlotInventory, Index: col}
+		}
+	}
 	return GUISlotHit{Type: SlotNone, Index: -1}
 }
 

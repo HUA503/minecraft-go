@@ -98,6 +98,15 @@ func IsLoomBannerPatternItem(itemID int32) bool {
 	return false
 }
 
+func IsLoomDyeItem(itemID int32) bool {
+	for _, dye := range loomDyes {
+		if itemID == dye.itemID {
+			return true
+		}
+	}
+	return false
+}
+
 // LoomPatternOptions returns the selectable Java pattern IDs for the current
 // template slot. An empty template exposes the regular dye-only patterns.
 func LoomPatternOptions(templateItemID int32) []string {
