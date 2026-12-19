@@ -105,7 +105,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 			if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 				continue
 			}
-			height := mobProjectileHeight(mob.Type)
+			height := mobProjectileHeightForMob(mob)
 			min := Vec3{X: mob.Position.X - 0.35, Y: mob.Position.Y, Z: mob.Position.Z - 0.35}
 			max := Vec3{X: mob.Position.X + 0.35, Y: mob.Position.Y + height, Z: mob.Position.Z + 0.35}
 			t, intersects := segmentIntersectsAABB(start, end, min, max)
@@ -188,6 +188,17 @@ func mobProjectileHeight(mobType MobType) float64 {
 	default:
 		return 1.8
 	}
+}
+
+func mobProjectileHeightForMob(mob *MobEntity) float64 {
+	if mob != nil && mob.Type == MobSlime {
+		_, height := mobMovementDimensionsForMob(mob)
+		return height
+	}
+	if mob == nil {
+		return 1.8
+	}
+	return mobProjectileHeight(mob.Type)
 }
 
 func segmentIntersectsAABB(start, end, min, max Vec3) (float64, bool) {

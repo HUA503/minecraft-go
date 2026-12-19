@@ -585,12 +585,13 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobMooshroom
+	return mobType >= MobZombie && mobType <= MobSlime
 }
 
 func validMobState(mob *MobEntity) bool {
 	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
+		((mob.Type == MobSlime && mob.SlimeSize >= 1 && mob.SlimeSize <= 4) || (mob.Type != MobSlime && mob.SlimeSize == 0)) &&
 		((mob.Type == MobChicken && mob.EggLayTicks >= 0 && mob.EggLayTicks <= 12000) || (mob.Type != MobChicken && mob.EggLayTicks == 0)) &&
 		(mob.Type == MobSheep || !mob.Sheared) &&
 		mob.AgeTicks <= 0 && mob.AgeTicks >= -24000 && (!mob.AgeLocked || (mob.IsBaby && mobCanAge(mob.Type))) &&
@@ -605,7 +606,7 @@ func validMobState(mob *MobEntity) bool {
 // mobDeathDropsLocked uses the world RNG for entities whose loot is random.
 // The caller must hold Engine.mu.
 func (e *Engine) mobDeathDropsLocked(mob *MobEntity) []inventory.ItemStack {
-	if mob != nil && (mob.Type == MobRabbit || mob.Type == MobMooshroom) {
+	if mob != nil && (mob.Type == MobRabbit || mob.Type == MobMooshroom || mob.Type == MobSlime) {
 		return mob.DeathDropsWithSeed(e.nextRandomTickValueLocked())
 	}
 	if mob == nil {
@@ -633,6 +634,23 @@ func (e *Engine) applyMobDeathWorldEffects(mob *MobEntity) {
 func (e *Engine) resolveMobDeathLocked(mob *MobEntity) []inventory.ItemStack {
 	drops := e.mobDeathDropsLocked(mob)
 	e.sculkCatalystBloomLocked(mob)
+	if mob != nil && mob.Type == MobSlime && mobSlimeSize(mob) > 1 {
+		seed := e.nextRandomTickValueLocked()
+		childSize := mobSlimeSize(mob) / 2
+		childCount := 2 + int(seed%3)
+		for i := 0; i < childCount; i++ {
+			offsetX := (float64(i%2)*2 - 0.5) * 0.25
+			offsetZ := (float64(i/2)*2 - 0.5) * 0.25
+			child := e.spawnMobLocked(MobSlime, mob.Position.Add(Vec3{X: offsetX, Y: 0.1, Z: offsetZ}))
+			if child == nil {
+				continue
+			}
+			child.SlimeSize = childSize
+			child.MaxHealth = float32(childSize * childSize)
+			child.Health = child.MaxHealth
+			e.markMobChunkDirtyLocked(child.Dimension, child.Position)
+		}
+	}
 	return drops
 }
 
@@ -808,7 +826,8 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 			continue
 		}
 		// Target mob center/chest (~0.9m above feet) for authentic hit registration
-		mobCenter := mob.Position.Add(Vec3{X: 0, Y: 0.9, Z: 0})
+		_, mobHeight := mobMovementDimensionsForMob(mob)
+		mobCenter := mob.Position.Add(Vec3{X: 0, Y: mobHeight * 0.55, Z: 0})
 		toMob := mobCenter.Sub(origin)
 		dist := toMob.Length()
 		if dist > reach {
@@ -6723,7 +6742,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			continue
 		}
 		switch m.Type {
-		case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobSpider, MobCaveSpider, MobEnderman, MobSilverfish:
+		case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobSpider, MobCaveSpider, MobEnderman, MobSilverfish, MobSlime:
 			hostileCount++
 		case MobCow, MobMooshroom, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 			passiveCount++

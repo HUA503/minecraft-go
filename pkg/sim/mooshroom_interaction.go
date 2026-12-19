@@ -31,12 +31,12 @@ func (e *Engine) UseMooshroomInFront(playerID int32, origin, look Vec3, reach fl
 		if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 			continue
 		}
-		toMob := mob.Position.Add(Vec3{Y: mobTargetHeight(mob.Type)}).Sub(origin)
+		toMob := mob.Position.Add(Vec3{Y: mobTargetHeightForMob(mob)}).Sub(origin)
 		forward := toMob.X*look.X + toMob.Y*look.Y + toMob.Z*look.Z
 		if forward < 0 || forward > closestDistance {
 			continue
 		}
-		if toMob.Sub(look.Scale(forward)).Length() > mobTargetRadius(mob.Type) {
+		if toMob.Sub(look.Scale(forward)).Length() > mobTargetRadiusForMob(mob) {
 			continue
 		}
 		closest, closestDistance = mob, forward

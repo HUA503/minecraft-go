@@ -151,7 +151,7 @@ func (e *Engine) mobExperienceRewardLocked(mob *MobEntity) int {
 		return 0
 	}
 	switch mob.Type {
-	case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobEnderman, MobSpider, MobCaveSpider, MobSilverfish:
+	case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobEnderman, MobSpider, MobCaveSpider, MobSilverfish, MobSlime:
 		return 5
 	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		return 1 + int(e.nextRandomTickValueLocked()%3)

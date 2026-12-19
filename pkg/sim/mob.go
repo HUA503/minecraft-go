@@ -44,6 +44,7 @@ const (
 	MobZombieVillager
 	MobCaveSpider
 	MobMooshroom
+	MobSlime
 )
 
 func (m MobType) String() string {
@@ -84,6 +85,8 @@ func (m MobType) String() string {
 		return "Cave Spider"
 	case MobMooshroom:
 		return "Mooshroom"
+	case MobSlime:
+		return "Slime"
 	default:
 		return "Unknown"
 	}
@@ -129,6 +132,7 @@ type MobEntity struct {
 	BreedingCooldown  int32 // Ticks until this adult may breed again
 	EggLayTicks       int32 // Ticks until an adult chicken lays its next egg
 	Sheared           bool  // Whether a sheep has been shorn and needs to eat grass
+	SlimeSize         int32 // Slime edge length in vanilla entity size units
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -159,6 +163,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 16.0
 	} else if mobType == MobCaveSpider {
 		maxHP = 12.0
+	} else if mobType == MobSlime {
+		maxHP = 16.0
 	} else if mobType == MobRabbit {
 		maxHP = 3.0
 	} else if mobType == MobBat {
@@ -171,6 +177,12 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 	variant := RabbitBrown
 	if mobType == MobRabbit {
 		variant = rabbitVariantForID(id)
+	}
+	var slimeSize int32
+	wanderTicks := 20 + int(id*11)%40
+	if mobType == MobSlime {
+		slimeSize = 4
+		wanderTicks = 0
 	}
 	var eggLayTicks int32
 	if mobType == MobChicken {
@@ -185,9 +197,10 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		MaxHealth:     maxHP,
 		IsAlive:       true,
 		IsIdle:        true,
-		WanderTicks:   20 + int(id*11)%40,
+		WanderTicks:   wanderTicks,
 		BatTargetY:    pos.Y + 1.5,
 		EggLayTicks:   eggLayTicks,
+		SlimeSize:     slimeSize,
 	}
 }
 
@@ -364,7 +377,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
 			continue
 		}
-		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobHusk || m.Type == MobZombieVillager || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobCaveSpider || m.Type == MobSilverfish) {
+		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobHusk || m.Type == MobZombieVillager || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobCaveSpider || m.Type == MobSilverfish || m.Type == MobSlime) {
 			continue
 		}
 		dx := p.Position.X - m.Position.X
@@ -385,6 +398,8 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		m.tickSkeletonAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobCreeper:
 		m.tickCreeperAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
+	case MobSlime:
+		m.tickSlimeAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobEnderman:
 		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSpider, MobCaveSpider:
@@ -400,7 +415,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	}
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
-	radius, height := mobMovementDimensions(m.Type)
+	radius, height := mobMovementDimensionsForMob(m)
 	if m.IsBaby {
 		radius *= 0.5
 		height *= 0.5
@@ -449,7 +464,7 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity, getBlock func(int32, i
 	if engine == nil || mob == nil || getBlock == nil {
 		return false
 	}
-	radius, height := mobMovementDimensions(mob.Type)
+	radius, height := mobMovementDimensionsForMob(mob)
 	minX, minY, minZ := int32(math.Floor(mob.Position.X-radius)), int32(math.Floor(mob.Position.Y)), int32(math.Floor(mob.Position.Z-radius))
 	maxX, maxY, maxZ := int32(math.Ceil(mob.Position.X+radius)), int32(math.Ceil(mob.Position.Y+height)), int32(math.Ceil(mob.Position.Z+radius))
 	for y := minY; y < maxY; y++ {
@@ -480,6 +495,8 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 		return 0.7, 0.9
 	case MobCaveSpider:
 		return 0.35, 0.5
+	case MobSlime:
+		return 1.02, 1.02 // Size four is the spawn egg's default size.
 	case MobSilverfish:
 		return 0.2, 0.3
 	case MobEnderman:
@@ -487,6 +504,24 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 	default:
 		return 0.3, 1.8
 	}
+}
+
+func mobMovementDimensionsForMob(mob *MobEntity) (radius, height float64) {
+	if mob != nil && mob.Type == MobSlime {
+		size := float64(mobSlimeSize(mob))
+		return 0.255 * size, 0.255 * size
+	}
+	if mob == nil {
+		return 0.3, 1.8
+	}
+	return mobMovementDimensions(mob.Type)
+}
+
+func mobSlimeSize(mob *MobEntity) int32 {
+	if mob == nil || mob.SlimeSize < 1 || mob.SlimeSize > 4 {
+		return 4
+	}
+	return mob.SlimeSize
 }
 
 func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) bool {
@@ -521,6 +556,40 @@ func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist 
 		m.AttackCooldown = 20
 	}
 	return false
+}
+
+func (m *MobEntity) tickSlimeAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
+	if m.WanderTicks > 0 {
+		m.WanderTicks--
+	}
+	if player != nil && dist <= 16 {
+		dx, dz := player.Position.X-m.Position.X, player.Position.Z-m.Position.Z
+		dirX, dirZ := horizontalDirection(dx, dz)
+		m.TargetYaw = float32(math.Atan2(-dx, dz) * 180 / math.Pi)
+		m.Yaw = m.TargetYaw
+		m.Velocity.X = dirX * 0.12
+		m.Velocity.Z = dirZ * 0.12
+		m.IsMoving = dirX != 0 || dirZ != 0
+	} else {
+		m.Velocity.X *= 0.5
+		m.Velocity.Z *= 0.5
+		m.IsMoving = false
+	}
+	footX, footY, footZ := int32(math.Floor(m.Position.X)), int32(math.Floor(m.Position.Y-0.1)), int32(math.Floor(m.Position.Z))
+	onGround := getBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64
+	if onGround && m.WanderTicks == 0 {
+		m.Velocity.Y = 0.42 + 0.08*float64(mobSlimeSize(m))
+		m.WanderTicks = 20 + int(m.ID%20)
+	}
+	if player != nil && dist <= 1.2+float64(mobSlimeSize(m))*0.2 && m.AttackCooldown <= 0 {
+		_, height := mobMovementDimensionsForMob(m)
+		mobChest := m.Position.Add(Vec3{Y: height * 0.7})
+		playerChest := player.Position.Add(Vec3{Y: 0.9})
+		if hasLineOfSight(getBlock, mobChest, playerChest) {
+			engine.DamagePlayerFrom(player.ID, float32(mobSlimeSize(m)), "slime", m.Position)
+			m.AttackCooldown = 20
+		}
+	}
 }
 
 // hasLineOfSight tests if an unobstructed direct ray exists between two 3D points.
@@ -1114,6 +1183,13 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 			{ItemID: 375, Count: 1}, // Spider Eye
 		}
 	case MobSilverfish:
+		return nil
+	case MobSlime:
+		if mobSlimeSize(m) == 1 {
+			if count := int(seed % 3); count > 0 {
+				return []inventory.ItemStack{{ItemID: inventory.ItemSlimeBall, Count: count}}
+			}
+		}
 		return nil
 	case MobMooshroom:
 		drops := []inventory.ItemStack{

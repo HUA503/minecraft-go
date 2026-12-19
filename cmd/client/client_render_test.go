@@ -122,3 +122,27 @@ func TestClientMobAndHUDRender(t *testing.T) {
 		t.Errorf("expected HUD to add at least 200 pixels, total=%d mob=%d", hudPixels, mobPixels)
 	}
 }
+
+func TestSlimeCubeRendersInFallbackColors(t *testing.T) {
+	fb := render.NewFramebuffer(320, 240)
+	client := &Client{
+		framebuf: fb,
+		camera:   render.NewCamera(8.0, 66.0, 8.0),
+		engine:   sim.NewEngine(),
+	}
+	slime := client.engine.SpawnMob(sim.MobSlime, sim.Vec3{X: 8.5, Y: 65, Z: 10.5})
+	if slime == nil {
+		t.Fatal("failed to create slime render fixture")
+	}
+	fb.Clear(0xFF87CEEB)
+	client.drawMob(slime)
+	pixels := 0
+	for _, color := range fb.Color {
+		if color != 0xFF87CEEB {
+			pixels++
+		}
+	}
+	if pixels < 20 {
+		t.Fatalf("rendered slime pixels=%d, want visible slime cube", pixels)
+	}
+}

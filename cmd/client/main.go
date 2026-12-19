@@ -3974,7 +3974,7 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobMooshroom {
+	if mobType < sim.MobZombie || mobType > sim.MobSlime {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -3987,7 +3987,7 @@ func mobCountsForMonsterHunter(mobType sim.MobType) bool {
 	switch mobType {
 	case sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman,
 		sim.MobSpider, sim.MobSilverfish, sim.MobStray, sim.MobHusk,
-		sim.MobZombieVillager, sim.MobCaveSpider:
+		sim.MobZombieVillager, sim.MobCaveSpider, sim.MobSlime:
 		return true
 	default:
 		return false
@@ -5442,6 +5442,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobCow, true
 	case "mooshroom":
 		return sim.MobMooshroom, true
+	case "slime":
+		return sim.MobSlime, true
 	case "pig":
 		return sim.MobPig, true
 	case "sheep":
@@ -6300,6 +6302,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/creeper/creeper.png")
 	case sim.MobCow, sim.MobMooshroom:
 		mobTex, _ = render.GetOfficialImage("entity/cow/cow.png")
+	case sim.MobSlime:
+		mobTex = nil
 	case sim.MobPig:
 		mobTex, _ = render.GetOfficialImage("entity/pig/pig.png")
 	case sim.MobSheep:
@@ -6328,6 +6332,15 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 	}
 
 	switch m.Type {
+	case sim.MobSlime:
+		side := 0.51 * float64(m.SlimeSize)
+		c.render3DBox(pos.X, pos.Y+side/2, pos.Z, side/2, side/2, side/2, yaw, 0, 0xFF75C936, 0xFF3F8A1E, 0xFF5EB52B)
+		frontX, frontZ := 0.51*side*sinY, 0.51*side*cosY
+		eyeSize := 0.045 * float64(m.SlimeSize)
+		eyeY := pos.Y + side*0.68
+		for _, offset := range []float64{-side * 0.2, side * 0.2} {
+			c.render3DBox(pos.X+frontX+offset*cosY, eyeY, pos.Z+frontZ-offset*sinY, eyeSize, eyeSize, eyeSize/2, yaw, 0, 0xFF102A09, 0xFF102A09, 0xFF102A09)
+		}
 	case sim.MobZombie, sim.MobHusk, sim.MobZombieVillager:
 		headUV := makeBoxFaceUVs(64, 64, [4]float32{8, 0, 16, 8}, [4]float32{16, 0, 24, 8}, [4]float32{24, 8, 32, 16}, [4]float32{8, 8, 16, 16}, [4]float32{16, 8, 24, 16}, [4]float32{0, 8, 8, 16})
 		fbHead := [6]uint32{0xFF325424, 0xFF325424, 0xFF325424, 0xFF4C7838, 0xFF4C7838, 0xFF4C7838}

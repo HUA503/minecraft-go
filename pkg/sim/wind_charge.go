@@ -68,7 +68,7 @@ func (e *Engine) tickWindChargeProjectilesLocked(getBlock func(int32, int32, int
 			if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 				continue
 			}
-			h := mobProjectileHeight(mob.Type)
+			h := mobProjectileHeightForMob(mob)
 			min := Vec3{X: mob.Position.X - .35, Y: mob.Position.Y, Z: mob.Position.Z - .35}
 			max := Vec3{X: mob.Position.X + .35, Y: mob.Position.Y + h, Z: mob.Position.Z + .35}
 			if t, ok := segmentIntersectsAABB(start, end, min, max); ok && t < entityT {

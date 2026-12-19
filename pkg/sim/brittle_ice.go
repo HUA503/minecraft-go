@@ -73,7 +73,7 @@ func (e *Engine) updateBrittleIceContactsLocked() {
 	}
 	for _, mob := range e.Mobs {
 		if mob != nil && mob.IsAlive && mob.Dimension == e.CurrentDimension && mob.Velocity.Y == 0 {
-			radius, _ := mobMovementDimensions(mob.Type)
+			radius, _ := mobMovementDimensionsForMob(mob)
 			if mob.IsBaby {
 				radius *= 0.5
 			}

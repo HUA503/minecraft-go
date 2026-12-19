@@ -450,7 +450,7 @@ func TestMonsterHunterAdvancementOnlyTriggersForHostileMobs(t *testing.T) {
 		}
 	}
 
-	for _, mobType := range []sim.MobType{sim.MobType(-1), sim.MobType(sim.MobMooshroom + 1)} {
+	for _, mobType := range []sim.MobType{sim.MobType(-1), sim.MobType(sim.MobSlime + 1)} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordKilledMob(mobType)
 		if client.advancements["minecraft:adventure/root"] || client.advancements["minecraft:adventure/kill_a_mob"] {

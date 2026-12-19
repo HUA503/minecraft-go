@@ -32,14 +32,14 @@ func (e *Engine) ShearMobInFront(playerID int32, origin, look Vec3, reach float6
 		if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 			continue
 		}
-		center := mob.Position.Add(Vec3{Y: mobTargetHeight(mob.Type)})
+		center := mob.Position.Add(Vec3{Y: mobTargetHeightForMob(mob)})
 		toMob := center.Sub(origin)
 		forward := toMob.X*look.X + toMob.Y*look.Y + toMob.Z*look.Z
 		if forward < 0 || forward > closestDistance {
 			continue
 		}
 		perpendicular := toMob.Sub(look.Scale(forward))
-		if perpendicular.Length() > mobTargetRadius(mob.Type) {
+		if perpendicular.Length() > mobTargetRadiusForMob(mob) {
 			continue
 		}
 		closest, closestDistance = mob, forward

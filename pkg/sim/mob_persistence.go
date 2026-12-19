@@ -47,6 +47,8 @@ func mobRegistryName(kind MobType) (string, bool) {
 		return "minecraft:cave_spider", true
 	case MobMooshroom:
 		return "minecraft:mooshroom", true
+	case MobSlime:
+		return "minecraft:slime", true
 	default:
 		return "", false
 	}
@@ -103,6 +105,9 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	}
 	if mob.Type == MobChicken {
 		entity.Put("MinecraftGoChickenEggLayTicks", &nbt.IntTag{Value: mob.EggLayTicks})
+	}
+	if mob.Type == MobSlime {
+		entity.Put("MinecraftGoMobSize", &nbt.IntTag{Value: mob.SlimeSize})
 	}
 	if mob.Type == MobRabbit {
 		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
@@ -212,6 +217,17 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved chicken egg timer")
 		}
 		mob.EggLayTicks = eggLayTag.Value
+	}
+	if rawSize := entity.Get("MinecraftGoMobSize"); rawSize != nil {
+		sizeTag, ok := rawSize.(*nbt.IntTag)
+		if !ok || sizeTag == nil || kind != MobSlime || sizeTag.Value < 1 || sizeTag.Value > 4 {
+			return nil, true, fmt.Errorf("invalid saved slime size")
+		}
+		mob.SlimeSize = sizeTag.Value
+		mob.MaxHealth = float32(sizeTag.Value * sizeTag.Value)
+		if mob.Health > mob.MaxHealth {
+			return nil, true, fmt.Errorf("saved slime health exceeds size maximum")
+		}
 	}
 	if rawSheared := entity.Get("MinecraftGoMobSheared"); rawSheared != nil {
 		shearedTag, ok := rawSheared.(*nbt.ByteTag)

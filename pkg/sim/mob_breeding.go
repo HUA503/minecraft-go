@@ -41,14 +41,14 @@ func (e *Engine) FeedMobInFront(playerID int32, origin, look Vec3, reach float64
 		if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
 			continue
 		}
-		center := mob.Position.Add(Vec3{Y: mobTargetHeight(mob.Type)})
+		center := mob.Position.Add(Vec3{Y: mobTargetHeightForMob(mob)})
 		toMob := center.Sub(origin)
 		forward := toMob.X*look.X + toMob.Y*look.Y + toMob.Z*look.Z
 		if forward < 0 || forward > closestDistance {
 			continue
 		}
 		perpendicular := toMob.Sub(look.Scale(forward))
-		if perpendicular.Length() > mobTargetRadius(mob.Type) {
+		if perpendicular.Length() > mobTargetRadiusForMob(mob) {
 			continue
 		}
 		closest, closestDistance = mob, forward
@@ -165,6 +165,16 @@ func mobTargetHeight(mobType MobType) float64 {
 
 func mobTargetRadius(mobType MobType) float64 {
 	radius, _ := mobMovementDimensions(mobType)
+	return radius + 0.3
+}
+
+func mobTargetHeightForMob(mob *MobEntity) float64 {
+	_, height := mobMovementDimensionsForMob(mob)
+	return height * 0.55
+}
+
+func mobTargetRadiusForMob(mob *MobEntity) float64 {
+	radius, _ := mobMovementDimensionsForMob(mob)
 	return radius + 0.3
 }
 

@@ -118,6 +118,21 @@ func TestMooshroomEntityPersists(t *testing.T) {
 	}
 }
 
+func TestSlimeSizePersists(t *testing.T) {
+	mob := NewMobEntity(22, MobSlime, Vec3{X: 4.5, Y: 65, Z: 4.5})
+	mob.SlimeSize = 2
+	mob.MaxHealth = 4
+	mob.Health = 3
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode slime: %v", err)
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobSlime || decoded.SlimeSize != 2 || decoded.MaxHealth != 4 || decoded.Health != 3 {
+		t.Fatalf("decode slime=(%+v,%v,%v)", decoded, recognized, err)
+	}
+}
+
 func TestStrayEntityUsesVanillaIdentityAndDrops(t *testing.T) {
 	mob := NewMobEntity(17, MobStray, Vec3{X: 4.5, Y: 65, Z: 6.5})
 	encoded, err := mobEntityNBT(mob)
