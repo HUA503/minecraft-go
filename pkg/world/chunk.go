@@ -16,6 +16,9 @@ const (
 	ChunkHeight = 384
 	MinWorldY   = -64
 	MaxWorldY   = 319
+	// Moving entities can travel beyond the buildable sections.
+	MinEntityY = -2048
+	MaxEntityY = 2048
 	// WorldBorderLimit is the vanilla horizontal world border in block coordinates.
 	WorldBorderLimit = 29_999_984
 )
@@ -662,7 +665,7 @@ func validateChunkEntityIdentity(entity *nbt.CompoundTag, chunkPos ChunkPos) err
 		}
 		blockCoordinate := math.Floor(double.Value)
 		if blockCoordinate < -WorldBorderLimit || blockCoordinate > WorldBorderLimit ||
-			(index == 1 && (blockCoordinate < MinWorldY || blockCoordinate > MaxWorldY)) {
+			(index == 1 && (double.Value < MinEntityY || double.Value > MaxEntityY)) {
 			return fmt.Errorf("Pos coordinate %d is outside supported world bounds", index)
 		}
 		coordinates[index] = int32(blockCoordinate)

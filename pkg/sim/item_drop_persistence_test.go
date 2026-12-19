@@ -158,3 +158,71 @@ func TestMalformedItemEntityDoesNotPartiallyRestoreChunkDrops(t *testing.T) {
 		t.Fatalf("partially restored drops from rejected chunk: %+v", engine.ItemDrops)
 	}
 }
+
+func TestEntitiesOutsideBuildHeightRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		y     float64
+		dirty bool
+	}{
+		{"above clean chunk", float64(world.MaxWorldY) + 1.5, false},
+		{"above dirty chunk", float64(world.MaxWorldY) + 1.5, true},
+		{"below dirty chunk", float64(world.MinWorldY) - 0.25, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			storage, err := world.NewSaveManager(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			engine := NewEngine()
+			defer engine.CloseStorage()
+			if err := engine.SetStorage(storage); err != nil {
+				t.Fatal(err)
+			}
+			cp := world.ChunkPos{X: -1, Z: 1}
+			chunk := world.NewChunk(cp)
+			engine.LoadGeneratedChunk(cp, chunk)
+			chunk.IsDirty = tc.dirty
+			pos := Vec3{X: -0.25, Y: tc.y, Z: 17.5}
+			if engine.SpawnItemDrop(inventory.ItemDiamond, 2, pos, Vec3{}) == nil {
+				t.Fatal("spawn failed")
+			}
+			if !chunk.IsDirty {
+				t.Fatal("drop did not mark chunk dirty")
+			}
+			if engine.SpawnMob(MobBee, pos) == nil {
+				t.Fatal("bee spawn failed")
+			}
+			if err := engine.SaveAll(); err != nil {
+				t.Fatal(err)
+			}
+			if err := engine.UnloadChunk(cp); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := engine.GetChunkInDimensionWithError(0, cp); err != nil {
+				t.Fatal(err)
+			}
+			drops := engine.GetItemDrops()
+			if len(drops) != 1 || drops[0].Position != pos || drops[0].Count != 2 || drops[0].ItemID != inventory.ItemDiamond {
+				t.Fatal("drop did not round-trip")
+			}
+			mobs := engine.GetMobs()
+			if len(mobs) != 1 || mobs[0].Position != pos || mobs[0].Type != MobBee {
+				t.Fatal("bee did not round-trip")
+			}
+		})
+	}
+}
+
+func TestChunkEntityHeightLimits(t *testing.T) {
+	chunk := world.NewChunk(world.ChunkPos{})
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:item"})
+	for _, y := range []float64{world.MinEntityY, world.MaxEntityY, world.MinEntityY - 0.25, world.MaxEntityY + 0.25} {
+		entity.Put("Pos", floatList(1, y, 1))
+		err := chunk.SetEntities([]*nbt.CompoundTag{entity})
+		if (err == nil) != (y >= world.MinEntityY && y <= world.MaxEntityY) {
+			t.Fatalf("height %v: %v", y, err)
+		}
+	}
+}

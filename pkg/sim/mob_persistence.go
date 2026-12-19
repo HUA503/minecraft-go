@@ -64,10 +64,6 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	if !ok {
 		return nil, fmt.Errorf("unsupported mob type %d", mob.Type)
 	}
-	block := mobBlockPos(mob.Position)
-	if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
-		return nil, fmt.Errorf("mob position %v is outside world bounds", mob.Position)
-	}
 	entity := nbt.NewCompound()
 	entity.Put("id", &nbt.StringTag{Value: registryName})
 	entity.Put("Pos", floatList(mob.Position.X, mob.Position.Y, mob.Position.Z))
@@ -319,10 +315,6 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 	if !validMobState(mob) || !finiteMovementDelta(mob.Velocity) || !validPlayerKinematics(mob.Position, mob.Yaw, mob.Pitch) {
 		return nil, true, fmt.Errorf("invalid saved mob state")
 	}
-	block := mobBlockPos(position)
-	if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
-		return nil, true, fmt.Errorf("saved mob position is outside world bounds")
-	}
 	return mob, true, nil
 }
 
@@ -400,16 +392,8 @@ func (e *Engine) restoreMobsFromChunkLocked(dimension int, chunk *world.Chunk) e
 
 func (e *Engine) markMobChunksDirtyLocked() {
 	for _, mob := range e.Mobs {
-		if mob == nil || mob.Dimension < 0 || mob.Dimension >= len(e.DimensionWorlds) {
-			continue
-		}
-		block := mobBlockPos(mob.Position)
-		if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
-			continue
-		}
-		if chunk := e.DimensionWorlds[mob.Dimension][block.ToChunkPos()]; chunk != nil {
-			chunk.IsDirty = true
-			chunk.Revision++
+		if mob != nil {
+			e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 		}
 	}
 }
@@ -418,10 +402,10 @@ func (e *Engine) markMobChunkDirtyLocked(dimension int, position Vec3) {
 	if dimension < 0 || dimension >= len(e.DimensionWorlds) {
 		return
 	}
-	block := mobBlockPos(position)
-	if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
+	if !validPlayerKinematics(position, 0, 0) {
 		return
 	}
+	block := mobBlockPos(position)
 	if chunk := e.DimensionWorlds[dimension][block.ToChunkPos()]; chunk != nil {
 		chunk.IsDirty = true
 		chunk.Revision++

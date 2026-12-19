@@ -210,10 +210,7 @@ func (e *Engine) markItemDropChunkDirtyLocked(dimension int, position Vec3) {
 	if !validPlayerKinematics(position, 0, 0) || dimension < 0 || dimension >= len(e.DimensionWorlds) {
 		return
 	}
-	block := world.BlockPos{X: int32(math.Floor(position.X)), Y: int32(math.Floor(position.Y)), Z: int32(math.Floor(position.Z))}
-	if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) {
-		return
-	}
+	block := itemDropBlockPos(position)
 	if chunk := e.DimensionWorlds[dimension][block.ToChunkPos()]; chunk != nil {
 		chunk.IsDirty = true
 		chunk.Revision++
@@ -301,7 +298,7 @@ func (e *Engine) restoreItemDropsFromChunkLocked(dimension int, chunk *world.Chu
 			continue
 		}
 		block := itemDropBlockPos(drop.Position)
-		if !world.ValidBlockCoordinates(block.X, block.Y, block.Z) || block.ToChunkPos() != chunk.Pos {
+		if block.ToChunkPos() != chunk.Pos {
 			return fmt.Errorf("item entity position %v is outside chunk %v", drop.Position, chunk.Pos)
 		}
 		if drop.ID == 0 {

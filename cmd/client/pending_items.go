@@ -77,7 +77,7 @@ func (c *Client) restorePlayerItems(saved []world.SavedItemStack) error {
 // first so spawning the drop marks its chunk dirty even on an immediate quit.
 func (c *Client) restoreOverflowDrop(stack inventory.ItemStack) error {
 	pos := c.player.Position.Add(sim.Vec3{Y: 1})
-	pos.Y = max(float64(world.MinWorldY), min(float64(world.MaxWorldY), pos.Y))
+	pos.Y = min(float64(world.MaxEntityY), pos.Y)
 	cp := world.BlockPos{X: int32(math.Floor(pos.X)), Z: int32(math.Floor(pos.Z))}.ToChunkPos()
 	dim := c.engine.GetDimension()
 	chunk, err := c.engine.GetChunkInDimensionWithError(dim, cp)

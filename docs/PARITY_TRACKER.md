@@ -6,6 +6,8 @@ Java 26.4 shipped on 2026-12-08. The broad historical catalog audit below is bas
 
 ## Current batch
 
+- Chunk saves now accept mobile entities within simulation heights [-2048, 2048]. A drop outside the buildable sections could previously leave a clean chunk unsaved or prevent a dirty chunk from saving. Tests cover item and bee positions above and below the build limits after unload and reload. Older builds may reject these chunks. The reported client exit remains unconfirmed.
+
 - Inventory recovery on local save and quit. The cursor, crafting grid, loom and grindstone inputs use signed player inventory slots -128 through -114. Output previews are excluded. On reload, fixed slots are restored first and overflow drops at the player. Older clients ignore these temporary slots, so loading and saving with an older build can lose pending items. Close now preserves durability, components and bundle contents. Overflow recovery now loads or generates the destination chunk before spawning drops so an immediate second exit saves them. If recovery fails, startup aborts without writing the partial world. This does not diagnose the reported crash.
 
 - Grindstone mounting-face placement (2026-12-19): client block placement now carries the raycast face normal into the engine. Grindstones can mount on supported floor, wall, and ceiling faces, and placement rejects diagonal/invalid normals or missing support. Focused inventory/simulation/client tests pass; the game GUI was not opened. Per-face UV rotation and XP orb entities remain open.

@@ -331,7 +331,7 @@ func NewEngine() *Engine {
 // float-to-int overflow.
 func validPlayerKinematics(position Vec3, yaw, pitch float32) bool {
 	return !math.IsNaN(position.X) && !math.IsInf(position.X, 0) && math.Abs(position.X) <= world.WorldBorderLimit &&
-		!math.IsNaN(position.Y) && !math.IsInf(position.Y, 0) && position.Y >= -2048 && position.Y <= 2048 &&
+		!math.IsNaN(position.Y) && !math.IsInf(position.Y, 0) && position.Y >= world.MinEntityY && position.Y <= world.MaxEntityY &&
 		!math.IsNaN(position.Z) && !math.IsInf(position.Z, 0) && math.Abs(position.Z) <= world.WorldBorderLimit &&
 		!math.IsNaN(float64(yaw)) && !math.IsInf(float64(yaw), 0) &&
 		!math.IsNaN(float64(pitch)) && !math.IsInf(float64(pitch), 0) && pitch >= -90 && pitch <= 90
