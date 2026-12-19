@@ -37,13 +37,53 @@ func TestHusbandryAdvancementsUseVanillaRootParents(t *testing.T) {
 		t.Errorf("husbandry root title=%q", root.Title)
 	}
 	for id, wantParent := range map[string]string{
-		"minecraft:husbandry/plant_seed":      "minecraft:husbandry/root",
-		"minecraft:husbandry/breed_an_animal": "minecraft:husbandry/root",
-		"minecraft:husbandry/balanced_diet":   "minecraft:husbandry/root",
+		"minecraft:husbandry/plant_seed":           "minecraft:husbandry/root",
+		"minecraft:husbandry/breed_an_animal":      "minecraft:husbandry/root",
+		"minecraft:husbandry/balanced_diet":        "minecraft:husbandry/root",
+		"minecraft:husbandry/safely_harvest_honey": "minecraft:husbandry/root",
 	} {
 		if node, exists := nodes[id]; !exists || node.ParentID != wantParent {
 			t.Errorf("advancement %s parent=%q exists=%v, want %q", id, node.ParentID, exists, wantParent)
 		}
+	}
+}
+
+func TestSafelyHarvestHoneyUnlocksBeeOurGuestAdvancement(t *testing.T) {
+	for _, safe := range []bool{true, false} {
+		t.Run(map[bool]string{true: "campfire-smoke", false: "no-smoke"}[safe], func(t *testing.T) {
+			engine := sim.NewEngine()
+			defer engine.CloseStorage()
+			player := engine.AddPlayer("beekeeper", [16]byte{}, sim.Vec3{X: 2.5, Y: 64, Z: 2.5})
+			pos := world.BlockPos{X: 3, Y: 64, Z: 3}
+			engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.BeeHiveBlockState(inventory.ItemBeehive, 0, 5))
+			if safe {
+				engine.SetBlock(pos.X, pos.Y-1, pos.Z, inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false))
+			}
+			player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemGlassBottle, Count: 1}
+			for len(engine.Events) > 0 {
+				<-engine.Events
+			}
+			if targeted, harvested := engine.HarvestBeeHive(player.ID, pos); !targeted || !harvested {
+				t.Fatalf("honey harvest result=(%v,%v)", targeted, harvested)
+			}
+			client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+			client.processLocalWorldEvents()
+			got := client.advancements["minecraft:husbandry/safely_harvest_honey"]
+			if got != safe {
+				t.Fatalf("safely_harvest_honey unlocked=%v, want %v", got, safe)
+			}
+			if safe {
+				for _, node := range client.advancementNodes() {
+					if node.ID == "minecraft:husbandry/safely_harvest_honey" {
+						if node.ParentID != "minecraft:husbandry/root" || !node.Unlocked || node.IconItemID != inventory.ItemHoneyBottle {
+							t.Fatalf("Bee Our Guest advancement node=%+v", node)
+						}
+						return
+					}
+				}
+				t.Fatal("safely_harvest_honey is missing from the advancement tree")
+			}
+		})
 	}
 }
 

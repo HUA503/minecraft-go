@@ -4143,35 +4143,36 @@ func (c *Client) runSimulationTick(tick func()) bool {
 
 func (c *Client) advancementNodes() []render.AdvancementNode {
 	iconItemIDs := map[string]int32{
-		"minecraft:story/root":                 inventory.ItemGrass,
-		"minecraft:story/mine_wood":            inventory.ItemOakLog,
-		"minecraft:story/craft_planks":         inventory.ItemOakPlanks,
-		"minecraft:story/build_workbench":      inventory.ItemCraftingTable,
-		"minecraft:story/time_to_mine":         inventory.ItemWoodenPickaxe,
-		"minecraft:story/mine_stone":           inventory.ItemStonePickaxe,
-		"minecraft:story/upgrade_tools":        inventory.ItemCraftingTable,
-		"minecraft:story/mine_diamond":         inventory.ItemDiamond,
-		"minecraft:story/form_obsidian":        259, // flint and steel
-		"minecraft:story/lava_bucket":          inventory.ItemLavaBucket,
-		"minecraft:story/deflect_arrow":        inventory.ItemShield,
-		"minecraft:story/smelt_iron":           inventory.ItemIronIngot,
-		"minecraft:story/iron_tools":           inventory.ItemIronPickaxe,
-		"minecraft:story/obtain_armor":         inventory.ItemIronChestplate,
-		"minecraft:story/shiny_gear":           inventory.ItemDiamondChestplate,
-		"minecraft:story/enter_the_nether":     inventory.ItemObsidian,
-		"minecraft:story/enter_the_end":        inventory.ItemEnderPearl,
-		"minecraft:nether/root":                inventory.ItemObsidian,
-		"minecraft:end/root":                   inventory.ItemEnderPearl,
-		"minecraft:end/kill_dragon":            122, // dragon egg
-		"minecraft:adventure/root":             inventory.ItemStoneSword,
-		"minecraft:adventure/kill_a_mob":       inventory.ItemIronSword,
-		"minecraft:adventure/sleep_in_bed":     355, // bed
-		"minecraft:adventure/totem_of_undying": inventory.ItemTotemOfUndying,
-		"minecraft:adventure/throw_trident":    inventory.ItemTrident,
-		"minecraft:husbandry/root":             inventory.ItemWheat,
-		"minecraft:husbandry/breed_an_animal":  inventory.ItemWheat,
-		"minecraft:husbandry/plant_seed":       inventory.ItemWheatSeeds,
-		"minecraft:husbandry/balanced_diet":    inventory.ItemApple,
+		"minecraft:story/root":                     inventory.ItemGrass,
+		"minecraft:story/mine_wood":                inventory.ItemOakLog,
+		"minecraft:story/craft_planks":             inventory.ItemOakPlanks,
+		"minecraft:story/build_workbench":          inventory.ItemCraftingTable,
+		"minecraft:story/time_to_mine":             inventory.ItemWoodenPickaxe,
+		"minecraft:story/mine_stone":               inventory.ItemStonePickaxe,
+		"minecraft:story/upgrade_tools":            inventory.ItemCraftingTable,
+		"minecraft:story/mine_diamond":             inventory.ItemDiamond,
+		"minecraft:story/form_obsidian":            259, // flint and steel
+		"minecraft:story/lava_bucket":              inventory.ItemLavaBucket,
+		"minecraft:story/deflect_arrow":            inventory.ItemShield,
+		"minecraft:story/smelt_iron":               inventory.ItemIronIngot,
+		"minecraft:story/iron_tools":               inventory.ItemIronPickaxe,
+		"minecraft:story/obtain_armor":             inventory.ItemIronChestplate,
+		"minecraft:story/shiny_gear":               inventory.ItemDiamondChestplate,
+		"minecraft:story/enter_the_nether":         inventory.ItemObsidian,
+		"minecraft:story/enter_the_end":            inventory.ItemEnderPearl,
+		"minecraft:nether/root":                    inventory.ItemObsidian,
+		"minecraft:end/root":                       inventory.ItemEnderPearl,
+		"minecraft:end/kill_dragon":                122, // dragon egg
+		"minecraft:adventure/root":                 inventory.ItemStoneSword,
+		"minecraft:adventure/kill_a_mob":           inventory.ItemIronSword,
+		"minecraft:adventure/sleep_in_bed":         355, // bed
+		"minecraft:adventure/totem_of_undying":     inventory.ItemTotemOfUndying,
+		"minecraft:adventure/throw_trident":        inventory.ItemTrident,
+		"minecraft:husbandry/root":                 inventory.ItemWheat,
+		"minecraft:husbandry/breed_an_animal":      inventory.ItemWheat,
+		"minecraft:husbandry/plant_seed":           inventory.ItemWheatSeeds,
+		"minecraft:husbandry/balanced_diet":        inventory.ItemApple,
+		"minecraft:husbandry/safely_harvest_honey": inventory.ItemHoneyBottle,
 	}
 	definitions := []struct {
 		ID, Title, Parent, TabID, TabTitle string
@@ -4206,6 +4207,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:husbandry/plant_seed", "一粒种子", "minecraft:husbandry/root", "husbandry", "农牧", 1, 1},
 		{"minecraft:husbandry/breed_an_animal", "鹦鹉和蝙蝠", "minecraft:husbandry/root", "husbandry", "农牧", 2, 1},
 		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/root", "husbandry", "农牧", 3, 1},
+		{"minecraft:husbandry/safely_harvest_honey", "宾至如归", "minecraft:husbandry/root", "husbandry", "农牧", 4, 1},
 	}
 	nodes := make([]render.AdvancementNode, 0, len(definitions))
 	seen := make(map[string]struct{}, len(definitions))
@@ -6138,6 +6140,9 @@ func (c *Client) processLocalWorldEvents() {
 			if event.Type == "animal_bred" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:husbandry/breed_an_animal", "鹦鹉和蝙蝠")
 				c.spawnLoveParticles(event.Position, 8)
+			}
+			if event.Type == "bee_honey_bottled_safely" && event.PlayerID == c.player.ID {
+				c.UnlockAdvancement("minecraft:husbandry/safely_harvest_honey", "宾至如归")
 			}
 			if event.Type == "bell_ring" {
 				c.startBellSwing(event.BlockPos)

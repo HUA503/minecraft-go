@@ -43,10 +43,11 @@ func (e *Engine) HarvestBeeHive(playerID int32, pos world.BlockPos) (targeted, h
 	if honey < 5 || tool.Count <= 0 || tool.ItemID != inventory.ItemShears && tool.ItemID != inventory.ItemGlassBottle {
 		return true, false
 	}
-	if tool.ItemID == inventory.ItemGlassBottle && player.GameMode != 1 && tool.Count == 1 {
+	harvestToolID := tool.ItemID
+	if harvestToolID == inventory.ItemGlassBottle && player.GameMode != 1 && tool.Count == 1 {
 		*tool = inventory.ItemStack{ItemID: inventory.ItemHoneyBottle, Count: 1}
 	} else {
-		if tool.ItemID == inventory.ItemShears {
+		if harvestToolID == inventory.ItemShears {
 			e.giveItemOrDropLocked(playerID, inventory.ItemHoneycomb, 3, pos)
 			if player.GameMode != 1 {
 				inventory.ApplyToolWear(tool)
@@ -68,8 +69,16 @@ func (e *Engine) HarvestBeeHive(playerID int32, pos world.BlockPos) (targeted, h
 			}
 		}
 	}
+	eventType := "bee_hive_harvested"
+	if harvestToolID == inventory.ItemGlassBottle {
+		if smoke {
+			eventType = "bee_honey_bottled_safely"
+		} else {
+			eventType = "bee_honey_bottled"
+		}
+	}
 	select {
-	case e.Events <- WorldEvent{Type: "bee_hive_harvested", PlayerID: playerID, Position: Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}}:
+	case e.Events <- WorldEvent{Type: eventType, PlayerID: playerID, Position: Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}}:
 	default:
 	}
 	return true, true
