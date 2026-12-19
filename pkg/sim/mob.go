@@ -516,6 +516,9 @@ func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance flo
 	if m.BeeNectarTicks > 0 {
 		m.BeeNectarTicks--
 	}
+	if m.BeeHasNectar && engine != nil && engine.TickCount%10 == int64(uint32(m.ID)%10) {
+		engine.pollinateCropNearBee(m.Position)
+	}
 	if m.BeeGoalKind != 0 {
 		goalBlock := getBlock(m.BeeGoalX, m.BeeGoalY, m.BeeGoalZ)
 		validGoal := m.BeeGoalKind == 1 && isBeeFlower(goalBlock)

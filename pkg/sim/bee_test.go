@@ -58,6 +58,37 @@ func TestBeeMovesTowardMateWhileInLove(t *testing.T) {
 	}
 }
 
+func TestPollenCarryingBeeCanGrowNearbyCrop(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	engine.SetBlock(1, 63, 1, inventory.FarmlandBlockState(7))
+	cropPos := world.BlockPos{X: 1, Y: 64, Z: 1}
+	engine.SetBlock(cropPos.X, cropPos.Y, cropPos.Z, inventory.CropBlockState(inventory.CropWheat, 2))
+	engine.randomTickState = seedForBeePollination()
+	bee := NewMobEntity(4, MobBee, Vec3{X: 1.5, Y: 65, Z: 1.5})
+	bee.BeeHasNectar = true
+	bee.BeeNectarTicks = 200
+	engine.TickCount = 4
+	bee.tickBeeAI(engine, nil, 0, engine.GetBlock)
+	if age, ok := inventory.WheatCropAge(engine.GetBlock(cropPos.X, cropPos.Y, cropPos.Z)); !ok || age != 3 {
+		t.Fatalf("pollinated wheat age=(%d,%v), want 3", age, ok)
+	}
+}
+
+func seedForBeePollination() uint64 {
+	for seed := uint64(1); ; seed++ {
+		x := seed
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		if x%3 == 0 {
+			return seed
+		}
+	}
+}
+
 func TestBeePollinatesFlowerAndDeliversNectarToHive(t *testing.T) {
 	engine := NewEngine()
 	defer engine.CloseStorage()
