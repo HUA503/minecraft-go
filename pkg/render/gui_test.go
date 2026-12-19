@@ -925,6 +925,7 @@ func TestCreativeInventoryUsesEmbeddedVanillaGUITextures(t *testing.T) {
 		"assets/textures/gui/container/inventory.png",
 		"assets/textures/gui/container/crafting_table.png",
 		"assets/textures/gui/container/grindstone.png",
+		"assets/textures/gui/sprites/container/grindstone/error.png",
 		"assets/textures/gui/container/furnace.png",
 		"assets/textures/gui/container/creative_inventory/tab_items.png",
 		"assets/textures/gui/container/creative_inventory/tab_item_search.png",
@@ -985,6 +986,31 @@ func TestGrindstoneGUIHitTargetsAndTexture(t *testing.T) {
 	sourcePixel := texture.Pixels[30*texture.Width+5]
 	if screenPixel != sourcePixel {
 		t.Fatalf("grindstone window background pixel = %#08x, want official texture %#08x", screenPixel, sourcePixel)
+	}
+	errorSprite, ok := GetOfficialImage("gui/sprites/container/grindstone/error.png")
+	if !ok || errorSprite.Width != 28 || errorSprite.Height != 21 {
+		t.Fatalf("grindstone error sprite = (%v, %t), want 28x21", errorSprite, ok)
+	}
+	errorPixel := errorSprite.Pixels[10*errorSprite.Width+14]
+	if got := fb.Color[(gy+34+10)*fb.Width+gx+94+14]; got != errorPixel {
+		t.Fatalf("empty-result indicator pixel = %#08x, want official error sprite %#08x", got, errorPixel)
+	}
+
+	playerInventory := inventory.NewPlayerInventory()
+	playerInventory.Slots[9] = inventory.ItemStack{ItemID: inventory.ItemDiamondSword, Count: 1}
+	withoutHover := NewFramebuffer(400, 300)
+	withoutHover.DrawGrindstoneGUI(playerInventory, [2]inventory.ItemStack{}, inventory.ItemStack{}, inventory.ItemStack{}, -1, -1)
+	withHover := NewFramebuffer(400, 300)
+	withHover.DrawGrindstoneGUI(playerInventory, [2]inventory.ItemStack{}, inventory.ItemStack{}, inventory.ItemStack{}, 121, 152)
+	tooltipDiff := false
+	for index := range withHover.Color {
+		if withHover.Color[index] != withoutHover.Color[index] {
+			tooltipDiff = true
+			break
+		}
+	}
+	if !tooltipDiff {
+		t.Fatal("hovering the player inventory item did not render a tooltip")
 	}
 }
 

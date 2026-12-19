@@ -21,6 +21,11 @@ func (fb *Framebuffer) DrawGrindstoneGUI(inv *inventory.PlayerInventory, inputs 
 	for index, pos := range [][2]int{{49, 17}, {49, 53}} {
 		fb.drawGrindstoneSlot(inputs[index], gx+pos[0]*scale, gy+pos[1]*scale, scale, mouseX, mouseY)
 	}
+	if output.IsEmpty() {
+		if errorSprite, ok := GetOfficialImage("gui/sprites/container/grindstone/error.png"); ok && errorSprite.Width == 28 && errorSprite.Height == 21 {
+			fb.DrawRawImageScaled(gx+94*scale, gy+34*scale, scale, errorSprite)
+		}
+	}
 	fb.drawGrindstoneSlot(output, gx+124*scale, gy+35*scale, scale, mouseX, mouseY)
 	fb.DrawText5x7(gx+8*scale, gy+74*scale, "物品栏", 0xFF404040, scale)
 	if !cursor.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
@@ -28,6 +33,25 @@ func (fb *Framebuffer) DrawGrindstoneGUI(inv *inventory.PlayerInventory, inputs 
 		fb.DrawItemStackIconScaled(cx, cy, cursor, scale)
 		if cursor.Count > 1 {
 			fb.DrawNumberScaled(cx+16*scale, cy+10*scale, cursor.Count, 0xFFFFFFFF, scale)
+		}
+	}
+	if mouseX >= 0 && mouseY >= 0 {
+		hit := HitTestGrindstoneGUI(fb.Width, fb.Height, mouseX, mouseY)
+		var hovered inventory.ItemStack
+		switch hit.Type {
+		case SlotGrindstoneInput:
+			if hit.Index >= 0 && hit.Index < len(inputs) {
+				hovered = inputs[hit.Index]
+			}
+		case SlotGrindstoneOutput:
+			hovered = output
+		case SlotInventory:
+			if hit.Index >= 0 && hit.Index < len(inv.Slots) {
+				hovered = inv.Slots[hit.Index]
+			}
+		}
+		if !hovered.IsEmpty() {
+			drawCreativeTooltipForStack(fb, inventory.CreativeItemDisplayName(hovered.ItemID), hovered, mouseX, mouseY, scale)
 		}
 	}
 }
