@@ -97,6 +97,19 @@ func CreativeInventoryFocusCursorPosition(w, h int, focus GUISlotHit, category i
 		}
 		return 0, 0, false
 	}
+	if category == inventory.CreativeInventory {
+		switch focus.Type {
+		case SlotCreativeArmor:
+			if focus.Index >= 0 && focus.Index < len(creativeArmorSlotPositions) {
+				position := creativeArmorSlotPositions[focus.Index]
+				return px + (position[0]+9)*scale, py + (position[1]+9)*scale, true
+			}
+		case SlotOffhand:
+			return px + (creativeOffhandSlotPosition[0]+9)*scale, py + (creativeOffhandSlotPosition[1]+9)*scale, true
+		case SlotCreativeTrash:
+			return px + 182*scale, py + 121*scale, true
+		}
+	}
 	if focus.Type == SlotInventory && category == inventory.CreativeInventory && focus.Index >= 0 && focus.Index < 36 {
 		col, y := focus.Index, 121
 		if focus.Index >= 9 {
@@ -1193,9 +1206,11 @@ func HitTestCreativeInventory(w, h int, category inventory.CreativeCategory, que
 			return GUISlotHit{Type: SlotCreativeTab, Index: int(tab.category)}
 		}
 	}
-	trackX, trackY, trackH := px+175*scale, py+18*scale, 112*scale
-	if mouseX >= trackX && mouseX < trackX+12*scale && mouseY >= trackY && mouseY < trackY+trackH {
-		return GUISlotHit{Type: SlotCreativeScroll, Index: (mouseY - trackY) * 100 / max(1, trackH-1)}
+	if category != inventory.CreativeInventory {
+		trackX, trackY, trackH := px+175*scale, py+18*scale, 112*scale
+		if mouseX >= trackX && mouseX < trackX+12*scale && mouseY >= trackY && mouseY < trackY+trackH {
+			return GUISlotHit{Type: SlotCreativeScroll, Index: (mouseY - trackY) * 100 / max(1, trackH-1)}
+		}
 	}
 	items := inventory.SearchCreativeCatalogView(category, query)
 	if category == inventory.CreativeHotbar {

@@ -89,6 +89,30 @@ func TestCreativeKeyboardFocusNavigatesPlayerInventoryGrid(t *testing.T) {
 	}
 }
 
+func TestCreativeKeyboardFocusCyclesSpecialInventorySlots(t *testing.T) {
+	focus := render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(inventory.CreativeInventory)}
+	want := []render.GUISlotHit{
+		{Type: render.SlotInventory, Index: 9},
+		{Type: render.SlotCreativeArmor, Index: 0},
+		{Type: render.SlotOffhand, Index: 0},
+		{Type: render.SlotCreativeTrash, Index: 0},
+		{Type: render.SlotCreativeTab, Index: int(inventory.CreativeInventory)},
+	}
+	for _, expected := range want {
+		var handled bool
+		focus, _, _, handled = moveCreativeKeyboardFocus(focus, 0x09, false, inventory.CreativeInventory, "", 0)
+		if !handled || focus != expected {
+			t.Fatalf("Tab focus=%+v handled=%v, want %+v", focus, handled, expected)
+		}
+	}
+
+	focus = render.GUISlotHit{Type: render.SlotCreativeArmor, Index: 0}
+	focus, _, _, handled := moveCreativeKeyboardFocus(focus, 0x28, false, inventory.CreativeInventory, "", 0)
+	if !handled || focus != (render.GUISlotHit{Type: render.SlotCreativeArmor, Index: 1}) {
+		t.Fatalf("down through armor focus=%+v handled=%v", focus, handled)
+	}
+}
+
 func TestCreativeKeyboardInventorySlotUsesMouseClickSemantics(t *testing.T) {
 	inv := &inventory.PlayerInventory{}
 	inv.Slots[9] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 12}
@@ -101,6 +125,21 @@ func TestCreativeKeyboardInventorySlotUsesMouseClickSemantics(t *testing.T) {
 	}
 	if !applyCreativeInventoryKeyboardSlot(inv, &cursor, 10, 1, true) || inv.Slots[0].Count != 1 || !inv.Slots[10].IsEmpty() {
 		t.Fatalf("shift activation hotbar=%+v source=%+v", inv.Slots[0], inv.Slots[10])
+	}
+}
+
+func TestCreativeKeyboardArmorSlotUsesMouseClickSemantics(t *testing.T) {
+	inv := &inventory.PlayerInventory{}
+	inv.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemLeatherHelmet, Count: 1}
+	cursor := inventory.ItemStack{}
+	if !applyCreativeInventoryKeyboardSlot(inv, &cursor, 0, 1, false) {
+		t.Fatal("could not pick helmet up from hotbar")
+	}
+	if !applyCreativeArmorKeyboardSlot(inv, &cursor, 3, 1, false) || inv.Armor[3].ItemID != inventory.ItemLeatherHelmet || !cursor.IsEmpty() {
+		t.Fatalf("helmet equip cursor=%+v armor=%+v", cursor, inv.Armor)
+	}
+	if !applyCreativeArmorKeyboardSlot(inv, &cursor, 3, 1, true) || !inv.Armor[3].IsEmpty() || inv.Slots[0].ItemID != inventory.ItemLeatherHelmet {
+		t.Fatalf("shift remove armor=%+v hotbar=%+v", inv.Armor, inv.Slots[0])
 	}
 }
 

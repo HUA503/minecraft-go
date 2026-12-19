@@ -118,7 +118,36 @@ func scrollCreativeCatalog(current, delta, maxScroll, remainder int) (int, int) 
 // groups. The returned category changes only when Enter/Space activates a tab.
 func moveCreativeKeyboardFocus(focus render.GUISlotHit, key int, shift bool, category inventory.CreativeCategory, query string, scrollRow int, presetValues ...inventory.CreativeHotbarPresets) (render.GUISlotHit, inventory.CreativeCategory, int, bool) {
 	if key == 0x09 { // Tab cycles between the tab and item groups.
-		if focus.Type == render.SlotInventory {
+		if category == inventory.CreativeInventory {
+			if shift {
+				switch focus.Type {
+				case render.SlotCreativeTrash:
+					return render.GUISlotHit{Type: render.SlotOffhand, Index: 0}, category, scrollRow, true
+				case render.SlotOffhand:
+					return render.GUISlotHit{Type: render.SlotCreativeArmor, Index: 0}, category, scrollRow, true
+				case render.SlotCreativeArmor:
+					return render.GUISlotHit{Type: render.SlotInventory, Index: 9}, category, scrollRow, true
+				case render.SlotInventory:
+					return render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(category)}, category, scrollRow, true
+				case render.SlotCreativeTab:
+					return render.GUISlotHit{Type: render.SlotCreativeTrash, Index: 0}, category, scrollRow, true
+				}
+			} else {
+				switch focus.Type {
+				case render.SlotCreativeTab:
+					return render.GUISlotHit{Type: render.SlotInventory, Index: 9}, category, scrollRow, true
+				case render.SlotInventory:
+					return render.GUISlotHit{Type: render.SlotCreativeArmor, Index: 0}, category, scrollRow, true
+				case render.SlotCreativeArmor:
+					return render.GUISlotHit{Type: render.SlotOffhand, Index: 0}, category, scrollRow, true
+				case render.SlotOffhand:
+					return render.GUISlotHit{Type: render.SlotCreativeTrash, Index: 0}, category, scrollRow, true
+				case render.SlotCreativeTrash:
+					return render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(category)}, category, scrollRow, true
+				}
+			}
+		}
+		if focus.Type == render.SlotInventory || focus.Type == render.SlotCreativeArmor || focus.Type == render.SlotOffhand || focus.Type == render.SlotCreativeTrash {
 			return render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(category)}, category, scrollRow, true
 		}
 		if shift {
@@ -225,6 +254,35 @@ func moveCreativeKeyboardFocus(focus render.GUISlotHit, key int, shift bool, cat
 			}
 		}
 		return render.GUISlotHit{Type: render.SlotInventory, Index: index}, category, scrollRow, true
+	}
+	if category == inventory.CreativeInventory && focus.Type == render.SlotCreativeArmor {
+		index := max(0, min(focus.Index, 3))
+		switch key {
+		case 0x26:
+			index = max(0, index-1)
+		case 0x28:
+			index = min(3, index+1)
+		case 0x25:
+			return render.GUISlotHit{Type: render.SlotInventory, Index: 9}, category, scrollRow, true
+		case 0x27:
+			return render.GUISlotHit{Type: render.SlotOffhand, Index: 0}, category, scrollRow, true
+		}
+		return render.GUISlotHit{Type: render.SlotCreativeArmor, Index: index}, category, scrollRow, true
+	}
+	if category == inventory.CreativeInventory && focus.Type == render.SlotOffhand {
+		if key == 0x25 {
+			return render.GUISlotHit{Type: render.SlotCreativeArmor, Index: 0}, category, scrollRow, true
+		}
+		if key == 0x27 {
+			return render.GUISlotHit{Type: render.SlotCreativeTrash, Index: 0}, category, scrollRow, true
+		}
+		return focus, category, scrollRow, true
+	}
+	if category == inventory.CreativeInventory && focus.Type == render.SlotCreativeTrash {
+		if key == 0x25 {
+			return render.GUISlotHit{Type: render.SlotOffhand, Index: 0}, category, scrollRow, true
+		}
+		return focus, category, scrollRow, true
 	}
 	if focus.Type != render.SlotCreativeItem {
 		return focus, category, scrollRow, false
@@ -340,6 +398,29 @@ func applyCreativeInventoryKeyboardSlot(inv *inventory.PlayerInventory, cursor *
 	} else {
 		handleSlotRightClick(cursor, slot)
 	}
+	return *cursor != oldCursor || *slot != oldSlot
+}
+
+func applyCreativeArmorKeyboardSlot(inv *inventory.PlayerInventory, cursor *inventory.ItemStack, index, button int, shift bool) bool {
+	if inv == nil || cursor == nil || index < 0 || index >= len(inv.Armor) || (button != 1 && button != 2) {
+		return false
+	}
+	slot := &inv.Armor[index]
+	if shift {
+		if slot.IsEmpty() {
+			return false
+		}
+		for dst := range inv.Slots {
+			if inv.Slots[dst].IsEmpty() {
+				inv.Slots[dst] = *slot
+				*slot = inventory.ItemStack{}
+				return true
+			}
+		}
+		return false
+	}
+	oldCursor, oldSlot := *cursor, *slot
+	inventory.HandleArmorSlotClick(cursor, slot, index, button)
 	return *cursor != oldCursor || *slot != oldSlot
 }
 

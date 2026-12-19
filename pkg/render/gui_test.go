@@ -393,6 +393,23 @@ func TestCreativeKeyboardFocusCursorMatchesInventorySlot(t *testing.T) {
 	}
 }
 
+func TestCreativeKeyboardFocusCursorMatchesArmorOffhandAndTrash(t *testing.T) {
+	category := inventory.CreativeInventory
+	for _, focus := range []GUISlotHit{
+		{Type: SlotCreativeArmor, Index: 3},
+		{Type: SlotOffhand, Index: 0},
+		{Type: SlotCreativeTrash, Index: 0},
+	} {
+		x, y, ok := CreativeInventoryFocusCursorPosition(1280, 720, focus, category, "", 0)
+		if !ok {
+			t.Fatalf("focus %+v has no cursor position", focus)
+		}
+		if hit := HitTestCreativeInventory(1280, 720, category, "", 0, x, y); hit.Type != focus.Type || hit.Index != focus.Index {
+			t.Errorf("focus %+v cursor hits %+v", focus, hit)
+		}
+	}
+}
+
 func TestCreativeSearchCaretUsesRenderedGlyphWidths(t *testing.T) {
 	if got := creativeSearchTextAdvance("ab中文", 3); got != 21 {
 		t.Fatalf("search caret advance = %d, want 21 pixels", got)

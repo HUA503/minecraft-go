@@ -8760,6 +8760,35 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					}
 					applyCreativeInventoryKeyboardSlot(c.player.Inventory, &c.cursorItem, focus.Index, button, wnd.IsKeyDown(0x10))
 				}
+				if focus.Type == render.SlotCreativeArmor && (vkCode == 0x0D || vkCode == 0x20) && c.player != nil && c.player.Inventory != nil {
+					button := 1
+					if wnd.IsKeyDown(0x11) {
+						button = 2
+					}
+					if applyCreativeArmorKeyboardSlot(c.player.Inventory, &c.cursorItem, focus.Index, button, wnd.IsKeyDown(0x10)) {
+						c.syncPlayerArmorProtection()
+					}
+				}
+				if focus.Type == render.SlotOffhand && (vkCode == 0x0D || vkCode == 0x20) && c.player != nil && c.player.Inventory != nil {
+					button := 1
+					if wnd.IsKeyDown(0x11) {
+						button = 2
+					}
+					applyCreativeOffhandClick(c.player.Inventory, &c.cursorItem, button, wnd.IsKeyDown(0x10))
+				}
+				if focus.Type == render.SlotCreativeTrash && (vkCode == 0x0D || vkCode == 0x20) && c.player != nil && c.player.Inventory != nil {
+					if wnd.IsKeyDown(0x10) {
+						for i := range c.player.Inventory.Slots {
+							c.player.Inventory.Slots[i] = inventory.ItemStack{}
+						}
+						for i := range c.player.Inventory.Armor {
+							c.player.Inventory.Armor[i] = inventory.ItemStack{}
+						}
+						c.player.Inventory.Offhand = inventory.ItemStack{}
+						c.syncPlayerArmorProtection()
+					}
+					c.cursorItem = inventory.ItemStack{}
+				}
 				return
 			}
 		}
