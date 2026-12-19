@@ -6097,22 +6097,66 @@ func compareTranslucentTriangles(a, b translucentTriangle) int {
 		}
 		return 1
 	}
-	if a.v0.Y != b.v0.Y {
-		if a.v0.Y < b.v0.Y {
-			return -1
-		}
-		return 1
+	if order := compareTranslucentVertex(a.v0, b.v0); order != 0 {
+		return order
 	}
-	if a.v0.X != b.v0.X {
-		if a.v0.X < b.v0.X {
-			return -1
-		}
-		return 1
+	if order := compareTranslucentVertex(a.v1, b.v1); order != 0 {
+		return order
 	}
-	if a.v0.Depth < b.v0.Depth {
+	if order := compareTranslucentVertex(a.v2, b.v2); order != 0 {
+		return order
+	}
+	return 0
+}
+
+func compareTranslucentVertex(a, b render.ScreenVertex) int {
+	if order := compareTranslucentFloat(a.Y, b.Y); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.X, b.X); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.Depth, b.Depth); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.U, b.U); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.V, b.V); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.InvZ, b.InvZ); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.UOverZ, b.UOverZ); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.VOverZ, b.VOverZ); order != 0 {
+		return order
+	}
+	if order := compareTranslucentFloat(a.LightMult, b.LightMult); order != 0 {
+		return order
+	}
+	if a.BlockID < b.BlockID {
 		return -1
 	}
-	if a.v0.Depth > b.v0.Depth {
+	if a.BlockID > b.BlockID {
+		return 1
+	}
+	if a.FaceIndex < b.FaceIndex {
+		return -1
+	}
+	if a.FaceIndex > b.FaceIndex {
+		return 1
+	}
+	return 0
+}
+
+func compareTranslucentFloat(a, b float32) int {
+	if a < b {
+		return -1
+	}
+	if a > b {
 		return 1
 	}
 	return 0
