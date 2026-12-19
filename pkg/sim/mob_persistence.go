@@ -45,6 +45,8 @@ func mobRegistryName(kind MobType) (string, bool) {
 		return "minecraft:zombie_villager", true
 	case MobCaveSpider:
 		return "minecraft:cave_spider", true
+	case MobMooshroom:
+		return "minecraft:mooshroom", true
 	default:
 		return "", false
 	}

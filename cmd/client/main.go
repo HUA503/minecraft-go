@@ -3974,7 +3974,7 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobCaveSpider {
+	if mobType < sim.MobZombie || mobType > sim.MobMooshroom {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -4873,6 +4873,13 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if c.hasTarget {
 			reach = origin.DistanceTo(c.targetedHitPos)
 		}
+		_, usedMooshroom := c.engine.UseMooshroomInFront(c.player.ID, origin, sim.Vec3{X: lx, Y: ly, Z: lz}, reach)
+		if usedMooshroom {
+			c.isSwinging = true
+			c.swingProgress = 0
+			c.placeCooldown = 0.3
+			return
+		}
 		_, _, sheared := c.engine.ShearMobInFront(c.player.ID, origin, sim.Vec3{X: lx, Y: ly, Z: lz}, reach)
 		if sheared {
 			c.isSwinging = true
@@ -5433,6 +5440,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobCreeper, true
 	case "cow":
 		return sim.MobCow, true
+	case "mooshroom":
+		return sim.MobMooshroom, true
 	case "pig":
 		return sim.MobPig, true
 	case "sheep":
@@ -6096,6 +6105,12 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "mooshroom_milked" && event.PlayerID == c.player.ID {
+				sound.PlayHardwareFeedback("minecraft:entity.mooshroom.milk")
+			}
+			if event.Type == "mooshroom_sheared" && event.PlayerID == c.player.ID {
+				sound.PlayHardwareFeedback("minecraft:entity.mooshroom.shear")
+			}
 			if event.Type == "mob_sheared" && event.PlayerID == c.player.ID {
 				sound.PlayHardwareFeedback("minecraft:entity.sheep.shear")
 			}
@@ -6283,7 +6298,7 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/skeleton/stray.png")
 	case sim.MobCreeper:
 		mobTex, _ = render.GetOfficialImage("entity/creeper/creeper.png")
-	case sim.MobCow:
+	case sim.MobCow, sim.MobMooshroom:
 		mobTex, _ = render.GetOfficialImage("entity/cow/cow.png")
 	case sim.MobPig:
 		mobTex, _ = render.GetOfficialImage("entity/pig/pig.png")
@@ -6429,7 +6444,7 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			c.renderTextured3DBox(pos.X+lx, pos.Y+0.1875, pos.Z+lz, 0.125, 0.1875, 0.125, yaw, legPitch, mobTex, legUV, fbPigLeg, tint)
 		}
 
-	case sim.MobCow:
+	case sim.MobCow, sim.MobMooshroom:
 		bodyUV := makeBoxFaceUVs(64, 64, [4]float32{28, 14, 40, 32}, [4]float32{50, 14, 62, 32}, [4]float32{28, 4, 40, 14}, [4]float32{40, 4, 52, 14}, [4]float32{18, 14, 28, 32}, [4]float32{40, 14, 50, 32})
 		fbCowBody := [6]uint32{0xFF5A4432, 0xFFE5E5E5, 0xFF5A4432, 0xFF5A4432, 0xFF5A4432, 0xFF5A4432}
 		c.renderTextured3DBox(pos.X, pos.Y+1.0625, pos.Z, 0.375, 0.3125, 0.5625, yaw, 0, mobTex, bodyUV, fbCowBody, tint)
@@ -6469,6 +6484,14 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 				legPitch = -walkSwing
 			}
 			c.renderTextured3DBox(pos.X+lx, pos.Y+0.375, pos.Z+lz, 0.125, 0.375, 0.125, yaw, legPitch, mobTex, legUV, fbCowLeg, tint)
+		}
+		if m.Type == sim.MobMooshroom {
+			cap := uint32(0xFFB52F2F)
+			stem := uint32(0xFFE8D7B8)
+			for _, mushroom := range [][2]float64{{-0.18, 0}, {0.18, 0}, {0, -0.20}} {
+				c.render3DBox(pos.X+mushroom[0], pos.Y+1.35, pos.Z+mushroom[1], 0.10, 0.08, 0.10, yaw, 0, cap, cap, cap)
+				c.render3DBox(pos.X+mushroom[0], pos.Y+1.29, pos.Z+mushroom[1], 0.035, 0.08, 0.035, yaw, 0, stem, stem, stem)
+			}
 		}
 
 	case sim.MobSheep:

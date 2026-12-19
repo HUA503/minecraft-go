@@ -109,7 +109,7 @@ func (e *Engine) FeedMobInFront(playerID int32, origin, look Vec3, reach float64
 
 func animalBreedingFood(mobType MobType, itemID int32) bool {
 	switch mobType {
-	case MobCow, MobSheep:
+	case MobCow, MobMooshroom, MobSheep:
 		return itemID == inventory.ItemWheat
 	case MobPig:
 		return itemID == inventory.ItemCarrot || itemID == inventory.ItemPotato || itemID == inventory.ItemBeetroot

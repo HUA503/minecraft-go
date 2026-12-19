@@ -43,6 +43,7 @@ const (
 	MobHusk
 	MobZombieVillager
 	MobCaveSpider
+	MobMooshroom
 )
 
 func (m MobType) String() string {
@@ -81,6 +82,8 @@ func (m MobType) String() string {
 		return "Zombie Villager"
 	case MobCaveSpider:
 		return "Cave Spider"
+	case MobMooshroom:
+		return "Mooshroom"
 	default:
 		return "Unknown"
 	}
@@ -144,7 +147,7 @@ func (m *MobEntity) IsHurt() bool {
 // NewMobEntity creates an initialized mob.
 func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 	maxHP := float32(20.0)
-	if mobType == MobCow || mobType == MobPig {
+	if mobType == MobCow || mobType == MobPig || mobType == MobMooshroom {
 		maxHP = 10.0
 	} else if mobType == MobSheep {
 		maxHP = 8.0
@@ -392,7 +395,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		}
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
-	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
+	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		m.tickPassiveAI(engine, getBlock, breedingTarget, foodTarget)
 	}
 
@@ -435,7 +438,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 
 func mobCanAge(mobType MobType) bool {
 	switch mobType {
-	case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
+	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		return true
 	default:
 		return false
@@ -463,7 +466,7 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity, getBlock func(int32, i
 
 func mobMovementDimensions(mobType MobType) (radius, height float64) {
 	switch mobType {
-	case MobCow, MobPig, MobSheep:
+	case MobCow, MobMooshroom, MobPig, MobSheep:
 		return 0.45, 1.4
 	case MobChicken:
 		return 0.2, 0.7
@@ -1112,6 +1115,15 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 		}
 	case MobSilverfish:
 		return nil
+	case MobMooshroom:
+		drops := []inventory.ItemStack{
+			{ItemID: 363, Count: 2}, // Raw Beef
+			{ItemID: 334, Count: 1}, // Leather
+		}
+		if count := int(seed % 3); count > 0 {
+			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemRedMushroom, Count: count})
+		}
+		return drops
 	case MobCow:
 		return []inventory.ItemStack{
 			{ItemID: 363, Count: 2}, // Raw Beef

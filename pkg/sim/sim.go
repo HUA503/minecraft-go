@@ -585,7 +585,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobCaveSpider
+	return mobType >= MobZombie && mobType <= MobMooshroom
 }
 
 func validMobState(mob *MobEntity) bool {
@@ -605,7 +605,7 @@ func validMobState(mob *MobEntity) bool {
 // mobDeathDropsLocked uses the world RNG for entities whose loot is random.
 // The caller must hold Engine.mu.
 func (e *Engine) mobDeathDropsLocked(mob *MobEntity) []inventory.ItemStack {
-	if mob != nil && mob.Type == MobRabbit {
+	if mob != nil && (mob.Type == MobRabbit || mob.Type == MobMooshroom) {
 		return mob.DeathDropsWithSeed(e.nextRandomTickValueLocked())
 	}
 	if mob == nil {
@@ -6725,7 +6725,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		switch m.Type {
 		case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobSpider, MobCaveSpider, MobEnderman, MobSilverfish:
 			hostileCount++
-		case MobCow, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
+		case MobCow, MobMooshroom, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 			passiveCount++
 		case MobBat:
 			ambientCount++

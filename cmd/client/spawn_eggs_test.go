@@ -20,6 +20,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"skeleton", sim.MobSkeleton},
 		{"creeper", sim.MobCreeper},
 		{"cow", sim.MobCow},
+		{"mooshroom", sim.MobMooshroom},
 		{"pig", sim.MobPig},
 		{"sheep", sim.MobSheep},
 		{"chicken", sim.MobChicken},
@@ -94,6 +95,33 @@ func TestCaveSpiderSpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) {
 	}
 	if got := player.Inventory.Slots[0].Count; got != 1 {
 		t.Fatalf("cave spider egg count = %d, want 1", got)
+	}
+}
+
+func TestMooshroomSpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) {
+	var egg inventory.SpawnEggDefinition
+	for _, definition := range inventory.SpawnEggDefinitions() {
+		if definition.EntityName == "mooshroom" {
+			egg = definition
+			break
+		}
+	}
+	if egg.RuntimeID == 0 {
+		t.Fatal("Java mooshroom spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	defer engine.CloseStorage()
+	player := engine.AddPlayer("mooshroom test", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: egg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, 0.05)
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobMooshroom {
+		t.Fatalf("spawned mobs=%+v, want one mooshroom", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("mooshroom egg count=%d, want 1", got)
 	}
 }
 

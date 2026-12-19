@@ -103,6 +103,21 @@ func TestSheepShearedStatePersists(t *testing.T) {
 	}
 }
 
+func TestMooshroomEntityPersists(t *testing.T) {
+	mob := NewMobEntity(21, MobMooshroom, Vec3{X: 4.5, Y: 65, Z: 4.5})
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode mooshroom: %v", err)
+	}
+	if encoded.GetString("id") != "minecraft:mooshroom" {
+		t.Fatalf("mooshroom entity id=%q", encoded.GetString("id"))
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobMooshroom {
+		t.Fatalf("decode mooshroom=(%+v,%v,%v)", decoded, recognized, err)
+	}
+}
+
 func TestStrayEntityUsesVanillaIdentityAndDrops(t *testing.T) {
 	mob := NewMobEntity(17, MobStray, Vec3{X: 4.5, Y: 65, Z: 6.5})
 	encoded, err := mobEntityNBT(mob)
