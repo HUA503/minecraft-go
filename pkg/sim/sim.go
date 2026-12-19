@@ -683,6 +683,9 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 	mob.Health -= damage
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
+	if mob.Type == MobBee {
+		mob.BeeAngry = true
+	}
 	e.silverfishCallForHelpLocked(mob)
 	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 	if mob.Health <= 0 {

@@ -418,7 +418,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
 	case MobBee:
-		m.tickBeeAI(getBlock)
+		m.tickBeeAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		m.tickPassiveAI(engine, getBlock, breedingTarget, foodTarget)
 	}
@@ -473,7 +473,41 @@ func mobCanAge(mobType MobType) bool {
 // seeking, nectar collection, hive navigation and stinging remain separate
 // behavior work; this baseline prevents spawn-egg bees from falling through
 // the ground or behaving like terrestrial livestock.
-func (m *MobEntity) tickBeeAI(getBlock func(int32, int32, int32) int32) {
+func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance float64, getBlock func(int32, int32, int32) int32) {
+	if m.BeeAngry && player != nil && distance <= 16 {
+		dx, dz := player.Position.X-m.Position.X, player.Position.Z-m.Position.Z
+		dirX, dirZ := horizontalDirection(dx, dz)
+		m.Yaw = float32(math.Atan2(-dx, dz) * 180 / math.Pi)
+		m.Velocity.X, m.Velocity.Z = dirX*0.11, dirZ*0.11
+		targetY := player.Position.Y + 0.8
+		m.Velocity.Y = (targetY - m.Position.Y) * 0.08
+		if m.Velocity.Y > 0.08 {
+			m.Velocity.Y = 0.08
+		}
+		if m.Velocity.Y < -0.08 {
+			m.Velocity.Y = -0.08
+		}
+		m.IsMoving = true
+		m.IsIdle = false
+		m.WalkDistance += 0.11
+		if distance <= 1.25 && m.AttackCooldown <= 0 {
+			var poison *inventory.FoodStatusEffect
+			if engine != nil && engine.Difficulty >= 1 {
+				duration := 200
+				if engine.Difficulty == 3 {
+					duration = 400
+				}
+				poison = &inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: duration}
+			}
+			if engine != nil {
+				engine.DamagePlayerFromWithEffect(player.ID, 2, "bee", m.Position, poison)
+			}
+			m.BeeAngry = false
+			m.BeeHasNectar = false
+			m.AttackCooldown = 40
+		}
+		return
+	}
 	if m.WanderTicks <= 0 {
 		m.IsIdle = !m.IsIdle
 		if m.IsIdle {
@@ -493,6 +527,12 @@ func (m *MobEntity) tickBeeAI(getBlock func(int32, int32, int32) int32) {
 		m.Velocity.X *= 0.8
 		m.Velocity.Z *= 0.8
 		m.Velocity.Y = (m.BatTargetY - m.Position.Y) * 0.08
+		if m.Velocity.Y > 0.08 {
+			m.Velocity.Y = 0.08
+		}
+		if m.Velocity.Y < -0.08 {
+			m.Velocity.Y = -0.08
+		}
 		return
 	}
 	diffYaw := m.TargetYaw - m.Yaw
