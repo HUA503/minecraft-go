@@ -223,6 +223,19 @@ func TestJava263CatalogItemsHaveRealIcons(t *testing.T) {
 	}
 }
 
+func TestFlurryMusicDiscHasDistinctPixelArtIcon(t *testing.T) {
+	sprite, ok := GetOfficialItemSprite(inventory.ItemMusicDiscFlurry)
+	if !ok {
+		t.Fatal("Flurry music disc has no icon")
+	}
+	if sprite[3][7] != 0xFFFFFFFF || sprite[7][7] != 0xFF28263D {
+		t.Fatalf("Flurry disc icon lacks its snowflake and center hub: top=%08x center=%08x", sprite[3][7], sprite[7][7])
+	}
+	if sprite == GetItemSprite16x16(inventory.ItemStick) {
+		t.Fatal("Flurry music disc fell back to the generic stick icon")
+	}
+}
+
 func TestBlueIceCreativeIconUsesOfficialAsset(t *testing.T) {
 	if got := GetOfficialItemTextureName(inventory.ItemBlueIce); got != "blue_ice" {
 		t.Fatalf("blue ice icon texture = %q, want blue_ice", got)

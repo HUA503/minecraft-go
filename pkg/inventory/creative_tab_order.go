@@ -1218,6 +1218,7 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:music_disc_tears",
 		"minecraft:music_disc_lava_chicken",
 		"minecraft:music_disc_bounce",
+		"minecraft:music_disc_flurry",
 	},
 	CreativeCombat: {
 		"minecraft:netherite_sword",

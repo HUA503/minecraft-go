@@ -125,6 +125,7 @@ const (
 	ItemMusicDiscTears           int32 = 16284
 	ItemMusicDiscLavaChicken     int32 = 16285
 	ItemMusicDiscBounce          int32 = 16286
+	ItemMusicDiscFlurry          int32 = 16287
 )
 
 const (
@@ -407,6 +408,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemMusicDiscTears, "minecraft:music_disc_tears", "音乐唱片 - 泪", "music_disc_tears", CreativeTools, 1},
 	{ItemMusicDiscLavaChicken, "minecraft:music_disc_lava_chicken", "音乐唱片 - 熔岩鸡", "music_disc_lava_chicken", CreativeTools, 1},
 	{ItemMusicDiscBounce, "minecraft:music_disc_bounce", "音乐唱片 - 弹跳", "music_disc_bounce", CreativeTools, 1},
+	{ItemMusicDiscFlurry, "minecraft:music_disc_flurry", "音乐唱片 - 飘雪", "music_disc_flurry", CreativeTools, 1},
 	{ItemCodBucket, "minecraft:cod_bucket", "鳕鱼桶", "cod_bucket", CreativeTools, 1},
 	{ItemSalmonBucket, "minecraft:salmon_bucket", "鲑鱼桶", "salmon_bucket", CreativeTools, 1},
 	{ItemTropicalFishBucket, "minecraft:tropical_fish_bucket", "热带鱼桶", "tropical_fish_bucket", CreativeTools, 1},

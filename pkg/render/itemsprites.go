@@ -80,6 +80,54 @@ func renderShieldInventoryIcon() [16][16]uint32 {
 	return pixels
 }
 
+// renderFlurryMusicDiscIcon is a local pixel-art fallback for the 26.4 disc
+// until its vanilla sprite is bundled with the project's resource set.
+func renderFlurryMusicDiscIcon() [16][16]uint32 {
+	var pixels [16][16]uint32
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			dx, dy := x-7, y-7
+			distance := dx*dx + dy*dy
+			if distance > 54 {
+				continue
+			}
+			if distance >= 43 {
+				pixels[y][x] = 0xFF24233A
+				continue
+			}
+			blend := (x*3 + y*2) % 16
+			r := uint32(78 + blend*5)
+			g := uint32(82 + blend*5)
+			b := uint32(132 + blend*6)
+			pixels[y][x] = 0xFF000000 | min(r, 255)<<16 | min(g, 255)<<8 | min(b, 255)
+		}
+	}
+	const ice = uint32(0xFFD8F3FF)
+	// Three intersecting icy strokes give this new disc a distinct, readable icon.
+	for offset := -4; offset <= 4; offset++ {
+		pixels[7+offset][7] = ice
+		pixels[7][7+offset] = ice
+		magnitude := offset
+		if magnitude < 0 {
+			magnitude = -magnitude
+		}
+		if magnitude <= 3 {
+			pixels[7+offset][7+offset] = ice
+			pixels[7+offset][7-offset] = ice
+		}
+	}
+	for _, end := range [][2]int{{7, 3}, {7, 11}, {3, 7}, {11, 7}, {4, 4}, {10, 10}, {4, 10}, {10, 4}} {
+		pixels[end[1]][end[0]] = 0xFFFFFFFF
+	}
+	for y := 6; y <= 8; y++ {
+		for x := 6; x <= 8; x++ {
+			pixels[y][x] = 0xFF28263D
+		}
+	}
+	pixels[6][6] = ice
+	return pixels
+}
+
 // colorMultipliers scales RGB channels by factor clamped to [0, 255].
 func applyLighting(c uint32, factor float32) uint32 {
 	a := (c >> 24) & 0xFF

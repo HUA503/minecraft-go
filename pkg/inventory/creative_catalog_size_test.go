@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1486
+const expectedCreativeCatalogSize = 1487
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
@@ -180,8 +180,8 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1567 || missing != 52 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1567 selectors and 52 family/direct-name entries", total, missing)
+	if total != 1568 || missing != 52 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 52 family/direct-name entries", total, missing)
 	}
 	if familySelectors != 16 || missing-familySelectors != 36 {
 		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 52/16/36; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
@@ -341,7 +341,7 @@ func TestAllDyedBundleVariantsAreCatalogued(t *testing.T) {
 	}
 }
 
-func TestAllJava263MusicDiscsAreCataloguedAndNonStackable(t *testing.T) {
+func TestAllJava264MusicDiscsAreCataloguedAndNonStackable(t *testing.T) {
 	discCount := 0
 	for _, definition := range ModernCreativeItemDefinitions() {
 		if !strings.HasPrefix(definition.Name, "minecraft:music_disc_") {
@@ -362,8 +362,8 @@ func TestAllJava263MusicDiscsAreCataloguedAndNonStackable(t *testing.T) {
 			t.Errorf("music disc %s is absent from the Tools & Utilities tab", definition.Name)
 		}
 	}
-	if discCount != 22 {
-		t.Fatalf("catalogued Java music discs = %d, want 22", discCount)
+	if discCount != 23 {
+		t.Fatalf("catalogued Java music discs = %d, want 23", discCount)
 	}
 }
 
