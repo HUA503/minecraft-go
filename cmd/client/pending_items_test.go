@@ -6,6 +6,7 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
+	"github.com/HUA503/minecraft-go/pkg/world/gen"
 	"testing"
 )
 
@@ -54,7 +55,9 @@ func TestPendingItemsSurviveAutosaveAndQuit(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.player = &sim.PlayerEntity{Inventory: &inventory.PlayerInventory{}}
-	c.restorePlayerItems(level.Player.Inventory)
+	if err := c.restorePlayerItems(level.Player.Inventory); err != nil {
+		t.Fatal(err)
+	}
 	slots := c.player.Inventory.Slots
 	if slots[0].BundleContentCount != 1 || slots[0].BundleContents[0].Count != 3 || slots[1].Count != 5 || slots[2].ItemID != inventory.ItemBook || slots[3].Damage != 7 || slots[3].Components == nil || slots[3].Components.Get("label") == nil || !slots[4].IsEmpty() {
 		t.Fatal("incorrect temporary item recovery")
@@ -84,5 +87,63 @@ func TestCloseReturnsFullStacksAndDropsOnlyOverflow(t *testing.T) {
 			continue
 		}
 		t.Fatal("incorrect drop count or damage")
+	}
+}
+
+func TestPendingOverflowSurvivesImmediateSecondQuit(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		existing bool
+		y        float64
+	}{
+		{"saved chunk", true, 64},
+		{"missing chunk at height limit", false, float64(world.MaxWorldY)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cp := world.ChunkPos{X: -1, Z: 1}
+			open := func() *Client {
+				storage, err := world.NewSaveManager(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				e := sim.NewEngine()
+				t.Cleanup(func() { e.CloseStorage() })
+				if err = e.SetStorage(storage); err != nil {
+					t.Fatal(err)
+				}
+				return &Client{engine: e, saveMgr: storage, player: e.AddPlayer("overflow", [16]byte{}, sim.Vec3{X: -0.5, Y: tc.y, Z: 17}), camera: render.NewCamera(-0.5, 65, 17), currentWorldName: "overflow", genOverworld: gen.NewGenerator(1, gen.DimensionOverworld)}
+			}
+			c := open()
+			if tc.existing {
+				if err := c.saveMgr.SaveChunk(world.NewChunk(cp)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i := range c.player.Inventory.Slots {
+				c.player.Inventory.Slots[i] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 64}
+			}
+			c.cursorItem = inventory.ItemStack{ItemID: inventory.ItemWoodenPickaxe, Count: 1, Damage: 13}
+			for pass := 1; pass <= 2; pass++ {
+				if err := c.SaveAndQuitToTitle(); err != nil {
+					t.Fatal(err)
+				}
+				c = open()
+				level, err := c.saveMgr.LoadLevel()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.restorePlayerItems(level.Player.Inventory); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := c.engine.GetChunkInDimensionWithError(0, cp); err != nil {
+					t.Fatal(err)
+				}
+				drops := c.engine.GetItemDrops()
+				if len(drops) != 1 || drops[0].Damage != 13 || drops[0].ItemID != inventory.ItemWoodenPickaxe {
+					t.Fatalf("reload %d: expected one damaged pickaxe, got %d drops", pass, len(drops))
+				}
+			}
+		})
 	}
 }

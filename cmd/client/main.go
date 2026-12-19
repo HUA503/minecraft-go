@@ -1041,7 +1041,15 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 			if !math.IsNaN(float64(savedPlayer.Pitch)) && !math.IsInf(float64(savedPlayer.Pitch), 0) {
 				c.camera.Pitch = math.Max(-90, math.Min(90, float64(savedPlayer.Pitch)))
 			}
-			c.restorePlayerItems(savedPlayer.Inventory)
+			if err := c.restorePlayerItems(savedPlayer.Inventory); err != nil {
+				msg := fmt.Sprintf("CLIENT PLAYER ITEM RESTORE FAILED: %v", err)
+				log.Print(msg)
+				writeCrashLog(msg)
+				if closeErr := c.discardFailedWorldStart(); closeErr != nil {
+					log.Printf("[Client] Cleanup after item recovery failed: %v", closeErr)
+				}
+				return
+			}
 			restoreSavedArmor(c.player.Inventory, savedPlayer.Armor)
 			c.syncPlayerArmorProtection()
 		}
