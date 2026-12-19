@@ -100,12 +100,59 @@ func TestAnimalBreedingFoodMatchesSpecies(t *testing.T) {
 		{MobChicken, inventory.ItemWheat, false},
 		{MobRabbit, inventory.ItemGoldenCarrot, true},
 		{MobTurtle, inventory.ItemSeagrass, true},
+		{MobBee, inventory.ItemDandelion, true},
+		{MobBee, inventory.ItemPinkPetals, true},
+		{MobBee, inventory.FirstTallFlower + 2, true},
+		{MobBee, inventory.ItemBrownMushroom, false},
+		{MobBee, inventory.ItemWheat, false},
 		{MobZombie, inventory.ItemWheat, false},
 	}
 	for _, tc := range cases {
 		if got := animalBreedingFood(tc.mob, tc.item); got != tc.want {
 			t.Errorf("animalBreedingFood(%v,%d)=%v, want %v", tc.mob, tc.item, got, tc.want)
 		}
+	}
+}
+
+func TestBeesCanBreedAndPersistBabyAge(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	player := engine.AddPlayer("beekeeper", [16]byte{6}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDandelion, Count: 2}
+	first := engine.SpawnMob(MobBee, Vec3{X: 0.5, Y: 64, Z: 2.5})
+	second := engine.SpawnMob(MobBee, Vec3{X: 2.5, Y: 64, Z: 0.5})
+	if first == nil || second == nil {
+		t.Fatal("failed to spawn parent bees")
+	}
+	origin := Vec3{X: 0.5, Y: 64.33, Z: 0.5}
+	if got, targeted, fed := engine.FeedMobInFront(player.ID, origin, Vec3{Z: 1}, 5); got != MobBee || !targeted || !fed {
+		t.Fatalf("feed first bee=(%v,%v,%v)", got, targeted, fed)
+	}
+	if got, targeted, fed := engine.FeedMobInFront(player.ID, origin, Vec3{X: 1}, 5); got != MobBee || !targeted || !fed {
+		t.Fatalf("feed second bee=(%v,%v,%v)", got, targeted, fed)
+	}
+	engine.mobMu.Lock()
+	engine.mu.Lock()
+	engine.tryBreedAnimalsLocked()
+	engine.mu.Unlock()
+	engine.mobMu.Unlock()
+	var baby *MobEntity
+	for _, mob := range engine.GetMobs() {
+		if mob.Type == MobBee && mob.IsBaby {
+			baby = &mob
+			break
+		}
+	}
+	if baby == nil || baby.AgeTicks != -24000 {
+		t.Fatalf("bred bee=%+v, want newborn bee age -24000", baby)
+	}
+	encoded, err := mobEntityNBT(baby)
+	if err != nil {
+		t.Fatalf("encode baby bee: %v", err)
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobBee || !decoded.IsBaby || decoded.AgeTicks != -24000 {
+		t.Fatalf("round-trip baby bee=(%+v,%v,%v)", decoded, recognized, err)
 	}
 }
 

@@ -423,7 +423,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
 	case MobBee:
-		m.tickBeeAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
+		m.tickBeeAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock, breedingTarget)
 	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		m.tickPassiveAI(engine, getBlock, breedingTarget, foodTarget)
 	}
@@ -467,7 +467,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 
 func mobCanAge(mobType MobType) bool {
 	switch mobType {
-	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle:
+	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle, MobBee:
 		return true
 	default:
 		return false
@@ -476,7 +476,7 @@ func mobCanAge(mobType MobType) bool {
 
 // tickBeeAI handles bee flight, nearby flower visits, nectar returns to nests,
 // and neutral-mob retaliation after the player harvests without smoke.
-func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance float64, getBlock func(int32, int32, int32) int32) {
+func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance float64, getBlock func(int32, int32, int32) int32, breedingTarget ...*Vec3) {
 	if m.BeeAngry && player != nil && distance <= 16 {
 		dx, dz := player.Position.X-m.Position.X, player.Position.Z-m.Position.Z
 		dirX, dirZ := horizontalDirection(dx, dz)
@@ -526,6 +526,19 @@ func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance flo
 		if !validGoal {
 			m.clearBeeGoal()
 		}
+	}
+	if m.LoveTicks > 0 && len(breedingTarget) > 0 && breedingTarget[0] != nil {
+		target := *breedingTarget[0]
+		dx, dy, dz := target.X-m.Position.X, target.Y-m.Position.Y, target.Z-m.Position.Z
+		m.TargetYaw = float32(math.Atan2(dx, dz) * 180 / math.Pi)
+		dirX, dirZ := horizontalDirection(dx, dz)
+		m.Yaw = m.TargetYaw
+		m.Velocity.X, m.Velocity.Z = dirX*0.06, dirZ*0.06
+		m.Velocity.Y = math.Max(-0.08, math.Min(0.08, dy*0.08))
+		m.IsIdle = false
+		m.IsMoving = true
+		m.WalkDistance += 0.06
+		return
 	}
 	if m.BeeGoalKind == 0 && engine != nil && m.BeeNectarTicks == 0 && engine.TickCount%20 == int64(uint32(m.ID)%20) {
 		m.findBeeForageGoal(getBlock)

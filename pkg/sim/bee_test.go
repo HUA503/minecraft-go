@@ -48,6 +48,16 @@ func TestBeeFlightUsesControlledVerticalMovement(t *testing.T) {
 	}
 }
 
+func TestBeeMovesTowardMateWhileInLove(t *testing.T) {
+	bee := NewMobEntity(4, MobBee, Vec3{X: 1, Y: 64, Z: 1})
+	bee.LoveTicks = 300
+	target := Vec3{X: 9, Y: 65, Z: 1}
+	bee.tickBeeAI(nil, nil, 0, func(int32, int32, int32) int32 { return 0 }, &target)
+	if bee.IsIdle || !bee.IsMoving || bee.Velocity.X <= 0 {
+		t.Fatalf("bee did not fly toward mate: idle=%v moving=%v velocity=%+v", bee.IsIdle, bee.IsMoving, bee.Velocity)
+	}
+}
+
 func TestBeePollinatesFlowerAndDeliversNectarToHive(t *testing.T) {
 	engine := NewEngine()
 	defer engine.CloseStorage()

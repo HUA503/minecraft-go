@@ -111,6 +111,8 @@ func animalBreedingFood(mobType MobType, itemID int32) bool {
 	switch mobType {
 	case MobCow, MobMooshroom, MobSheep:
 		return itemID == inventory.ItemWheat
+	case MobBee:
+		return isBeeBreedingFlower(itemID)
 	case MobPig:
 		return itemID == inventory.ItemCarrot || itemID == inventory.ItemPotato || itemID == inventory.ItemBeetroot
 	case MobChicken:
@@ -125,6 +127,14 @@ func animalBreedingFood(mobType MobType, itemID int32) bool {
 		return itemID == inventory.ItemSeagrass
 	}
 	return false
+}
+
+func isBeeBreedingFlower(itemID int32) bool {
+	return itemID >= inventory.FirstSmallFlower && itemID <= inventory.LastSmallFlower ||
+		itemID == inventory.ItemDandelion || itemID == inventory.ItemPoppy || itemID == inventory.ItemWitherRose ||
+		itemID == inventory.ItemTorchflower || itemID == inventory.ItemClosedEyeblossom || itemID == inventory.ItemOpenEyeblossom ||
+		itemID == inventory.ItemPinkPetals || itemID == inventory.ItemWildflowers || itemID == inventory.ItemCactusFlower ||
+		itemID >= inventory.FirstTallFlower && itemID <= inventory.LastTallFlower
 }
 
 func passiveFoodTarget(mob *MobEntity, players []PlayerEntity) *Vec3 {
