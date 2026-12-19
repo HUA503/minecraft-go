@@ -10,6 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if facing, ok := LoomStateProperties(state); ok {
+		return "minecraft:loom", map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}, true
+	}
+	if state == ItemLoom {
+		return "minecraft:loom", map[string]string{"facing": "north"}, true
+	}
 	if props, ok := daylightDetectorStateNBT(state); ok {
 		return "minecraft:daylight_detector", props, true
 	}
@@ -413,6 +419,20 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:loom" {
+		if !onlyBlockStateProperties(props, "facing") {
+			return 0, false
+		}
+		facing := 0
+		if value, exists := props["facing"]; exists {
+			parsed, ok := parseHorizontalFacing(value)
+			if !ok {
+				return 0, false
+			}
+			facing = parsed
+		}
+		return LoomBlockState(facing), true
+	}
 	if name == "minecraft:daylight_detector" {
 		if !onlyBlockStateProperties(props, "power", "inverted") {
 			return 0, false

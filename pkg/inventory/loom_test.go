@@ -35,4 +35,13 @@ func TestLoomIsPlaceableAndCraftableFromAnyPlanks(t *testing.T) {
 	if !matched || output.ItemID != ItemLoom || output.Count != 1 {
 		t.Fatalf("loom recipe output=%+v matched=%t", output, matched)
 	}
+	for facing := LoomFacingNorth; facing <= LoomFacingWest; facing++ {
+		state := LoomBlockState(facing)
+		gotFacing, valid := LoomStateProperties(state)
+		name, props, encoded := BlockStateNBT(state)
+		restored, decoded := BlockStateFromNBT(name, props)
+		if !valid || gotFacing != facing || BlockItemForState(state) != ItemLoom || !encoded || !decoded || restored != state {
+			t.Fatalf("loom facing %d state round trip = %d,%t %s %v -> %d,%t", facing, gotFacing, valid, name, props, restored, decoded)
+		}
+	}
 }

@@ -1757,6 +1757,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, ok := LoomStateProperties(blockID); ok {
+		return blockID
+	}
 	if _, _, ok := DaylightDetectorStateProperties(blockID); ok {
 		return blockID
 	}
@@ -1960,6 +1963,9 @@ func ExtendedBlockDefinitions() []ExtendedBlockDefinition {
 
 // ExtendedBlockByID resolves an internal runtime ID to its namespaced definition.
 func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
+	if _, ok := LoomStateProperties(runtimeID); ok {
+		runtimeID = ItemLoom
+	}
 	if _, _, ok := DaylightDetectorStateProperties(runtimeID); ok {
 		runtimeID = ItemDaylightDetector
 	}

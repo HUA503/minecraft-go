@@ -1126,6 +1126,18 @@ func initOfficialBlockTextures() {
 			}
 		}
 	}
+	if loom, ok := inventory.ExtendedBlockByID(inventory.ItemLoom); ok {
+		front, frontOK := GetOfficialTexture("block", loom.TextureItem)
+		frontFaces := [...]int{5, 0, 4, 1} // north, east, south, west
+		for facing := inventory.LoomFacingNorth; facing <= inventory.LoomFacingWest; facing++ {
+			state := inventory.LoomBlockState(facing)
+			loadBlock(state, loom.TextureTop, loom.TextureBottom, loom.TextureSide)
+			if faces := Textures[state]; frontOK && faces != nil {
+				frontTexture := BlockTexture(front)
+				faces.SideFaces[frontFaces[facing]] = &frontTexture
+			}
+		}
+	}
 	if bookshelf, ok := inventory.ExtendedBlockByID(inventory.ItemChiseledBookshelf); ok {
 		if empty, emptyOK := GetOfficialTexture("block", "chiseled_bookshelf_empty"); emptyOK {
 			if occupied, occupiedOK := GetOfficialTexture("block", "chiseled_bookshelf_occupied"); occupiedOK {

@@ -2939,6 +2939,15 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 	if inventory.IsColoredBannerItem(blockID) {
 		blockID = inventory.ColoredBannerBlockState(blockID, 0, false, 0)
 	}
+	if blockID == inventory.ItemLoom {
+		yaw := float32(0)
+		e.mu.RLock()
+		if player := e.Players[playerID]; player != nil {
+			yaw = player.Yaw
+		}
+		e.mu.RUnlock()
+		blockID = inventory.LoomPlacementState(float64(yaw))
+	}
 	if inventory.IsScaffolding(blockID) {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
 			return false
