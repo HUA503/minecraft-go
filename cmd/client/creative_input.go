@@ -114,6 +114,154 @@ func scrollCreativeCatalog(current, delta, maxScroll, remainder int) (int, int) 
 	return current, remainder
 }
 
+// moveCreativeKeyboardFocus mirrors the Creative inventory's tab and item
+// groups. The returned category changes only when Enter/Space activates a tab.
+func moveCreativeKeyboardFocus(focus render.GUISlotHit, key int, shift bool, category inventory.CreativeCategory, query string, scrollRow int, presetValues ...inventory.CreativeHotbarPresets) (render.GUISlotHit, inventory.CreativeCategory, int, bool) {
+	if key == 0x09 { // Tab cycles between the tab and item groups.
+		if focus.Type == render.SlotInventory {
+			return render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(category)}, category, scrollRow, true
+		}
+		if shift {
+			if focus.Type == render.SlotCreativeTab {
+				if category == inventory.CreativeInventory {
+					return render.GUISlotHit{Type: render.SlotInventory, Index: 9}, category, scrollRow, true
+				}
+				return render.GUISlotHit{Type: render.SlotCreativeItem, Index: 0}, category, scrollRow, true
+			}
+			return render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(category)}, category, scrollRow, true
+		}
+		if focus.Type == render.SlotCreativeTab {
+			if category == inventory.CreativeInventory {
+				return render.GUISlotHit{Type: render.SlotInventory, Index: 9}, category, scrollRow, true
+			}
+			return render.GUISlotHit{Type: render.SlotCreativeItem, Index: 0}, category, scrollRow, true
+		}
+		return render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(category)}, category, scrollRow, true
+	}
+	if key == 0x0D || key == 0x20 { // Enter / Space activates the focused control.
+		return focus, category, scrollRow, focus.Type == render.SlotCreativeTab || focus.Type == render.SlotCreativeItem
+	}
+	if key != 0x25 && key != 0x26 && key != 0x27 && key != 0x28 {
+		return focus, category, scrollRow, false
+	}
+	if focus.Type == render.SlotCreativeTab {
+		rows := [2][7]inventory.CreativeCategory{
+			{inventory.CreativeBlocks, inventory.CreativeDecoration, inventory.CreativeNatural, inventory.CreativeFunctional, inventory.CreativeRedstone, inventory.CreativeHotbar, inventory.CreativeAll},
+			{inventory.CreativeTools, inventory.CreativeCombat, inventory.CreativeFood, inventory.CreativeMaterials, inventory.CreativeSpawnEggs, -1, inventory.CreativeInventory},
+		}
+		row, col := 0, -1
+		for r := range rows {
+			for c, tab := range rows[r] {
+				if int(tab) == focus.Index {
+					row, col = r, c
+				}
+			}
+		}
+		if col < 0 {
+			col = 6
+		}
+		switch key {
+		case 0x25:
+			for col > 0 {
+				col--
+				if rows[row][col] >= 0 {
+					break
+				}
+			}
+		case 0x27:
+			for col < 6 {
+				col++
+				if rows[row][col] >= 0 {
+					break
+				}
+			}
+		case 0x26, 0x28:
+			other := 1 - row
+			if rows[other][col] >= 0 {
+				row = other
+			}
+		}
+		return render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(rows[row][col])}, category, scrollRow, true
+	}
+	if focus.Type == render.SlotInventory && category == inventory.CreativeInventory {
+		index := focus.Index
+		if index < 0 || index >= 36 {
+			index = 9
+		}
+		col, row := index, -1
+		if index >= 9 {
+			col = (index - 9) % 9
+			row = (index - 9) / 9
+		}
+		switch key {
+		case 0x25:
+			if col > 0 {
+				col--
+			}
+		case 0x27:
+			if col < 8 {
+				col++
+			}
+		case 0x26:
+			if index < 9 {
+				index = 27 + col
+			} else if row > 0 {
+				index -= 9
+			}
+		case 0x28:
+			if index < 9 {
+				return focus, category, scrollRow, true
+			} else if row < 2 {
+				index += 9
+			} else {
+				index = col
+			}
+		}
+		if key == 0x25 || key == 0x27 {
+			if index < 9 {
+				index = col
+			} else {
+				index = 9 + row*9 + col
+			}
+		}
+		return render.GUISlotHit{Type: render.SlotInventory, Index: index}, category, scrollRow, true
+	}
+	if focus.Type != render.SlotCreativeItem {
+		return focus, category, scrollRow, false
+	}
+	items := inventory.SearchCreativeCatalogView(category, query)
+	if category == inventory.CreativeHotbar && len(presetValues) > 0 {
+		items = render.CreativeHotbarCatalog(presetValues[0])
+	}
+	if len(items) == 0 {
+		return focus, category, scrollRow, false
+	}
+	index := max(0, min(focus.Index, len(items)-1))
+	switch key {
+	case 0x25:
+		if index%9 > 0 {
+			index--
+		}
+	case 0x27:
+		if index%9 < 8 && index+1 < len(items) {
+			index++
+		}
+	case 0x26:
+		index = max(0, index-9)
+	case 0x28:
+		index = min(len(items)-1, index+9)
+	}
+	maxScroll := creativeCatalogMaxScroll(category, query)
+	row := index / 9
+	if row < scrollRow {
+		scrollRow = row
+	} else if row >= (scrollRow + 5) {
+		scrollRow = row - 4
+	}
+	scrollRow = max(0, min(scrollRow, maxScroll))
+	return render.GUISlotHit{Type: render.SlotCreativeItem, Index: index}, category, scrollRow, true
+}
+
 type creativeInventoryDrag struct {
 	Active            bool
 	Button            int
@@ -162,6 +310,37 @@ func applyCreativeHotbarPresetClick(presets *inventory.CreativeHotbarPresets, cu
 		inventory.HandleSlotRightClick(cursor, slot)
 	}
 	return *slot != oldSlot || *cursor != oldCursor
+}
+
+func applyCreativeInventoryKeyboardSlot(inv *inventory.PlayerInventory, cursor *inventory.ItemStack, index, button int, shift bool) bool {
+	if inv == nil || cursor == nil || index < 0 || index >= len(inv.Slots) || (button != 1 && button != 2) {
+		return false
+	}
+	slot := &inv.Slots[index]
+	if shift {
+		if slot.IsEmpty() {
+			return false
+		}
+		start, end := 0, 9
+		if index < 9 {
+			start, end = 9, 36
+		}
+		for dst := start; dst < end; dst++ {
+			if inv.Slots[dst].IsEmpty() {
+				inv.Slots[dst] = *slot
+				*slot = inventory.ItemStack{}
+				return true
+			}
+		}
+		return false
+	}
+	oldCursor, oldSlot := *cursor, *slot
+	if button == 1 {
+		handleSlotLeftClick(cursor, slot)
+	} else {
+		handleSlotRightClick(cursor, slot)
+	}
+	return *cursor != oldCursor || *slot != oldSlot
 }
 
 // distributeCreativePresetCursor implements creative quick-craft over saved

@@ -358,6 +358,41 @@ func TestCreativeInventoryCatalogAndHitTesting(t *testing.T) {
 	}
 }
 
+func TestCreativeKeyboardFocusCursorMatchesFocusedTabAndItem(t *testing.T) {
+	category := inventory.CreativeBlocks
+	tab := GUISlotHit{Type: SlotCreativeTab, Index: int(category)}
+	x, y, ok := CreativeInventoryFocusCursorPosition(1280, 720, tab, category, "", 0)
+	if !ok {
+		t.Fatal("focused creative tab has no cursor position")
+	}
+	if hit := HitTestCreativeInventory(1280, 720, category, "", 0, x, y); hit.Type != SlotCreativeTab || hit.Index != int(category) {
+		t.Fatalf("tab focus cursor hits %+v, want tab %d", hit, category)
+	}
+	item := GUISlotHit{Type: SlotCreativeItem, Index: 17}
+	x, y, ok = CreativeInventoryFocusCursorPosition(1280, 720, item, category, "", 0)
+	if !ok {
+		t.Fatal("visible creative item has no cursor position")
+	}
+	if hit := HitTestCreativeInventory(1280, 720, category, "", 0, x, y); hit.Type != SlotCreativeItem || hit.Index != item.Index {
+		t.Fatalf("item focus cursor hits %+v, want item %d", hit, item.Index)
+	}
+	if _, _, ok := CreativeInventoryFocusCursorPosition(1280, 720, GUISlotHit{Type: SlotCreativeItem, Index: 17}, category, "", 2); ok {
+		t.Fatal("off-screen focused item unexpectedly has a cursor position")
+	}
+}
+
+func TestCreativeKeyboardFocusCursorMatchesInventorySlot(t *testing.T) {
+	category := inventory.CreativeInventory
+	focus := GUISlotHit{Type: SlotInventory, Index: 18}
+	x, y, ok := CreativeInventoryFocusCursorPosition(1280, 720, focus, category, "", 0)
+	if !ok {
+		t.Fatal("focused player inventory slot has no cursor position")
+	}
+	if hit := HitTestCreativeInventory(1280, 720, category, "", 0, x, y); hit.Type != SlotInventory || hit.Index != focus.Index {
+		t.Fatalf("inventory focus cursor hits %+v, want slot %d", hit, focus.Index)
+	}
+}
+
 func TestCreativeSearchCaretUsesRenderedGlyphWidths(t *testing.T) {
 	if got := creativeSearchTextAdvance("ab中文", 3); got != 21 {
 		t.Fatalf("search caret advance = %d, want 21 pixels", got)
@@ -437,7 +472,7 @@ func TestCreativeSearchCursorAtPointerAccountsForHorizontalScroll(t *testing.T) 
 	}
 }
 
-func TestCreativeTabsMatchJava263VanillaRows(t *testing.T) {
+func TestCreativeTabsMatchJava264VanillaRows(t *testing.T) {
 	for _, tc := range []struct {
 		category inventory.CreativeCategory
 		column   int

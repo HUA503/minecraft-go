@@ -48,6 +48,62 @@ func TestCreativeSearchClipboardPasteSanitizesAndRespectsLimit(t *testing.T) {
 	}
 }
 
+func TestCreativeKeyboardFocusNavigatesVanillaTabGroupsAndCatalogRows(t *testing.T) {
+	tab := render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(inventory.CreativeBlocks)}
+	focus, category, scroll, handled := moveCreativeKeyboardFocus(tab, 0x28, false, inventory.CreativeBlocks, "", 0)
+	if !handled || focus.Type != render.SlotCreativeTab || focus.Index != int(inventory.CreativeTools) || category != inventory.CreativeBlocks || scroll != 0 {
+		t.Fatalf("tab-down focus=(%+v, %d, %d, %v), want Tools tab without activating it", focus, category, scroll, handled)
+	}
+
+	focus, category, _, handled = moveCreativeKeyboardFocus(tab, 0x09, false, inventory.CreativeBlocks, "", 0)
+	if !handled || focus.Type != render.SlotCreativeItem || focus.Index != 0 || category != inventory.CreativeBlocks {
+		t.Fatalf("Tab from category focus=(%+v, %d, %v), want first catalog item", focus, category, handled)
+	}
+
+	focus, category, scroll, handled = moveCreativeKeyboardFocus(focus, 0x28, false, inventory.CreativeBlocks, "", 0)
+	if !handled || focus.Type != render.SlotCreativeItem || focus.Index != 9 || category != inventory.CreativeBlocks || scroll != 0 {
+		t.Fatalf("catalog down focus=(%+v, %d, %d, %v), want item 9", focus, category, scroll, handled)
+	}
+
+	items := inventory.SearchCreativeCatalogView(inventory.CreativeBlocks, "")
+	lastVisible := render.GUISlotHit{Type: render.SlotCreativeItem, Index: min(len(items)-1, 44)}
+	focus, _, scroll, handled = moveCreativeKeyboardFocus(lastVisible, 0x28, false, inventory.CreativeBlocks, "", 0)
+	if !handled || focus.Index != min(len(items)-1, 53) || scroll != 1 {
+		t.Fatalf("page-boundary focus=(%+v, %d, %v), want visible next row and scroll row 1", focus, scroll, handled)
+	}
+}
+
+func TestCreativeKeyboardFocusNavigatesPlayerInventoryGrid(t *testing.T) {
+	tab := render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(inventory.CreativeInventory)}
+	focus, _, _, handled := moveCreativeKeyboardFocus(tab, 0x09, false, inventory.CreativeInventory, "", 0)
+	if !handled || focus != (render.GUISlotHit{Type: render.SlotInventory, Index: 9}) {
+		t.Fatalf("Tab from inventory category focus=%+v handled=%v, want storage slot 9", focus, handled)
+	}
+	focus, _, _, handled = moveCreativeKeyboardFocus(focus, 0x28, false, inventory.CreativeInventory, "", 0)
+	if !handled || focus != (render.GUISlotHit{Type: render.SlotInventory, Index: 18}) {
+		t.Fatalf("down from storage row 1 focus=%+v handled=%v, want slot 18", focus, handled)
+	}
+	focus, _, _, handled = moveCreativeKeyboardFocus(render.GUISlotHit{Type: render.SlotInventory, Index: 27}, 0x28, false, inventory.CreativeInventory, "", 0)
+	if !handled || focus != (render.GUISlotHit{Type: render.SlotInventory, Index: 0}) {
+		t.Fatalf("down from last storage row focus=%+v handled=%v, want hotbar slot 0", focus, handled)
+	}
+}
+
+func TestCreativeKeyboardInventorySlotUsesMouseClickSemantics(t *testing.T) {
+	inv := &inventory.PlayerInventory{}
+	inv.Slots[9] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 12}
+	cursor := inventory.ItemStack{}
+	if !applyCreativeInventoryKeyboardSlot(inv, &cursor, 9, 1, false) || cursor.ItemID != inventory.ItemStone || cursor.Count != 12 || !inv.Slots[9].IsEmpty() {
+		t.Fatalf("left activation cursor=%+v slot=%+v", cursor, inv.Slots[9])
+	}
+	if !applyCreativeInventoryKeyboardSlot(inv, &cursor, 10, 2, false) || cursor.Count != 11 || inv.Slots[10].Count != 1 {
+		t.Fatalf("right activation cursor=%+v slot=%+v", cursor, inv.Slots[10])
+	}
+	if !applyCreativeInventoryKeyboardSlot(inv, &cursor, 10, 1, true) || inv.Slots[0].Count != 1 || !inv.Slots[10].IsEmpty() {
+		t.Fatalf("shift activation hotbar=%+v source=%+v", inv.Slots[0], inv.Slots[10])
+	}
+}
+
 func TestNewClientDefaultsCreativeInventoryToSearch(t *testing.T) {
 	client := NewClient("", "test", false, 320, 240)
 	if client.creativeTab != inventory.CreativeAll {

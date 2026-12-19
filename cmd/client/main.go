@@ -253,6 +253,7 @@ type Client struct {
 	particles              []render.Particle
 	showInventoryGUI       bool
 	creativeTab            inventory.CreativeCategory
+	creativeKeyboardFocus  render.GUISlotHit
 	creativeSearch         string
 	creativeSearchCursor   int
 	creativeSearchAnchor   int
@@ -5945,6 +5946,9 @@ func (c *Client) RenderFrame() {
 			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		}
 		if c.isCreative && !c.isCraftingTableOpen {
+			if x, y, focused := render.CreativeInventoryFocusCursorPosition(c.framebuf.Width, c.framebuf.Height, c.creativeKeyboardFocus, c.creativeTab, c.creativeSearch, c.creativeScrollRow, c.creativeHotbars); focused {
+				mx, my = x, y
+			}
 			c.framebuf.DrawCreativeInventoryGUIWithEffects(c.player.Inventory, c.cursorItem, c.creativeTab, c.creativeSearch, c.creativeScrollRow, mx, my, c.creativeSearchCursor, c.creativeSearchAnchor, c.creativeSearchActive, c.creativeHotbars, c.player.ActiveEffects[:c.player.EffectCount])
 		} else {
 			c.framebuf.DrawCraftingGUIWithEffects(c.player.Inventory, c.craftGrid[:], c.craftResult, c.isCraftingTableOpen, c.cursorItem, mx, my, c.player.ActiveEffects[:c.player.EffectCount])
@@ -8700,12 +8704,62 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				return
 			}
 			switch vkCode {
+			case 0x09: // Tab leaves the search field and focuses its category tab.
+				c.creativeSearchActive = false
+				c.creativeKeyboardFocus = render.GUISlotHit{Type: render.SlotCreativeTab, Index: int(c.creativeTab)}
+				return
 			case 0x0D: // Enter ends search editing
 				c.creativeSearchActive = false
+				c.creativeKeyboardFocus = render.GUISlotHit{Type: render.SlotCreativeItem, Index: 0}
 				return
 			case 0x1B, 0x45: // Escape or E closes the inventory below
 				c.creativeSearchActive = false
 			default:
+				return
+			}
+		}
+		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.creativeSearchActive {
+			if focus, category, scroll, handled := moveCreativeKeyboardFocus(c.creativeKeyboardFocus, vkCode, wnd.IsKeyDown(0x10), c.creativeTab, c.creativeSearch, c.creativeScrollRow, c.creativeHotbars); handled {
+				c.creativeKeyboardFocus, c.creativeTab, c.creativeScrollRow = focus, category, scroll
+				if focus.Type == render.SlotCreativeTab && (vkCode == 0x0D || vkCode == 0x20) {
+					c.creativeTab = inventory.CreativeCategory(focus.Index)
+					c.creativeSearch = ""
+					c.creativeScrollRow = 0
+					c.creativeSearchActive = c.creativeTab == inventory.CreativeAll
+					if c.creativeSearchActive {
+						c.creativeSearchCursor, c.creativeSearchAnchor = 0, 0
+					} else if c.creativeTab == inventory.CreativeInventory {
+						c.creativeKeyboardFocus = render.GUISlotHit{Type: render.SlotInventory, Index: 9}
+					}
+				}
+				if focus.Type == render.SlotCreativeItem && (vkCode == 0x0D || vkCode == 0x20) {
+					items := inventory.SearchCreativeCatalogView(c.creativeTab, c.creativeSearch)
+					if c.creativeTab == inventory.CreativeHotbar {
+						items = render.CreativeHotbarCatalog(c.creativeHotbars)
+					}
+					if focus.Index >= 0 && focus.Index < len(items) {
+						if c.creativeTab == inventory.CreativeHotbar {
+							if applyCreativeHotbarPresetClick(&c.creativeHotbars, &c.cursorItem, focus.Index, 1) {
+								if err := saveCreativeHotbarPresets(c.creativeHotbars); err != nil {
+									log.Printf("[Creative] Failed to save hotbar presets: %v", err)
+								}
+							}
+						} else {
+							button := 1
+							if wnd.IsKeyDown(0x11) {
+								button = 2
+							}
+							c.cursorItem = inventory.CreativeItemStack(items[focus.Index].ID, button)
+						}
+					}
+				}
+				if focus.Type == render.SlotInventory && (vkCode == 0x0D || vkCode == 0x20) && c.player != nil && c.player.Inventory != nil {
+					button := 1
+					if wnd.IsKeyDown(0x11) {
+						button = 2
+					}
+					applyCreativeInventoryKeyboardSlot(c.player.Inventory, &c.cursorItem, focus.Index, button, wnd.IsKeyDown(0x10))
+				}
 				return
 			}
 		}
@@ -8729,8 +8783,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.creativeSearch = ""
 					c.creativeSearchCursor = 0
 					c.creativeSearchAnchor = 0
+					c.creativeKeyboardFocus = render.GUISlotHit{Type: render.SlotNone, Index: -1}
 					if c.isCreative {
-						// Java 26.3 opens the creative inventory on the Search tab
+						// Java 26.4 opens the creative inventory on the Search tab
 						// with its query field ready for typing.
 						c.creativeTab = inventory.CreativeAll
 						c.creativeSearchActive = true
@@ -9226,6 +9281,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 		if c.showInventoryGUI && c.player != nil && c.player.Inventory != nil {
 			if c.isCreative && !c.isCraftingTableOpen {
+				c.creativeKeyboardFocus = render.GUISlotHit{Type: render.SlotNone, Index: -1}
 				hit := render.HitTestCreativeInventory(c.framebuf.Width, c.framebuf.Height, c.creativeTab, c.creativeSearch, c.creativeScrollRow, mx, my, c.creativeHotbars)
 				switch hit.Type {
 				case render.SlotCreativeSearch:

@@ -49,7 +49,7 @@ type creativeTabLayout struct {
 	name         string
 }
 
-// Positions and spacing match Java 26.3 CreativeModeInventoryScreen's seven
+// Positions and spacing match Java 26.4 CreativeModeInventoryScreen's seven
 // 27-pixel columns: five categories, Saved Hotbars, then Search/Inventory.
 var creativeTabs = [...]creativeTabLayout{
 	{category: inventory.CreativeBlocks, column: 0, icon: 45, name: "建筑方块"},
@@ -85,7 +85,48 @@ func creativeTabSpriteVariant(tab creativeTabLayout) int {
 	return tab.column + 1
 }
 
-// DrawCreativeInventoryGUI draws the Java 26.3 creative item picker: a 195x136
+// CreativeInventoryFocusCursorPosition returns a point inside a focused tab or
+// visible catalog item so the normal hover highlight and tooltip show keyboard focus.
+func CreativeInventoryFocusCursorPosition(w, h int, focus GUISlotHit, category inventory.CreativeCategory, query string, scrollRow int, presetValues ...inventory.CreativeHotbarPresets) (int, int, bool) {
+	scale, px, py := creativeGUIOrigin(w, h)
+	if focus.Type == SlotCreativeTab {
+		for _, tab := range creativeTabs {
+			if int(tab.category) == focus.Index {
+				return px + (creativeTabX(tab)+13)*scale, py + (creativeTabY(tab)+16)*scale, true
+			}
+		}
+		return 0, 0, false
+	}
+	if focus.Type == SlotInventory && category == inventory.CreativeInventory && focus.Index >= 0 && focus.Index < 36 {
+		col, y := focus.Index, 121
+		if focus.Index >= 9 {
+			col = (focus.Index - 9) % creativeColumns
+			y = 63 + ((focus.Index-9)/creativeColumns)*18
+		}
+		if focus.Index < 9 {
+			y = creativeHotbarY + 9
+		}
+		return px + (18+col*18)*scale, py + y*scale, true
+	}
+	if focus.Type != SlotCreativeItem || focus.Index < 0 {
+		return 0, 0, false
+	}
+	items := inventory.SearchCreativeCatalogView(category, query)
+	if category == inventory.CreativeHotbar && len(presetValues) > 0 {
+		items = creativeHotbarItems(presetValues[0])
+	}
+	if focus.Index >= len(items) {
+		return 0, 0, false
+	}
+	visible := focus.Index - scrollRow*creativeColumns
+	if visible < 0 || visible >= creativePerPage {
+		return 0, 0, false
+	}
+	row, col := visible/creativeColumns, visible%creativeColumns
+	return px + (18+col*18)*scale, py + (27+row*18)*scale, true
+}
+
+// DrawCreativeInventoryGUI draws the Java 26.4 creative item picker: a 195x136
 // panel with a 9x5 catalog and the player's hotbar below it.
 func (fb *Framebuffer) DrawCreativeInventoryGUI(inv *inventory.PlayerInventory, cursor inventory.ItemStack, category inventory.CreativeCategory, query string, scrollRow, mouseX, mouseY int, presetValues ...inventory.CreativeHotbarPresets) {
 	searchEnd := len([]rune(query))
@@ -792,6 +833,12 @@ func creativeHotbarItems(presets inventory.CreativeHotbarPresets) []inventory.Cr
 		}
 	}
 	return items
+}
+
+// CreativeHotbarCatalog exposes the saved-hotbar entries in their displayed
+// order for keyboard focus and activation in the client.
+func CreativeHotbarCatalog(presets inventory.CreativeHotbarPresets) []inventory.CreativeItem {
+	return creativeHotbarItems(presets)
 }
 
 func drawCreativePlayerSlot(fb *Framebuffer, inv *inventory.PlayerInventory, index, x, y, scale, mouseX, mouseY int) string {
