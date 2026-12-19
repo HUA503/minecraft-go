@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1489
+const expectedCreativeCatalogSize = 1490
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
@@ -139,7 +139,7 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 26,
+		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 25,
 		CreativeRedstone: 11, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
@@ -180,11 +180,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1568 || missing != 50 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 50 remaining family/direct-name entries", total, missing)
+	if total != 1568 || missing != 49 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 49 remaining family/direct-name entries", total, missing)
 	}
-	if familySelectors != 16 || missing-familySelectors != 34 {
-		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 50/16/34; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 16 || missing-familySelectors != 33 {
+		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 49/16/33; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
 	}
 }
 

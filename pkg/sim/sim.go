@@ -2976,6 +2976,22 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 		e.mu.RUnlock()
 		blockID = inventory.LoomPlacementState(float64(yaw))
 	}
+	if blockID == inventory.ItemGrindstone {
+		yaw := float64(0)
+		e.mu.RLock()
+		if player := e.Players[playerID]; player != nil {
+			yaw = float64(player.Yaw)
+		}
+		e.mu.RUnlock()
+		state := inventory.GrindstonePlacementState(yaw)
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY ||
+			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) ||
+			e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, inventory.ItemGrindstone)
+		return true
+	}
 	if inventory.IsScaffolding(blockID) {
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY {
 			return false

@@ -1112,6 +1112,33 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	if grindstone, ok := inventory.ExtendedBlockByID(inventory.ItemGrindstone); ok {
+		loadBlock(inventory.GrindstoneLegTextureID, "dark_oak_log_top", "dark_oak_log_top", "dark_oak_log")
+		loadSingle(inventory.GrindstonePivotTextureID, "grindstone_pivot")
+		for face := inventory.GrindstoneFaceFloor; face <= inventory.GrindstoneFaceCeiling; face++ {
+			for facing := inventory.GrindstoneFacingNorth; facing <= inventory.GrindstoneFacingWest; facing++ {
+				state := inventory.GrindstoneBlockState(face, facing)
+				Textures[state] = Textures[grindstone.RuntimeID]
+				wheelID := inventory.GrindstoneWheelTextureID + int32(face*4+facing)
+				loadBlock(wheelID, "grindstone_round", "grindstone_round", "grindstone_side")
+				if wheel := Textures[wheelID]; wheel != nil {
+					if round, found := GetOfficialTexture("block", "grindstone_round"); found {
+						roundTexture := BlockTexture(round)
+						switch face {
+						case inventory.GrindstoneFaceWall:
+							wheel.Top, wheel.Bottom = roundTexture, roundTexture
+						default:
+							if facing == inventory.GrindstoneFacingNorth || facing == inventory.GrindstoneFacingSouth {
+								wheel.SideFaces[4], wheel.SideFaces[5] = &roundTexture, &roundTexture
+							} else {
+								wheel.SideFaces[0], wheel.SideFaces[1] = &roundTexture, &roundTexture
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 	if detector, ok := inventory.ExtendedBlockByID(inventory.ItemDaylightDetector); ok {
 		for inverted := false; ; inverted = true {
 			for power := 0; power <= 15; power++ {

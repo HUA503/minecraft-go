@@ -277,6 +277,10 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
+				if _, _, isGrindstone := inventory.GrindstoneStateProperties(blockID); isGrindstone || blockID == inventory.ItemGrindstone {
+					addGrindstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
 				if _, _, _, isStair := inventory.StairStateProperties(blockID); isStair {
 					addStairBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
@@ -501,6 +505,38 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 
 	partitionMeshIndices(mesh)
 	return mesh
+}
+
+func addGrindstoneMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	boxes, ok := inventory.GrindstoneModelBoxes(state)
+	if !ok || len(boxes) != 5 {
+		return
+	}
+	face, facing, _ := inventory.GrindstoneStateProperties(state)
+	if state == inventory.ItemGrindstone {
+		face, facing = inventory.GrindstoneFaceFloor, inventory.GrindstoneFacingNorth
+	}
+	textures := [...]int32{
+		inventory.GrindstoneLegTextureID, inventory.GrindstoneLegTextureID,
+		inventory.GrindstonePivotTextureID, inventory.GrindstonePivotTextureID,
+		inventory.GrindstoneWheelTextureID + int32(face*4+facing),
+	}
+	for i, box := range boxes {
+		for face, offset := range NeighborOffsets {
+			neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
+			if blockBoxTouchesCellBoundary(box, face) && isOpaque(neighbor) {
+				continue
+			}
+			base := len(mesh.Vertices)
+			addFaceQuad(mesh, x, y, z, face, textures[i], getBlock, isOpaque)
+			for vertex := base; vertex < len(mesh.Vertices); vertex++ {
+				v := &mesh.Vertices[vertex]
+				v.X = float32(x) + box.MinX + (v.X-float32(x))*(box.MaxX-box.MinX)
+				v.Y = float32(y) + box.MinY + (v.Y-float32(y))*(box.MaxY-box.MinY)
+				v.Z = float32(z) + box.MinZ + (v.Z-float32(z))*(box.MaxZ-box.MinZ)
+			}
+		}
+	}
 }
 
 // partitionMeshIndices stably places opaque/cutout triangles before

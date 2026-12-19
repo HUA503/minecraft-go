@@ -12,6 +12,7 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		inventory.ItemCartographyTable,
 		inventory.ItemFletchingTable,
 		inventory.ItemSmithingTable,
+		inventory.ItemGrindstone,
 	} {
 		definition, ok := inventory.ExtendedBlockByID(itemID)
 		if !ok {
@@ -25,5 +26,38 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		if got := GetOfficialItemTextureName(itemID); got != definition.TextureItem {
 			t.Errorf("workstation %s item texture = %q, want %q", definition.Name, got, definition.TextureItem)
 		}
+	}
+}
+
+func TestGrindstoneRendersFiveVanillaModelElementsInAllStates(t *testing.T) {
+	for face := inventory.GrindstoneFaceFloor; face <= inventory.GrindstoneFaceCeiling; face++ {
+		for facing := inventory.GrindstoneFacingNorth; facing <= inventory.GrindstoneFacingWest; facing++ {
+			state := inventory.GrindstoneBlockState(face, facing)
+			mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+				if x == 0 && y == 0 && z == 0 {
+					return state
+				}
+				return 0
+			}, 0, 0, 0)
+			if len(mesh.Vertices) != 5*6*4 {
+				t.Fatalf("face=%d facing=%d produced %d vertices, want five six-sided model elements", face, facing, len(mesh.Vertices))
+			}
+			for _, vertex := range mesh.Vertices {
+				if vertex.X < 0 || vertex.X > 1 || vertex.Y < 0 || vertex.Y > 1 || vertex.Z < 0 || vertex.Z > 1 {
+					t.Fatalf("face=%d facing=%d vertex escaped block bounds: %+v", face, facing, vertex)
+				}
+				if vertex.BlockID != inventory.GrindstoneLegTextureID && vertex.BlockID != inventory.GrindstonePivotTextureID && (vertex.BlockID < inventory.GrindstoneWheelTextureID || vertex.BlockID > inventory.GrindstoneWheelTextureID+11) {
+					t.Fatalf("grindstone model references unexpected texture ID %d", vertex.BlockID)
+				}
+			}
+		}
+	}
+	for _, textureID := range []int32{inventory.GrindstoneLegTextureID, inventory.GrindstonePivotTextureID, inventory.GrindstoneWheelTextureID, inventory.GrindstoneWheelTextureID + 11} {
+		if Textures[textureID] == nil {
+			t.Errorf("grindstone model texture ID %d was not initialized", textureID)
+		}
+	}
+	if _, ok := GetOfficialItemSprite(inventory.ItemGrindstone); !ok {
+		t.Fatal("grindstone has no usable creative inventory sprite")
 	}
 }

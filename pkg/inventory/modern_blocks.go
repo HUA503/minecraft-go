@@ -171,6 +171,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions := []ExtendedBlockDefinition{
 		daylightDetectorBlockDefinition(),
 		loomBlockDefinition(),
+		grindstoneBlockDefinition(),
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		{RuntimeID: ItemBell, Name: "minecraft:bell", TextureTop: "bell_top", TextureBottom: "bell_bottom", TextureSide: "bell_side", TextureItem: "bell", Category: CreativeFunctional, Hardness: 5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemBell},
 		{RuntimeID: ItemChiseledBookshelf, Name: "minecraft:chiseled_bookshelf", TextureTop: "chiseled_bookshelf_top", TextureBottom: "chiseled_bookshelf_side", TextureSide: "chiseled_bookshelf_side", TextureItem: "chiseled_bookshelf_empty", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemChiseledBookshelf},
@@ -198,6 +199,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	}
 	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
 	extendedBlockDisplayNames["minecraft:bell"] = "铃铛"
+	extendedBlockDisplayNames["minecraft:grindstone"] = "砂轮"
 	extendedBlockDisplayNames["minecraft:chiseled_bookshelf"] = "雕纹书架"
 	extendedBlockDisplayNames["minecraft:flower_pot"] = "花盆"
 	extendedBlockDisplayNames["minecraft:shulker_box"] = "潜影盒"
@@ -1757,6 +1759,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if blockID >= GrindstoneStateBase && blockID < GrindstoneStateBase+12 {
+		return ItemGrindstone
+	}
 	if _, ok := LoomStateProperties(blockID); ok {
 		return blockID
 	}
@@ -1976,6 +1981,9 @@ func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
 		if _, _, _, ok := BellStateProperties(runtimeID); ok {
 			runtimeID = ItemBell
 		}
+	}
+	if runtimeID >= GrindstoneStateBase && runtimeID < GrindstoneStateBase+12 {
+		runtimeID = ItemGrindstone
 	}
 	if definition, ok := extendedBlockByID[runtimeID]; ok {
 		return definition, true

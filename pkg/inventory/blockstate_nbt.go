@@ -10,6 +10,14 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if face, facing, ok := GrindstoneStateProperties(state); ok {
+		faces := [...]string{"floor", "wall", "ceiling"}
+		facings := [...]string{"north", "east", "south", "west"}
+		return "minecraft:grindstone", map[string]string{"face": faces[face], "facing": facings[facing]}, true
+	}
+	if state == ItemGrindstone {
+		return "minecraft:grindstone", map[string]string{"face": "floor", "facing": "north"}, true
+	}
 	if facing, ok := LoomStateProperties(state); ok {
 		return "minecraft:loom", map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}, true
 	}
@@ -419,6 +427,32 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:grindstone" {
+		if !onlyBlockStateProperties(props, "face", "facing") {
+			return 0, false
+		}
+		face := GrindstoneFaceFloor
+		if value, exists := props["face"]; exists {
+			switch value {
+			case "floor":
+			case "wall":
+				face = GrindstoneFaceWall
+			case "ceiling":
+				face = GrindstoneFaceCeiling
+			default:
+				return 0, false
+			}
+		}
+		facing := 0
+		if value, exists := props["facing"]; exists {
+			parsed, ok := parseHorizontalFacing(value)
+			if !ok {
+				return 0, false
+			}
+			facing = parsed
+		}
+		return GrindstoneBlockState(face, facing), true
+	}
 	if name == "minecraft:loom" {
 		if !onlyBlockStateProperties(props, "facing") {
 			return 0, false

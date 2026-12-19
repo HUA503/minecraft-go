@@ -16,6 +16,7 @@ func TestFunctionalWorkstationsPlaceAndDropTheirItem(t *testing.T) {
 		{"cartography-table", inventory.ItemCartographyTable},
 		{"fletching-table", inventory.ItemFletchingTable},
 		{"smithing-table", inventory.ItemSmithingTable},
+		{"grindstone", inventory.ItemGrindstone},
 	} {
 		t.Run(workstation.name, func(t *testing.T) {
 			itemID := workstation.id
@@ -30,8 +31,12 @@ func TestFunctionalWorkstationsPlaceAndDropTheirItem(t *testing.T) {
 			if !engine.PlaceBlock(player.ID, pos, itemID) {
 				t.Fatal("could not place workstation")
 			}
-			if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != itemID {
-				t.Fatalf("placed workstation state = %d, want %d", got, itemID)
+			wantState := itemID
+			if itemID == inventory.ItemGrindstone {
+				wantState = inventory.GrindstonePlacementState(float64(player.Yaw))
+			}
+			if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != wantState {
+				t.Fatalf("placed workstation state = %d, want %d", got, wantState)
 			}
 			if held := player.Inventory.GetSelectedItem(); held.ItemID != itemID || held.Count != 1 {
 				t.Fatalf("selected stack after placement = %+v, want one item %d", held, itemID)
@@ -47,5 +52,21 @@ func TestFunctionalWorkstationsPlaceAndDropTheirItem(t *testing.T) {
 				t.Fatalf("selected stack after breaking = %+v, want two items %d", held, itemID)
 			}
 		})
+	}
+}
+
+func TestGrindstoneRequiresFloorSupportAndKeepsInventoryOnFailure(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("unsupported-grindstone-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemGrindstone, Count: 2}
+	pos := world.BlockPos{X: 10, Y: 64, Z: 10}
+	if engine.PlaceBlock(player.ID, pos, inventory.ItemGrindstone) {
+		t.Fatal("placed grindstone without a supporting block")
+	}
+	if got := player.Inventory.GetSelectedItem(); got != (inventory.ItemStack{ItemID: inventory.ItemGrindstone, Count: 2}) {
+		t.Fatalf("failed placement changed selected stack to %+v", got)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+		t.Fatalf("failed placement changed target block to %d", got)
 	}
 }
