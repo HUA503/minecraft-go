@@ -36,6 +36,36 @@ func TestDrawRectClipsAndRejectsInvalidFramebuffers(t *testing.T) {
 	fb.DrawRect(0, math.MaxInt, 1, math.MaxInt, 0xFFFFFFFF)
 }
 
+func TestRasterizerRejectsMismatchedFramebufferBuffers(t *testing.T) {
+	p0 := ScreenPoint{X: 0, Y: 0, Depth: 1}
+	p1 := ScreenPoint{X: 2, Y: 0, Depth: 1}
+	p2 := ScreenPoint{X: 0, Y: 2, Depth: 1}
+	v0 := ScreenVertex{X: 0, Y: 0, Depth: 1, InvZ: 1, LightMult: 1}
+	v1 := ScreenVertex{X: 2, Y: 0, Depth: 1, InvZ: 1, LightMult: 1}
+	v2 := ScreenVertex{X: 0, Y: 2, Depth: 1, InvZ: 1, LightMult: 1}
+	for _, tc := range []struct {
+		name string
+		fb   *Framebuffer
+	}{
+		{name: "short color", fb: &Framebuffer{Width: 2, Height: 2, Color: make([]uint32, 3), Depth: make([]float32, 4)}},
+		{name: "short depth", fb: &Framebuffer{Width: 2, Height: 2, Color: make([]uint32, 4), Depth: make([]float32, 3)}},
+		{name: "dimension overflow", fb: &Framebuffer{Width: int(^uint(0) >> 1), Height: 2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fb := tc.fb
+			fb.Clear(0xFFFFFFFF)
+			fb.SetPixel(0, 0, 0, 0xFFFFFFFF)
+			fb.DrawTriangle(p0, p1, p2, 0xFFFFFFFF)
+			fb.DrawTexturedTriangle(p0, p1, p2, 0, 0, 0, 0, 0, 0, nil, 0xFFFFFFFF)
+			fb.DrawVoxelTrianglePerspective(v0, v1, v2)
+			fb.DrawTranslucentVoxelTrianglePerspective(v0, v1, v2)
+			if got := fb.ToRGBAImage(); got != nil {
+				t.Fatalf("ToRGBAImage() = %v, want nil for invalid framebuffer", got.Bounds())
+			}
+		})
+	}
+}
+
 func TestCommon26CubesHaveOfficialFaceTextures(t *testing.T) {
 	for _, block := range inventory.ExtendedBlockDefinitions() {
 		if block.RuntimeID < 14100 || block.RuntimeID >= 14120 {

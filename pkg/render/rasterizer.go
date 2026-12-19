@@ -21,6 +21,17 @@ type Framebuffer struct {
 	nauseaYOffsets  []int
 }
 
+// framebufferHasPixels ensures the dimensions and both backing buffers agree
+// before rasterizer code indexes them. Framebuffer fields are exported, so a
+// partially initialized or resized value can otherwise panic during drawing.
+func framebufferHasPixels(fb *Framebuffer) bool {
+	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || fb.Width > int(^uint(0)>>1)/fb.Height {
+		return false
+	}
+	pixels := fb.Width * fb.Height
+	return len(fb.Color) == pixels && len(fb.Depth) == pixels
+}
+
 func validScreenPoint(p ScreenPoint) bool {
 	return !math.IsNaN(float64(p.X)) && !math.IsInf(float64(p.X), 0) &&
 		!math.IsNaN(float64(p.Y)) && !math.IsInf(float64(p.Y), 0) &&
@@ -104,7 +115,10 @@ func (fb *Framebuffer) Resize(w, h int) bool {
 }
 
 func (fb *Framebuffer) Clear(clearColor uint32) {
-	for i := range fb.Color {
+	if !framebufferHasPixels(fb) {
+		return
+	}
+	for i := 0; i < fb.Width*fb.Height; i++ {
 		fb.Color[i] = clearColor
 		fb.Depth[i] = 1e9 // Far plane in linear view meters
 	}
@@ -538,7 +552,7 @@ func (fb *Framebuffer) drawStars3D(cam *Camera, starAlpha float32, dist float64)
 }
 
 func (fb *Framebuffer) SetPixel(x, y int, depth float32, col uint32) {
-	if x < 0 || x >= fb.Width || y < 0 || y >= fb.Height {
+	if !framebufferHasPixels(fb) || x < 0 || x >= fb.Width || y < 0 || y >= fb.Height {
 		return
 	}
 	idx := y*fb.Width + x
@@ -549,6 +563,9 @@ func (fb *Framebuffer) SetPixel(x, y int, depth float32, col uint32) {
 }
 
 func (fb *Framebuffer) ToRGBAImage() *image.RGBA {
+	if !framebufferHasPixels(fb) {
+		return nil
+	}
 	img := image.NewRGBA(image.Rect(0, 0, fb.Width, fb.Height))
 	for y := 0; y < fb.Height; y++ {
 		for x := 0; x < fb.Width; x++ {
@@ -605,7 +622,7 @@ func NewScreenVertex(p ScreenPoint, u, v float32, blockID int32, faceIndex int, 
 
 // DrawTriangle draws a flat-shaded triangle into the framebuffer with depth test.
 func (fb *Framebuffer) DrawTriangle(p0, p1, p2 ScreenPoint, col uint32) {
-	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || !validScreenPoint(p0) || !validScreenPoint(p1) || !validScreenPoint(p2) {
+	if !framebufferHasPixels(fb) || !validScreenPoint(p0) || !validScreenPoint(p1) || !validScreenPoint(p2) {
 		return
 	}
 
@@ -659,7 +676,7 @@ func (fb *Framebuffer) DrawTriangle(p0, p1, p2 ScreenPoint, col uint32) {
 // DrawTexturedTriangle renders a perspective depth-tested triangle textured by a RawImage with normalized UV coordinates [0.0, 1.0].
 // If tint is non-zero, it blends or overrides the color (e.g. hurt red flash 0xFFFF3333).
 func (fb *Framebuffer) DrawTexturedTriangle(p0, p1, p2 ScreenPoint, u0, v0, u1, v1, u2, v2 float32, img *RawImage, tint uint32) {
-	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || !validScreenPoint(p0) || !validScreenPoint(p1) || !validScreenPoint(p2) {
+	if !framebufferHasPixels(fb) || !validScreenPoint(p0) || !validScreenPoint(p1) || !validScreenPoint(p2) {
 		return
 	}
 
@@ -755,7 +772,7 @@ func (fb *Framebuffer) DrawTranslucentVoxelTrianglePerspective(v0, v1, v2 Screen
 }
 
 func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, writeDepth bool) {
-	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || !validScreenVertex(v0) || !validScreenVertex(v1) || !validScreenVertex(v2) {
+	if !framebufferHasPixels(fb) || !validScreenVertex(v0) || !validScreenVertex(v1) || !validScreenVertex(v2) {
 		return
 	}
 
