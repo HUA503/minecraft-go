@@ -4873,6 +4873,13 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if c.hasTarget {
 			reach = origin.DistanceTo(c.targetedHitPos)
 		}
+		_, _, sheared := c.engine.ShearMobInFront(c.player.ID, origin, sim.Vec3{X: lx, Y: ly, Z: lz}, reach)
+		if sheared {
+			c.isSwinging = true
+			c.swingProgress = 0
+			c.placeCooldown = 0.3
+			return
+		}
 		_, targeted, fed := c.engine.FeedMobInFront(c.player.ID, origin, sim.Vec3{X: lx, Y: ly, Z: lz}, reach)
 		if targeted {
 			if fed {
@@ -6089,6 +6096,9 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "mob_sheared" && event.PlayerID == c.player.ID {
+				sound.PlayHardwareFeedback("minecraft:entity.sheep.shear")
+			}
 			if (event.Type == "animal_fed" || event.Type == "animal_grown") && event.PlayerID == c.player.ID {
 				c.spawnLoveParticles(event.Position, 5)
 			}
@@ -6464,7 +6474,12 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 	case sim.MobSheep:
 		woolUV := makeBoxFaceUVs(64, 32, [4]float32{28, 16, 40, 28}, [4]float32{40, 16, 52, 28}, [4]float32{40, 28, 52, 32}, [4]float32{28, 28, 40, 32}, [4]float32{22, 28, 28, 32}, [4]float32{52, 28, 58, 32})
 		fbSheepBody := [6]uint32{0xFFEFEFEF, 0xFFD6D6D6, 0xFFEFEFEF, 0xFFEFEFEF, 0xFFEFEFEF, 0xFFEFEFEF}
-		c.renderTextured3DBox(pos.X, pos.Y+0.65, pos.Z, 0.30, 0.26, 0.42, yaw, 0, mobTex, woolUV, fbSheepBody, tint)
+		bodyWidth, bodyHeight, bodyLength := 0.30, 0.26, 0.42
+		if m.Sheared {
+			bodyWidth, bodyHeight, bodyLength = 0.24, 0.18, 0.36
+			fbSheepBody = [6]uint32{0xFFC6A48C, 0xFFB9937A, 0xFFC6A48C, 0xFFC6A48C, 0xFFC6A48C, 0xFFC6A48C}
+		}
+		c.renderTextured3DBox(pos.X, pos.Y+0.65, pos.Z, bodyWidth, bodyHeight, bodyLength, yaw, 0, mobTex, woolUV, fbSheepBody, tint)
 
 		frontX := 0.58 * sinY
 		frontZ := 0.58 * cosY

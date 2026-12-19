@@ -592,6 +592,7 @@ func validMobState(mob *MobEntity) bool {
 	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
 		((mob.Type == MobChicken && mob.EggLayTicks >= 0 && mob.EggLayTicks <= 12000) || (mob.Type != MobChicken && mob.EggLayTicks == 0)) &&
+		(mob.Type == MobSheep || !mob.Sheared) &&
 		mob.AgeTicks <= 0 && mob.AgeTicks >= -24000 && (!mob.AgeLocked || (mob.IsBaby && mobCanAge(mob.Type))) &&
 		mob.LoveTicks >= 0 && mob.LoveTicks <= 600 && mob.BreedingCooldown >= 0 && mob.BreedingCooldown <= 6000 &&
 		mob.LovePlayerID >= 0 && (mob.LoveTicks > 0 || mob.LovePlayerID == 0) &&

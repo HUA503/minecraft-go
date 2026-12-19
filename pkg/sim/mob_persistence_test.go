@@ -90,6 +90,19 @@ func TestChickenEggTimerPersists(t *testing.T) {
 	}
 }
 
+func TestSheepShearedStatePersists(t *testing.T) {
+	mob := NewMobEntity(20, MobSheep, Vec3{X: 4.5, Y: 65, Z: 4.5})
+	mob.Sheared = true
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode sheep: %v", err)
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || !decoded.Sheared {
+		t.Fatalf("decode sheep=(%+v,%v,%v), want sheared state", decoded, recognized, err)
+	}
+}
+
 func TestStrayEntityUsesVanillaIdentityAndDrops(t *testing.T) {
 	mob := NewMobEntity(17, MobStray, Vec3{X: 4.5, Y: 65, Z: 6.5})
 	encoded, err := mobEntityNBT(mob)

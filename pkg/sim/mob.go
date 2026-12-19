@@ -125,6 +125,7 @@ type MobEntity struct {
 	LovePlayerID      int32 // Player who last fed this mob
 	BreedingCooldown  int32 // Ticks until this adult may breed again
 	EggLayTicks       int32 // Ticks until an adult chicken lays its next egg
+	Sheared           bool  // Whether a sheep has been shorn and needs to eat grass
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -774,6 +775,15 @@ func (m *MobEntity) tickPassiveAI(engine *Engine, getBlock func(int32, int32, in
 	if m.IsIdle {
 		m.Velocity.X = 0
 		m.Velocity.Z = 0
+		if m.Type == MobSheep && engine != nil && engine.TickCount >= 0 && engine.TickCount%100 == int64(uint32(m.ID)%100) {
+			groundX := int32(math.Floor(m.Position.X))
+			groundY := int32(math.Floor(m.Position.Y - 0.1))
+			groundZ := int32(math.Floor(m.Position.Z))
+			if getBlock(groundX, groundY, groundZ) == inventory.ItemGrass {
+				engine.SetBlock(groundX, groundY, groundZ, inventory.ItemDirt)
+				m.Sheared = false
+			}
+		}
 		return
 	}
 
@@ -1108,10 +1118,11 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 			{ItemID: 319, Count: 2}, // Raw Porkchop
 		}
 	case MobSheep:
-		return []inventory.ItemStack{
-			{ItemID: 35, Count: 1},  // White Wool
-			{ItemID: 423, Count: 2}, // Raw Mutton
+		drops := []inventory.ItemStack{{ItemID: 423, Count: 2}} // Raw Mutton
+		if !m.Sheared {
+			drops = append(drops, inventory.ItemStack{ItemID: 35, Count: 1}) // White Wool
 		}
+		return drops
 	case MobChicken:
 		return []inventory.ItemStack{
 			{ItemID: 288, Count: 2}, // Feathers

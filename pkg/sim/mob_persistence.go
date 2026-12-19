@@ -92,6 +92,13 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	entity.Put("MinecraftGoMobLoveTicks", &nbt.IntTag{Value: mob.LoveTicks})
 	entity.Put("MinecraftGoMobLovePlayerID", &nbt.IntTag{Value: mob.LovePlayerID})
 	entity.Put("MinecraftGoMobBreedingCooldown", &nbt.IntTag{Value: mob.BreedingCooldown})
+	if mob.Type == MobSheep {
+		sheared := int8(0)
+		if mob.Sheared {
+			sheared = 1
+		}
+		entity.Put("MinecraftGoMobSheared", &nbt.ByteTag{Value: sheared})
+	}
 	if mob.Type == MobChicken {
 		entity.Put("MinecraftGoChickenEggLayTicks", &nbt.IntTag{Value: mob.EggLayTicks})
 	}
@@ -203,6 +210,13 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved chicken egg timer")
 		}
 		mob.EggLayTicks = eggLayTag.Value
+	}
+	if rawSheared := entity.Get("MinecraftGoMobSheared"); rawSheared != nil {
+		shearedTag, ok := rawSheared.(*nbt.ByteTag)
+		if !ok || shearedTag == nil || kind != MobSheep || (shearedTag.Value != 0 && shearedTag.Value != 1) {
+			return nil, true, fmt.Errorf("invalid saved sheep sheared state")
+		}
+		mob.Sheared = shearedTag.Value == 1
 	}
 	if kind == MobRabbit {
 		variant, ok := entity.Get("MinecraftGoRabbitVariant").(*nbt.ByteTag)
