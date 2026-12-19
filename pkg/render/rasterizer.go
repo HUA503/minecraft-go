@@ -137,6 +137,9 @@ func (fb *Framebuffer) ClearSkyWithTime(worldTime int64) {
 // ClearSkyWithCamera renders authentic Minecraft sky dome with dynamic day/sunset/night colors
 // realistically oriented according to camera pitch, so looking up/down correctly rotates the sky dome.
 func (fb *Framebuffer) ClearSkyWithCamera(worldTime int64, cam *Camera) {
+	if !framebufferHasPixels(fb) {
+		return
+	}
 	state := world.ComputeCelestialState(worldTime)
 	fb.HorizonFogColor = state.HorizonColor
 	zr := float32((state.ZenithColor >> 16) & 0xFF)
@@ -209,7 +212,7 @@ func init() {
 
 // DrawCelestialBodies renders 3D celestial bodies (Sun, Moon, Stars) accurately anchored at infinity in 3D space.
 func (fb *Framebuffer) DrawCelestialBodies(cam *Camera, worldTime int64) {
-	if cam == nil {
+	if !framebufferHasPixels(fb) || cam == nil {
 		return
 	}
 	state := world.ComputeCelestialState(worldTime)
@@ -307,7 +310,7 @@ func (fb *Framebuffer) DrawCelestialBodies(cam *Camera, worldTime int64) {
 
 // DrawClouds renders 3D procedural drifting clouds at Y=128 with authentic Minecraft Java aesthetics.
 func (fb *Framebuffer) DrawClouds(cam *Camera, worldTime int64) {
-	if cam == nil {
+	if !framebufferHasPixels(fb) || cam == nil {
 		return
 	}
 	state := world.ComputeCelestialState(worldTime)
@@ -1174,6 +1177,9 @@ type Particle struct {
 
 // DrawParticles renders 3D physical debris particles with perspective projection.
 func (fb *Framebuffer) DrawParticles(cam *Camera, particles []Particle) {
+	if !framebufferHasPixels(fb) || cam == nil {
+		return
+	}
 	for _, p := range particles {
 		if p.Life <= 0 {
 			continue
@@ -1210,7 +1216,7 @@ func (fb *Framebuffer) DrawParticles(cam *Camera, particles []Particle) {
 // buffer, allowing terrain behind smoke to remain visible and other particles
 // to compose naturally.
 func (fb *Framebuffer) blendParticlePixel(x, y int, depth float32, src uint32) {
-	if fb == nil || x < 0 || x >= fb.Width || y < 0 || y >= fb.Height {
+	if !framebufferHasPixels(fb) || x < 0 || x >= fb.Width || y < 0 || y >= fb.Height {
 		return
 	}
 	idx := y*fb.Width + x
@@ -1269,7 +1275,7 @@ var crackSegments = [][4]float64{
 
 // DrawBlockDamage renders Minecraft 10-stage destruction cracks across the visible faces of a block.
 func (fb *Framebuffer) DrawBlockDamage(cam *Camera, bx, by, bz int32, stage int) {
-	if stage < 0 {
+	if !framebufferHasPixels(fb) || cam == nil || stage < 0 {
 		return
 	}
 	if stage > 9 {

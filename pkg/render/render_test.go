@@ -54,16 +54,22 @@ func TestRasterizerRejectsMismatchedFramebufferBuffers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fb := tc.fb
 			fb.Clear(0xFFFFFFFF)
+			fb.ClearSkyWithCamera(6000, nil)
+			fb.DrawCelestialBodies(NewCamera(0, 0, 0), 6000)
+			fb.DrawClouds(NewCamera(0, 0, 0), 6000)
 			fb.SetPixel(0, 0, 0, 0xFFFFFFFF)
 			fb.DrawTriangle(p0, p1, p2, 0xFFFFFFFF)
 			fb.DrawTexturedTriangle(p0, p1, p2, 0, 0, 0, 0, 0, 0, nil, 0xFFFFFFFF)
 			fb.DrawVoxelTrianglePerspective(v0, v1, v2)
 			fb.DrawTranslucentVoxelTrianglePerspective(v0, v1, v2)
+			fb.DrawParticles(NewCamera(0, 0, 0), []Particle{{X: 1, Y: 1, Z: 1, Life: 1}})
+			fb.DrawBlockDamage(NewCamera(0, 0, 0), 0, 0, 0, 5)
 			if got := fb.ToRGBAImage(); got != nil {
 				t.Fatalf("ToRGBAImage() = %v, want nil for invalid framebuffer", got.Bounds())
 			}
 		})
 	}
+	NewFramebuffer(2, 2).DrawParticles(nil, []Particle{{Life: 1}})
 }
 
 func TestCommon26CubesHaveOfficialFaceTextures(t *testing.T) {
