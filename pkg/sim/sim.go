@@ -6746,6 +6746,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 	// 2. Count current mobs in dimension
 	hostileCount := 0
 	passiveCount := 0
+	beeCount := 0
 	ambientCount := 0
 	for _, m := range e.Mobs {
 		if m == nil || !m.IsAlive || m.Dimension != e.CurrentDimension {
@@ -6754,6 +6755,9 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		switch m.Type {
 		case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobSpider, MobCaveSpider, MobEnderman, MobSilverfish, MobSlime:
 			hostileCount++
+		case MobBee:
+			passiveCount++
+			beeCount++
 		case MobCow, MobMooshroom, MobPig, MobSheep, MobChicken, MobRabbit, MobTurtle:
 			passiveCount++
 		case MobBat:
@@ -6827,12 +6831,29 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		} else if !isNight && passiveCount < 20 {
 			ground := e.getBlockLocked(wx, int32(surfY-1), wz)
 			if ground == 2 { // Grass block
+				if beeCount < 6 && e.TickCount%300 == 0 && e.hasNearbyBeeFlowerLocked(wx, int32(surfY), wz) {
+					e.spawnMobLocked(MobBee, spawnPos)
+					return
+				}
 				animals := []MobType{MobCow, MobPig, MobSheep, MobChicken, MobRabbit}
 				choice := animals[(int(e.TickCount) % len(animals))]
 				e.spawnMobLocked(choice, spawnPos)
 			}
 		}
 	}
+}
+
+func (e *Engine) hasNearbyBeeFlowerLocked(x, y, z int32) bool {
+	for dy := int32(-1); dy <= 1; dy++ {
+		for dz := int32(-6); dz <= 6; dz++ {
+			for dx := int32(-6); dx <= 6; dx++ {
+				if isBeeFlower(e.getBlockLocked(x+dx, y+dy, z+dz)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // findBatCaveSpawnYLocked finds a simple cave spawn position in the sampled
