@@ -924,6 +924,7 @@ func TestCreativeInventoryUsesEmbeddedVanillaGUITextures(t *testing.T) {
 		"assets/textures/gui/sprites/container/creative_inventory/tab_bottom_unselected_5.png",
 		"assets/textures/gui/container/inventory.png",
 		"assets/textures/gui/container/crafting_table.png",
+		"assets/textures/gui/container/grindstone.png",
 		"assets/textures/gui/container/furnace.png",
 		"assets/textures/gui/container/creative_inventory/tab_items.png",
 		"assets/textures/gui/container/creative_inventory/tab_item_search.png",
@@ -942,7 +943,7 @@ func TestCreativeInventoryUsesEmbeddedVanillaGUITextures(t *testing.T) {
 			t.Errorf("official tooltip sprite %s = (%v, %t), want 100x100", path, image, ok)
 		}
 	}
-	for _, path := range []string{"gui/container/inventory.png", "gui/container/crafting_table.png", "gui/container/furnace.png"} {
+	for _, path := range []string{"gui/container/inventory.png", "gui/container/crafting_table.png", "gui/container/grindstone.png", "gui/container/furnace.png"} {
 		if image, ok := GetOfficialImage(path); !ok || image.Width != 256 || image.Height != 256 {
 			t.Errorf("official container texture %s = (%v, %t), want 256x256", path, image, ok)
 		}
@@ -954,6 +955,36 @@ func TestCreativeInventoryUsesEmbeddedVanillaGUITextures(t *testing.T) {
 		if image, ok := GetOfficialImage(path); !ok || image.Width != want[0] || image.Height != want[1] {
 			t.Errorf("official furnace sprite %s = (%v, %t), want %dx%d", path, image, ok, want[0], want[1])
 		}
+	}
+}
+
+func TestGrindstoneGUIHitTargetsAndTexture(t *testing.T) {
+	for name, tc := range map[string]struct {
+		x, y int
+		want GUISlotHit
+	}{
+		"upper input": {161, 84, GUISlotHit{Type: SlotGrindstoneInput, Index: 0}},
+		"lower input": {161, 120, GUISlotHit{Type: SlotGrindstoneInput, Index: 1}},
+		"output":      {236, 102, GUISlotHit{Type: SlotGrindstoneOutput}},
+		"inventory":   {120, 151, GUISlotHit{Type: SlotInventory, Index: 9}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := HitTestGrindstoneGUI(400, 300, tc.x, tc.y); got != tc.want {
+				t.Fatalf("hit test = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+	texture, ok := GetOfficialImage("gui/container/grindstone.png")
+	if !ok || texture.Width != 256 || texture.Height != 256 {
+		t.Fatalf("official grindstone texture = (%v, %t), want 256x256", texture, ok)
+	}
+	fb := NewFramebuffer(400, 300)
+	fb.DrawGrindstoneGUI(inventory.NewPlayerInventory(), [2]inventory.ItemStack{}, inventory.ItemStack{}, inventory.ItemStack{}, -1, -1)
+	const gx, gy = 112, 67
+	screenPixel := fb.Color[(gy+30)*fb.Width+gx+5]
+	sourcePixel := texture.Pixels[30*texture.Width+5]
+	if screenPixel != sourcePixel {
+		t.Fatalf("grindstone window background pixel = %#08x, want official texture %#08x", screenPixel, sourcePixel)
 	}
 }
 
