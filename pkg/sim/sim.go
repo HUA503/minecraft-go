@@ -611,12 +611,13 @@ func validMobState(mob *MobEntity) bool {
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
 		((mob.Type == MobSlime && mob.SlimeSize >= 1 && mob.SlimeSize <= 4) || (mob.Type != MobSlime && mob.SlimeSize == 0)) &&
 		((mob.Type == MobBee && mob.BeeNectarTicks >= 0 && mob.BeeNectarTicks <= 1200 &&
+			mob.BeeStingDeathTicks >= 0 && mob.BeeStingDeathTicks <= 1200 &&
 			(mob.BeeHasNectar || mob.BeeNectarTicks == 0) && mob.BeeGoalKind <= 2 &&
 			(mob.BeeGoalKind != 1 || !mob.BeeHasNectar) &&
 			(mob.BeeGoalKind != 2 || mob.BeeHasNectar && mob.BeeNectarTicks == 0) &&
 			((mob.BeeGoalKind == 0 && mob.BeeGoalX == 0 && mob.BeeGoalY == 0 && mob.BeeGoalZ == 0) ||
 				(mob.BeeGoalKind != 0 && world.ValidBlockCoordinates(mob.BeeGoalX, mob.BeeGoalY, mob.BeeGoalZ)))) ||
-			(mob.Type != MobBee && !mob.BeeHasNectar && !mob.BeeAngry && mob.BeeNectarTicks == 0 && mob.BeeGoalKind == 0 && mob.BeeGoalX == 0 && mob.BeeGoalY == 0 && mob.BeeGoalZ == 0)) &&
+			(mob.Type != MobBee && !mob.BeeHasNectar && !mob.BeeAngry && mob.BeeNectarTicks == 0 && mob.BeeStingDeathTicks == 0 && mob.BeeGoalKind == 0 && mob.BeeGoalX == 0 && mob.BeeGoalY == 0 && mob.BeeGoalZ == 0)) &&
 		((mob.Type == MobChicken && mob.EggLayTicks >= 0 && mob.EggLayTicks <= 12000) || (mob.Type != MobChicken && mob.EggLayTicks == 0)) &&
 		(mob.Type == MobSheep || !mob.Sheared) &&
 		mob.AgeTicks <= 0 && mob.AgeTicks >= -24000 && (!mob.AgeLocked || (mob.IsBaby && mobCanAge(mob.Type))) &&

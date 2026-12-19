@@ -116,33 +116,34 @@ type MobEntity struct {
 	IsAlive        bool
 
 	// Dynamic authentic AI & Animation states
-	WalkDistance      float64 // Continuous walking distance for leg-swing animations
-	IsMoving          bool
-	WanderTicks       int       // Countdown for current wander or idle action
-	IsIdle            bool      // Idle/grazing vs active walking
-	TargetYaw         float32   // Target heading towards which animal smoothly steers
-	HurtTime          int       // Authentic Minecraft hurt flash timer in ticks (10 ticks = 0.5s)
-	LastHurtTime      time.Time // Real-time timestamp of damage to guarantee flash duration resets
-	BurningTicks      int       // Daylight / fire burning tick counter
-	IsAggro           bool      // Hostile aggro state (e.g. Enderman stared at)
-	TeleportTimer     int       // Enderman teleport cooldown
-	WitherEffectTicks int       // Remaining ticks for wither-rose contact damage
-	IsBaby            bool
-	AgeTicks          int32 // Negative ticks remaining before an ageable baby becomes an adult
-	AgeLocked         bool  // Golden dandelion prevents AgeTicks from advancing
-	LoveTicks         int32 // Ticks remaining in the breeding-ready state
-	LovePlayerID      int32 // Player who last fed this mob
-	BreedingCooldown  int32 // Ticks until this adult may breed again
-	EggLayTicks       int32 // Ticks until an adult chicken lays its next egg
-	Sheared           bool  // Whether a sheep has been shorn and needs to eat grass
-	SlimeSize         int32 // Slime edge length in vanilla entity size units
-	BeeHasNectar      bool
-	BeeAngry          bool
-	BeeNectarTicks    int32
-	BeeGoalKind       uint8 // 0 none, 1 flower, 2 bee nest/beehive
-	BeeGoalX          int32
-	BeeGoalY          int32
-	BeeGoalZ          int32
+	WalkDistance       float64 // Continuous walking distance for leg-swing animations
+	IsMoving           bool
+	WanderTicks        int       // Countdown for current wander or idle action
+	IsIdle             bool      // Idle/grazing vs active walking
+	TargetYaw          float32   // Target heading towards which animal smoothly steers
+	HurtTime           int       // Authentic Minecraft hurt flash timer in ticks (10 ticks = 0.5s)
+	LastHurtTime       time.Time // Real-time timestamp of damage to guarantee flash duration resets
+	BurningTicks       int       // Daylight / fire burning tick counter
+	IsAggro            bool      // Hostile aggro state (e.g. Enderman stared at)
+	TeleportTimer      int       // Enderman teleport cooldown
+	WitherEffectTicks  int       // Remaining ticks for wither-rose contact damage
+	IsBaby             bool
+	AgeTicks           int32 // Negative ticks remaining before an ageable baby becomes an adult
+	AgeLocked          bool  // Golden dandelion prevents AgeTicks from advancing
+	LoveTicks          int32 // Ticks remaining in the breeding-ready state
+	LovePlayerID       int32 // Player who last fed this mob
+	BreedingCooldown   int32 // Ticks until this adult may breed again
+	EggLayTicks        int32 // Ticks until an adult chicken lays its next egg
+	Sheared            bool  // Whether a sheep has been shorn and needs to eat grass
+	SlimeSize          int32 // Slime edge length in vanilla entity size units
+	BeeHasNectar       bool
+	BeeAngry           bool
+	BeeNectarTicks     int32
+	BeeStingDeathTicks int32 // Ticks remaining before a bee dies after stinging.
+	BeeGoalKind        uint8 // 0 none, 1 flower, 2 bee nest/beehive
+	BeeGoalX           int32
+	BeeGoalY           int32
+	BeeGoalZ           int32
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -477,6 +478,14 @@ func mobCanAge(mobType MobType) bool {
 // tickBeeAI handles bee flight, nearby flower visits, nectar returns to nests,
 // and neutral-mob retaliation after the player harvests without smoke.
 func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance float64, getBlock func(int32, int32, int32) int32, breedingTarget ...*Vec3) {
+	if m.BeeStingDeathTicks > 0 {
+		m.BeeStingDeathTicks--
+		if m.BeeStingDeathTicks == 0 {
+			m.Health = 0
+			m.IsAlive = false
+			return
+		}
+	}
 	if m.BeeAngry && player != nil && distance <= 16 {
 		dx, dz := player.Position.X-m.Position.X, player.Position.Z-m.Position.Z
 		dirX, dirZ := horizontalDirection(dx, dz)
@@ -508,6 +517,7 @@ func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance flo
 			m.BeeAngry = false
 			m.BeeHasNectar = false
 			m.BeeNectarTicks = 0
+			m.BeeStingDeathTicks = 1200 // Bees die 60 seconds after stinging (20 ticks/second).
 			m.clearBeeGoal()
 			m.AttackCooldown = 40
 		}

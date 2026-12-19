@@ -22,8 +22,8 @@ func TestBeeDamagedByPlayerFightsBackAndAppliesPoison(t *testing.T) {
 		t.Fatal("bee did not become angry after being damaged")
 	}
 	bee.tickBeeAI(engine, player, 0.7, engine.GetBlock)
-	if bee.BeeAngry || bee.AttackCooldown != 40 {
-		t.Fatalf("bee state after sting: angry=%v cooldown=%d", bee.BeeAngry, bee.AttackCooldown)
+	if bee.BeeAngry || bee.AttackCooldown != 40 || bee.BeeStingDeathTicks != 1200 {
+		t.Fatalf("bee state after sting: angry=%v cooldown=%d deathTicks=%d", bee.BeeAngry, bee.AttackCooldown, bee.BeeStingDeathTicks)
 	}
 	if player.Health != 18 {
 		t.Fatalf("player health=%v, want 18 after bee sting", player.Health)
@@ -36,6 +36,30 @@ func TestBeeDamagedByPlayerFightsBackAndAppliesPoison(t *testing.T) {
 	}
 	if !poisoned {
 		t.Fatalf("player effects=%+v, want 200-tick poison", player.ActiveEffects)
+	}
+}
+
+func TestBeeDiesAfterStingingAndTimerSurvivesSave(t *testing.T) {
+	bee := NewMobEntity(7, MobBee, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	bee.BeeStingDeathTicks = 2
+	bee.tickBeeAI(nil, nil, 0, func(int32, int32, int32) int32 { return 0 })
+	if !bee.IsAlive || bee.BeeStingDeathTicks != 1 {
+		t.Fatalf("bee after first death countdown tick: alive=%v ticks=%d", bee.IsAlive, bee.BeeStingDeathTicks)
+	}
+	bee.tickBeeAI(nil, nil, 0, func(int32, int32, int32) int32 { return 0 })
+	if bee.IsAlive || bee.Health != 0 || bee.BeeStingDeathTicks != 0 {
+		t.Fatalf("bee after final death countdown tick: alive=%v health=%v ticks=%d", bee.IsAlive, bee.Health, bee.BeeStingDeathTicks)
+	}
+
+	bee = NewMobEntity(8, MobBee, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	bee.BeeStingDeathTicks = 1199
+	encoded, err := mobEntityNBT(bee)
+	if err != nil {
+		t.Fatalf("encode bee with sting timer: %v", err)
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded.BeeStingDeathTicks != 1199 {
+		t.Fatalf("decode bee sting timer: recognized=%v ticks=%d err=%v", recognized, decoded.BeeStingDeathTicks, err)
 	}
 }
 

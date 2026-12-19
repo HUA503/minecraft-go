@@ -122,6 +122,7 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 		entity.Put("MinecraftGoBeeHasNectar", &nbt.ByteTag{Value: nectar})
 		entity.Put("MinecraftGoBeeAngry", &nbt.ByteTag{Value: angry})
 		entity.Put("MinecraftGoBeeNectarTicks", &nbt.IntTag{Value: mob.BeeNectarTicks})
+		entity.Put("MinecraftGoBeeStingDeathTicks", &nbt.IntTag{Value: mob.BeeStingDeathTicks})
 		entity.Put("MinecraftGoBeeGoalKind", &nbt.ByteTag{Value: int8(mob.BeeGoalKind)})
 		entity.Put("MinecraftGoBeeGoalX", &nbt.IntTag{Value: mob.BeeGoalX})
 		entity.Put("MinecraftGoBeeGoalY", &nbt.IntTag{Value: mob.BeeGoalY})
@@ -270,6 +271,13 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 		}
 	}
 	if kind == MobBee {
+		if raw := entity.Get("MinecraftGoBeeStingDeathTicks"); raw != nil {
+			tag, ok := raw.(*nbt.IntTag)
+			if !ok || tag == nil || tag.Value < 0 || tag.Value > 1200 {
+				return nil, true, fmt.Errorf("invalid saved bee sting death timer")
+			}
+			mob.BeeStingDeathTicks = tag.Value
+		}
 		if raw := entity.Get("MinecraftGoBeeNectarTicks"); raw != nil {
 			tag, ok := raw.(*nbt.IntTag)
 			if !ok || tag == nil || tag.Value < 0 || tag.Value > 1200 {
