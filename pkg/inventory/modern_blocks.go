@@ -170,6 +170,7 @@ func CushionItemID(colorIndex int) (int32, bool) {
 func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions := []ExtendedBlockDefinition{
 		daylightDetectorBlockDefinition(),
+		loomBlockDefinition(),
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		{RuntimeID: ItemBell, Name: "minecraft:bell", TextureTop: "bell_top", TextureBottom: "bell_bottom", TextureSide: "bell_side", TextureItem: "bell", Category: CreativeFunctional, Hardness: 5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemBell},
 		{RuntimeID: ItemChiseledBookshelf, Name: "minecraft:chiseled_bookshelf", TextureTop: "chiseled_bookshelf_top", TextureBottom: "chiseled_bookshelf_side", TextureSide: "chiseled_bookshelf_side", TextureItem: "chiseled_bookshelf_empty", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemChiseledBookshelf},

@@ -27,6 +27,19 @@ func NewCraftingManager() *CraftingManager {
 }
 
 func (cm *CraftingManager) registerDefaults() {
+	loomPlanks := make([]int32, 0, 20)
+	for _, item := range CreativeCatalog(CreativeAll) {
+		if strings.HasSuffix(creativeItemRegistryName(item.ID), "_planks") {
+			loomPlanks = append(loomPlanks, item.ID)
+		}
+	}
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern:                []int32{ItemAir, ItemString, ItemAir, ItemAir, ItemString, ItemAir, ItemOakPlanks, ItemOakPlanks, ItemOakPlanks},
+		IngredientAlternatives: map[int][]int32{6: loomPlanks, 7: loomPlanks, 8: loomPlanks},
+		Output:                 ItemStack{ItemID: ItemLoom, Count: 1},
+	})
+
 	daylightDetectorSlabs := make([]int32, 0, len(woodSlabDefinitions)+1)
 	daylightDetectorSlabs = append(daylightDetectorSlabs, ItemOakSlab)
 	for _, slab := range woodSlabDefinitions {
