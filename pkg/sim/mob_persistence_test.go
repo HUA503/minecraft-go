@@ -137,6 +137,7 @@ func TestBeeStatePersists(t *testing.T) {
 	mob := NewMobEntity(23, MobBee, Vec3{X: 4.5, Y: 65, Z: 4.5})
 	mob.BeeHasNectar = true
 	mob.BeeAngry = true
+	mob.BeeNectarTicks = 140
 	encoded, err := mobEntityNBT(mob)
 	if err != nil {
 		t.Fatalf("encode bee: %v", err)
@@ -145,8 +146,18 @@ func TestBeeStatePersists(t *testing.T) {
 		t.Fatalf("bee id=%q", encoded.GetString("id"))
 	}
 	decoded, recognized, err := parseMobEntity(encoded, 0)
-	if err != nil || !recognized || decoded == nil || decoded.Type != MobBee || !decoded.BeeHasNectar || !decoded.BeeAngry {
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobBee || !decoded.BeeHasNectar || !decoded.BeeAngry || decoded.BeeNectarTicks != 140 {
 		t.Fatalf("decode bee=(%+v,%v,%v), want nectar and angry states", decoded, recognized, err)
+	}
+	mob.BeeHasNectar, mob.BeeNectarTicks, mob.BeeGoalKind = false, 0, 1
+	mob.BeeGoalX, mob.BeeGoalY, mob.BeeGoalZ = 7, 65, 9
+	encoded, err = mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode foraging bee: %v", err)
+	}
+	decoded, recognized, err = parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.BeeGoalKind != 1 || decoded.BeeGoalX != 7 || decoded.BeeGoalY != 65 || decoded.BeeGoalZ != 9 {
+		t.Fatalf("decode foraging bee=(%+v,%v,%v), want saved flower target", decoded, recognized, err)
 	}
 }
 

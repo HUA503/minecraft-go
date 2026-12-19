@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestBeeDamagedByPlayerFightsBackAndAppliesPoison(t *testing.T) {
@@ -44,5 +45,34 @@ func TestBeeFlightUsesControlledVerticalMovement(t *testing.T) {
 	bee.tickBeeAI(nil, nil, 0, func(int32, int32, int32) int32 { return 0 })
 	if bee.Velocity.Y <= 0 || bee.Velocity.Y > 0.08 {
 		t.Fatalf("bee vertical velocity=%v, want controlled upward flight in (0, 0.08]", bee.Velocity.Y)
+	}
+}
+
+func TestBeePollinatesFlowerAndDeliversNectarToHive(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	flower := world.BlockPos{X: 2, Y: 64, Z: 2}
+	hive := world.BlockPos{X: 5, Y: 64, Z: 2}
+	engine.SetBlock(flower.X, flower.Y, flower.Z, inventory.ItemDandelion)
+	engine.SetBlock(hive.X, hive.Y, hive.Z, inventory.BeeHiveBlockState(inventory.ItemBeehive, 3, 2))
+	bee := engine.SpawnMob(MobBee, Vec3{X: 2.5, Y: 64.5, Z: 2.5})
+	if bee == nil {
+		t.Fatal("failed to spawn bee")
+	}
+	engine.TickCount = int64(uint32(bee.ID) % 20)
+	bee.tickBeeAI(engine, nil, 0, engine.GetBlock)
+	if !bee.BeeHasNectar || bee.BeeNectarTicks != 200 {
+		t.Fatalf("bee after flower visit: nectar=%v timer=%d", bee.BeeHasNectar, bee.BeeNectarTicks)
+	}
+	bee.BeeNectarTicks = 0
+	bee.Position = Vec3{X: 5.5, Y: 64.5, Z: 2.5}
+	bee.BeeGoalKind = 2
+	bee.BeeGoalX, bee.BeeGoalY, bee.BeeGoalZ = hive.X, hive.Y, hive.Z
+	engine.Tick()
+	if bee.BeeHasNectar {
+		t.Fatalf("bee retained nectar after return tick: goal=%d target=(%d,%d,%d) pos=%+v timer=%d tick=%d", bee.BeeGoalKind, bee.BeeGoalX, bee.BeeGoalY, bee.BeeGoalZ, bee.Position, bee.BeeNectarTicks, engine.TickCount)
+	}
+	if got := engine.GetBlock(hive.X, hive.Y, hive.Z); got != inventory.BeeHiveBlockState(inventory.ItemBeehive, 3, 3) {
+		t.Fatalf("hive state after nectar delivery=%d, want honey level 3", got)
 	}
 }

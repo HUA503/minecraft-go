@@ -138,6 +138,11 @@ type MobEntity struct {
 	SlimeSize         int32 // Slime edge length in vanilla entity size units
 	BeeHasNectar      bool
 	BeeAngry          bool
+	BeeNectarTicks    int32
+	BeeGoalKind       uint8 // 0 none, 1 flower, 2 bee nest/beehive
+	BeeGoalX          int32
+	BeeGoalY          int32
+	BeeGoalZ          int32
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -469,10 +474,8 @@ func mobCanAge(mobType MobType) bool {
 	}
 }
 
-// tickBeeAI keeps bees in slow, low-altitude flight while they wander. Flower
-// seeking, nectar collection, hive navigation and stinging remain separate
-// behavior work; this baseline prevents spawn-egg bees from falling through
-// the ground or behaving like terrestrial livestock.
+// tickBeeAI handles bee flight, nearby flower visits, nectar returns to nests,
+// and neutral-mob retaliation after the player harvests without smoke.
 func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance float64, getBlock func(int32, int32, int32) int32) {
 	if m.BeeAngry && player != nil && distance <= 16 {
 		dx, dz := player.Position.X-m.Position.X, player.Position.Z-m.Position.Z
@@ -504,8 +507,62 @@ func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance flo
 			}
 			m.BeeAngry = false
 			m.BeeHasNectar = false
+			m.BeeNectarTicks = 0
+			m.clearBeeGoal()
 			m.AttackCooldown = 40
 		}
+		return
+	}
+	if m.BeeNectarTicks > 0 {
+		m.BeeNectarTicks--
+	}
+	if m.BeeGoalKind != 0 {
+		goalBlock := getBlock(m.BeeGoalX, m.BeeGoalY, m.BeeGoalZ)
+		validGoal := m.BeeGoalKind == 1 && isBeeFlower(goalBlock)
+		if m.BeeGoalKind == 2 {
+			_, _, honey, isHive := inventory.BeeHiveStateProperties(goalBlock)
+			validGoal = isHive && honey < 5
+		}
+		if !validGoal {
+			m.clearBeeGoal()
+		}
+	}
+	if m.BeeGoalKind == 0 && engine != nil && m.BeeNectarTicks == 0 && engine.TickCount%20 == int64(uint32(m.ID)%20) {
+		m.findBeeForageGoal(getBlock)
+	}
+	if m.BeeGoalKind != 0 {
+		goal := Vec3{X: float64(m.BeeGoalX) + 0.5, Y: float64(m.BeeGoalY) + 0.5, Z: float64(m.BeeGoalZ) + 0.5}
+		dx, dy, dz := goal.X-m.Position.X, goal.Y-m.Position.Y, goal.Z-m.Position.Z
+		goalDistance := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		if goalDistance <= 1.35 {
+			if m.BeeGoalKind == 1 {
+				m.BeeHasNectar = true
+				m.BeeNectarTicks = 200
+			} else if m.BeeGoalKind == 2 && engine != nil {
+				itemID, facing, honey, ok := inventory.BeeHiveStateProperties(getBlock(m.BeeGoalX, m.BeeGoalY, m.BeeGoalZ))
+				if ok && honey < 5 {
+					if engine.SetBlockChecked(m.BeeGoalX, m.BeeGoalY, m.BeeGoalZ, inventory.BeeHiveBlockState(itemID, facing, honey+1)) {
+						m.BeeHasNectar = false
+						m.BeeNectarTicks = 0
+					} else {
+						return
+					}
+				}
+			}
+			m.clearBeeGoal()
+			m.IsIdle = true
+			m.IsMoving = false
+			m.Velocity = Vec3{}
+			return
+		}
+		m.TargetYaw = float32(math.Atan2(dx, dz) * 180 / math.Pi)
+		dirX, dirZ := horizontalDirection(dx, dz)
+		m.Yaw = m.TargetYaw
+		m.Velocity.X, m.Velocity.Z = dirX*0.06, dirZ*0.06
+		m.Velocity.Y = math.Max(-0.08, math.Min(0.08, dy*0.08))
+		m.IsIdle = false
+		m.IsMoving = true
+		m.WalkDistance += 0.06
 		return
 	}
 	if m.WanderTicks <= 0 {
@@ -568,6 +625,52 @@ func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance flo
 		if IsSolidBlock(getBlock(frontX, feetY, frontZ)) || IsSolidBlock(getBlock(frontX, feetY+1, frontZ)) {
 			m.TargetYaw = float32(math.Mod(float64(m.TargetYaw)+150, 360))
 			m.BatTargetY = m.Position.Y + 1.0
+		}
+	}
+}
+
+func (m *MobEntity) clearBeeGoal() {
+	m.BeeGoalKind = 0
+	m.BeeGoalX, m.BeeGoalY, m.BeeGoalZ = 0, 0, 0
+}
+
+func isBeeFlower(state int32) bool {
+	return state == inventory.ItemCactusFlower || state == inventory.ItemDandelion || state == inventory.ItemPoppy ||
+		state == inventory.ItemWitherRose || state == inventory.ItemTorchflower || state == inventory.ItemClosedEyeblossom ||
+		state == inventory.ItemOpenEyeblossom || state == inventory.ItemPinkPetals || state == inventory.ItemWildflowers ||
+		state >= inventory.FirstSmallFlower && state <= inventory.LastSmallFlower ||
+		state >= inventory.FirstTallFlower && state <= inventory.LastTallFlower
+}
+
+func (m *MobEntity) findBeeForageGoal(getBlock func(int32, int32, int32) int32) {
+	if m == nil || getBlock == nil {
+		return
+	}
+	centerX, centerY, centerZ := int32(math.Floor(m.Position.X)), int32(math.Floor(m.Position.Y)), int32(math.Floor(m.Position.Z))
+	bestDistance := math.MaxFloat64
+	for y := centerY - 3; y <= centerY+3; y++ {
+		for z := centerZ - 8; z <= centerZ+8; z++ {
+			for x := centerX - 8; x <= centerX+8; x++ {
+				state := getBlock(x, y, z)
+				kind := uint8(0)
+				if m.BeeHasNectar && m.BeeNectarTicks == 0 {
+					_, _, honey, ok := inventory.BeeHiveStateProperties(state)
+					if ok && honey < 5 {
+						kind = 2
+					}
+				} else if !m.BeeHasNectar && isBeeFlower(state) {
+					kind = 1
+				}
+				if kind == 0 {
+					continue
+				}
+				dx, dy, dz := float64(x)+0.5-m.Position.X, float64(y)+0.5-m.Position.Y, float64(z)+0.5-m.Position.Z
+				distance := dx*dx + dy*dy + dz*dz
+				if distance < bestDistance {
+					bestDistance = distance
+					m.BeeGoalKind, m.BeeGoalX, m.BeeGoalY, m.BeeGoalZ = kind, x, y, z
+				}
+			}
 		}
 	}
 }

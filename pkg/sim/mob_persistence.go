@@ -121,6 +121,11 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 		}
 		entity.Put("MinecraftGoBeeHasNectar", &nbt.ByteTag{Value: nectar})
 		entity.Put("MinecraftGoBeeAngry", &nbt.ByteTag{Value: angry})
+		entity.Put("MinecraftGoBeeNectarTicks", &nbt.IntTag{Value: mob.BeeNectarTicks})
+		entity.Put("MinecraftGoBeeGoalKind", &nbt.ByteTag{Value: int8(mob.BeeGoalKind)})
+		entity.Put("MinecraftGoBeeGoalX", &nbt.IntTag{Value: mob.BeeGoalX})
+		entity.Put("MinecraftGoBeeGoalY", &nbt.IntTag{Value: mob.BeeGoalY})
+		entity.Put("MinecraftGoBeeGoalZ", &nbt.IntTag{Value: mob.BeeGoalZ})
 	}
 	if mob.Type == MobRabbit {
 		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
@@ -262,6 +267,38 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 				return nil, true, fmt.Errorf("invalid saved bee state %s", state.key)
 			}
 			*state.target = tag.Value == 1
+		}
+	}
+	if kind == MobBee {
+		if raw := entity.Get("MinecraftGoBeeNectarTicks"); raw != nil {
+			tag, ok := raw.(*nbt.IntTag)
+			if !ok || tag == nil || tag.Value < 0 || tag.Value > 1200 {
+				return nil, true, fmt.Errorf("invalid saved bee nectar timer")
+			}
+			mob.BeeNectarTicks = tag.Value
+		}
+		if raw := entity.Get("MinecraftGoBeeGoalKind"); raw != nil {
+			tag, ok := raw.(*nbt.ByteTag)
+			if !ok || tag == nil || tag.Value < 0 || tag.Value > 2 {
+				return nil, true, fmt.Errorf("invalid saved bee goal kind")
+			}
+			mob.BeeGoalKind = uint8(tag.Value)
+		}
+		for _, coordinate := range []struct {
+			key    string
+			target *int32
+		}{
+			{"MinecraftGoBeeGoalX", &mob.BeeGoalX},
+			{"MinecraftGoBeeGoalY", &mob.BeeGoalY},
+			{"MinecraftGoBeeGoalZ", &mob.BeeGoalZ},
+		} {
+			if raw := entity.Get(coordinate.key); raw != nil {
+				tag, ok := raw.(*nbt.IntTag)
+				if !ok || tag == nil {
+					return nil, true, fmt.Errorf("invalid saved bee goal coordinate %s", coordinate.key)
+				}
+				*coordinate.target = tag.Value
+			}
 		}
 	}
 	if kind == MobRabbit {
