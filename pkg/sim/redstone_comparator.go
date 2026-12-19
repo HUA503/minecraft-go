@@ -66,6 +66,9 @@ func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear boo
 	if bites, ok := inventory.CakeStateProperties(state); ok {
 		return 14 - 2*bites
 	}
+	if state == inventory.ItemJukebox {
+		return e.jukeboxComparatorOutputLocked(pos)
+	}
 	switch {
 	case inventory.IsFurnaceBlock(state):
 		if f := e.furnaces[FurnaceKey{Dimension: e.CurrentDimension, Position: pos}]; f != nil {

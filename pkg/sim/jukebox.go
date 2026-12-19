@@ -65,6 +65,65 @@ func isMusicDisc(itemID int32) bool {
 	return ok && strings.HasPrefix(definition.Name, "minecraft:music_disc_")
 }
 
+// musicDiscComparatorOutput returns the Java Edition comparator strength for
+// each vanilla music disc. These values are defined by each jukebox-song data
+// entry, not by the disc's item ID.
+func musicDiscComparatorOutput(itemID int32) int {
+	switch itemID {
+	case inventory.ItemMusicDisc13:
+		return 1
+	case inventory.ItemMusicDiscCat:
+		return 2
+	case inventory.ItemMusicDiscBlocks:
+		return 3
+	case inventory.ItemMusicDiscChirp:
+		return 4
+	case inventory.ItemMusicDiscFar:
+		return 5
+	case inventory.ItemMusicDiscMall:
+		return 6
+	case inventory.ItemMusicDiscMellohi, inventory.ItemMusicDiscFlurry:
+		return 7
+	case inventory.ItemMusicDiscBounce, inventory.ItemMusicDiscStal:
+		return 8
+	case inventory.ItemMusicDiscLavaChicken, inventory.ItemMusicDiscStrad:
+		return 9
+	case inventory.ItemMusicDiscTears, inventory.ItemMusicDiscWard:
+		return 10
+	case inventory.ItemMusicDisc11, inventory.ItemMusicDiscCreatorMusicBox:
+		return 11
+	case inventory.ItemMusicDiscWait, inventory.ItemMusicDiscCreator:
+		return 12
+	case inventory.ItemMusicDiscPigstep, inventory.ItemMusicDiscPrecipice:
+		return 13
+	case inventory.ItemMusicDiscOtherside, inventory.ItemMusicDiscRelic:
+		return 14
+	case inventory.ItemMusicDisc5:
+		return 15
+	default:
+		return 0
+	}
+}
+
+func (e *Engine) jukeboxComparatorOutputLocked(pos world.BlockPos) int {
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) {
+		return 0
+	}
+	chunk := e.DimensionWorlds[e.CurrentDimension][pos.ToChunkPos()]
+	if chunk == nil {
+		return 0
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return 0
+	}
+	_, itemID, hasRecord, err := jukeboxRecord(entities, pos)
+	if err != nil || !hasRecord {
+		return 0
+	}
+	return musicDiscComparatorOutput(itemID)
+}
+
 func jukeboxBlockEntity(pos world.BlockPos, recordID int32) (*nbt.CompoundTag, error) {
 	name, ok := inventory.ItemRegistryName(recordID)
 	if !ok || !isMusicDisc(recordID) {

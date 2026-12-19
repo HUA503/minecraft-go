@@ -134,3 +134,73 @@ func TestJukeboxRejectsMalformedRecordWithoutMutatingIt(t *testing.T) {
 		t.Fatalf("malformed block entity was changed: entities=%v err=%v", entities, err)
 	}
 }
+
+func TestMusicDiscComparatorOutputsMatchJavaValues(t *testing.T) {
+	tests := []struct {
+		itemID int32
+		want   int
+	}{
+		{inventory.ItemMusicDisc13, 1},
+		{inventory.ItemMusicDiscCat, 2},
+		{inventory.ItemMusicDiscBlocks, 3},
+		{inventory.ItemMusicDiscChirp, 4},
+		{inventory.ItemMusicDiscFar, 5},
+		{inventory.ItemMusicDiscMall, 6},
+		{inventory.ItemMusicDiscMellohi, 7},
+		{inventory.ItemMusicDiscFlurry, 7},
+		{inventory.ItemMusicDiscStal, 8},
+		{inventory.ItemMusicDiscBounce, 8},
+		{inventory.ItemMusicDiscStrad, 9},
+		{inventory.ItemMusicDiscLavaChicken, 9},
+		{inventory.ItemMusicDiscWard, 10},
+		{inventory.ItemMusicDiscTears, 10},
+		{inventory.ItemMusicDisc11, 11},
+		{inventory.ItemMusicDiscCreatorMusicBox, 11},
+		{inventory.ItemMusicDiscWait, 12},
+		{inventory.ItemMusicDiscCreator, 12},
+		{inventory.ItemMusicDiscPigstep, 13},
+		{inventory.ItemMusicDiscPrecipice, 13},
+		{inventory.ItemMusicDiscOtherside, 14},
+		{inventory.ItemMusicDiscRelic, 14},
+		{inventory.ItemMusicDisc5, 15},
+	}
+	for _, test := range tests {
+		if got := musicDiscComparatorOutput(test.itemID); got != test.want {
+			t.Errorf("music disc %s comparator output = %d, want %d", inventory.CreativeItemDisplayName(test.itemID), got, test.want)
+		}
+	}
+	if got := musicDiscComparatorOutput(inventory.ItemJukebox); got != 0 {
+		t.Fatalf("non-disc comparator output = %d, want 0", got)
+	}
+}
+
+func TestComparatorReadsJukeboxDiscAndTurnsOffAfterEjection(t *testing.T) {
+	e := NewEngine()
+	compPos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	jukeboxPos := world.BlockPos{X: 8, Y: 64, Z: 7}
+	e.SetBlock(jukeboxPos.X, jukeboxPos.Y, jukeboxPos.Z, inventory.ItemJukebox)
+	e.SetBlock(compPos.X, compPos.Y, compPos.Z, inventory.ComparatorBlockState(2, false, false, 0))
+	player := e.AddPlayer("jukebox-comparator", [16]byte{5}, Vec3{X: 8, Y: 65, Z: 8})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMusicDiscFlurry, Count: 1}
+	if handled, err := e.UseJukebox(player.ID, jukeboxPos); err != nil || !handled {
+		t.Fatalf("insert Flurry for comparator test handled=%t err=%v", handled, err)
+	}
+	for range 3 {
+		e.Tick()
+	}
+	requireComparatorOutput(t, e, compPos, 7)
+	// Comparator output reflects the stored record even without a playback clock.
+	e.mu.Lock()
+	output := e.comparatorInputPowerLocked(jukeboxPos, compPos, true)
+	e.mu.Unlock()
+	if output != 7 {
+		t.Fatalf("stored but stopped Flurry comparator input = %d, want 7", output)
+	}
+	if handled, err := e.UseJukebox(player.ID, jukeboxPos); err != nil || !handled {
+		t.Fatalf("eject Flurry for comparator test handled=%t err=%v", handled, err)
+	}
+	for range 3 {
+		e.Tick()
+	}
+	requireComparatorOutput(t, e, compPos, 0)
+}
