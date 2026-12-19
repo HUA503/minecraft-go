@@ -6089,8 +6089,12 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "animal_fed" && event.PlayerID == c.player.ID {
+				c.spawnLoveParticles(event.Position, 5)
+			}
 			if event.Type == "animal_bred" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:husbandry/breed_an_animal", "鹦鹉和蝙蝠")
+				c.spawnLoveParticles(event.Position, 8)
 			}
 			if event.Type == "bell_ring" {
 				c.startBellSwing(event.BlockPos)
@@ -6117,6 +6121,21 @@ func (c *Client) processLocalWorldEvents() {
 		default:
 			return
 		}
+	}
+}
+
+func (c *Client) spawnLoveParticles(position sim.Vec3, count int) {
+	if c == nil || count <= 0 {
+		return
+	}
+	for i := 0; i < count; i++ {
+		c.particles = append(c.particles, render.Particle{
+			X:  position.X + (randFloat()-.5)*.7,
+			Y:  position.Y + .8 + randFloat()*.55,
+			Z:  position.Z + (randFloat()-.5)*.7,
+			Vx: (randFloat() - .5) * .45, Vy: .5 + randFloat()*.7, Vz: (randFloat() - .5) * .45,
+			Color: 0xFFFF6688, Life: .7, MaxLife: .7,
+		})
 	}
 }
 

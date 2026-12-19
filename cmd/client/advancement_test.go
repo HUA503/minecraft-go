@@ -53,6 +53,9 @@ func TestAnimalBreedingEventUnlocksParrotsAndTheBats(t *testing.T) {
 	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
 	engine.Events <- sim.WorldEvent{Type: "animal_bred", PlayerID: player.ID}
 	client.processLocalWorldEvents()
+	if len(client.particles) == 0 {
+		t.Fatal("animal_bred event did not show feedback particles")
+	}
 	if !client.advancements["minecraft:husbandry/breed_an_animal"] {
 		t.Fatal("animal_bred event did not unlock breed_an_animal")
 	}

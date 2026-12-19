@@ -77,6 +77,10 @@ func (e *Engine) FeedMobInFront(playerID int32, origin, look Vec3, reach float64
 	closest.LoveTicks = animalLoveDurationTicks
 	closest.LovePlayerID = playerID
 	e.markMobChunkDirtyLocked(closest.Dimension, closest.Position)
+	select {
+	case e.Events <- WorldEvent{Type: "animal_fed", PlayerID: playerID, Position: closest.Position}:
+	default:
+	}
 	return mobType, true, true
 }
 
