@@ -76,6 +76,17 @@ func (e *Engine) BannerPatterns(pos world.BlockPos) ([]inventory.BannerPattern, 
 	return e.BannerPatternsInDimension(e.GetDimension(), pos)
 }
 
+func (e *Engine) bannerItemComponentsAt(pos world.BlockPos, state int32) *nbt.CompoundTag {
+	if !inventory.IsColoredBannerBlock(state) {
+		return nil
+	}
+	patterns, err := e.BannerPatterns(pos)
+	if err != nil || len(patterns) == 0 {
+		return nil
+	}
+	return inventory.BannerPatternComponents(patterns)
+}
+
 func (e *Engine) BannerPatternsInDimension(dimension int, pos world.BlockPos) ([]inventory.BannerPattern, error) {
 	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
 		return nil, fmt.Errorf("invalid banner position %v", pos)

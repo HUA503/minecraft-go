@@ -46,6 +46,36 @@ func TestColoredBannerStatesRenderOrientedClothAndHaveIcons(t *testing.T) {
 	}
 }
 
+func TestColoredBannerMeshIncludesPersistedPatternLayerTextures(t *testing.T) {
+	state := inventory.ColoredBannerBlockState(inventory.FirstColoredBannerItem, 0, false, 0)
+	patterns := []inventory.BannerPattern{{Pattern: "stripe_bottom", Color: "red"}}
+	mesh := BuildSectionMeshAtOriginWithBannerPatterns(func(x, y, z int32) int32 {
+		if x == 4 && y == 8 && z == 4 {
+			return state
+		}
+		return 0
+	}, func(x, y, z int32) []inventory.BannerPattern {
+		if x == 4 && y == 8 && z == 4 {
+			return patterns
+		}
+		return nil
+	}, 0, 0, 0)
+	wantTexture, ok := bannerPatternTextureID("red")
+	if !ok || Textures[wantTexture] == nil {
+		t.Fatalf("red banner layer texture %d is not registered", wantTexture)
+	}
+	found := false
+	for _, vertex := range mesh.Vertices {
+		if vertex.BlockID == wantTexture {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("banner mesh did not include its red pattern overlay")
+	}
+}
+
 func TestColoredBannerIconsHaveAllDistinctDyeColors(t *testing.T) {
 	icons := make(map[[16][16]uint32]struct{})
 	for color := int32(0); color < 16; color++ {

@@ -26,6 +26,7 @@ var Textures = make(map[int32]*BlockFaceTextures)
 func init() {
 	initDefaultTextures()
 	initOfficialBlockTextures()
+	initBannerPatternTextures()
 }
 
 // bedModelWorldFace rotates a face from the north-facing vanilla bed model to

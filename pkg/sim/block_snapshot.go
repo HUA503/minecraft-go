@@ -1,6 +1,12 @@
 package sim
 
-import "github.com/HUA503/minecraft-go/pkg/world"
+import (
+	"strings"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
 
 const (
 	sectionSnapshotBorder = 1
@@ -16,6 +22,16 @@ type SectionBlockSnapshot struct {
 	originY int32
 	originZ int32
 	blocks  [sectionSnapshotWidth * sectionSnapshotWidth * sectionSnapshotWidth]int32
+	banners map[world.BlockPos][]inventory.BannerPattern
+}
+
+// BannerPatternsAt returns the detached pattern layers captured for a banner
+// in this section snapshot.
+func (s *SectionBlockSnapshot) BannerPatternsAt(x, y, z int32) []inventory.BannerPattern {
+	if s == nil {
+		return nil
+	}
+	return append([]inventory.BannerPattern(nil), s.banners[world.BlockPos{X: x, Y: y, Z: z}]...)
 }
 
 // SectionIsEmpty reports whether the loaded section at the aligned world-space
@@ -75,6 +91,48 @@ func (e *Engine) SnapshotSectionBlocks(originX, originY, originZ int32) *Section
 				chunk := e.World[(world.BlockPos{X: x, Y: y, Z: z}).ToChunkPos()]
 				if chunk != nil {
 					snapshot.blocks[(yi*sectionSnapshotWidth+zi)*sectionSnapshotWidth+xi] = chunk.GetBlock(x, y, z)
+				}
+			}
+		}
+	}
+	chunkPos := (world.BlockPos{X: originX, Z: originZ}).ToChunkPos()
+	if chunk := e.World[chunkPos]; chunk != nil {
+		if entities, err := chunk.BlockEntities(); err == nil {
+			for _, entity := range entities {
+				id, _ := entity.Get("id").(*nbt.StringTag)
+				if id == nil || id.Value != "minecraft:banner" {
+					continue
+				}
+				pos := blockEntityPosition(entity)
+				if pos.X < originX || pos.X >= originX+16 || pos.Y < originY || pos.Y >= originY+16 || pos.Z < originZ || pos.Z >= originZ+16 ||
+					!inventory.IsColoredBannerBlock(chunk.GetBlock(pos.X, pos.Y, pos.Z)) {
+					continue
+				}
+				list, ok := entity.Get("Patterns").(*nbt.ListTag)
+				if !ok || list.ElementType != nbt.TagCompound || len(list.Elements) > inventory.MaxLoomBannerPatterns {
+					continue
+				}
+				patterns := make([]inventory.BannerPattern, 0, len(list.Elements))
+				for _, raw := range list.Elements {
+					entry, ok := raw.(*nbt.CompoundTag)
+					if !ok {
+						continue
+					}
+					name, nameOK := entry.Get("Pattern").(*nbt.StringTag)
+					color, colorOK := entry.Get("Color").(*nbt.IntTag)
+					if !nameOK || name == nil || !colorOK || color == nil {
+						continue
+					}
+					colorName, valid := bannerDyeName(int(color.Value))
+					if valid {
+						patterns = append(patterns, inventory.BannerPattern{Pattern: strings.TrimPrefix(name.Value, "minecraft:"), Color: colorName})
+					}
+				}
+				if len(patterns) > 0 {
+					if snapshot.banners == nil {
+						snapshot.banners = make(map[world.BlockPos][]inventory.BannerPattern)
+					}
+					snapshot.banners[pos] = patterns
 				}
 			}
 		}

@@ -189,6 +189,12 @@ func isCutoutCube(blockID int32) bool {
 
 // BuildSectionMesh generates face-culled geometry for a 16x16x16 section.
 func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, originZ int32) *Mesh {
+	return BuildSectionMeshWithBannerPatterns(getBlock, nil, originX, originY, originZ)
+}
+
+// BuildSectionMeshWithBannerPatterns adds block-entity pattern layers to
+// colored banners while preserving the ordinary block-only mesh API.
+func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getBannerPatterns func(x, y, z int32) []inventory.BannerPattern, originX, originY, originZ int32) *Mesh {
 	// Read the section once before creating mesh buffers and the per-build lookup
 	// maps below. Empty sections are common in caves and at world height, so they
 	// should not allocate those structures at all.
@@ -340,7 +346,12 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					continue
 				}
 				if inventory.IsColoredBannerBlock(blockID) {
-					addColoredBannerMesh(mesh, originX+x, originY+y, originZ+z, blockID)
+					worldX, worldY, worldZ := originX+x, originY+y, originZ+z
+					var patterns []inventory.BannerPattern
+					if getBannerPatterns != nil {
+						patterns = getBannerPatterns(worldX, worldY, worldZ)
+					}
+					addColoredBannerMesh(mesh, worldX, worldY, worldZ, blockID, patterns)
 					continue
 				}
 				if boxes, ok := inventory.WoodShelfModelBoxes(blockID); ok {
@@ -528,13 +539,23 @@ func partitionMeshIndices(mesh *Mesh) {
 // preserves unit precision across Minecraft's full world border; absolute
 // float32 coordinates lose adjacent block positions beyond 2^24.
 func BuildSectionMeshAtOrigin(getBlock func(x, y, z int32) int32, originX, originY, originZ int32) *Mesh {
+	return BuildSectionMeshAtOriginWithBannerPatterns(getBlock, nil, originX, originY, originZ)
+}
+
+func BuildSectionMeshAtOriginWithBannerPatterns(getBlock func(x, y, z int32) int32, getBannerPatterns func(x, y, z int32) []inventory.BannerPattern, originX, originY, originZ int32) *Mesh {
 	if getBlock == nil {
 		return &Mesh{OriginX: originX, OriginY: originY, OriginZ: originZ}
 	}
 	localGetBlock := func(x, y, z int32) int32 {
 		return getBlock(originX+x, originY+y, originZ+z)
 	}
-	mesh := BuildSectionMesh(localGetBlock, 0, 0, 0)
+	var localGetPatterns func(x, y, z int32) []inventory.BannerPattern
+	if getBannerPatterns != nil {
+		localGetPatterns = func(x, y, z int32) []inventory.BannerPattern {
+			return getBannerPatterns(originX+x, originY+y, originZ+z)
+		}
+	}
+	mesh := BuildSectionMeshWithBannerPatterns(localGetBlock, localGetPatterns, 0, 0, 0)
 	mesh.OriginX = originX
 	mesh.OriginY = originY
 	mesh.OriginZ = originZ
@@ -1730,7 +1751,7 @@ func addWoodSignMesh(mesh *Mesh, x, y, z int32, state int32) {
 	}
 }
 
-func addColoredBannerMesh(mesh *Mesh, x, y, z int32, state int32) {
+func addColoredBannerMesh(mesh *Mesh, x, y, z int32, state int32, patterns []inventory.BannerPattern) {
 	itemID, rotation, facing, wall, ok := inventory.ColoredBannerStateProperties(state)
 	if !ok {
 		return
@@ -1742,6 +1763,54 @@ func addColoredBannerMesh(mesh *Mesh, x, y, z int32, state int32) {
 		addBannerPole(mesh, x, y, z, inventory.ColoredBannerTextureID(itemID))
 	}
 	addSignBoard(mesh, x, y, z, inventory.ColoredBannerTextureID(itemID), normal, .18, .88)
+	addBannerPatternMesh(mesh, x, y, z, normal, patterns)
+}
+
+func addBannerPatternMesh(mesh *Mesh, x, y, z int32, normal [3]float32, patterns []inventory.BannerPattern) {
+	if len(patterns) == 0 {
+		return
+	}
+	const (
+		width  = float32(14.0 / 16)
+		minY   = float32(.18)
+		maxY   = float32(.88)
+		offset = float32(1.0 / 48)
+	)
+	right := [3]float32{normal[2], 0, -normal[0]}
+	cx, cz := float32(x)+.5, float32(z)+.5
+	for row := 0; row < 10; row++ {
+		for col := 0; col < 8; col++ {
+			color := ""
+			for _, pattern := range patterns {
+				if bannerPatternPixel(pattern.Pattern, (float64(col)+.5)/8, (float64(row)+.5)/10) {
+					color = pattern.Color
+				}
+			}
+			textureID, ok := bannerPatternTextureID(color)
+			if !ok {
+				continue
+			}
+			left := -width/2 + width*float32(col)/8
+			rightEdge := -width/2 + width*float32(col+1)/8
+			bottom := float32(y) + minY + (maxY-minY)*float32(row)/10
+			top := float32(y) + minY + (maxY-minY)*float32(row+1)/10
+			makeQuad := func(normalOffset float32, reverse bool) [4][3]float32 {
+				offsetX, offsetZ := normal[0]*normalOffset, normal[2]*normalOffset
+				points := [4][3]float32{
+					{cx + right[0]*left + offsetX, bottom, cz + right[2]*left + offsetZ},
+					{cx + right[0]*left + offsetX, top, cz + right[2]*left + offsetZ},
+					{cx + right[0]*rightEdge + offsetX, top, cz + right[2]*rightEdge + offsetZ},
+					{cx + right[0]*rightEdge + offsetX, bottom, cz + right[2]*rightEdge + offsetZ},
+				}
+				if reverse {
+					points = [4][3]float32{points[3], points[2], points[1], points[0]}
+				}
+				return points
+			}
+			addSignQuad(mesh, textureID, signFaceIndex(normal), makeQuad(offset, false))
+			addSignQuad(mesh, textureID, oppositeSignFace(signFaceIndex(normal)), makeQuad(-offset, true))
+		}
+	}
 }
 
 func addBannerPole(mesh *Mesh, x, y, z int32, texture int32) {

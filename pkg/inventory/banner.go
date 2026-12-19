@@ -58,6 +58,26 @@ func BannerPatterns(components *nbt.CompoundTag) ([]BannerPattern, bool) {
 	return patterns, true
 }
 
+func BannerPatternComponents(patterns []BannerPattern) *nbt.CompoundTag {
+	components := nbt.NewCompound()
+	if len(patterns) == 0 {
+		return components
+	}
+	list := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, len(patterns))}
+	for _, pattern := range patterns {
+		entry := nbt.NewCompound()
+		name := pattern.Pattern
+		if !strings.Contains(name, ":") {
+			name = "minecraft:" + name
+		}
+		entry.Put("pattern", &nbt.StringTag{Value: name})
+		entry.Put("color", &nbt.StringTag{Value: pattern.Color})
+		list.Elements = append(list.Elements, entry)
+	}
+	components.Put("minecraft:banner_patterns", list)
+	return components
+}
+
 func IsColoredBannerItem(itemID int32) bool {
 	_, ok := ColoredBannerColorIndex(itemID)
 	return ok

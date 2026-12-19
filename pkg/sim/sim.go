@@ -442,6 +442,20 @@ func (e *Engine) giveItemOrDropLocked(playerID int32, itemID int32, count int, p
 	}
 }
 
+func (e *Engine) giveItemStackOrDropLocked(playerID int32, stack inventory.ItemStack, pos world.BlockPos) {
+	if stack.IsEmpty() {
+		return
+	}
+	remaining := stack.Count
+	if player, ok := e.Players[playerID]; ok && player.Inventory != nil {
+		remaining = player.Inventory.AddItemStack(stack)
+	}
+	if remaining > 0 {
+		stack.Count = remaining
+		e.spawnItemDropStackLocked(stack, Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}, Vec3{Y: .1}, .2)
+	}
+}
+
 func (e *Engine) SpawnItemDrop(itemID int32, count int, pos Vec3, vel Vec3) *ItemDrop {
 	return e.SpawnItemDropWithDelay(itemID, count, pos, vel, 0.3)
 }
@@ -2071,6 +2085,7 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 // BreakBlockWithTool processes player mining using held tool, enforcing authentic harvest requirements and tool wear.
 func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID int32) (int32, bool) {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	bannerComponents := e.bannerItemComponentsAt(pos, origBlock)
 	if origBlock == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(origBlock) {
 		if e.breakFlowerPot(playerID, pos, origBlock) {
 			return inventory.ItemFlowerPot, true
@@ -2412,7 +2427,11 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 			}
 			if dropCount > 0 {
 				e.mu.Lock()
-				e.spawnItemDropLocked(dropItem, dropCount, dropPos, Vec3{X: 0, Y: 0.18, Z: 0}, 0.4)
+				if inventory.IsColoredBannerItem(dropItem) && bannerComponents != nil {
+					e.spawnItemDropStackLocked(inventory.ItemStack{ItemID: dropItem, Count: dropCount, Components: bannerComponents}, dropPos, Vec3{X: 0, Y: 0.18, Z: 0}, 0.4)
+				} else {
+					e.spawnItemDropLocked(dropItem, dropCount, dropPos, Vec3{X: 0, Y: 0.18, Z: 0}, 0.4)
+				}
 				e.mu.Unlock()
 			}
 		}
@@ -2484,6 +2503,7 @@ func (e *Engine) removeKelpAbove(playerID int32, pos world.BlockPos, collect boo
 // BreakBlock processes player mining, updates block to Air, and adds dropped item to inventory.
 func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
+	bannerComponents := e.bannerItemComponentsAt(pos, origBlock)
 	if origBlock == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(origBlock) {
 		if e.breakFlowerPot(playerID, pos, origBlock) {
 			return inventory.ItemFlowerPot
@@ -2818,7 +2838,11 @@ func (e *Engine) BreakBlock(playerID int32, pos world.BlockPos) int32 {
 		}
 	}
 	e.mu.Lock()
-	e.giveItemOrDropLocked(playerID, dropItem, dropCount, pos)
+	if inventory.IsColoredBannerItem(dropItem) && bannerComponents != nil {
+		e.giveItemStackOrDropLocked(playerID, inventory.ItemStack{ItemID: dropItem, Count: dropCount, Components: bannerComponents}, pos)
+	} else {
+		e.giveItemOrDropLocked(playerID, dropItem, dropCount, pos)
+	}
 	if isMatureComposter {
 		e.giveItemOrDropLocked(playerID, inventory.ItemBoneMeal, 1, pos)
 	}

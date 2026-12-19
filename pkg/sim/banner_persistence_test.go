@@ -32,6 +32,10 @@ func TestBannerPatternsPersistWithPlacedBannerAndClearWhenRemoved(t *testing.T) 
 	if err != nil || len(got) != 1 || got[0] != (inventory.BannerPattern{Pattern: "minecraft:stripe_bottom", Color: "red"}) {
 		t.Fatalf("restored patterns=%+v err=%v", got, err)
 	}
+	snapshot := reloaded.SnapshotSectionBlocks(-16, 64, 0)
+	if got := snapshot.BannerPatternsAt(pos.X, pos.Y, pos.Z); len(got) != 1 || got[0] != (inventory.BannerPattern{Pattern: "stripe_bottom", Color: "red"}) {
+		t.Fatalf("mesh snapshot banner patterns=%+v", got)
+	}
 
 	reloaded.SetBlock(pos.X, pos.Y, pos.Z, inventory.ItemAir)
 	entities, err := reloaded.World[chunkPos].BlockEntities()
@@ -61,4 +65,60 @@ func TestBannerPatternsRejectInvalidDataWithoutReplacingStoredEntity(t *testing.
 	if err != nil || len(got) != 1 || got[0].Pattern != "minecraft:cross" || got[0].Color != "blue" {
 		t.Fatalf("invalid update changed stored pattern: %+v err=%v", got, err)
 	}
+}
+
+func TestBreakingDecoratedBannerKeepsPatternsInCollectedAndDroppedItems(t *testing.T) {
+	newEngine := func() (*Engine, *PlayerEntity, world.BlockPos, int32) {
+		engine := NewEngine()
+		engine.LoadChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+		player := engine.AddPlayer("Builder", [16]byte{}, Vec3{X: 2.5, Y: 64, Z: 2.5})
+		pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+		banner := inventory.FirstColoredBannerItem + 5
+		engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.ColoredBannerBlockState(banner, 0, false, 0))
+		components := nbt.NewCompound()
+		entry := nbt.NewCompound()
+		entry.Put("pattern", &nbt.StringTag{Value: "minecraft:flower"})
+		entry.Put("color", &nbt.StringTag{Value: "blue"})
+		components.Put("minecraft:banner_patterns", &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{entry}})
+		if err := engine.SetBannerPatterns(pos, components); err != nil {
+			t.Fatal(err)
+		}
+		return engine, player, pos, banner
+	}
+
+	t.Run("collected", func(t *testing.T) {
+		engine, player, pos, banner := newEngine()
+		if got := engine.BreakBlock(player.ID, pos); got != banner {
+			t.Fatalf("break returned item %d, want %d", got, banner)
+		}
+		for _, stack := range player.Inventory.Slots {
+			if stack.ItemID != banner || stack.Count < 1 {
+				continue
+			}
+			patterns, valid := inventory.BannerPatterns(stack.Components)
+			if !valid || len(patterns) != 1 || patterns[0] != (inventory.BannerPattern{Pattern: "flower", Color: "blue"}) {
+				t.Fatalf("collected banner lost its pattern: %+v valid=%t", patterns, valid)
+			}
+			return
+		}
+		t.Fatal("broken banner was not collected")
+	})
+
+	t.Run("physical drop", func(t *testing.T) {
+		engine, player, pos, banner := newEngine()
+		if got, ok := engine.BreakBlockWithTool(player.ID, pos, inventory.ItemShears); !ok || got != banner {
+			t.Fatalf("break with tool returned %d,%t, want %d,true", got, ok, banner)
+		}
+		for _, drop := range engine.GetItemDrops() {
+			if drop.ItemID != banner {
+				continue
+			}
+			patterns, valid := inventory.BannerPatterns(drop.Components)
+			if !valid || len(patterns) != 1 || patterns[0] != (inventory.BannerPattern{Pattern: "flower", Color: "blue"}) {
+				t.Fatalf("dropped banner lost its pattern: %+v valid=%t", patterns, valid)
+			}
+			return
+		}
+		t.Fatal("broken banner did not create a physical drop")
+	})
 }

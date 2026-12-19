@@ -8,11 +8,40 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
+const BannerPatternTextureBase int32 = 55120
+
+var bannerDyeColorOrder = [...]string{
+	"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+	"light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black",
+}
+
 var bannerDyeColors = map[string]uint32{
 	"white": 0xFFF9FFFE, "orange": 0xFFF9801D, "magenta": 0xFFC74EBD, "light_blue": 0xFF3AB3DA,
 	"yellow": 0xFFFED83D, "lime": 0xFF80C71F, "pink": 0xFFF38BAA, "gray": 0xFF474F52,
 	"light_gray": 0xFF9D9D97, "cyan": 0xFF169C9C, "purple": 0xFF8932B8, "blue": 0xFF3C44AA,
 	"brown": 0xFF835432, "green": 0xFF5E7C16, "red": 0xFFB02E26, "black": 0xFF1D1D21,
+}
+
+func bannerPatternTextureID(color string) (int32, bool) {
+	for index, candidate := range bannerDyeColorOrder {
+		if candidate == color {
+			return BannerPatternTextureBase + int32(index), true
+		}
+	}
+	return 0, false
+}
+
+func initBannerPatternTextures() {
+	for index, color := range bannerDyeColorOrder {
+		pixel := bannerDyeColors[color]
+		var texture BlockTexture
+		for y := range texture {
+			for x := range texture[y] {
+				texture[y][x] = pixel
+			}
+		}
+		Textures[BannerPatternTextureBase+int32(index)] = &BlockFaceTextures{Top: texture, Bottom: texture, Side: texture}
+	}
 }
 
 // GetItemStackSprite16x16 applies item components that alter the icon while
