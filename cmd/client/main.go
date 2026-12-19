@@ -4867,6 +4867,20 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if isRightDown && c.isLocal && c.camera != nil && c.placeCooldown <= 0 {
+		if targetLoaded {
+			state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+			if _, _, _, isBeeHive := inventory.BeeHiveStateProperties(state); isBeeHive {
+				targeted, harvested := c.engine.HarvestBeeHive(c.player.ID, c.targetedPos)
+				if targeted {
+					if harvested {
+						c.isSwinging = true
+						c.swingProgress = 0
+					}
+					c.placeCooldown = 0.3
+					return
+				}
+			}
+		}
 		origin := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
 		lx, ly, lz := c.camera.GetLookVector()
 		reach := 5.0
