@@ -145,6 +145,9 @@ type Client struct {
 	loomInputs               [3]inventory.ItemStack
 	loomResult               inventory.ItemStack
 	loomPatternIndex         int
+	isGrindstoneOpen         bool
+	grindstoneInputs         [2]inventory.ItemStack
+	grindstoneResult         inventory.ItemStack
 	isFurnaceOpen            bool
 	currentFurnacePos        world.BlockPos
 	isHopperOpen             bool
@@ -474,6 +477,7 @@ func (c *Client) openChest(pos world.BlockPos) {
 	c.showInventoryGUI = false
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
+	c.isGrindstoneOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
 	c.isChestOpen = true
@@ -576,6 +580,8 @@ func (c *Client) CloseCurrentGUI() {
 		c.showInventoryGUI = false
 		c.isCraftingTableOpen = false
 		c.isLoomOpen = false
+		c.closeGrindstoneInputs()
+		c.isGrindstoneOpen = false
 		c.isFurnaceOpen = false
 		c.isHopperOpen = false
 		c.closeChest()
@@ -596,6 +602,7 @@ func (c *Client) CloseCurrentGUI() {
 	}
 	c.craftResult = inventory.ItemStack{}
 	c.closeLoomInputs()
+	c.closeGrindstoneInputs()
 
 	if !c.cursorItem.IsEmpty() {
 		rem := c.player.Inventory.AddItem(c.cursorItem.ItemID, c.cursorItem.Count)
@@ -608,6 +615,7 @@ func (c *Client) CloseCurrentGUI() {
 	c.showInventoryGUI = false
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
+	c.isGrindstoneOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
 	c.closeChest()
@@ -1152,6 +1160,7 @@ func (c *Client) discardFailedWorldStart() error {
 	c.showInventoryGUI = false
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
+	c.isGrindstoneOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
 	c.closeChest()
@@ -1308,6 +1317,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 	c.showInventoryGUI = false
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
+	c.isGrindstoneOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
 	c.closeChest()
@@ -1434,6 +1444,7 @@ func (c *Client) discardFailedWorldToTitle() error {
 	c.showInventoryGUI = false
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
+	c.isGrindstoneOpen = false
 	c.isFurnaceOpen = false
 	c.isHopperOpen = false
 	c.closeChest()
@@ -5420,6 +5431,21 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			// Check if clicking on Crafting Table or Furnace
 			if targetLoaded {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if _, _, isGrindstone := inventory.GrindstoneStateProperties(targetID); isGrindstone {
+					c.showInventoryGUI = true
+					c.isCraftingTableOpen = false
+					c.isLoomOpen = false
+					c.isGrindstoneOpen = true
+					c.isFurnaceOpen = false
+					c.isHopperOpen = false
+					c.closeChest()
+					c.updateGrindstoneResult()
+					if c.wndRef != nil {
+						c.wndRef.SetMouseCaptured(false)
+					}
+					c.placeCooldown = 0.3
+					return
+				}
 				if _, isLoom := inventory.LoomStateProperties(targetID); isLoom {
 					c.showInventoryGUI = true
 					c.isCraftingTableOpen = false
@@ -6001,7 +6027,9 @@ func (c *Client) RenderFrame() {
 		if c.wndRef != nil {
 			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		}
-		if c.isLoomOpen {
+		if c.isGrindstoneOpen {
+			c.framebuf.DrawGrindstoneGUI(c.player.Inventory, c.grindstoneInputs, c.grindstoneResult, c.cursorItem, mx, my)
+		} else if c.isLoomOpen {
 			pattern := ""
 			options := inventory.LoomPatternOptions(c.loomInputs[2].ItemID)
 			if len(options) > 0 && c.loomPatternIndex >= 0 && c.loomPatternIndex < len(options) {
@@ -8686,7 +8714,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			return
 		}
-		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen && c.creativeTab == inventory.CreativeHotbar && vkCode >= 0x31 && vkCode <= 0x39 && c.player != nil && c.player.Inventory != nil {
+		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen && !c.isGrindstoneOpen && c.creativeTab == inventory.CreativeHotbar && vkCode >= 0x31 && vkCode <= 0x39 && c.player != nil && c.player.Inventory != nil {
 			preset := vkCode - 0x31
 			if wnd.IsKeyDown(0x11) { // Ctrl+1..9 saves the current hotbar preset.
 				copy(c.creativeHotbars[preset][:], c.player.Inventory.Slots[:9])
@@ -8700,7 +8728,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				return
 			}
 		}
-		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen &&
+		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen && !c.isGrindstoneOpen &&
 			vkCode >= 0x31 && vkCode <= 0x39 && c.player != nil && c.player.Inventory != nil && c.framebuf != nil {
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			hit := render.HitTestCreativeInventory(c.framebuf.Width, c.framebuf.Height, c.creativeTab, c.creativeSearch, c.creativeScrollRow, mx, my, c.creativeHotbars)
@@ -8727,7 +8755,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			return
 		}
-		if c.isCreative && c.showInventoryGUI && !c.isLoomOpen && c.creativeSearchActive {
+		if c.isCreative && c.showInventoryGUI && !c.isLoomOpen && !c.isGrindstoneOpen && c.creativeSearchActive {
 			if wnd.IsKeyDown(0x11) {
 				switch vkCode {
 				case 0x41: // Ctrl+A
@@ -8781,7 +8809,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				return
 			}
 		}
-		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen && !c.creativeSearchActive {
+		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen && !c.isGrindstoneOpen && !c.creativeSearchActive {
 			if focus, category, scroll, handled := moveCreativeKeyboardFocus(c.creativeKeyboardFocus, vkCode, wnd.IsKeyDown(0x10), c.creativeTab, c.creativeSearch, c.creativeScrollRow, c.creativeHotbars); handled {
 				c.creativeKeyboardFocus, c.creativeTab, c.creativeScrollRow = focus, category, scroll
 				if focus.Type == render.SlotCreativeTab && (vkCode == 0x0D || vkCode == 0x20) {
@@ -8952,7 +8980,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.worldInputBlocked() {
 			return
 		}
-		if c.showInventoryGUI && c.isCreative && !c.isCraftingTableOpen && !c.isLoomOpen {
+		if c.showInventoryGUI && c.isCreative && !c.isCraftingTableOpen && !c.isLoomOpen && !c.isGrindstoneOpen {
 			maxScroll := creativeCatalogMaxScroll(c.creativeTab, c.creativeSearch)
 			c.creativeScrollRow, c.creativeWheelRemainder = scrollCreativeCatalog(c.creativeScrollRow, delta, maxScroll, c.creativeWheelRemainder)
 			return
@@ -9102,7 +9130,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			return
 		}
-		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen && c.creativeSearchActive {
+		if c.isCreative && c.showInventoryGUI && !c.isCraftingTableOpen && !c.isLoomOpen && !c.isGrindstoneOpen && c.creativeSearchActive {
 			if ch >= 32 && ch != 127 {
 				if query, cursor, anchor, changed := insertCreativeSearchRune(c.creativeSearch, c.creativeSearchCursor, c.creativeSearchAnchor, ch, 64); changed {
 					c.creativeSearch, c.creativeSearchCursor, c.creativeSearchAnchor = query, cursor, anchor
@@ -9372,7 +9400,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 
 		if c.showInventoryGUI && c.player != nil && c.player.Inventory != nil {
-			if c.isCreative && !c.isCraftingTableOpen && !c.isLoomOpen {
+			if c.isCreative && !c.isCraftingTableOpen && !c.isLoomOpen && !c.isGrindstoneOpen {
 				c.creativeKeyboardFocus = render.GUISlotHit{Type: render.SlotNone, Index: -1}
 				hit := render.HitTestCreativeInventory(c.framebuf.Width, c.framebuf.Height, c.creativeTab, c.creativeSearch, c.creativeScrollRow, mx, my, c.creativeHotbars)
 				switch hit.Type {
@@ -9496,6 +9524,25 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				case render.SlotNone:
 					if btn == 1 || btn == 2 {
 						c.cursorItem = inventory.ItemStack{}
+					}
+				}
+				return
+			}
+			if c.isGrindstoneOpen {
+				hit := render.HitTestGrindstoneGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
+				switch hit.Type {
+				case render.SlotGrindstoneInput:
+					c.clickGrindstoneInput(hit.Index, btn)
+				case render.SlotGrindstoneOutput:
+					c.takeGrindstoneOutput()
+				case render.SlotInventory:
+					if hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+						slot := &c.player.Inventory.Slots[hit.Index]
+						if btn == 1 {
+							handleSlotLeftClick(&c.cursorItem, slot)
+						} else if btn == 2 {
+							handleSlotRightClick(&c.cursorItem, slot)
+						}
 					}
 				}
 				return
