@@ -195,7 +195,11 @@ func chickenEggLayInterval(id int32) int32 {
 	if id <= 0 {
 		return 6000
 	}
-	value := uint32(id) + 0x9e3779b9
+	return chickenEggLayIntervalFromSeed(uint32(id))
+}
+
+func chickenEggLayIntervalFromSeed(seed uint32) int32 {
+	value := seed + 0x9e3779b9
 	value ^= value >> 16
 	value *= 0x7feb352d
 	value ^= value >> 15
@@ -258,7 +262,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		}
 		if m.EggLayTicks == 0 {
 			if engine.SpawnItemDropWithDelay(inventory.ItemEgg, 1, m.Position.Add(Vec3{Y: 0.35}), Vec3{Y: 0.12}, 0.3) != nil {
-				m.EggLayTicks = chickenEggLayInterval(m.ID)
+				m.EggLayTicks = chickenEggLayIntervalFromSeed(uint32(m.ID) ^ uint32(engine.TickCount) ^ uint32(uint64(engine.TickCount)>>32))
 			} else {
 				// Preserve the egg if the world cannot accept the drop this tick.
 				m.EggLayTicks = 1
