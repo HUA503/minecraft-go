@@ -37,6 +37,9 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 	if e.redstoneComparators[dimension] == nil {
 		e.redstoneComparators[dimension] = make(map[world.BlockPos]struct{})
 	}
+	if e.daylightDetectors[dimension] == nil {
+		e.daylightDetectors[dimension] = make(map[world.BlockPos]struct{})
+	}
 	e.clearRedstoneChunkLocked(dimension, chunk.Pos)
 	for index, section := range chunk.Sections {
 		if section == nil || section.NonAirCount == 0 || section.BlockStates == nil {
@@ -65,6 +68,8 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 				}
 			case state != inventory.ItemComparator && inventory.IsComparatorBlock(state):
 				e.redstoneComparators[dimension][pos] = struct{}{}
+			case inventory.IsDaylightDetectorBlock(state):
+				e.daylightDetectors[dimension][pos] = struct{}{}
 			}
 		}
 	}
@@ -87,6 +92,7 @@ func (e *Engine) clearRedstoneChunkLocked(dimension int, cp world.ChunkPos) {
 	for _, index := range [...]map[world.BlockPos]struct{}{
 		e.redstoneWires[dimension], e.redstoneRepeaters[dimension],
 		e.redstoneTargets[dimension], e.redstoneComparators[dimension],
+		e.daylightDetectors[dimension],
 	} {
 		for pos := range index {
 			if pos.ToChunkPos() != cp {
@@ -99,6 +105,60 @@ func (e *Engine) clearRedstoneChunkLocked(dimension int, cp world.ChunkPos) {
 			delete(e.comparatorTicks, key)
 		}
 	}
+}
+
+func (e *Engine) indexDaylightDetectorStateLocked(dimension int, pos world.BlockPos, state int32) {
+	if dimension < 0 || dimension >= len(e.daylightDetectors) {
+		return
+	}
+	if e.daylightDetectors[dimension] == nil {
+		e.daylightDetectors[dimension] = make(map[world.BlockPos]struct{})
+	}
+	if inventory.IsDaylightDetectorBlock(state) {
+		e.daylightDetectors[dimension][pos] = struct{}{}
+	} else {
+		delete(e.daylightDetectors[dimension], pos)
+	}
+}
+
+// tickDaylightDetectorsLocked approximates the vanilla sensor from the
+// world's current celestial sky-light level. Weather attenuation is not yet
+// modeled by this simulation.
+func (e *Engine) tickDaylightDetectorsLocked() {
+	dimension := e.CurrentDimension
+	if dimension < 0 || dimension >= len(e.daylightDetectors) {
+		return
+	}
+	for pos := range e.daylightDetectors[dimension] {
+		state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+		inverted := false
+		if _, stateInverted, ok := inventory.DaylightDetectorStateProperties(state); ok {
+			inverted = stateInverted
+		} else if state != inventory.ItemDaylightDetector {
+			delete(e.daylightDetectors[dimension], pos)
+			continue
+		}
+		power := daylightDetectorSignal(e.WorldTime, inverted)
+		next := inventory.DaylightDetectorBlockState(power, inverted)
+		if state != next {
+			e.setBlockLocked(pos.X, pos.Y, pos.Z, next)
+		}
+	}
+}
+
+func daylightDetectorSignal(dayTime int64, inverted bool) int {
+	sky := world.ComputeCelestialState(dayTime).SkyLightLevel
+	power := (sky - 4) * 15 / 11
+	if power < 0 {
+		power = 0
+	}
+	if power > 15 {
+		power = 15
+	}
+	if inverted {
+		power = 15 - power
+	}
+	return power
 }
 
 func (e *Engine) indexRedstoneWireStateLocked(dimension int, pos world.BlockPos, oldState, newState int32) {
@@ -181,6 +241,9 @@ func (e *Engine) refreshRedstoneWireConnectionsLocked(changed world.BlockPos) {
 }
 
 func redstoneConnectsTo(state int32) bool {
+	if inventory.IsDaylightDetectorBlock(state) {
+		return true
+	}
 	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || inventory.IsTargetBlock(state) || inventory.IsCopperBulbState(state) {
 		return true
 	}
@@ -193,6 +256,9 @@ func redstoneConnectsTo(state int32) bool {
 }
 
 func redstoneSourcePower(state int32) int {
+	if power, _, ok := inventory.DaylightDetectorStateProperties(state); ok {
+		return power
+	}
 	if _, _, powered, output, ok := inventory.ComparatorStateProperties(state); ok && powered {
 		return output
 	}

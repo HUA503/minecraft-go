@@ -1111,6 +1111,21 @@ func initOfficialBlockTextures() {
 			loadBlock(block.RuntimeID, block.TextureTop, block.TextureBottom, block.TextureSide)
 		}
 	}
+	if detector, ok := inventory.ExtendedBlockByID(inventory.ItemDaylightDetector); ok {
+		for inverted := false; ; inverted = true {
+			for power := 0; power <= 15; power++ {
+				state := inventory.DaylightDetectorBlockState(power, inverted)
+				top := detector.TextureTop
+				if inverted {
+					top = "daylight_detector_inverted_top"
+				}
+				loadBlock(state, top, detector.TextureBottom, detector.TextureSide)
+			}
+			if inverted {
+				break
+			}
+		}
+	}
 	if bookshelf, ok := inventory.ExtendedBlockByID(inventory.ItemChiseledBookshelf); ok {
 		if empty, emptyOK := GetOfficialTexture("block", "chiseled_bookshelf_empty"); emptyOK {
 			if occupied, occupiedOK := GetOfficialTexture("block", "chiseled_bookshelf_occupied"); occupiedOK {

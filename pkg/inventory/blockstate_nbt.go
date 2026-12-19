@@ -10,6 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if props, ok := daylightDetectorStateNBT(state); ok {
+		return "minecraft:daylight_detector", props, true
+	}
+	if state == ItemDaylightDetector {
+		return "minecraft:daylight_detector", map[string]string{"power": "0", "inverted": "false"}, true
+	}
 	if facing, chestType, waterlogged, ok := TrappedChestStateProperties(state); ok {
 		facingNames := [...]string{"north", "east", "south", "west"}
 		typeNames := [...]string{"single", "left", "right"}
@@ -407,6 +413,28 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:daylight_detector" {
+		if !onlyBlockStateProperties(props, "power", "inverted") {
+			return 0, false
+		}
+		power := 0
+		if value, exists := props["power"]; exists {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 0 || parsed > 15 {
+				return 0, false
+			}
+			power = parsed
+		}
+		inverted := false
+		if value, exists := props["inverted"]; exists {
+			parsed, err := strconv.ParseBool(value)
+			if err != nil {
+				return 0, false
+			}
+			inverted = parsed
+		}
+		return DaylightDetectorBlockState(power, inverted), true
+	}
 	if name == "minecraft:trapped_chest" {
 		if !onlyBlockStateProperties(props, "facing", "type", "waterlogged") {
 			return 0, false

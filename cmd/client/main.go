@@ -5203,6 +5203,18 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		targetState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if inventory.IsDaylightDetectorBlock(targetState) {
+			if c.engine.ToggleDaylightDetector(c.targetedPos) {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+				}
+				sound.PlayHardwareFeedback("minecraft:block.daylight_detector.click")
+				c.placeCooldown = 0.3
+			}
+			return
+		}
 		if inventory.IsComparatorBlock(targetState) {
 			if c.engine.CycleComparatorMode(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)

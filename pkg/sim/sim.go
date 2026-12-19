@@ -231,6 +231,7 @@ type Engine struct {
 	redstoneTargets       [3]map[world.BlockPos]struct{}
 	redstoneTargetTicks   map[redstoneRepeaterKey]int64
 	redstoneComparators   [3]map[world.BlockPos]struct{}
+	daylightDetectors     [3]map[world.BlockPos]struct{}
 	comparatorTicks       map[redstoneRepeaterKey]int64
 	bigDripleafTiltAt     map[bigDripleafRuntimeKey]int64
 	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
@@ -315,6 +316,7 @@ func NewEngine() *Engine {
 		eng.redstoneRepeaters[dimension] = make(map[world.BlockPos]struct{})
 		eng.redstoneTargets[dimension] = make(map[world.BlockPos]struct{})
 		eng.redstoneComparators[dimension] = make(map[world.BlockPos]struct{})
+		eng.daylightDetectors[dimension] = make(map[world.BlockPos]struct{})
 	}
 	for dim := range eng.concretePowderTicks {
 		eng.concretePowderTicks[dim] = make(map[world.BlockPos]struct{})
@@ -364,6 +366,7 @@ func (e *Engine) SetWorldTime(t int64) {
 	if e.WorldTime < 0 {
 		e.WorldTime += 24000
 	}
+	e.tickDaylightDetectorsLocked()
 }
 
 // SetWorldClock restores the total tick count and current day time from saved world metadata.
@@ -378,6 +381,7 @@ func (e *Engine) SetWorldClock(ticks, dayTime int64) {
 	if e.WorldTime < 0 {
 		e.WorldTime += 24000
 	}
+	e.tickDaylightDetectorsLocked()
 }
 
 func validItemDropInput(itemID int32, count int, pos, vel Vec3, delay float64) bool {
@@ -1734,6 +1738,7 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	e.indexRedstoneRepeaterStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexRedstoneTargetStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexRedstoneComparatorStateLocked(e.CurrentDimension, pos, oldState, state)
+	e.indexDaylightDetectorStateLocked(e.CurrentDimension, pos, state)
 	if oldState != state && (inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) ||
 		redstoneSourcePower(oldState) != redstoneSourcePower(state) ||
 		inventory.IsRepeaterBlock(oldState) || inventory.IsRepeaterBlock(state) ||
@@ -5738,6 +5743,7 @@ func (e *Engine) Tick() {
 	}
 	e.TickCount++
 	e.WorldTime = (e.WorldTime + 1) % 24000
+	e.tickDaylightDetectorsLocked()
 	e.tickCompostersLocked()
 	e.tickCampfiresLocked()
 	for pos, releaseTick := range e.buttonReleaseAt {
@@ -6227,6 +6233,17 @@ func (e *Engine) ToggleLever(pos world.BlockPos) bool {
 		return false
 	}
 	return e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.LeverBlockState(face, facing, !powered))
+}
+
+// ToggleDaylightDetector switches a sensor between normal and inverted mode.
+func (e *Engine) ToggleDaylightDetector(pos world.BlockPos) bool {
+	state := e.GetBlock(pos.X, pos.Y, pos.Z)
+	_, inverted, ok := inventory.DaylightDetectorStateProperties(state)
+	if !ok && !inventory.IsDaylightDetectorBlock(state) {
+		return false
+	}
+	_, dayTime := e.GetWorldClock()
+	return e.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.DaylightDetectorBlockState(daylightDetectorSignal(dayTime, !inverted), !inverted))
 }
 
 // StartTickLoop runs the 20 TPS loop in a background goroutine.

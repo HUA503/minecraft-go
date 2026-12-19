@@ -27,6 +27,22 @@ func NewCraftingManager() *CraftingManager {
 }
 
 func (cm *CraftingManager) registerDefaults() {
+	daylightDetectorSlabs := make([]int32, 0, len(woodSlabDefinitions)+1)
+	daylightDetectorSlabs = append(daylightDetectorSlabs, ItemOakSlab)
+	for _, slab := range woodSlabDefinitions {
+		daylightDetectorSlabs = append(daylightDetectorSlabs, slab.ItemID)
+	}
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemGlass, ItemGlass, ItemGlass,
+			ItemNetherQuartz, ItemNetherQuartz, ItemNetherQuartz,
+			ItemOakSlab, ItemOakSlab, ItemOakSlab,
+		},
+		IngredientAlternatives: map[int][]int32{6: daylightDetectorSlabs, 7: daylightDetectorSlabs, 8: daylightDetectorSlabs},
+		Output:                 ItemStack{ItemID: ItemDaylightDetector, Count: 1},
+	})
+
 	// Bamboo and string craft six vanilla scaffolding blocks.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 3, Height: 3,

@@ -456,6 +456,10 @@ func BuildSectionMesh(getBlock func(x, y, z int32) int32, originX, originY, orig
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
 					continue
 				}
+				if boxes, ok := inventory.BlockCollisionBoxes(blockID); ok && inventory.BlockItemForState(blockID) == inventory.ItemDaylightDetector {
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
+					continue
+				}
 
 				// Special crossed diagonal quads for foliage and the torch sprite.
 				if IsFoliage(blockID) {

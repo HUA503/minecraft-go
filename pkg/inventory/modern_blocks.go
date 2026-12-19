@@ -169,6 +169,7 @@ func CushionItemID(colorIndex int) (int32, bool) {
 
 func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions := []ExtendedBlockDefinition{
+		daylightDetectorBlockDefinition(),
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		{RuntimeID: ItemBell, Name: "minecraft:bell", TextureTop: "bell_top", TextureBottom: "bell_bottom", TextureSide: "bell_side", TextureItem: "bell", Category: CreativeFunctional, Hardness: 5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemBell},
 		{RuntimeID: ItemChiseledBookshelf, Name: "minecraft:chiseled_bookshelf", TextureTop: "chiseled_bookshelf_top", TextureBottom: "chiseled_bookshelf_side", TextureSide: "chiseled_bookshelf_side", TextureItem: "chiseled_bookshelf_empty", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemChiseledBookshelf},
@@ -1755,6 +1756,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if _, _, ok := DaylightDetectorStateProperties(blockID); ok {
+		return blockID
+	}
 	if itemID, _, _, _, ok := ColoredBannerStateProperties(blockID); ok {
 		return ColoredBannerTextureID(itemID)
 	}
@@ -1955,6 +1959,9 @@ func ExtendedBlockDefinitions() []ExtendedBlockDefinition {
 
 // ExtendedBlockByID resolves an internal runtime ID to its namespaced definition.
 func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
+	if _, _, ok := DaylightDetectorStateProperties(runtimeID); ok {
+		runtimeID = ItemDaylightDetector
+	}
 	if IsScaffolding(runtimeID) {
 		runtimeID = ItemScaffolding
 	}
