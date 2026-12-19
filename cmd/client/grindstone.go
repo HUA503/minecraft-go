@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math/rand"
 	"reflect"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -58,6 +59,13 @@ func (c *Client) takeGrindstoneOutput() {
 		c.cursorItem = c.grindstoneResult
 	} else {
 		c.cursorItem.Count += c.grindstoneResult.Count
+	}
+	if c.player != nil {
+		maxXP := inventory.GrindstoneExperience(c.grindstoneInputs[0], c.grindstoneInputs[1])
+		if maxXP > 0 {
+			minXP, maxXP := inventory.GrindstoneExperienceRange(maxXP)
+			c.player.AddExp(minXP + rand.Intn(maxXP-minXP+1))
+		}
 	}
 	c.recordObtainedItem(c.grindstoneResult.ItemID)
 	for i := range c.grindstoneInputs {

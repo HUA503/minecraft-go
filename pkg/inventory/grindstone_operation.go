@@ -2,9 +2,39 @@ package inventory
 
 import "github.com/HUA503/minecraft-go/pkg/nbt"
 
+type grindstoneEnchantCost struct {
+	base, perLevel int64
+}
+
+// Values come from the min_cost definitions shipped in Java 26.4.1.
+var grindstoneEnchantCosts = map[string]grindstoneEnchantCost{
+	"minecraft:aqua_affinity": {1, 0}, "minecraft:bane_of_arthropods": {5, 8},
+	"minecraft:binding_curse": {25, 0}, "minecraft:blast_protection": {5, 8},
+	"minecraft:breach": {15, 9}, "minecraft:channeling": {25, 0},
+	"minecraft:density": {5, 8}, "minecraft:depth_strider": {10, 10},
+	"minecraft:efficiency": {1, 10}, "minecraft:feather_falling": {5, 6},
+	"minecraft:fire_aspect": {10, 20}, "minecraft:fire_protection": {10, 8},
+	"minecraft:flame": {20, 0}, "minecraft:fortune": {15, 9},
+	"minecraft:frost_walker": {10, 10}, "minecraft:impaling": {1, 8},
+	"minecraft:infinity": {20, 0}, "minecraft:knockback": {5, 20},
+	"minecraft:looting": {15, 9}, "minecraft:loyalty": {12, 7},
+	"minecraft:luck_of_the_sea": {15, 9}, "minecraft:lunge": {5, 8},
+	"minecraft:lure": {15, 9}, "minecraft:mending": {25, 25},
+	"minecraft:multishot": {20, 0}, "minecraft:piercing": {1, 10},
+	"minecraft:power": {1, 10}, "minecraft:projectile_protection": {3, 6},
+	"minecraft:protection": {1, 11}, "minecraft:punch": {12, 20},
+	"minecraft:quick_charge": {12, 20}, "minecraft:respiration": {10, 10},
+	"minecraft:riptide": {17, 7}, "minecraft:sharpness": {1, 11},
+	"minecraft:silk_touch": {15, 0}, "minecraft:smite": {5, 8},
+	"minecraft:soul_speed": {10, 10}, "minecraft:sweeping_edge": {5, 9},
+	"minecraft:swift_sneak": {25, 25}, "minecraft:thorns": {10, 20},
+	"minecraft:unbreaking": {5, 8}, "minecraft:vanishing_curse": {25, 0},
+	"minecraft:wind_burst": {15, 9},
+}
+
 // GrindstoneResult computes the output for the Java grindstone's two input
-// slots. Inputs are immutable. Experience payout and the vanilla random
-// enchantment XP roll are handled by the caller in a future simulation pass.
+// slots. Inputs are immutable; GrindstoneExperience returns the maximum XP
+// basis used by vanilla's randomized experience payout.
 func GrindstoneResult(first, second ItemStack) (ItemStack, bool) {
 	if first.IsEmpty() || first.Count != 1 || (!second.IsEmpty() && second.Count != 1) {
 		return ItemStack{}, false
@@ -41,6 +71,68 @@ func GrindstoneResult(first, second ItemStack) (ItemStack, bool) {
 	mergeCurseEnchantments(out.Components, second.Components)
 	clearRepairCost(&out)
 	return out, true
+}
+
+// GrindstoneExperience returns the sum of minimum enchantment costs used by
+// the vanilla grindstone XP roll. Curses and unknown custom enchantments pay 0.
+func GrindstoneExperience(first, second ItemStack) int {
+	const maxXP = int64(1<<31 - 1)
+	total := int64(0)
+	for _, stack := range [...]ItemStack{first, second} {
+		for _, component := range []string{"minecraft:enchantments", "minecraft:stored_enchantments"} {
+			container, ok := stack.Components.Get(component).(*nbt.CompoundTag)
+			if !ok {
+				continue
+			}
+			levels, ok := container.Get("levels").(*nbt.CompoundTag)
+			if !ok {
+				continue
+			}
+			for id, levelTag := range levels.Value {
+				if isCurseEnchantment(id) {
+					continue
+				}
+				cost, ok := grindstoneEnchantCosts[id]
+				if !ok {
+					continue
+				}
+				level, ok := enchantmentLevel(levelTag)
+				if !ok || level < 1 {
+					continue
+				}
+				value := cost.base + (level-1)*cost.perLevel
+				if value <= 0 {
+					continue
+				}
+				if value > maxXP-total {
+					return int(maxXP)
+				}
+				total += value
+			}
+		}
+	}
+	return int(total)
+}
+
+// GrindstoneExperienceRange returns the inclusive vanilla XP roll bounds.
+func GrindstoneExperienceRange(maxXP int) (minXP, upperXP int) {
+	if maxXP <= 0 {
+		return 0, 0
+	}
+	return maxXP/2 + maxXP%2, maxXP
+}
+
+func enchantmentLevel(tag nbt.Tag) (int64, bool) {
+	switch value := tag.(type) {
+	case *nbt.IntTag:
+		return int64(value.Value), true
+	case *nbt.ShortTag:
+		return int64(value.Value), true
+	case *nbt.ByteTag:
+		return int64(value.Value), true
+	default:
+		return 0, false
+	}
 }
 
 func grindstoneMaxDamage(itemID int32) int {
