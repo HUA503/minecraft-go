@@ -241,7 +241,7 @@ func drawPlayerEquipmentSlots(fb *Framebuffer, inv *inventory.PlayerInventory, x
 		if inv != nil {
 			item := inv.Armor[3-row]
 			if !item.IsEmpty() {
-				fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+				fb.DrawItemStackIconScaled(sx+scale, sy+scale, item, scale)
 				drawBundleOccupancyBar(fb, item, sx, sy, scale)
 				if item.Count > 1 {
 					fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -256,7 +256,7 @@ func drawPlayerEquipmentSlots(fb *Framebuffer, inv *inventory.PlayerInventory, x
 	sx, sy := x+77*scale, y+62*scale
 	fb.DrawRawImageScaled(sx, sy, scale, slot)
 	if inv != nil && !inv.Offhand.IsEmpty() {
-		fb.DrawItemIconScaled(sx+scale, sy+scale, inv.Offhand.ItemID, scale)
+		fb.DrawItemStackIconScaled(sx+scale, sy+scale, inv.Offhand, scale)
 		drawBundleOccupancyBar(fb, inv.Offhand, sx, sy, scale)
 		if inv.Offhand.Count > 1 {
 			fb.DrawNumberScaled(sx+17*scale, sy+10*scale, inv.Offhand.Count, 0xFFFFFFFF, scale)
@@ -521,7 +521,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 				sx := gridStartX + col*slotSize
 				sy := gridStartY + row*slotSize
 				if idx < len(craftGrid) && !craftGrid[idx].IsEmpty() {
-					fb.DrawItemIconScaled(sx+scale, sy+scale, craftGrid[idx].ItemID, scale)
+					fb.DrawItemStackIconScaled(sx+scale, sy+scale, craftGrid[idx], scale)
 					if craftGrid[idx].Count > 1 {
 						fb.DrawNumberScaled(sx+17*scale, sy+10*scale, craftGrid[idx].Count, 0xFFFFFFFF, scale)
 					}
@@ -536,7 +536,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 		resY := gy + 35*scale
 		resSize := 18 * scale
 		if !craftResult.IsEmpty() {
-			fb.DrawItemIconScaled(resX+scale, resY+scale, craftResult.ItemID, scale)
+			fb.DrawItemStackIconScaled(resX+scale, resY+scale, craftResult, scale)
 			if craftResult.Count > 1 {
 				fb.DrawNumberScaled(resX+17*scale, resY+10*scale, craftResult.Count, 0xFFFFFFFF, scale)
 			}
@@ -553,7 +553,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 				sx := gridStartX + col*slotSize
 				sy := gridStartY + row*slotSize
 				if idx < len(craftGrid) && !craftGrid[idx].IsEmpty() {
-					fb.DrawItemIconScaled(sx+scale, sy+scale, craftGrid[idx].ItemID, scale)
+					fb.DrawItemStackIconScaled(sx+scale, sy+scale, craftGrid[idx], scale)
 					if craftGrid[idx].Count > 1 {
 						fb.DrawNumberScaled(sx+17*scale, sy+10*scale, craftGrid[idx].Count, 0xFFFFFFFF, scale)
 					}
@@ -568,7 +568,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 		resY := gy + 36*scale
 		resSize := 18 * scale
 		if !craftResult.IsEmpty() {
-			fb.DrawItemIconScaled(resX+scale, resY+scale, craftResult.ItemID, scale)
+			fb.DrawItemStackIconScaled(resX+scale, resY+scale, craftResult, scale)
 			if craftResult.Count > 1 {
 				fb.DrawNumberScaled(resX+17*scale, resY+10*scale, craftResult.Count, 0xFFFFFFFF, scale)
 			}
@@ -592,7 +592,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 
 			item := inv.Slots[slotIdx]
 			if !item.IsEmpty() {
-				fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+				fb.DrawItemStackIconScaled(sx+scale, sy+scale, item, scale)
 				drawBundleOccupancyBar(fb, item, sx, sy, scale)
 				if item.Count > 1 {
 					fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -628,7 +628,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 
 		item := inv.Slots[col]
 		if !item.IsEmpty() {
-			fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+			fb.DrawItemStackIconScaled(sx+scale, sy+scale, item, scale)
 			drawBundleOccupancyBar(fb, item, sx, sy, scale)
 			if item.Count > 1 {
 				fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -659,7 +659,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
 		cx := mouseX - 8*scale
 		cy := mouseY - 8*scale
-		fb.DrawItemIconScaled(cx, cy, cursorItem.ItemID, scale)
+		fb.DrawItemStackIconScaled(cx, cy, cursorItem, scale)
 		drawBundleOccupancyBar(fb, cursorItem, cx-scale, cy-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(cx+16*scale, cy+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
@@ -706,7 +706,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 	inX := gx + 56*scale
 	inY := gy + 17*scale
 	if furnace != nil && !furnace.InputSlot.IsEmpty() {
-		fb.DrawItemIconScaled(inX+scale, inY+scale, furnace.InputSlot.ItemID, scale)
+		fb.DrawItemStackIconScaled(inX+scale, inY+scale, furnace.InputSlot, scale)
 		if furnace.InputSlot.Count > 1 {
 			fb.DrawNumberScaled(inX+17*scale, inY+10*scale, furnace.InputSlot.Count, 0xFFFFFFFF, scale)
 		}
@@ -726,7 +726,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 	fuelX := gx + 56*scale
 	fuelY := gy + 53*scale
 	if furnace != nil && !furnace.FuelSlot.IsEmpty() {
-		fb.DrawItemIconScaled(fuelX+scale, fuelY+scale, furnace.FuelSlot.ItemID, scale)
+		fb.DrawItemStackIconScaled(fuelX+scale, fuelY+scale, furnace.FuelSlot, scale)
 		if furnace.FuelSlot.Count > 1 {
 			fb.DrawNumberScaled(fuelX+17*scale, fuelY+10*scale, furnace.FuelSlot.Count, 0xFFFFFFFF, scale)
 		}
@@ -754,7 +754,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 	outY := gy + 35*scale
 	outSize := 18 * scale
 	if furnace != nil && !furnace.OutputSlot.IsEmpty() {
-		fb.DrawItemIconScaled(outX+scale, outY+scale, furnace.OutputSlot.ItemID, scale)
+		fb.DrawItemStackIconScaled(outX+scale, outY+scale, furnace.OutputSlot, scale)
 		if furnace.OutputSlot.Count > 1 {
 			fb.DrawNumberScaled(outX+17*scale, outY+10*scale, furnace.OutputSlot.Count, 0xFFFFFFFF, scale)
 		}
@@ -777,7 +777,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 
 			item := inv.Slots[slotIdx]
 			if !item.IsEmpty() {
-				fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+				fb.DrawItemStackIconScaled(sx+scale, sy+scale, item, scale)
 				drawBundleOccupancyBar(fb, item, sx, sy, scale)
 				if item.Count > 1 {
 					fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -813,7 +813,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 
 		item := inv.Slots[col]
 		if !item.IsEmpty() {
-			fb.DrawItemIconScaled(sx+scale, sy+scale, item.ItemID, scale)
+			fb.DrawItemStackIconScaled(sx+scale, sy+scale, item, scale)
 			drawBundleOccupancyBar(fb, item, sx, sy, scale)
 			if item.Count > 1 {
 				fb.DrawNumberScaled(sx+17*scale, sy+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -844,7 +844,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
 		cx := mouseX - 8*scale
 		cy := mouseY - 8*scale
-		fb.DrawItemIconScaled(cx, cy, cursorItem.ItemID, scale)
+		fb.DrawItemStackIconScaled(cx, cy, cursorItem, scale)
 		drawBundleOccupancyBar(fb, cursorItem, cx-scale, cy-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(cx+16*scale, cy+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
@@ -889,7 +889,7 @@ func (fb *Framebuffer) DrawHopperGUI(hopper *inventory.HopperBlockEntity, inv *i
 			fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0xFF373737)
 		}
 		if !item.IsEmpty() {
-			fb.DrawItemIconScaled(x+scale, y+scale, item.ItemID, scale)
+			fb.DrawItemStackIconScaled(x+scale, y+scale, item, scale)
 			drawBundleOccupancyBar(fb, item, x, y, scale)
 			if item.Count > 1 {
 				fb.DrawNumberScaled(x+17*scale, y+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -917,7 +917,7 @@ func (fb *Framebuffer) DrawHopperGUI(hopper *inventory.HopperBlockEntity, inv *i
 	}
 	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
 		x, y := mouseX-8*scale, mouseY-8*scale
-		fb.DrawItemIconScaled(x, y, cursorItem.ItemID, scale)
+		fb.DrawItemStackIconScaled(x, y, cursorItem, scale)
 		drawBundleOccupancyBar(fb, cursorItem, x-scale, y-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(x+16*scale, y+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
@@ -969,7 +969,7 @@ func (fb *Framebuffer) DrawContainerGUI(title string, chest *inventory.ChestBloc
 			drawFallbackContainerSlot(fb, slotImage, hasSlotImage, slotX, slotY, scale)
 		}
 		if !item.IsEmpty() {
-			fb.DrawItemIconScaled(slotX+scale, slotY+scale, item.ItemID, scale)
+			fb.DrawItemStackIconScaled(slotX+scale, slotY+scale, item, scale)
 			drawBundleOccupancyBar(fb, item, slotX, slotY, scale)
 			if item.Count > 1 {
 				fb.DrawNumberScaled(slotX+17*scale, slotY+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -997,7 +997,7 @@ func (fb *Framebuffer) DrawContainerGUI(title string, chest *inventory.ChestBloc
 	}
 	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
 		x, y := mouseX-8*scale, mouseY-8*scale
-		fb.DrawItemIconScaled(x, y, cursorItem.ItemID, scale)
+		fb.DrawItemStackIconScaled(x, y, cursorItem, scale)
 		drawBundleOccupancyBar(fb, cursorItem, x-scale, y-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(x+16*scale, y+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)
@@ -1039,7 +1039,7 @@ func (fb *Framebuffer) DrawDoubleChestGUI(first, second *inventory.ChestBlockEnt
 			drawFallbackContainerSlot(fb, slotImage, hasSlotImage, slotX, slotY, scale)
 		}
 		if !item.IsEmpty() {
-			fb.DrawItemIconScaled(slotX+scale, slotY+scale, item.ItemID, scale)
+			fb.DrawItemStackIconScaled(slotX+scale, slotY+scale, item, scale)
 			drawBundleOccupancyBar(fb, item, slotX, slotY, scale)
 			if item.Count > 1 {
 				fb.DrawNumberScaled(slotX+17*scale, slotY+10*scale, item.Count, 0xFFFFFFFF, scale)
@@ -1069,7 +1069,7 @@ func (fb *Framebuffer) DrawDoubleChestGUI(first, second *inventory.ChestBlockEnt
 	}
 	if !cursorItem.IsEmpty() && mouseX >= 0 && mouseY >= 0 {
 		x, y := mouseX-8*scale, mouseY-8*scale
-		fb.DrawItemIconScaled(x, y, cursorItem.ItemID, scale)
+		fb.DrawItemStackIconScaled(x, y, cursorItem, scale)
 		drawBundleOccupancyBar(fb, cursorItem, x-scale, y-scale, scale)
 		if cursorItem.Count > 1 {
 			fb.DrawNumberScaled(x+16*scale, y+10*scale, cursorItem.Count, 0xFFFFFFFF, scale)

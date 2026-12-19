@@ -51,7 +51,7 @@ func (fb *Framebuffer) drawLoomSlot(stack inventory.ItemStack, x, y, scale, mous
 	slotImage, hasSlotImage := GetOfficialImage("gui/sprites/container/slot.png")
 	drawFallbackContainerSlot(fb, slotImage, hasSlotImage, x, y, scale)
 	if !stack.IsEmpty() {
-		fb.DrawItemIconScaled(x+scale, y+scale, stack.ItemID, scale)
+		fb.DrawItemStackIconScaled(x+scale, y+scale, stack, scale)
 		if stack.Count > 1 {
 			fb.DrawNumberScaled(x+17*scale, y+10*scale, stack.Count, 0xFFFFFFFF, scale)
 		}

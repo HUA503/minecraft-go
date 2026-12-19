@@ -258,6 +258,26 @@ func (fb *Framebuffer) DrawItemIconScaled(x, y int, itemID int32, scale int) {
 	}
 }
 
+// DrawItemStackIconScaled renders component-driven variants such as banner
+// patterns while retaining the ordinary item icon for all other stacks.
+func (fb *Framebuffer) DrawItemStackIconScaled(x, y int, stack inventory.ItemStack, scale int) {
+	if scale <= 0 {
+		return
+	}
+	if !inventory.IsColoredBannerItem(stack.ItemID) || stack.Components == nil {
+		fb.DrawItemIconScaled(x, y, stack.ItemID, scale)
+		return
+	}
+	sprite := GetItemStackSprite16x16(stack)
+	for sy := range sprite {
+		for sx, col := range sprite[sy] {
+			if col>>24 != 0 {
+				fb.DrawRect(x+sx*scale, y+sy*scale, scale, scale, col)
+			}
+		}
+	}
+}
+
 // Authentic 9x9 Minecraft Java Edition Bitmaps for Hearts & Food Icons (Used as primary/fallback sprites)
 var (
 	HeartContainerBitmap = [9][9]uint32{
@@ -430,7 +450,7 @@ func (fb *Framebuffer) DrawFullHUD(
 		slotY := hotbarY + 3*scale
 		item := slots[i]
 		if !item.IsEmpty() {
-			fb.DrawItemIconScaled(slotX, slotY, item.ItemID, scale)
+			fb.DrawItemStackIconScaled(slotX, slotY, item, scale)
 			drawBundleOccupancyBar(fb, item, slotX-scale, slotY-scale, scale)
 			// Render count text in lower right corner
 			if item.Count > 1 {

@@ -326,7 +326,7 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 		}
 	}
 	if !cursor.IsEmpty() {
-		fb.DrawItemIconScaled(mouseX-8*scale, mouseY-8*scale, cursor.ItemID, scale)
+		fb.DrawItemStackIconScaled(mouseX-8*scale, mouseY-8*scale, cursor, scale)
 		drawBundleOccupancyBar(fb, cursor, mouseX-9*scale, mouseY-9*scale, scale)
 		if cursor.Count > 1 {
 			fb.DrawNumberScaled(mouseX+8*scale, mouseY+3*scale, cursor.Count, 0xFFFFFFFF, scale)
@@ -418,7 +418,7 @@ func drawCreativeOffhandSlot(fb *Framebuffer, inv *inventory.PlayerInventory, x,
 	}
 	item := inv.Offhand
 	if !item.IsEmpty() {
-		fb.DrawItemIconScaled(x+scale, y+scale, item.ItemID, scale)
+		fb.DrawItemStackIconScaled(x+scale, y+scale, item, scale)
 		if item.Count > 1 {
 			fb.DrawNumberScaled(x+11*scale, y+11*scale, item.Count, 0xFFFFFFFF, scale)
 		}
@@ -857,7 +857,7 @@ func CreativeHotbarCatalog(presets inventory.CreativeHotbarPresets) []inventory.
 func drawCreativePlayerSlot(fb *Framebuffer, inv *inventory.PlayerInventory, index, x, y, scale, mouseX, mouseY int) string {
 	item := inv.Slots[index]
 	if !item.IsEmpty() {
-		fb.DrawItemIconScaled(x+scale, y+scale, item.ItemID, scale)
+		fb.DrawItemStackIconScaled(x+scale, y+scale, item, scale)
 		if item.Count > 1 {
 			fb.DrawNumberScaled(x+11*scale, y+11*scale, item.Count, 0xFFFFFFFF, scale)
 		}
@@ -885,7 +885,7 @@ func drawCreativeArmorSlot(fb *Framebuffer, inv *inventory.PlayerInventory, inde
 	}
 	item := inv.Armor[index]
 	if !item.IsEmpty() {
-		fb.DrawItemIconScaled(x+scale, y+scale, item.ItemID, scale)
+		fb.DrawItemStackIconScaled(x+scale, y+scale, item, scale)
 		if item.Count > 1 {
 			fb.DrawNumberScaled(x+11*scale, y+11*scale, item.Count, 0xFFFFFFFF, scale)
 		}
@@ -1015,7 +1015,7 @@ func drawCreativeTooltipForStack(fb *Framebuffer, label string, item inventory.I
 		} else {
 			fb.DrawRect(slotX, slotY, 18*scale, 18*scale, 0xFF555555)
 		}
-		fb.DrawItemIconScaled(slotX+scale, slotY+scale, content.ItemID, scale)
+		fb.DrawItemStackIconScaled(slotX+scale, slotY+scale, inventory.ItemStack{ItemID: content.ItemID, Count: int(content.Count), Damage: int(content.Damage), Components: content.Components}, scale)
 		if content.Count > 1 {
 			fb.DrawNumberScaled(slotX+11*scale, slotY+11*scale, int(content.Count), 0xFFFFFFFF, scale)
 		}
