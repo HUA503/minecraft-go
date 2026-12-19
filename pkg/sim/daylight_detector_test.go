@@ -36,3 +36,26 @@ func TestDaylightDetectorTracksTimeAndInversion(t *testing.T) {
 		t.Fatalf("inverted midnight detector state=(power %d, inverted %t, valid %t)", power, inverted, ok)
 	}
 }
+
+func TestDaylightDetectorPowersAdjacentRedstoneWire(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 63, 8, inventory.ItemStone)
+	chunk.SetBlock(9, 63, 8, inventory.ItemStone)
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	detectorPos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	wirePos := world.BlockPos{X: 9, Y: 64, Z: 8}
+	if !engine.PlaceBlock(0, detectorPos, inventory.ItemDaylightDetector) || !engine.PlaceBlock(0, wirePos, inventory.ItemRedstoneDust) {
+		t.Fatal("failed to place daylight detector or adjacent wire")
+	}
+	engine.SetWorldTime(6000)
+	engine.Tick()
+	if power, _, ok := inventory.RedstoneWireStateProperties(engine.GetBlock(wirePos.X, wirePos.Y, wirePos.Z)); !ok || power != 15 {
+		t.Fatalf("noon wire power=(%d,%t), want 15", power, ok)
+	}
+	engine.SetWorldTime(18000)
+	engine.Tick()
+	if power, _, ok := inventory.RedstoneWireStateProperties(engine.GetBlock(wirePos.X, wirePos.Y, wirePos.Z)); !ok || power != 0 {
+		t.Fatalf("midnight wire power=(%d,%t), want 0", power, ok)
+	}
+}
