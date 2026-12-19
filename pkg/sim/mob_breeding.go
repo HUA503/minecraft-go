@@ -57,7 +57,7 @@ func (e *Engine) FeedMobInFront(playerID int32, origin, look Vec3, reach float64
 		return 0, false, false
 	}
 	mobType = closest.Type
-	if player.GameMode == 3 || !mobCanAge(closest.Type) || closest.IsBaby || closest.LoveTicks > 0 || closest.BreedingCooldown > 0 {
+	if player.GameMode == 3 || !mobCanAge(closest.Type) {
 		return mobType, true, false
 	}
 	slotIndex := player.Inventory.SelectedHotbar
@@ -68,17 +68,40 @@ func (e *Engine) FeedMobInFront(playerID int32, origin, look Vec3, reach float64
 	if stack.Count <= 0 || !animalBreedingFood(closest.Type, stack.ItemID) {
 		return mobType, true, false
 	}
+	wasBaby := closest.IsBaby
+	if wasBaby {
+		if closest.AgeLocked || closest.AgeTicks >= 0 {
+			return mobType, true, false
+		}
+		ageReduction := -closest.AgeTicks / 10
+		if ageReduction < 1 {
+			ageReduction = 1
+		}
+		closest.AgeTicks += ageReduction
+		if closest.AgeTicks >= 0 {
+			closest.AgeTicks = 0
+			closest.IsBaby = false
+		}
+	} else {
+		if closest.LoveTicks > 0 || closest.BreedingCooldown > 0 {
+			return mobType, true, false
+		}
+		closest.LoveTicks = animalLoveDurationTicks
+		closest.LovePlayerID = playerID
+	}
 	if player.GameMode != 1 {
 		stack.Count--
 		if stack.Count == 0 {
 			*stack = inventory.ItemStack{}
 		}
 	}
-	closest.LoveTicks = animalLoveDurationTicks
-	closest.LovePlayerID = playerID
 	e.markMobChunkDirtyLocked(closest.Dimension, closest.Position)
+	eventType := "animal_fed"
+	if wasBaby {
+		eventType = "animal_grown"
+	}
 	select {
-	case e.Events <- WorldEvent{Type: "animal_fed", PlayerID: playerID, Position: closest.Position}:
+	case e.Events <- WorldEvent{Type: eventType, PlayerID: playerID, Position: closest.Position}:
 	default:
 	}
 	return mobType, true, true

@@ -6089,7 +6089,7 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
-			if event.Type == "animal_fed" && event.PlayerID == c.player.ID {
+			if (event.Type == "animal_fed" || event.Type == "animal_grown") && event.PlayerID == c.player.ID {
 				c.spawnLoveParticles(event.Position, 5)
 			}
 			if event.Type == "animal_bred" && event.PlayerID == c.player.ID {

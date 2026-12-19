@@ -28,6 +28,64 @@ func TestFeedMobInFrontConsumesSpeciesFoodAndStartsLove(t *testing.T) {
 	}
 }
 
+func TestFeedBabyAnimalConsumesFoodAndAdvancesGrowth(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	player := engine.AddPlayer("breeder", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheat, Count: 2}
+	baby := engine.SpawnMob(MobCow, Vec3{X: 0.5, Y: 64, Z: 2.5})
+	if baby == nil {
+		t.Fatal("failed to spawn calf")
+	}
+	baby.IsBaby, baby.AgeTicks = true, -24000
+	origin := Vec3{X: 0.5, Y: 65, Z: 0.5}
+	if _, targeted, fed := engine.FeedMobInFront(player.ID, origin, Vec3{Z: 1}, 5); !targeted || !fed {
+		t.Fatalf("FeedMobInFront() targeted=%v fed=%v, want calf growth", targeted, fed)
+	}
+	if !baby.IsBaby || baby.AgeTicks != -21600 {
+		t.Fatalf("calf growth state=(baby:%v age:%d), want age -21600", baby.IsBaby, baby.AgeTicks)
+	}
+	if got := player.Inventory.Slots[0]; got.Count != 1 || got.ItemID != inventory.ItemWheat {
+		t.Fatalf("remaining wheat=%+v, want one", got)
+	}
+	select {
+	case event := <-engine.Events:
+		if event.Type != "player_join" { // The feed event is drained below.
+			t.Fatalf("first event=%+v, want player_join", event)
+		}
+	default:
+		t.Fatal("missing player_join event")
+	}
+	select {
+	case event := <-engine.Events:
+		if event.Type != "animal_grown" || event.PlayerID != player.ID {
+			t.Fatalf("growth event=%+v", event)
+		}
+	default:
+		t.Fatal("baby feeding did not emit animal_grown")
+	}
+}
+
+func TestCreativeFeedingBabyDoesNotConsumeFood(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	player := engine.AddPlayer("creative", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	player.GameMode = 1
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWheat, Count: 1}
+	baby := engine.SpawnMob(MobCow, Vec3{X: 0.5, Y: 64, Z: 2.5})
+	if baby == nil {
+		t.Fatal("failed to spawn calf")
+	}
+	baby.IsBaby, baby.AgeTicks = true, -100
+	_, _, fed := engine.FeedMobInFront(player.ID, Vec3{X: 0.5, Y: 65, Z: 0.5}, Vec3{Z: 1}, 5)
+	if !fed || baby.AgeTicks != -90 {
+		t.Fatalf("creative feed result=(fed:%v age:%d)", fed, baby.AgeTicks)
+	}
+	if got := player.Inventory.Slots[0]; got.Count != 1 {
+		t.Fatalf("creative feed consumed food: %+v", got)
+	}
+}
+
 func TestAnimalBreedingFoodMatchesSpecies(t *testing.T) {
 	cases := []struct {
 		mob  MobType
