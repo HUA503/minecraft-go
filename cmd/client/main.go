@@ -575,42 +575,10 @@ func (c *Client) updateCraftResult() {
 }
 
 func (c *Client) CloseCurrentGUI() {
-	if c.player == nil || c.player.Inventory == nil {
-		c.closeLoomInputs()
-		c.showInventoryGUI = false
-		c.isCraftingTableOpen = false
-		c.isLoomOpen = false
-		c.closeGrindstoneInputs()
-		c.isGrindstoneOpen = false
-		c.isFurnaceOpen = false
-		c.isHopperOpen = false
-		c.closeChest()
-		if c.wndRef != nil {
-			c.wndRef.SetMouseCaptured(true)
-		}
-		return
+	for _, stack := range c.pendingItems() {
+		c.returnPendingStack(stack)
 	}
-
-	for i := range c.craftGrid {
-		if !c.craftGrid[i].IsEmpty() {
-			rem := c.player.Inventory.AddItem(c.craftGrid[i].ItemID, c.craftGrid[i].Count)
-			if rem > 0 && c.engine != nil {
-				c.engine.SpawnItemDrop(c.craftGrid[i].ItemID, rem, c.player.Position.Add(sim.Vec3{X: 0, Y: 1.0, Z: 0}), sim.Vec3{})
-			}
-			c.craftGrid[i] = inventory.ItemStack{}
-		}
-	}
-	c.craftResult = inventory.ItemStack{}
-	c.closeLoomInputs()
-	c.closeGrindstoneInputs()
-
-	if !c.cursorItem.IsEmpty() {
-		rem := c.player.Inventory.AddItem(c.cursorItem.ItemID, c.cursorItem.Count)
-		if rem > 0 && c.engine != nil {
-			c.engine.SpawnItemDrop(c.cursorItem.ItemID, rem, c.player.Position.Add(sim.Vec3{X: 0, Y: 1.0, Z: 0}), sim.Vec3{})
-		}
-		c.cursorItem = inventory.ItemStack{}
-	}
+	c.clearPendingItems()
 
 	c.showInventoryGUI = false
 	c.isCraftingTableOpen = false
@@ -881,6 +849,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 			_ = sm.Close()
 			c.saveMgr = nil
 			c.engine = nil
+			c.clearPendingItems()
 			c.player = nil
 			c.currentWorldDir = ""
 			c.currentWorldName = ""
@@ -932,6 +901,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 				}
 				c.saveMgr = nil
 				c.engine = nil
+				c.clearPendingItems()
 				c.player = nil
 				c.currentWorldDir = ""
 				c.currentWorldName = ""
@@ -1071,7 +1041,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 			if !math.IsNaN(float64(savedPlayer.Pitch)) && !math.IsInf(float64(savedPlayer.Pitch), 0) {
 				c.camera.Pitch = math.Max(-90, math.Min(90, float64(savedPlayer.Pitch)))
 			}
-			restoreSavedInventory(c.player.Inventory, savedPlayer.Inventory)
+			c.restorePlayerItems(savedPlayer.Inventory)
 			restoreSavedArmor(c.player.Inventory, savedPlayer.Armor)
 			c.syncPlayerArmorProtection()
 		}
@@ -1152,6 +1122,7 @@ func (c *Client) discardFailedWorldStart() error {
 		}
 	}
 	c.saveMgr = nil
+	c.clearPendingItems()
 	c.player = nil
 	c.currentWorldDir = ""
 	c.currentWorldName = ""
@@ -1238,7 +1209,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 		}
 
 		if c.saveMgr != nil && c.player != nil {
-			savedInv := savedInventoryStacks(c.player.Inventory)
+			savedInv := c.inventoryForSave()
 			savedArmor := savedArmorStacks(c.player.Inventory)
 			savedInv, savedArmor, err := world.ClonePlayerItemStacks(savedInv, savedArmor)
 			if err != nil {
@@ -1302,6 +1273,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 		}
 
 		c.engine = nil
+		c.clearPendingItems()
 		c.player = nil
 	} else if c.saveMgr != nil {
 		if err := c.saveMgr.Close(); err != nil {
@@ -1432,6 +1404,7 @@ func (c *Client) discardFailedWorldToTitle() error {
 			closeErrors = append(closeErrors, fmt.Errorf("close discarded world storage: %w", err))
 		}
 		c.engine = nil
+		c.clearPendingItems()
 		c.player = nil
 	} else if c.saveMgr != nil {
 		if err := c.saveMgr.Close(); err != nil {
@@ -1487,7 +1460,7 @@ func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 	if c.genOverworld != nil {
 		seed = c.genOverworld.Seed
 	}
-	inventory := savedInventoryStacks(c.player.Inventory)
+	inventory := c.inventoryForSave()
 	armor := savedArmorStacks(c.player.Inventory)
 	inventory, armor, err := world.ClonePlayerItemStacks(inventory, armor)
 	if err != nil {

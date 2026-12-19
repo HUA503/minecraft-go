@@ -5,7 +5,6 @@ import (
 	"reflect"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
-	"github.com/HUA503/minecraft-go/pkg/sim"
 )
 
 func (c *Client) updateGrindstoneResult() {
@@ -75,23 +74,4 @@ func (c *Client) takeGrindstoneOutput() {
 		c.grindstoneInputs[i] = inventory.ItemStack{}
 	}
 	c.updateGrindstoneResult()
-}
-
-func (c *Client) closeGrindstoneInputs() {
-	for i := range c.grindstoneInputs {
-		stack := c.grindstoneInputs[i]
-		if stack.IsEmpty() {
-			continue
-		}
-		remaining := stack.Count
-		if c.player != nil && c.player.Inventory != nil {
-			remaining = c.player.Inventory.AddItemStack(stack)
-		}
-		if remaining > 0 && c.engine != nil && c.player != nil {
-			stack.Count = remaining
-			c.engine.SpawnItemDropStack(stack, c.player.Position.Add(sim.Vec3{Y: 1}), sim.Vec3{}, 0)
-		}
-		c.grindstoneInputs[i] = inventory.ItemStack{}
-	}
-	c.grindstoneResult = inventory.ItemStack{}
 }
