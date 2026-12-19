@@ -79,9 +79,10 @@ func (sm *SoundManager) AddListener(listener SoundListener) {
 // PlaySound dispatches a sound event to all registered audio listeners.
 func (sm *SoundManager) PlaySound(name string, cat SoundCategory, x, y, z float64, vol, pitch float32) {
 	sm.mu.RLock()
-	defer sm.mu.RUnlock()
-
 	effectiveVol := vol * sm.MasterVol
+	listeners := append([]SoundListener(nil), sm.listeners...)
+	sm.mu.RUnlock()
+
 	event := SoundEvent{
 		Name:     name,
 		Category: cat,
@@ -92,8 +93,10 @@ func (sm *SoundManager) PlaySound(name string, cat SoundCategory, x, y, z float6
 		Pitch:    pitch,
 	}
 
-	for _, l := range sm.listeners {
-		l(event)
+	for _, listener := range listeners {
+		if listener != nil {
+			listener(event)
+		}
 	}
 
 	PlayHardwareFeedback(name)

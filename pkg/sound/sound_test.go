@@ -2,6 +2,7 @@ package sound
 
 import (
 	"testing"
+	"time"
 )
 
 func TestSoundManagerDispatch(t *testing.T) {
@@ -31,5 +32,33 @@ func TestSoundManagerDispatch(t *testing.T) {
 	}
 	if GetBlockPlaceSound(5) != SoundBlockWoodPlace {
 		t.Fatalf("wood block should have wood place sound")
+	}
+}
+
+func TestSoundListenerCanRegisterListenerDuringDispatch(t *testing.T) {
+	sm := NewSoundManager()
+	secondCalls := 0
+	sm.AddListener(func(SoundEvent) {
+		sm.AddListener(func(SoundEvent) { secondCalls++ })
+	})
+
+	done := make(chan struct{})
+	go func() {
+		sm.PlaySound(SoundBlockStoneBreak, CategoryBlocks, 0, 0, 0, 1, 1)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("sound dispatch deadlocked when a listener registered another listener")
+	}
+	if secondCalls != 0 {
+		t.Fatalf("new listener received an event before its registration completed: calls=%d", secondCalls)
+	}
+
+	sm.PlaySound(SoundBlockStoneBreak, CategoryBlocks, 0, 0, 0, 1, 1)
+	if secondCalls != 1 {
+		t.Fatalf("new listener calls after next event = %d, want 1", secondCalls)
 	}
 }
