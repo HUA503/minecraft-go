@@ -335,12 +335,6 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	if boxes, ok := VineModelBoxes(blockID); ok {
 		return boxes, true
 	}
-	if boxes, ok := PressurePlateModelBoxes(blockID); ok {
-		return boxes, true
-	}
-	if boxes, ok := ButtonModelBoxes(blockID); ok {
-		return boxes, true
-	}
 	if IsPaneBlock(blockID) {
 		return PaneBoxesAt(x, y, z, getBlock), true
 	}
