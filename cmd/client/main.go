@@ -4766,6 +4766,11 @@ func (c *Client) PlaceBlockInFront() bool {
 	}
 	ok := c.engine.PlaceBlock(c.player.ID, targetPos, placedBlockID)
 	if ok {
+		if inventory.IsColoredBannerItem(selected.ItemID) && selected.Components != nil {
+			if err := c.engine.SetBannerPatterns(targetPos, selected.Components); err != nil {
+				log.Printf("[Banner] Failed to transfer item patterns to placed banner at %v: %v", targetPos, err)
+			}
+		}
 		sound.PlayHardwareFeedback(sound.GetBlockPlaceSound(selected.ItemID))
 		c.RebuildAffectedMeshes(targetPos)
 		c.isSwinging = true

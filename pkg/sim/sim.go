@@ -1765,6 +1765,9 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 		} else if !inventory.IsWoodSignBlock(oldState) && inventory.IsWoodSignBlock(state) {
 			e.ensureSignBlockEntityLocked(chunk, pos)
 		}
+		if inventory.IsColoredBannerBlock(oldState) && !inventory.IsColoredBannerBlock(state) {
+			e.removeBannerBlockEntityLocked(chunk, pos)
+		}
 	}
 	if oldState != state && !IsSolidBlock(state) {
 		e.removeUnsupportedItemFramesLocked(e.CurrentDimension, pos)

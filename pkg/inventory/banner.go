@@ -4,12 +4,59 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
 const (
 	ColoredBannerStateBase   int32 = 80000
 	ColoredBannerTextureBase int32 = 55100
 )
+
+type BannerPattern struct {
+	Pattern string
+	Color   string
+}
+
+// BannerPatterns reads and validates the item-component representation used
+// by loom outputs. It returns false for malformed or unsupported data.
+func BannerPatterns(components *nbt.CompoundTag) ([]BannerPattern, bool) {
+	if components == nil || components.Get("minecraft:banner_patterns") == nil {
+		return nil, true
+	}
+	list, ok := components.Get("minecraft:banner_patterns").(*nbt.ListTag)
+	if !ok || list.ElementType != nbt.TagCompound || len(list.Elements) > MaxLoomBannerPatterns {
+		return nil, false
+	}
+	valid := make(map[string]struct{}, len(loomRegularPatterns)+len(loomBannerPatternItems))
+	for _, pattern := range loomRegularPatterns {
+		valid[pattern] = struct{}{}
+	}
+	for _, entry := range loomBannerPatternItems {
+		valid[entry.pattern] = struct{}{}
+	}
+	colors := make(map[string]struct{}, len(loomDyes))
+	for _, dye := range loomDyes {
+		colors[dye.color] = struct{}{}
+	}
+	patterns := make([]BannerPattern, 0, len(list.Elements))
+	for _, raw := range list.Elements {
+		entry, ok := raw.(*nbt.CompoundTag)
+		if !ok {
+			return nil, false
+		}
+		name := strings.TrimPrefix(entry.GetString("pattern"), "minecraft:")
+		color := entry.GetString("color")
+		if _, ok := valid[name]; !ok {
+			return nil, false
+		}
+		if _, ok := colors[color]; !ok {
+			return nil, false
+		}
+		patterns = append(patterns, BannerPattern{Pattern: name, Color: color})
+	}
+	return patterns, true
+}
 
 func IsColoredBannerItem(itemID int32) bool {
 	_, ok := ColoredBannerColorIndex(itemID)
