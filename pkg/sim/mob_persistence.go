@@ -49,6 +49,8 @@ func mobRegistryName(kind MobType) (string, bool) {
 		return "minecraft:mooshroom", true
 	case MobSlime:
 		return "minecraft:slime", true
+	case MobBee:
+		return "minecraft:bee", true
 	default:
 		return "", false
 	}
@@ -108,6 +110,17 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	}
 	if mob.Type == MobSlime {
 		entity.Put("MinecraftGoMobSize", &nbt.IntTag{Value: mob.SlimeSize})
+	}
+	if mob.Type == MobBee {
+		nectar, angry := int8(0), int8(0)
+		if mob.BeeHasNectar {
+			nectar = 1
+		}
+		if mob.BeeAngry {
+			angry = 1
+		}
+		entity.Put("MinecraftGoBeeHasNectar", &nbt.ByteTag{Value: nectar})
+		entity.Put("MinecraftGoBeeAngry", &nbt.ByteTag{Value: angry})
 	}
 	if mob.Type == MobRabbit {
 		entity.Put("MinecraftGoRabbitVariant", &nbt.ByteTag{Value: int8(mob.RabbitVariant)})
@@ -235,6 +248,21 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved sheep sheared state")
 		}
 		mob.Sheared = shearedTag.Value == 1
+	}
+	for _, state := range []struct {
+		key    string
+		target *bool
+	}{
+		{"MinecraftGoBeeHasNectar", &mob.BeeHasNectar},
+		{"MinecraftGoBeeAngry", &mob.BeeAngry},
+	} {
+		if raw := entity.Get(state.key); raw != nil {
+			tag, ok := raw.(*nbt.ByteTag)
+			if !ok || tag == nil || kind != MobBee || (tag.Value != 0 && tag.Value != 1) {
+				return nil, true, fmt.Errorf("invalid saved bee state %s", state.key)
+			}
+			*state.target = tag.Value == 1
+		}
 	}
 	if kind == MobRabbit {
 		variant, ok := entity.Get("MinecraftGoRabbitVariant").(*nbt.ByteTag)

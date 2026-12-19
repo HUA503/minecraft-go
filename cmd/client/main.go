@@ -3974,7 +3974,7 @@ func (c *Client) UnlockAdvancement(id, title string) {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobSlime {
+	if mobType < sim.MobZombie || mobType > sim.MobBee {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -5442,6 +5442,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobCow, true
 	case "mooshroom":
 		return sim.MobMooshroom, true
+	case "bee":
+		return sim.MobBee, true
 	case "slime":
 		return sim.MobSlime, true
 	case "pig":
@@ -6324,6 +6326,19 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		mobTex, _ = render.GetOfficialImage("entity/bat/bat.png")
 	case sim.MobTurtle:
 		mobTex, _ = render.GetOfficialImage("entity/turtle/turtle.png")
+	case sim.MobBee:
+		path := "entity/bee/bee.png"
+		if m.BeeAngry {
+			path = "entity/bee/bee_angry.png"
+		}
+		if m.BeeHasNectar {
+			if m.BeeAngry {
+				path = "entity/bee/bee_angry_nectar.png"
+			} else {
+				path = "entity/bee/bee_nectar.png"
+			}
+		}
+		mobTex, _ = render.GetOfficialImage(path)
 	}
 
 	tint := uint32(0)
@@ -6704,6 +6719,19 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		tailX, tailZ := -0.25*sinY, -0.25*cosY
 		c.render3DBox(pos.X+tailX, pos.Y+0.34, pos.Z+tailZ, 0.055, 0.055, 0.055, yaw, 0, 0xFFE8D9C9, 0xFFE8D9C9, 0xFFE8D9C9)
 
+	case sim.MobBee:
+		bodyUV := makeUniformFaceUV(64, 64, 0, 0, 12, 8)
+		wingUV := makeUniformFaceUV(64, 64, 0, 16, 8, 8)
+		legsUV := makeUniformFaceUV(64, 64, 0, 32, 8, 4)
+		gold := [6]uint32{0xFFFFD83D, 0xFFDBA91E, 0xFFFFD83D, 0xFFFFD83D, 0xFFFFD83D, 0xFFFFD83D}
+		frontX, frontZ := 0.15*sinY, 0.15*cosY
+		c.renderTextured3DBox(pos.X, pos.Y+0.30, pos.Z, 0.12, 0.10, 0.20, yaw, pitch, mobTex, bodyUV, gold, tint)
+		c.renderTextured3DBox(pos.X+frontX, pos.Y+0.31, pos.Z+frontZ, 0.08, 0.08, 0.08, yaw, pitch, mobTex, bodyUV, gold, tint)
+		flap := math.Sin(float64(m.WalkDistance)*5) * 28
+		for _, side := range []float64{-1, 1} {
+			c.renderTextured3DBox(pos.X+side*0.13*cosY, pos.Y+0.40, pos.Z-side*0.13*sinY, 0.10, 0.015, 0.06, yaw+side*flap, 0, mobTex, wingUV, [6]uint32{0xAADDFFFF, 0x88C8E8F4, 0xAADDFFFF, 0xAADDFFFF, 0xAADDFFFF, 0xAADDFFFF}, tint)
+			c.renderTextured3DBox(pos.X+side*0.035*cosY, pos.Y+0.19, pos.Z-side*0.035*sinY, 0.012, 0.07, 0.012, yaw, walkSwing, mobTex, legsUV, gold, tint)
+		}
 	case sim.MobBat:
 		batPitch := pitch
 		if m.IsHanging {

@@ -45,6 +45,7 @@ const (
 	MobCaveSpider
 	MobMooshroom
 	MobSlime
+	MobBee
 )
 
 func (m MobType) String() string {
@@ -87,6 +88,8 @@ func (m MobType) String() string {
 		return "Mooshroom"
 	case MobSlime:
 		return "Slime"
+	case MobBee:
+		return "Bee"
 	default:
 		return "Unknown"
 	}
@@ -133,6 +136,8 @@ type MobEntity struct {
 	EggLayTicks       int32 // Ticks until an adult chicken lays its next egg
 	Sheared           bool  // Whether a sheep has been shorn and needs to eat grass
 	SlimeSize         int32 // Slime edge length in vanilla entity size units
+	BeeHasNectar      bool
+	BeeAngry          bool
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -165,6 +170,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 12.0
 	} else if mobType == MobSlime {
 		maxHP = 16.0
+	} else if mobType == MobBee {
+		maxHP = 10.0
 	} else if mobType == MobRabbit {
 		maxHP = 3.0
 	} else if mobType == MobBat {
@@ -351,7 +358,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 
 	// Bats control vertical velocity directly; applying ground gravity makes
 	// them fall before their flight AI can keep them airborne.
-	if m.Type != MobBat {
+	if m.Type != MobBat && m.Type != MobBee {
 		footX := int32(math.Floor(m.Position.X))
 		footY := int32(math.Floor(m.Position.Y - 0.1))
 		footZ := int32(math.Floor(m.Position.Z))
@@ -410,6 +417,8 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		}
 	case MobBat:
 		m.tickBatAI(engine, getBlock)
+	case MobBee:
+		m.tickBeeAI(getBlock)
 	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		m.tickPassiveAI(engine, getBlock, breedingTarget, foodTarget)
 	}
@@ -460,6 +469,69 @@ func mobCanAge(mobType MobType) bool {
 	}
 }
 
+// tickBeeAI keeps bees in slow, low-altitude flight while they wander. Flower
+// seeking, nectar collection, hive navigation and stinging remain separate
+// behavior work; this baseline prevents spawn-egg bees from falling through
+// the ground or behaving like terrestrial livestock.
+func (m *MobEntity) tickBeeAI(getBlock func(int32, int32, int32) int32) {
+	if m.WanderTicks <= 0 {
+		m.IsIdle = !m.IsIdle
+		if m.IsIdle {
+			m.WanderTicks = 30 + int(m.ID*17)%50
+			m.IsMoving = false
+			m.Velocity.X, m.Velocity.Z = 0, 0
+		} else {
+			m.WanderTicks = 45 + int(m.ID*31)%65
+			m.IsMoving = true
+			m.TargetYaw = float32((int(m.ID*47) + int(time.Now().UnixNano()%360)) % 360)
+			m.BatTargetY = m.Position.Y + float64(int(m.ID%5)-2)*0.35
+		}
+	} else {
+		m.WanderTicks--
+	}
+	if m.IsIdle {
+		m.Velocity.X *= 0.8
+		m.Velocity.Z *= 0.8
+		m.Velocity.Y = (m.BatTargetY - m.Position.Y) * 0.08
+		return
+	}
+	diffYaw := m.TargetYaw - m.Yaw
+	for diffYaw < -180 {
+		diffYaw += 360
+	}
+	for diffYaw > 180 {
+		diffYaw -= 360
+	}
+	if diffYaw > 8 {
+		m.Yaw += 8
+	} else if diffYaw < -8 {
+		m.Yaw -= 8
+	} else {
+		m.Yaw = m.TargetYaw
+	}
+	rad := float64(m.Yaw) * math.Pi / 180
+	m.Velocity.X = math.Sin(rad) * 0.035
+	m.Velocity.Z = math.Cos(rad) * 0.035
+	m.Velocity.Y = (m.BatTargetY - m.Position.Y) * 0.08
+	if m.Velocity.Y > 0.08 {
+		m.Velocity.Y = 0.08
+	}
+	if m.Velocity.Y < -0.08 {
+		m.Velocity.Y = -0.08
+	}
+	m.WalkDistance += 0.035
+	m.IsMoving = true
+	if getBlock != nil {
+		frontX := int32(math.Floor(m.Position.X + m.Velocity.X*8))
+		frontZ := int32(math.Floor(m.Position.Z + m.Velocity.Z*8))
+		feetY := int32(math.Floor(m.Position.Y))
+		if IsSolidBlock(getBlock(frontX, feetY, frontZ)) || IsSolidBlock(getBlock(frontX, feetY+1, frontZ)) {
+			m.TargetYaw = float32(math.Mod(float64(m.TargetYaw)+150, 360))
+			m.BatTargetY = m.Position.Y + 1.0
+		}
+	}
+}
+
 func mobTouchesWitherRose(engine *Engine, mob *MobEntity, getBlock func(int32, int32, int32) int32) bool {
 	if engine == nil || mob == nil || getBlock == nil {
 		return false
@@ -489,6 +561,8 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 		return 0.25, 0.5
 	case MobBat:
 		return 0.25, 0.9
+	case MobBee:
+		return 0.35, 0.6
 	case MobTurtle:
 		return 0.6, 0.4
 	case MobSpider:

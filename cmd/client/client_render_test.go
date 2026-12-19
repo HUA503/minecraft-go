@@ -146,3 +146,27 @@ func TestSlimeCubeRendersInFallbackColors(t *testing.T) {
 		t.Fatalf("rendered slime pixels=%d, want visible slime cube", pixels)
 	}
 }
+
+func TestBeeTextureAndModelRender(t *testing.T) {
+	image, ok := render.GetOfficialImage("entity/bee/bee.png")
+	if !ok || image == nil || image.Width != 64 || image.Height != 64 {
+		t.Fatalf("bee texture=%v exists=%v, want bundled 64x64 texture", image, ok)
+	}
+	fb := render.NewFramebuffer(320, 240)
+	client := &Client{framebuf: fb, camera: render.NewCamera(8.0, 66.0, 8.0), engine: sim.NewEngine()}
+	bee := client.engine.SpawnMob(sim.MobBee, sim.Vec3{X: 8.5, Y: 65, Z: 10.5})
+	if bee == nil {
+		t.Fatal("failed to create bee render fixture")
+	}
+	fb.Clear(0xFF87CEEB)
+	client.drawMob(bee)
+	pixels := 0
+	for _, color := range fb.Color {
+		if color != 0xFF87CEEB {
+			pixels++
+		}
+	}
+	if pixels < 20 {
+		t.Fatalf("rendered bee pixels=%d, want visible bee model", pixels)
+	}
+}

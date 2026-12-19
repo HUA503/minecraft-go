@@ -133,6 +133,23 @@ func TestSlimeSizePersists(t *testing.T) {
 	}
 }
 
+func TestBeeStatePersists(t *testing.T) {
+	mob := NewMobEntity(23, MobBee, Vec3{X: 4.5, Y: 65, Z: 4.5})
+	mob.BeeHasNectar = true
+	mob.BeeAngry = true
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode bee: %v", err)
+	}
+	if encoded.GetString("id") != "minecraft:bee" {
+		t.Fatalf("bee id=%q", encoded.GetString("id"))
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil || decoded.Type != MobBee || !decoded.BeeHasNectar || !decoded.BeeAngry {
+		t.Fatalf("decode bee=(%+v,%v,%v), want nectar and angry states", decoded, recognized, err)
+	}
+}
+
 func TestStrayEntityUsesVanillaIdentityAndDrops(t *testing.T) {
 	mob := NewMobEntity(17, MobStray, Vec3{X: 4.5, Y: 65, Z: 6.5})
 	encoded, err := mobEntityNBT(mob)

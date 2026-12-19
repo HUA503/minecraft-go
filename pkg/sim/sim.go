@@ -585,13 +585,14 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobSlime
+	return mobType >= MobZombie && mobType <= MobBee
 }
 
 func validMobState(mob *MobEntity) bool {
 	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
 		((mob.Type == MobSlime && mob.SlimeSize >= 1 && mob.SlimeSize <= 4) || (mob.Type != MobSlime && mob.SlimeSize == 0)) &&
+		(mob.Type == MobBee || (!mob.BeeHasNectar && !mob.BeeAngry)) &&
 		((mob.Type == MobChicken && mob.EggLayTicks >= 0 && mob.EggLayTicks <= 12000) || (mob.Type != MobChicken && mob.EggLayTicks == 0)) &&
 		(mob.Type == MobSheep || !mob.Sheared) &&
 		mob.AgeTicks <= 0 && mob.AgeTicks >= -24000 && (!mob.AgeLocked || (mob.IsBaby && mobCanAge(mob.Type))) &&
