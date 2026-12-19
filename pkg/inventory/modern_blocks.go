@@ -1963,6 +1963,26 @@ func ExtendedBlockDefinitions() []ExtendedBlockDefinition {
 
 // ExtendedBlockByID resolves an internal runtime ID to its namespaced definition.
 func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
+	// Barrel and bell block states intentionally share the vanilla item-ID
+	// range, so normalize those before the base-definition lookup. Other local
+	// state ranges start at CandleStateBase; ordinary terrain IDs can use the
+	// registry map directly without running every state decoder.
+	if runtimeID >= ItemBarrel && runtimeID < ItemBarrel+24 {
+		if _, _, _, ok := BarrelWaterloggedStateProperties(runtimeID); ok {
+			runtimeID = ItemBarrel
+		}
+	}
+	if runtimeID >= ItemBell && runtimeID < ItemBell+bellStateCount {
+		if _, _, _, ok := BellStateProperties(runtimeID); ok {
+			runtimeID = ItemBell
+		}
+	}
+	if definition, ok := extendedBlockByID[runtimeID]; ok {
+		return definition, true
+	}
+	if runtimeID < CandleStateBase {
+		return ExtendedBlockDefinition{}, false
+	}
 	if _, ok := LoomStateProperties(runtimeID); ok {
 		runtimeID = ItemLoom
 	}
@@ -1977,12 +1997,6 @@ func ExtendedBlockByID(runtimeID int32) (ExtendedBlockDefinition, bool) {
 	}
 	if IsChiseledBookshelfBlock(runtimeID) {
 		runtimeID = ItemChiseledBookshelf
-	}
-	if _, _, _, ok := BarrelWaterloggedStateProperties(runtimeID); ok {
-		runtimeID = ItemBarrel
-	}
-	if _, _, _, ok := BellStateProperties(runtimeID); ok {
-		runtimeID = ItemBell
 	}
 	definition, ok := extendedBlockByID[runtimeID]
 	return definition, ok
