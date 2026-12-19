@@ -4958,6 +4958,19 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 
 	sel := c.player.Inventory.GetSelectedItem()
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
+		c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z) == inventory.ItemJukebox {
+		handled, err := c.engine.UseJukebox(c.player.ID, c.targetedPos)
+		if err != nil {
+			log.Printf("[Client] Could not use jukebox at %v: %v", c.targetedPos, err)
+		}
+		if handled {
+			c.placeCooldown = 0.3
+			c.isSwinging = true
+			c.swingProgress = 0
+			return
+		}
+	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		oldState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if inventory.IsChiseledBookshelfBlock(oldState) {

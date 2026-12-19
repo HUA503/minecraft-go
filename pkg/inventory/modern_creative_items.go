@@ -103,6 +103,8 @@ const (
 )
 
 const (
+	ItemJukebox int32 = 84
+
 	ItemMusicDisc13              int32 = 16265
 	ItemMusicDiscCat             int32 = 16266
 	ItemMusicDiscBlocks          int32 = 16267
