@@ -70,3 +70,31 @@ func TestGrindstoneRequiresFloorSupportAndKeepsInventoryOnFailure(t *testing.T) 
 		t.Fatalf("failed placement changed target block to %d", got)
 	}
 }
+
+func TestGrindstoneCanMountOnWallsAndCeilings(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		face [3]int32
+		want int
+	}{
+		{name: "ceiling", face: [3]int32{0, -1, 0}, want: inventory.GrindstoneFaceCeiling},
+		{name: "wall", face: [3]int32{1, 0, 0}, want: inventory.GrindstoneFaceWall},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			player := engine.AddPlayer("mounted-grindstone-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+			player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemGrindstone, Count: 1}
+			pos := world.BlockPos{X: 10, Y: 64, Z: 10}
+			if !engine.SetBlockChecked(pos.X-test.face[0], pos.Y-test.face[1], pos.Z-test.face[2], inventory.ItemStone) {
+				t.Fatal("failed to place support block")
+			}
+			if !engine.PlaceBlockOnFace(player.ID, pos, inventory.ItemGrindstone, test.face[0], test.face[1], test.face[2]) {
+				t.Fatal("could not place supported grindstone")
+			}
+			face, _, ok := inventory.GrindstoneStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z))
+			if !ok || face != test.want {
+				t.Fatalf("placed state face=%d valid=%v, want face=%d", face, ok, test.want)
+			}
+		})
+	}
+}

@@ -4567,6 +4567,7 @@ func (c *Client) PlaceBlockInFront() bool {
 
 	hitBlockID := c.engine.GetBlockIfLoaded(res.BlockX, res.BlockY, res.BlockZ)
 	var targetPos world.BlockPos
+	placeFaceX, placeFaceY, placeFaceZ := res.FaceX, res.FaceY, res.FaceZ
 	placedBlockID := selected.ItemID
 	if furnaceState, ok := inventory.FurnacePlacementState(selected.ItemID, c.camera.Yaw); ok {
 		placedBlockID = furnaceState
@@ -4755,6 +4756,7 @@ func (c *Client) PlaceBlockInFront() bool {
 					return 0
 				})
 				if solidRes.Hit {
+					placeFaceX, placeFaceY, placeFaceZ = solidRes.FaceX, solidRes.FaceY, solidRes.FaceZ
 					targetPos = world.BlockPos{
 						X: solidRes.BlockX + solidRes.FaceX,
 						Y: solidRes.BlockY + solidRes.FaceY,
@@ -4775,7 +4777,7 @@ func (c *Client) PlaceBlockInFront() bool {
 	if !c.blockNeighborhoodLoaded(targetPos) {
 		return false
 	}
-	ok := c.engine.PlaceBlock(c.player.ID, targetPos, placedBlockID)
+	ok := c.engine.PlaceBlockOnFace(c.player.ID, targetPos, placedBlockID, placeFaceX, placeFaceY, placeFaceZ)
 	if ok {
 		if inventory.IsColoredBannerItem(selected.ItemID) && selected.Components != nil {
 			if err := c.engine.SetBannerPatterns(targetPos, selected.Components); err != nil {

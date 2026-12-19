@@ -58,6 +58,31 @@ func TestGrindstoneStatesAndModelBounds(t *testing.T) {
 	}
 }
 
+func TestGrindstonePlacementUsesClickedFace(t *testing.T) {
+	tests := []struct {
+		name string
+		face [3]int32
+		want int
+	}{
+		{name: "floor", face: [3]int32{0, 1, 0}, want: GrindstoneFaceFloor},
+		{name: "ceiling", face: [3]int32{0, -1, 0}, want: GrindstoneFaceCeiling},
+		{name: "north wall", face: [3]int32{0, 0, -1}, want: GrindstoneFaceWall},
+		{name: "east wall", face: [3]int32{1, 0, 0}, want: GrindstoneFaceWall},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			state := GrindstonePlacementState(0, test.face[0], test.face[1], test.face[2])
+			face, facing, ok := GrindstoneStateProperties(state)
+			if !ok || face != test.want || facing != GrindstoneFacingNorth {
+				t.Fatalf("placement face=%v state=(%d,%d,%v), want face=%d facing=north", test.face, face, facing, ok, test.want)
+			}
+		})
+	}
+	if state := GrindstonePlacementState(0, 1, 1, 0); state != 0 {
+		t.Fatalf("invalid placement normal produced state %d", state)
+	}
+}
+
 func TestGrindstoneRecipeAcceptsDifferentWoodPlanks(t *testing.T) {
 	plank := int32(0)
 	for _, item := range CreativeCatalog(CreativeAll) {

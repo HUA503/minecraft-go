@@ -2964,6 +2964,12 @@ func (e *Engine) rollBlockDropCount(blockID int32) int {
 
 // PlaceBlock places a block if it does not intersect the player's bounding box.
 func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) bool {
+	return e.PlaceBlockOnFace(playerID, pos, blockID, 0, 1, 0)
+}
+
+// PlaceBlockOnFace places a block using the face normal of the block that was
+// clicked. faceX/faceY/faceZ point from that support block toward pos.
+func (e *Engine) PlaceBlockOnFace(playerID int32, pos world.BlockPos, blockID int32, faceX, faceY, faceZ int32) bool {
 	if inventory.IsColoredBannerItem(blockID) {
 		blockID = inventory.ColoredBannerBlockState(blockID, 0, false, 0)
 	}
@@ -2983,9 +2989,10 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 			yaw = float64(player.Yaw)
 		}
 		e.mu.RUnlock()
-		state := inventory.GrindstonePlacementState(yaw)
+		state := inventory.GrindstonePlacementState(yaw, faceX, faceY, faceZ)
+		support := e.GetBlock(pos.X-faceX, pos.Y-faceY, pos.Z-faceZ)
 		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY ||
-			!inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) ||
+			state == 0 || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) || !IsSolidBlock(support) ||
 			e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
 			return false
 		}

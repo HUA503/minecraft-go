@@ -104,17 +104,32 @@ func rotateBlockBox(box BlockBox, rotX, rotY int) BlockBox {
 	return BlockBox{MinX: minX, MinY: minY, MinZ: minZ, MaxX: maxX, MaxY: maxY, MaxZ: maxZ}
 }
 
-// GrindstonePlacementState currently places on the floor and turns the front
-// toward the player. Face-aware placement can be added when block-hit faces
-// are propagated through the client placement API.
-func GrindstonePlacementState(yaw float64) int32 {
+// GrindstonePlacementState places a grindstone on the clicked face and turns
+// its front toward the player. The face vector points from the supporting
+// block toward the new block, matching the block raycast hit normal.
+func GrindstonePlacementState(yaw float64, faceVector ...int32) int32 {
+	face := GrindstoneFaceFloor
+	if len(faceVector) >= 3 {
+		sx, sy, sz := faceVector[0], faceVector[1], faceVector[2]
+		switch {
+		case sx == 0 && sy == 1 && sz == 0:
+			face = GrindstoneFaceFloor
+		case sx == 0 && sy == -1 && sz == 0:
+			face = GrindstoneFaceCeiling
+		case sy == 0 && (sx == -1 || sx == 1) && sz == 0,
+			sy == 0 && sx == 0 && (sz == -1 || sz == 1):
+			face = GrindstoneFaceWall
+		default:
+			return 0
+		}
+	}
 	angle := math.Mod(yaw, 360)
 	if angle < 0 {
 		angle += 360
 	}
 	yawQuarter := int(math.Floor((angle+45)/90)) % 4
 	facing := (4 - yawQuarter) % 4
-	return GrindstoneBlockState(GrindstoneFaceFloor, facing)
+	return GrindstoneBlockState(face, facing)
 }
 
 func grindstoneBlockDefinition() ExtendedBlockDefinition {
