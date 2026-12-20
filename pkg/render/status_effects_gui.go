@@ -18,6 +18,7 @@ var statusEffectVisuals = map[string]statusEffectVisual{
 	"minecraft:blindness":       {"mob_effect/blindness.png", "失明"},
 	"minecraft:fire_resistance": {"mob_effect/fire_resistance.png", "抗火"},
 	"minecraft:hunger":          {"mob_effect/hunger.png", "饥饿"},
+	"minecraft:invisibility":    {"mob_effect/invisibility.png", "隐身"},
 	"minecraft:jump_boost":      {"mob_effect/jump_boost.png", "跳跃提升"},
 	"minecraft:night_vision":    {"mob_effect/night_vision.png", "夜视"},
 	"minecraft:nausea":          {"mob_effect/nausea.png", "反胃"},
@@ -25,7 +26,12 @@ var statusEffectVisuals = map[string]statusEffectVisual{
 	"minecraft:regeneration":    {"mob_effect/regeneration.png", "生命恢复"},
 	"minecraft:resistance":      {"mob_effect/resistance.png", "抗性提升"},
 	"minecraft:saturation":      {"mob_effect/saturation.png", "饱和"},
+	"minecraft:slow_falling":    {"mob_effect/slow_falling.png", "缓降"},
+	"minecraft:slowness":        {"mob_effect/slowness.png", "迟缓"},
+	"minecraft:speed":           {"mob_effect/speed.png", "速度"},
+	"minecraft:strength":        {"mob_effect/strength.png", "力量"},
 	"minecraft:weakness":        {"mob_effect/weakness.png", "虚弱"},
+	"minecraft:water_breathing": {"mob_effect/water_breathing.png", "水下呼吸"},
 	"minecraft:wither":          {"mob_effect/wither.png", "凋零"},
 }
 

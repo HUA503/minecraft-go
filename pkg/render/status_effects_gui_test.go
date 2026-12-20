@@ -77,6 +77,46 @@ func TestSuspiciousStewStatusEffectsHaveOfficialIconsAndPanelEntries(t *testing.
 	}
 }
 
+func TestImplementedPotionEffectsHaveOfficialIconsAndPanelEntries(t *testing.T) {
+	effects := []string{
+		"minecraft:invisibility", "minecraft:slow_falling", "minecraft:water_breathing",
+		"minecraft:speed", "minecraft:slowness", "minecraft:strength",
+	}
+	for _, id := range effects {
+		visual, ok := statusEffectVisuals[id]
+		if !ok {
+			t.Errorf("status effect %s has no inventory-panel visual", id)
+			continue
+		}
+		icon, ok := GetOfficialImage(visual.texture)
+		if !ok {
+			t.Errorf("status effect %s official icon %q is missing", id, visual.texture)
+			continue
+		}
+		if icon.Width != 18 || icon.Height != 18 {
+			t.Errorf("status effect %s icon has dimensions %dx%d, want 18x18", id, icon.Width, icon.Height)
+		}
+	}
+	fb := NewFramebuffer(420, 240)
+	for i := range fb.Color {
+		fb.Color[i] = 0xFF202020
+	}
+	active := make([]world.PlayerStatusEffect, 0, len(effects))
+	for _, id := range effects {
+		active = append(active, world.PlayerStatusEffect{ID: id, DurationTicks: 20 * 95})
+	}
+	fb.DrawInventoryStatusEffects(active, 10, 10, 400, 1)
+	changed := 0
+	for _, pixel := range fb.Color {
+		if pixel != 0xFF202020 {
+			changed++
+		}
+	}
+	if changed < len(effects)*200 {
+		t.Fatalf("implemented potion effects did not all render in the inventory panel: changed pixels=%d", changed)
+	}
+}
+
 func TestInventoryStatusEffectPanelHonorsNarrowSpaceAndUnknownEffects(t *testing.T) {
 	base := NewFramebuffer(100, 80)
 	for i := range base.Color {

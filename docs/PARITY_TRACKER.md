@@ -442,3 +442,5 @@ The table counts Java 26.3 tab references; entries that appear in more than one 
 
 - 玩家氧气值默认 300 tick，采样头部方块判断浸水；离水每 tick 恢复 4，耗尽后每 20 tick 造成 2 点溺水伤害。创造/旁观模式保持满氧；水下呼吸药水（普通 180 秒、延长 480 秒）补满并维持氧气。`Air` 以 Java 玩家 NBT `TAG_Short` 存取，旧存档缺字段时默认 300；退出存档与自动存档快照都带上氧气值。
 - 新增溺水、氧气恢复、创造免疫、药水映射及 NBT 往返回归；HUD 会在头部浸水时显示十格呼吸条。气泡目前是矢量像素图形，没有使用 Java 官方气泡贴图。仍缺海龟壳/水下呼吸附魔、其他实体溺水规则和氧气变化的联机同步；液体只用玩家头部方块采样近似原版水体检测。GUI 未启动。闪退原因仍未确认，不能把本改动称为闪退修复。
+
+- Effect inventory UI increment (2026-12-20): added six Java 26.4.1 effect icons and inventory-panel entries for invisibility, slow falling, water breathing, speed, slowness and strength. The six are already modeled as player effects, and now remain visible in the open inventory instead of disappearing from the side list. Added asset-size and panel-render regressions. HUD effect icons, the remaining Java effects, exact icon placement/animation and live GUI comparison remain gaps; no game window was opened.
