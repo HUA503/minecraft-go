@@ -179,6 +179,8 @@ const (
 	ItemPoweredRail          int32 = 16443
 	ItemDetectorRail         int32 = 16444
 	ItemWaterPotion          int32 = 17804
+	ItemSplashPotion         int32 = 17805
+	ItemLingeringPotion      int32 = 17806
 	ItemActivatorRail        int32 = 16445
 	ItemHopperMinecart       int32 = 16446
 	ItemTNTMinecart          int32 = 16447
@@ -421,6 +423,8 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemSulfurCubeBucket, "minecraft:sulfur_cube_bucket", "硫磺方块桶", "sulfur_cube_bucket", CreativeTools, 1},
 	{ItemPowderSnowBucket, "minecraft:powder_snow_bucket", "细雪桶", "powder_snow_bucket", CreativeTools, 1},
 	{ItemWaterPotion, "minecraft:potion", "水瓶", "potion", CreativeFood, 1},
+	{ItemSplashPotion, "minecraft:splash_potion", "喷溅型水瓶", "splash_potion", CreativeFood, 1},
+	{ItemLingeringPotion, "minecraft:lingering_potion", "滞留型水瓶", "lingering_potion", CreativeFood, 1},
 	{ItemBrush, "minecraft:brush", "刷子", "brush", CreativeTools, 1},
 	{ItemNameTag, "minecraft:name_tag", "命名牌", "name_tag", CreativeTools, 64},
 	{ItemLead, "minecraft:lead", "拴绳", "lead", CreativeTools, 64},

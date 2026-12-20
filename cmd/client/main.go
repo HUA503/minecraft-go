@@ -5551,7 +5551,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 }
 
 func canConsumeSelectedFood(itemID int32, hunger int) bool {
-	if itemID == inventory.ItemWaterPotion {
+	if inventory.IsPotionItem(itemID) {
 		return true
 	}
 	food, ok := inventory.FoodRegistry[itemID]

@@ -185,8 +185,8 @@ func CreativeStackFromItem(item CreativeItem, button int) ItemStack {
 }
 
 func creativeStackTemplate(itemID int32) ItemStack {
-	if itemID == ItemWaterPotion {
-		return WaterPotionStack()
+	if IsPotionItem(itemID) {
+		return PotionStack(itemID, "minecraft:water")
 	}
 	return ItemStack{}
 }

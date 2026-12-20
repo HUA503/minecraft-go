@@ -63,6 +63,27 @@ func TestWaterPotionCreativeStackHasPotionContents(t *testing.T) {
 	}
 }
 
+func TestCreativePotionBottleFormsHaveSeparateItemsAndWaterComponents(t *testing.T) {
+	for _, tc := range []struct {
+		id      int32
+		name    string
+		texture string
+	}{
+		{ItemWaterPotion, "minecraft:potion", "potion"},
+		{ItemSplashPotion, "minecraft:splash_potion", "splash_potion"},
+		{ItemLingeringPotion, "minecraft:lingering_potion", "lingering_potion"},
+	} {
+		definition, ok := ModernCreativeItemByID(tc.id)
+		if !ok || definition.Name != tc.name || definition.Texture != tc.texture || definition.Category != CreativeFood {
+			t.Errorf("potion bottle definition=%+v,%t, want %s/%s", definition, ok, tc.name, tc.texture)
+		}
+		stack := CreativeStackFromItem(CreativeItem{ID: tc.id}, 1)
+		if stack.ItemID != tc.id || stack.Count != 1 || PotionType(stack) != "minecraft:water" {
+			t.Errorf("creative potion stack=%+v, potion=%q", stack, PotionType(stack))
+		}
+	}
+}
+
 func TestCreativeCatalogStackTemplateClonesComponentData(t *testing.T) {
 	items := SearchCreativeCatalog(CreativeFood, "minecraft:potion")
 	if len(items) != 1 || items[0].ID != ItemWaterPotion {

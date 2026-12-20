@@ -201,8 +201,8 @@ func TestCreativeHotbarNumberKeyCopiesCatalogItem(t *testing.T) {
 
 func TestCreativeHotbarNumberKeyPreservesCatalogItemComponents(t *testing.T) {
 	items := inventory.SearchCreativeCatalog(inventory.CreativeFood, "minecraft:potion")
-	if len(items) != 1 {
-		t.Fatalf("water potion catalog entries=%d", len(items))
+	if len(items) != 1 || items[0].ID != inventory.ItemWaterPotion {
+		t.Fatalf("potion catalog entries=%d", len(items))
 	}
 	inv := inventory.NewPlayerInventory()
 	if !applyCreativeHotbarKey(inv, render.GUISlotHit{Type: render.SlotCreativeItem, Index: 0}, items, 0) {

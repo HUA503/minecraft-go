@@ -109,6 +109,21 @@ func TestWaterPotionSpriteTintsVanillaOverlayBlue(t *testing.T) {
 	}
 }
 
+func TestWaterPotionBottleFormsHaveDistinctOfficialSprites(t *testing.T) {
+	for _, itemID := range []int32{inventory.ItemWaterPotion, inventory.ItemSplashPotion, inventory.ItemLingeringPotion} {
+		sprite, ok := GetOfficialItemSprite(itemID)
+		if !ok || sprite == ([16][16]uint32{}) {
+			t.Errorf("water potion bottle form %d has no sprite", itemID)
+		}
+	}
+	regular, _ := GetOfficialItemSprite(inventory.ItemWaterPotion)
+	splash, _ := GetOfficialItemSprite(inventory.ItemSplashPotion)
+	lingering, _ := GetOfficialItemSprite(inventory.ItemLingeringPotion)
+	if regular == splash || regular == lingering || splash == lingering {
+		t.Fatal("potion bottle forms did not use distinct base textures")
+	}
+}
+
 func TestJava263ColoredStairItemIconsUseTheirShape(t *testing.T) {
 	for _, stair := range inventory.ModernStairItemDefinitions() {
 		source, ok := inventory.ExtendedBlockByName(strings.TrimSuffix(stair.Name, "_stairs"))

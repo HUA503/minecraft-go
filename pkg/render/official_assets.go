@@ -351,8 +351,8 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
-	if itemID == inventory.ItemWaterPotion {
-		if sprite, ok := renderWaterPotionIcon(); ok {
+	if inventory.IsPotionItem(itemID) {
+		if sprite, ok := renderWaterPotionIcon(itemID); ok {
 			return sprite, true
 		}
 	}
@@ -391,8 +391,14 @@ func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
 	return [16][16]uint32{}, false
 }
 
-func renderWaterPotionIcon() ([16][16]uint32, bool) {
-	base, baseOK := GetOfficialTexture("item", "potion")
+func renderWaterPotionIcon(itemID int32) ([16][16]uint32, bool) {
+	texture := "potion"
+	if itemID == inventory.ItemSplashPotion {
+		texture = "splash_potion"
+	} else if itemID == inventory.ItemLingeringPotion {
+		texture = "lingering_potion"
+	}
+	base, baseOK := GetOfficialTexture("item", texture)
 	overlay, overlayOK := GetOfficialTexture("item", "potion_overlay")
 	if !baseOK || !overlayOK {
 		return [16][16]uint32{}, false

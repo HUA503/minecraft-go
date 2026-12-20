@@ -61,7 +61,7 @@ func WaterPotionStack() ItemStack {
 // PotionStack creates a one-shot potion item with the vanilla named potion
 // contents component. Empty or unqualified potion names are rejected.
 func PotionStack(itemID int32, potion string) ItemStack {
-	if itemID != ItemWaterPotion || !strings.HasPrefix(potion, "minecraft:") || len(potion) == len("minecraft:") {
+	if !IsPotionItem(itemID) || !strings.HasPrefix(potion, "minecraft:") || len(potion) == len("minecraft:") {
 		return ItemStack{}
 	}
 	components := nbt.NewCompound()
@@ -69,6 +69,11 @@ func PotionStack(itemID int32, potion string) ItemStack {
 	contents.Put("potion", &nbt.StringTag{Value: potion})
 	components.Put("minecraft:potion_contents", contents)
 	return ItemStack{ItemID: itemID, Count: 1, Components: components}
+}
+
+// IsPotionItem reports the three vanilla bottle forms that use potion_contents.
+func IsPotionItem(itemID int32) bool {
+	return itemID == ItemWaterPotion || itemID == ItemSplashPotion || itemID == ItemLingeringPotion
 }
 
 func IsWaterPotion(stack ItemStack) bool {

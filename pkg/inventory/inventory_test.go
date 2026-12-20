@@ -322,8 +322,8 @@ func TestSlabBlockStatesShareCanonicalItemsAndShapes(t *testing.T) {
 
 func TestJava263FoodCatalogEntriesAndStackLimits(t *testing.T) {
 	food := CreativeCatalog(CreativeFood)
-	if len(food) != 44 {
-		t.Fatalf("food tab has %d entries, want 44 entries including the water potion", len(food))
+	if len(food) != 46 {
+		t.Fatalf("food tab has %d entries, want 46 entries including potion bottle forms", len(food))
 	}
 	if got := SearchCreativeCatalog(CreativeFood, "minecraft:glow_berries"); len(got) != 1 || got[0].ID != ItemGlowBerries {
 		t.Fatalf("registry-name food search = %+v, want glow berries", got)
