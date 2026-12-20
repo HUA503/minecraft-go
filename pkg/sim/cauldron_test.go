@@ -135,3 +135,51 @@ func TestCauldronBottleStackConsumesExactlyOneAndRejectsFullInventory(t *testing
 		t.Fatalf("failed transfer changed cauldron: %d", got)
 	}
 }
+
+func TestCauldronBucketStackConsumesExactlyOneAndRejectsFullInventory(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("cauldron-bucket-stack-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+	pos := world.BlockPos{X: 12, Y: 64, Z: 12}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CauldronBlockState(inventory.CauldronWater, 3)) {
+		t.Fatal("failed to set full water cauldron")
+	}
+	slot := player.Inventory.SelectedHotbar
+	player.Inventory.Slots[slot] = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 2}
+	if _, used := engine.UseCauldronBucket(player.ID, pos); !used {
+		t.Fatal("stacked bucket interaction failed")
+	}
+	if got := player.Inventory.Slots[slot]; got.ItemID != inventory.ItemBucket || got.Count != 1 {
+		t.Fatalf("remaining empty bucket stack = %+v", got)
+	}
+	foundWaterBucket := false
+	for _, stack := range player.Inventory.Slots {
+		if stack.ItemID == inventory.ItemWaterBucket && stack.Count == 1 {
+			foundWaterBucket = true
+			break
+		}
+	}
+	if !foundWaterBucket {
+		t.Fatal("water bucket was not inserted")
+	}
+
+	blocked := NewEngine()
+	full := blocked.AddPlayer("cauldron-bucket-full-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+	blockedPos := world.BlockPos{X: 13, Y: 64, Z: 13}
+	if !blocked.SetBlockChecked(blockedPos.X, blockedPos.Y, blockedPos.Z, inventory.CauldronBlockState(inventory.CauldronWater, 3)) {
+		t.Fatal("failed to set full-inventory cauldron")
+	}
+	for i := range full.Inventory.Slots {
+		full.Inventory.Slots[i] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 64}
+	}
+	fullSlot := full.Inventory.SelectedHotbar
+	full.Inventory.Slots[fullSlot] = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 2}
+	if _, used := blocked.UseCauldronBucket(full.ID, blockedPos); used {
+		t.Fatal("consumed bucket when no room for filled bucket")
+	}
+	if got := full.Inventory.Slots[fullSlot]; got.ItemID != inventory.ItemBucket || got.Count != 2 {
+		t.Fatalf("failed transfer changed empty bucket stack: %+v", got)
+	}
+	if got := blocked.GetBlock(blockedPos.X, blockedPos.Y, blockedPos.Z); got != inventory.CauldronBlockState(inventory.CauldronWater, 3) {
+		t.Fatalf("failed transfer changed cauldron: %d", got)
+	}
+}
