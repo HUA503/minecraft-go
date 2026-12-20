@@ -834,6 +834,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 		return
 	}
 	c.saveMgr = sm
+	c.isLocal = true
 	c.currentWorldDir = worldPath
 	c.currentWorldName = newLevelName
 	if c.currentWorldName == "" {
@@ -1151,6 +1152,12 @@ func (c *Client) discardFailedWorldStart() error {
 }
 
 func (c *Client) shutdownWorldAfterWindow() error {
+	// The login worker publishes the socket, engine and player before sending
+	// its result. Join it before deciding which world needs cleanup.
+	if c.connecting && c.connectResult != nil {
+		<-c.connectResult
+		c.connecting = false
+	}
 	if c.simulationTickFailed.Load() {
 		return c.discardFailedWorldToTitle()
 	}
@@ -1192,15 +1199,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 	c.closeChest()
 	// Do not close region files while a periodic save still uses them.
 	c.autosaveWG.Wait()
-	if c.conn != nil {
-		c.stopNetworkSender()
-		if c.networkDone != nil {
-			<-c.networkDone
-		}
-		if c.networkSendDone != nil {
-			<-c.networkSendDone
-		}
-	}
+	c.closeNetworkSession()
 	if c.engine != nil {
 		// Invalidate and drain in-flight chunk reads/generation/saves before the
 		// final world flush, or a late worker could install data after SaveAll.
@@ -1392,15 +1391,7 @@ func (c *Client) discardFailedWorldToTitle() error {
 		return errors.New("refusing to discard a world without a simulation tick failure")
 	}
 	c.autosaveWG.Wait()
-	if c.conn != nil {
-		c.stopNetworkSender()
-		if c.networkDone != nil {
-			<-c.networkDone
-		}
-		if c.networkSendDone != nil {
-			<-c.networkSendDone
-		}
-	}
+	c.closeNetworkSession()
 	var closeErrors []error
 	if c.engine != nil {
 		c.resetMeshCache(true)
@@ -2969,6 +2960,9 @@ func (c *Client) RebuildMeshes() {
 }
 
 func (c *Client) Connect() error {
+	if c.conn != nil {
+		return errors.New("network session already active")
+	}
 	c.chunkStreamFailed.Store(false)
 	var err error
 	c.conn, err = net.DialTimeout("tcp", c.serverAddr, 5*time.Second)
@@ -2979,6 +2973,8 @@ func (c *Client) Connect() error {
 	defer func() {
 		if !connected && c.conn != nil {
 			_ = c.conn.Close()
+			c.conn = nil
+			c.state = protocol.StateHandshake
 		}
 	}()
 	if err := c.conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
@@ -3058,6 +3054,11 @@ func (c *Client) Connect() error {
 	c.player.Inventory.Slots[8] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 16}
 	c.player.Inventory.SelectedHotbar = 1
 
+	c.isLocal = false
+	c.worldStartFailed.Store(false)
+	if c.remotePlayers == nil {
+		c.remotePlayers = make(map[string]*RemotePlayer)
+	}
 	// Launch background network receive loop
 	c.networkDone = make(chan struct{})
 	c.networkSendQueue = make(chan protocol.Packet, 256)
@@ -3230,6 +3231,33 @@ func (c *Client) networkSendLoop() {
 			}
 		}
 	}
+}
+
+// Only the session owner may release connection state. Both workers can
+// still enter stopNetworkSender until their completion channels close.
+func (c *Client) closeNetworkSession() {
+	if c.conn == nil {
+		return
+	}
+	c.stopNetworkSender()
+	if c.networkDone != nil {
+		<-c.networkDone
+	}
+	if c.networkSendDone != nil {
+		<-c.networkSendDone
+	}
+	c.conn = nil
+	c.networkDone = nil
+	c.networkSendDone = nil
+	c.networkSendStop = nil
+	c.networkSendQueue = nil
+	c.networkSendStopOnce = sync.Once{}
+	c.networkDisconnected.Store(false)
+	c.state = protocol.StateHandshake
+	c.remoteMu.Lock()
+	clear(c.remotePlayers)
+	c.lastRemotePos = sim.Vec3{}
+	c.remoteMu.Unlock()
 }
 
 func (c *Client) stopNetworkSender() {
@@ -10026,7 +10054,6 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				if err != nil {
 					c.serverScreenStatus = err.Error()
 					c.serverEntryStatus = err.Error()
-					c.conn = nil
 				} else {
 					c.serverScreenStatus = ""
 					c.screenState = ScreenPlaying
@@ -10103,7 +10130,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			c.AdvanceSimulation(dt)
 			phase.Store("main UI loop")
 		}
-		if !c.quitSaving.Load() && !c.worldStarting.Load() && !c.simulationTickFailed.Load() && c.isLocal && c.screenState == ScreenPlaying && c.engine != nil && c.saveMgr != nil &&
+		if !c.connecting && !c.quitSaving.Load() && !c.worldStarting.Load() && !c.simulationTickFailed.Load() && c.isLocal && c.screenState == ScreenPlaying && c.engine != nil && c.saveMgr != nil &&
 			c.player != nil && c.player.Health > 0 && now.Sub(lastAutosave) >= time.Minute &&
 			c.autosaveRunning.CompareAndSwap(false, true) {
 			lastAutosave = now

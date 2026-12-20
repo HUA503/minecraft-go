@@ -89,3 +89,60 @@ func TestConnectClosesSocketWhenLoginResponseIsInvalid(t *testing.T) {
 	}
 }
 
+func TestClientReconnectCanQuitTwice(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	c := &Client{serverAddr: listener.Addr().String(), username: "test", camera: &render.Camera{}, isLocal: true}
+	for session := 1; session <= 2; session++ {
+		peerDone := make(chan error, 1)
+		go func() {
+			conn, err := listener.Accept()
+			if err != nil {
+				peerDone <- err
+				return
+			}
+			defer conn.Close()
+			_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+			for i := 0; i < 2; i++ {
+				if _, err = protocol.ReadRawPacket(conn); err != nil {
+					peerDone <- err
+					return
+				}
+			}
+			if err = protocol.SendPacket(conn, &protocol.LoginSuccessPacket{Username: "test"}); err != nil {
+				peerDone <- err
+				return
+			}
+			_, err = protocol.ReadRawPacket(conn)
+			peerDone <- err
+		}()
+		if err := c.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		if c.networkDisconnected.Load() {
+			t.Errorf("session %d inherited disconnect", session)
+		}
+		if c.isLocal {
+			t.Errorf("session %d still running local controls", session)
+		}
+		done := make(chan error, 1)
+		go func() { done <- c.SaveAndQuitToTitle() }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("session %d blocked on shutdown", session)
+		}
+		if err := <-peerDone; err != io.EOF {
+			t.Fatalf("peer close: %v", err)
+		}
+		if c.conn != nil || c.networkDisconnected.Load() {
+			t.Errorf("session %d retained closed network state", session)
+		}
+	}
+}

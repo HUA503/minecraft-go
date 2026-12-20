@@ -6,6 +6,8 @@ Java 26.4 shipped on 2026-12-08. The broad historical catalog audit below is bas
 
 ## Current batch
 
+- Multiplayer reconnect and exit. A second connection reused the previous session's closed stop channel and workers. The client now joins both workers before resetting session fields, then starts fresh channels on the next connection. A loopback regression completes two connect and quit cycles. The reconnect test passes three times under the race detector and the full client package passes under the race detector. No GUI was opened. This does not establish the cause of the historical graphical exit report.
+
 - Chunk saves now accept mobile entities within simulation heights [-2048, 2048]. A drop outside the buildable sections could previously leave a clean chunk unsaved or prevent a dirty chunk from saving. Tests cover item and bee positions above and below the build limits after unload and reload. Older builds may reject these chunks. The reported client exit remains unconfirmed.
 
 - Inventory recovery on local save and quit. The cursor, crafting grid, loom and grindstone inputs use signed player inventory slots -128 through -114. Output previews are excluded. On reload, fixed slots are restored first and overflow drops at the player. Older clients ignore these temporary slots, so loading and saving with an older build can lose pending items. Close now preserves durability, components and bundle contents. Overflow recovery now loads or generates the destination chunk before spawning drops so an immediate second exit saves them. If recovery fails, startup aborts without writing the partial world. This does not diagnose the reported crash.
