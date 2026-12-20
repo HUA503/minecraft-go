@@ -281,6 +281,10 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					addGrindstoneMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
 				}
+				if boxes, isAnvil := inventory.AnvilModelBoxes(blockID); isAnvil {
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
+					continue
+				}
 				if _, _, _, isStair := inventory.StairStateProperties(blockID); isStair {
 					addStairBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue

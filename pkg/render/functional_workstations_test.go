@@ -13,6 +13,9 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		inventory.ItemFletchingTable,
 		inventory.ItemSmithingTable,
 		inventory.ItemGrindstone,
+		inventory.ItemAnvil,
+		inventory.ItemChippedAnvil,
+		inventory.ItemDamagedAnvil,
 	} {
 		definition, ok := inventory.ExtendedBlockByID(itemID)
 		if !ok {
@@ -59,5 +62,33 @@ func TestGrindstoneRendersFiveVanillaModelElementsInAllStates(t *testing.T) {
 	}
 	if _, ok := GetOfficialItemSprite(inventory.ItemGrindstone); !ok {
 		t.Fatal("grindstone has no usable creative inventory sprite")
+	}
+}
+
+func TestAnvilVariantsRenderTheirStateModel(t *testing.T) {
+	for itemID := inventory.ItemAnvil; itemID <= inventory.ItemDamagedAnvil; itemID++ {
+		for facing := 0; facing < 4; facing++ {
+			state := inventory.AnvilBlockState(itemID, facing)
+			mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+				if x == 0 && y == 0 && z == 0 {
+					return state
+				}
+				return 0
+			}, 0, 0, 0)
+			if len(mesh.Vertices) != 3*6*4 {
+				t.Fatalf("item=%d facing=%d vertices=%d, want 72", itemID, facing, len(mesh.Vertices))
+			}
+			for _, vertex := range mesh.Vertices {
+				if vertex.BlockID != itemID {
+					t.Fatalf("item=%d mesh references texture ID %d", itemID, vertex.BlockID)
+				}
+				if vertex.X < 0 || vertex.X > 1 || vertex.Y < 0 || vertex.Y > 1 || vertex.Z < 0 || vertex.Z > 1 {
+					t.Fatalf("anvil vertex escaped block bounds: %+v", vertex)
+				}
+			}
+		}
+		if _, ok := GetOfficialItemSprite(itemID); !ok {
+			t.Errorf("anvil variant %d has no creative sprite", itemID)
+		}
 	}
 }

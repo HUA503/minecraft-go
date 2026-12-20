@@ -172,6 +172,9 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		daylightDetectorBlockDefinition(),
 		loomBlockDefinition(),
 		grindstoneBlockDefinition(),
+	}
+	definitions = append(definitions, anvilDefinitions()...)
+	definitions = append(definitions, []ExtendedBlockDefinition{
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		{RuntimeID: ItemBell, Name: "minecraft:bell", TextureTop: "bell_top", TextureBottom: "bell_bottom", TextureSide: "bell_side", TextureItem: "bell", Category: CreativeFunctional, Hardness: 5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemBell},
 		{RuntimeID: ItemChiseledBookshelf, Name: "minecraft:chiseled_bookshelf", TextureTop: "chiseled_bookshelf_top", TextureBottom: "chiseled_bookshelf_side", TextureSide: "chiseled_bookshelf_side", TextureItem: "chiseled_bookshelf_empty", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemChiseledBookshelf},
@@ -196,10 +199,13 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		baseExtendedBlock(10062, "minecraft:yellow_poplar_leaves", "yellow_poplar_leaves", "yellow_poplar_leaves", "yellow_poplar_leaves", CreativeNatural),
 		baseExtendedBlock(10063, "minecraft:poplar_sapling", "poplar_sapling", "poplar_sapling", "poplar_sapling", CreativeNatural),
 		{RuntimeID: 10100, Name: "minecraft:red_shrub", TextureTop: "red_shrub", TextureBottom: "red_shrub", TextureSide: "red_shrub", Category: CreativeNatural, Hardness: 0.1, DropRuntimeID: 10100},
-	}
+	}...)
 	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
 	extendedBlockDisplayNames["minecraft:bell"] = "铃铛"
 	extendedBlockDisplayNames["minecraft:grindstone"] = "砂轮"
+	extendedBlockDisplayNames["minecraft:anvil"] = "铁砧"
+	extendedBlockDisplayNames["minecraft:chipped_anvil"] = "开裂的铁砧"
+	extendedBlockDisplayNames["minecraft:damaged_anvil"] = "损坏的铁砧"
 	extendedBlockDisplayNames["minecraft:chiseled_bookshelf"] = "雕纹书架"
 	extendedBlockDisplayNames["minecraft:flower_pot"] = "花盆"
 	extendedBlockDisplayNames["minecraft:shulker_box"] = "潜影盒"
@@ -1759,6 +1765,9 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if itemID, _, ok := AnvilStateProperties(blockID); ok {
+		return itemID
+	}
 	if blockID >= GrindstoneStateBase && blockID < GrindstoneStateBase+12 {
 		return ItemGrindstone
 	}

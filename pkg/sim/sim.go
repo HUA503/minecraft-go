@@ -2970,6 +2970,21 @@ func (e *Engine) PlaceBlock(playerID int32, pos world.BlockPos, blockID int32) b
 // PlaceBlockOnFace places a block using the face normal of the block that was
 // clicked. faceX/faceY/faceZ point from that support block toward pos.
 func (e *Engine) PlaceBlockOnFace(playerID int32, pos world.BlockPos, blockID int32, faceX, faceY, faceZ int32) bool {
+	if inventory.IsAnvilItem(blockID) {
+		e.mu.RLock()
+		yaw := float64(0)
+		if player := e.Players[playerID]; player != nil {
+			yaw = float64(player.Yaw)
+		}
+		e.mu.RUnlock()
+		state := inventory.AnvilPlacementState(blockID, yaw)
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.Y <= world.MinWorldY || !inventory.IsReplaceableBlock(e.GetBlock(pos.X, pos.Y, pos.Z)) ||
+			!IsSolidBlock(e.GetBlock(pos.X, pos.Y-1, pos.Z)) || e.placementIntersectsPlayer(doorPosState{pos: pos, state: state}) || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+			return false
+		}
+		e.consumePlacedBlockItem(playerID, blockID)
+		return true
+	}
 	if inventory.IsColoredBannerItem(blockID) {
 		blockID = inventory.ColoredBannerBlockState(blockID, 0, false, 0)
 	}

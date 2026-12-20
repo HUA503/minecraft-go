@@ -10,6 +10,10 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if itemID, facing, ok := AnvilStateProperties(state); ok {
+		name := [...]string{"minecraft:anvil", "minecraft:chipped_anvil", "minecraft:damaged_anvil"}[itemID-ItemAnvil]
+		return name, map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}, true
+	}
 	if face, facing, ok := GrindstoneStateProperties(state); ok {
 		faces := [...]string{"floor", "wall", "ceiling"}
 		facings := [...]string{"north", "east", "south", "west"}
@@ -427,6 +431,21 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:anvil" || name == "minecraft:chipped_anvil" || name == "minecraft:damaged_anvil" {
+		if !onlyBlockStateProperties(props, "facing") {
+			return 0, false
+		}
+		itemID := map[string]int32{"minecraft:anvil": ItemAnvil, "minecraft:chipped_anvil": ItemChippedAnvil, "minecraft:damaged_anvil": ItemDamagedAnvil}[name]
+		facing := 0
+		if value, exists := props["facing"]; exists {
+			parsed, ok := parseHorizontalFacing(value)
+			if !ok {
+				return 0, false
+			}
+			facing = parsed
+		}
+		return AnvilBlockState(itemID, facing), true
+	}
 	if name == "minecraft:grindstone" {
 		if !onlyBlockStateProperties(props, "face", "facing") {
 			return 0, false

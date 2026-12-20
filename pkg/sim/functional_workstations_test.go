@@ -17,6 +17,9 @@ func TestFunctionalWorkstationsPlaceAndDropTheirItem(t *testing.T) {
 		{"fletching-table", inventory.ItemFletchingTable},
 		{"smithing-table", inventory.ItemSmithingTable},
 		{"grindstone", inventory.ItemGrindstone},
+		{"anvil", inventory.ItemAnvil},
+		{"chipped-anvil", inventory.ItemChippedAnvil},
+		{"damaged-anvil", inventory.ItemDamagedAnvil},
 	} {
 		t.Run(workstation.name, func(t *testing.T) {
 			itemID := workstation.id
@@ -34,6 +37,9 @@ func TestFunctionalWorkstationsPlaceAndDropTheirItem(t *testing.T) {
 			wantState := itemID
 			if itemID == inventory.ItemGrindstone {
 				wantState = inventory.GrindstonePlacementState(float64(player.Yaw))
+			}
+			if inventory.IsAnvilItem(itemID) {
+				wantState = inventory.AnvilPlacementState(itemID, float64(player.Yaw))
 			}
 			if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != wantState {
 				t.Fatalf("placed workstation state = %d, want %d", got, wantState)
