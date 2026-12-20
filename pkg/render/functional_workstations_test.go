@@ -75,12 +75,15 @@ func TestAnvilVariantsRenderTheirStateModel(t *testing.T) {
 				}
 				return 0
 			}, 0, 0, 0)
-			if len(mesh.Vertices) != 4*6*4 {
-				t.Fatalf("item=%d facing=%d vertices=%d, want 96", itemID, facing, len(mesh.Vertices))
+			if len(mesh.Vertices) != 21*4 {
+				t.Fatalf("item=%d facing=%d vertices=%d, want 84 for 21 vanilla faces", itemID, facing, len(mesh.Vertices))
 			}
 			for _, vertex := range mesh.Vertices {
 				if vertex.BlockID != itemID {
 					t.Fatalf("item=%d mesh references texture ID %d", itemID, vertex.BlockID)
+				}
+				if vertex.U < 0 || vertex.U > 1 || vertex.V < 0 || vertex.V > 1 {
+					t.Fatalf("anvil UV escaped the texture: %+v", vertex)
 				}
 				if vertex.X < 0 || vertex.X > 1 || vertex.Y < 0 || vertex.Y > 1 || vertex.Z < 0 || vertex.Z > 1 {
 					t.Fatalf("anvil vertex escaped block bounds: %+v", vertex)
