@@ -4893,7 +4893,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.updateWindChargeUse(isRightDown) {
 		return
 	}
-	if c.updateSplashPotionUse(isRightDown) {
+	if c.updateThrownPotionUse(isRightDown) {
 		return
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTargetedFrame {
@@ -5856,6 +5856,9 @@ func (c *Client) RenderFrame() {
 		}
 		for _, projectile := range c.engine.GetSplashPotionProjectiles() {
 			c.drawSplashPotionProjectile(projectile)
+		}
+		for _, cloud := range c.engine.GetLingeringPotionClouds() {
+			c.drawLingeringPotionCloud(cloud)
 		}
 	}
 
@@ -7861,6 +7864,11 @@ func (c *Client) drawSplashPotionProjectile(projectile sim.SplashPotionProjectil
 	position := projectile.Position
 	c.render3DBox(position.X, position.Y, position.Z, 0.085, 0.085, 0.085, 0, 0,
 		0xFF8CCBFF, 0xFF315B9A, 0xFF558CD5)
+}
+
+func (c *Client) drawLingeringPotionCloud(cloud sim.LingeringPotionCloud) {
+	c.render3DBox(cloud.Position.X, cloud.Position.Y+.025, cloud.Position.Z, cloud.Radius, .025, cloud.Radius, 0, 0,
+		0x704E70D8, 0x702B3978, 0x707A60C0)
 }
 
 func darkenColor(c uint32, factor float32) uint32 {

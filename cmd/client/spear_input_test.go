@@ -172,13 +172,13 @@ func TestSplashPotionUseLaunchesBottleAndConsumesOne(t *testing.T) {
 	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemSplashPotion, Count: 2, Components: inventory.PotionStack(inventory.ItemSplashPotion, "minecraft:water").Components}
 	engine := sim.NewEngine()
 	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true}
-	if !client.updateSplashPotionUse(true) {
+	if !client.updateThrownPotionUse(true) {
 		t.Fatal("splash potion right-click was not consumed")
 	}
 	if inv.Slots[inv.SelectedHotbar].Count != 1 || len(engine.GetSplashPotionProjectiles()) != 1 {
 		t.Fatalf("splash launch stack=%+v projectiles=%+v", inv.Slots[inv.SelectedHotbar], engine.GetSplashPotionProjectiles())
 	}
-	if !client.updateSplashPotionUse(true) || len(engine.GetSplashPotionProjectiles()) != 1 {
+	if !client.updateThrownPotionUse(true) || len(engine.GetSplashPotionProjectiles()) != 1 {
 		t.Fatal("held right-click bypassed the splash potion cooldown")
 	}
 }
@@ -188,7 +188,21 @@ func TestCreativeSplashPotionUseKeepsBottle(t *testing.T) {
 	inv.Slots[inv.SelectedHotbar] = inventory.PotionStack(inventory.ItemSplashPotion, "minecraft:water")
 	engine := sim.NewEngine()
 	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, isCreative: true}
-	if !client.updateSplashPotionUse(true) || inv.Slots[inv.SelectedHotbar].ItemID != inventory.ItemSplashPotion || len(engine.GetSplashPotionProjectiles()) != 1 {
+	if !client.updateThrownPotionUse(true) || inv.Slots[inv.SelectedHotbar].ItemID != inventory.ItemSplashPotion || len(engine.GetSplashPotionProjectiles()) != 1 {
 		t.Fatalf("creative splash launch stack=%+v projectiles=%+v", inv.Slots[inv.SelectedHotbar], engine.GetSplashPotionProjectiles())
+	}
+}
+
+func TestLingeringPotionUseLaunchesLingeringBottle(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.PotionStack(inventory.ItemLingeringPotion, "minecraft:poison")
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true}
+	if !client.updateThrownPotionUse(true) {
+		t.Fatal("lingering potion right-click was not consumed")
+	}
+	projectiles := engine.GetSplashPotionProjectiles()
+	if inv.Slots[inv.SelectedHotbar].ItemID != 0 || len(projectiles) != 1 || projectiles[0].ItemID != inventory.ItemLingeringPotion || projectiles[0].Potion != "minecraft:poison" {
+		t.Fatalf("lingering launch stack=%+v projectiles=%+v", inv.Slots[inv.SelectedHotbar], projectiles)
 	}
 }

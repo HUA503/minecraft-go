@@ -52,6 +52,43 @@ func TestSplashPotionProjectileDoesNotCollideWithThrowerAtSpawn(t *testing.T) {
 	}
 }
 
+func TestLingeringPotionImpactCreatesDecayingEffectCloud(t *testing.T) {
+	engine := NewEngine()
+	owner := engine.AddPlayer("lingering-owner", [16]byte{}, Vec3{Y: 64})
+	target := engine.AddPlayer("lingering-target", [16]byte{}, Vec3{Y: 64, Z: 2})
+	stack := inventory.PotionStack(inventory.ItemLingeringPotion, "minecraft:long_poison")
+	if engine.SpawnLingeringPotionProjectile(owner.ID, stack, Vec3{Y: 65, Z: 0}, Vec3{Z: 3}) == nil {
+		t.Fatal("valid lingering potion projectile was rejected")
+	}
+	engine.Tick()
+	clouds := engine.GetLingeringPotionClouds()
+	if len(clouds) != 1 || clouds[0].Potion != "minecraft:long_poison" || clouds[0].Radius <= 0 || clouds[0].DurationTicks >= 600 {
+		t.Fatalf("lingering cloud snapshot=%+v", clouds)
+	}
+	if target.EffectCount == 0 || target.ActiveEffects[0].ID != inventory.EffectPoison || target.ActiveEffects[0].DurationTicks <= 0 {
+		t.Fatalf("cloud did not apply poison: %+v", target.ActiveEffects[:target.EffectCount])
+	}
+	clouds[0].ReapplyAtTick[target.ID] = 0
+	if got := engine.GetLingeringPotionClouds()[0].ReapplyAtTick[target.ID]; got == 0 {
+		t.Fatal("cloud snapshot exposed mutable reapplication state")
+	}
+}
+
+func TestLingeringPotionCloudExpires(t *testing.T) {
+	engine := NewEngine()
+	engine.mu.Lock()
+	engine.spawnLingeringPotionCloudLocked("minecraft:water", Vec3{Y: 64})
+	for _, cloud := range engine.LingeringPotionClouds {
+		cloud.DurationTicks = 1
+		cloud.Radius = .01
+	}
+	engine.tickLingeringPotionCloudsLocked()
+	engine.mu.Unlock()
+	if got := engine.GetLingeringPotionClouds(); len(got) != 0 {
+		t.Fatalf("expired clouds remain: %+v", got)
+	}
+}
+
 func TestSplashPotionProjectileRejectsInvalidPayloadAndPrunesCorruption(t *testing.T) {
 	engine := NewEngine()
 	if got := engine.SpawnSplashPotionProjectile(1, inventory.ItemStack{ItemID: inventory.ItemSplashPotion, Count: 1}, Vec3{Y: 64}, Vec3{Z: 1}); got != nil {

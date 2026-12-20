@@ -220,12 +220,12 @@ func (c *Client) updateWindChargeUse(isRightDown bool) bool {
 	return true
 }
 
-// updateSplashPotionUse throws the currently held splash potion and consumes
+// updateThrownPotionUse throws the currently held bottle potion and consumes
 // one bottle in Survival. The potion payload is copied into the projectile so
 // the inventory slot can safely be replaced immediately.
-func (c *Client) updateSplashPotionUse(isRightDown bool) bool {
+func (c *Client) updateThrownPotionUse(isRightDown bool) bool {
 	selected := c.player.Inventory.GetSelectedItem()
-	if selected.ItemID != inventory.ItemSplashPotion {
+	if selected.ItemID != inventory.ItemSplashPotion && selected.ItemID != inventory.ItemLingeringPotion {
 		return false
 	}
 	if !c.isLocal || !isRightDown || c.placeCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.showPauseMenu || c.showAdvancementsGUI {
@@ -235,7 +235,13 @@ func (c *Client) updateSplashPotionUse(isRightDown bool) bool {
 	velocity := sim.Vec3{X: lx * .5, Y: ly * .5, Z: lz * .5}
 	origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
 	stack := inventory.ItemStack{ItemID: selected.ItemID, Count: 1, Components: selected.Components}
-	if c.engine.SpawnSplashPotionProjectile(c.player.ID, stack, origin, velocity) == nil {
+	var projectile *sim.SplashPotionProjectile
+	if selected.ItemID == inventory.ItemLingeringPotion {
+		projectile = c.engine.SpawnLingeringPotionProjectile(c.player.ID, stack, origin, velocity)
+	} else {
+		projectile = c.engine.SpawnSplashPotionProjectile(c.player.ID, stack, origin, velocity)
+	}
+	if projectile == nil {
 		return true
 	}
 	if !c.isCreative {

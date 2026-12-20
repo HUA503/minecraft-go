@@ -11,6 +11,7 @@ import (
 type SplashPotionProjectile struct {
 	ID       int32
 	OwnerID  int32
+	ItemID   int32
 	Potion   string
 	Position Vec3
 	Velocity Vec3
@@ -18,8 +19,16 @@ type SplashPotionProjectile struct {
 }
 
 func (e *Engine) SpawnSplashPotionProjectile(ownerID int32, stack inventory.ItemStack, position, velocity Vec3) *SplashPotionProjectile {
+	return e.spawnBottlePotionProjectile(ownerID, inventory.ItemSplashPotion, stack, position, velocity)
+}
+
+func (e *Engine) SpawnLingeringPotionProjectile(ownerID int32, stack inventory.ItemStack, position, velocity Vec3) *SplashPotionProjectile {
+	return e.spawnBottlePotionProjectile(ownerID, inventory.ItemLingeringPotion, stack, position, velocity)
+}
+
+func (e *Engine) spawnBottlePotionProjectile(ownerID int32, itemID int32, stack inventory.ItemStack, position, velocity Vec3) *SplashPotionProjectile {
 	potion := inventory.PotionType(stack)
-	if stack.ItemID != inventory.ItemSplashPotion || stack.Count != 1 ||
+	if stack.ItemID != itemID || stack.Count != 1 ||
 		!validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) || velocity.Length() == 0 || velocity.Length() > 128 {
 		return nil
 	}
@@ -32,13 +41,13 @@ func (e *Engine) SpawnSplashPotionProjectile(ownerID int32, stack inventory.Item
 		e.SplashPotionProjectiles = make(map[int32]*SplashPotionProjectile)
 	}
 	e.nextSplashPotionID++
-	projectile := &SplashPotionProjectile{ID: e.nextSplashPotionID, OwnerID: ownerID, Potion: potion, Position: position, Velocity: velocity}
+	projectile := &SplashPotionProjectile{ID: e.nextSplashPotionID, OwnerID: ownerID, ItemID: itemID, Potion: potion, Position: position, Velocity: velocity}
 	e.SplashPotionProjectiles[projectile.ID] = projectile
 	return projectile
 }
 
 func validSplashPotionProjectile(projectile *SplashPotionProjectile) bool {
-	if projectile == nil || projectile.AgeTicks < 0 || !validPlayerKinematics(projectile.Position, 0, 0) ||
+	if projectile == nil || (projectile.ItemID != inventory.ItemSplashPotion && projectile.ItemID != inventory.ItemLingeringPotion) || projectile.AgeTicks < 0 || !validPlayerKinematics(projectile.Position, 0, 0) ||
 		!finiteMovementDelta(projectile.Velocity) || projectile.Velocity.Length() > 128 {
 		return false
 	}
@@ -97,19 +106,27 @@ func (e *Engine) tickSplashPotionProjectilesLocked(getBlock func(int32, int32, i
 		}
 		if hitEntity && (!blockHit.Hit || nearestT*speed < blockHit.Distance) {
 			projectile.Position = start.Add(projectile.Velocity.Scale(nearestT))
-			e.applySplashPotionLocked(projectile.Potion, projectile.Position)
+			e.resolveThrownPotionLocked(projectile)
 			delete(e.SplashPotionProjectiles, id)
 			continue
 		}
 		if blockHit.Hit {
 			projectile.Position = blockHit.HitPos
-			e.applySplashPotionLocked(projectile.Potion, projectile.Position)
+			e.resolveThrownPotionLocked(projectile)
 			delete(e.SplashPotionProjectiles, id)
 			continue
 		}
 		projectile.Position = end
 		projectile.Velocity = Vec3{X: projectile.Velocity.X * .99, Y: projectile.Velocity.Y*.99 - .05, Z: projectile.Velocity.Z * .99}
 	}
+}
+
+func (e *Engine) resolveThrownPotionLocked(projectile *SplashPotionProjectile) {
+	if projectile.ItemID == inventory.ItemLingeringPotion {
+		e.spawnLingeringPotionCloudLocked(projectile.Potion, projectile.Position)
+		return
+	}
+	e.applySplashPotionLocked(projectile.Potion, projectile.Position)
 }
 
 func (e *Engine) applySplashPotionLocked(potion string, center Vec3) {

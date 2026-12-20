@@ -204,6 +204,8 @@ type Engine struct {
 	nextWindChargeID        int32
 	SplashPotionProjectiles map[int32]*SplashPotionProjectile
 	nextSplashPotionID      int32
+	LingeringPotionClouds   map[int32]*LingeringPotionCloud
+	nextLingeringCloudID    int32
 	EnderDragon             *EnderDragon
 	EndCrystals             map[int32]*EndCrystal
 	nextCrystalID           int32
@@ -285,6 +287,7 @@ func NewEngine() *Engine {
 		TridentProjectiles:      make(map[int32]*TridentProjectile),
 		WindChargeProjectiles:   make(map[int32]*WindChargeProjectile),
 		SplashPotionProjectiles: make(map[int32]*SplashPotionProjectile),
+		LingeringPotionClouds:   make(map[int32]*LingeringPotionCloud),
 		nextTridentID:           1,
 		EndCrystals:             make(map[int32]*EndCrystal),
 		nextCrystalID:           1,
@@ -5994,6 +5997,7 @@ func (e *Engine) Tick() {
 	e.tickTridentProjectilesLocked(getBlock)
 	e.tickWindChargeProjectilesLocked(getBlock)
 	e.tickSplashPotionProjectilesLocked(getBlock)
+	e.tickLingeringPotionCloudsLocked()
 
 	// Natural Health Regeneration & Starvation per canonical Minecraft Java rules
 	for _, p := range e.Players {
