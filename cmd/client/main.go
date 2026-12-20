@@ -6043,6 +6043,7 @@ func (c *Client) RenderFrame() {
 	level := 0
 	selectedSlot := 0
 	var hotbarSlots [9]inventory.ItemStack
+	activeEffects := playerEffectsForHUD(c.player)
 	if c.player != nil && c.player.Inventory != nil {
 		gameMode = c.player.GameMode
 		health = c.player.Health
@@ -6058,6 +6059,7 @@ func (c *Client) RenderFrame() {
 		}
 	}
 	c.framebuf.DrawFullHUDWithAir(gameMode, health, hunger, air, underwater, expProgress, level, selectedSlot, hotbarSlots)
+	c.framebuf.DrawStatusEffectsHUD(activeEffects)
 
 	// 5.5 Render Ender Dragon Boss Bar if in The End
 	if c.currentDim == gen.DimensionEnd && c.engine != nil {
@@ -6091,9 +6093,9 @@ func (c *Client) RenderFrame() {
 			if x, y, focused := render.CreativeInventoryFocusCursorPosition(c.framebuf.Width, c.framebuf.Height, c.creativeKeyboardFocus, c.creativeTab, c.creativeSearch, c.creativeScrollRow, c.creativeHotbars); focused {
 				mx, my = x, y
 			}
-			c.framebuf.DrawCreativeInventoryGUIWithEffects(c.player.Inventory, c.cursorItem, c.creativeTab, c.creativeSearch, c.creativeScrollRow, mx, my, c.creativeSearchCursor, c.creativeSearchAnchor, c.creativeSearchActive, c.creativeHotbars, c.player.ActiveEffects[:c.player.EffectCount])
+			c.framebuf.DrawCreativeInventoryGUIWithEffects(c.player.Inventory, c.cursorItem, c.creativeTab, c.creativeSearch, c.creativeScrollRow, mx, my, c.creativeSearchCursor, c.creativeSearchAnchor, c.creativeSearchActive, c.creativeHotbars, activeEffects)
 		} else {
-			c.framebuf.DrawCraftingGUIWithEffects(c.player.Inventory, c.craftGrid[:], c.craftResult, c.isCraftingTableOpen, c.cursorItem, mx, my, c.player.ActiveEffects[:c.player.EffectCount])
+			c.framebuf.DrawCraftingGUIWithEffects(c.player.Inventory, c.craftGrid[:], c.craftResult, c.isCraftingTableOpen, c.cursorItem, mx, my, activeEffects)
 		}
 	} else if c.isFurnaceOpen && c.player != nil && c.player.Inventory != nil && c.engine != nil {
 		mx, my := -1, -1
@@ -7418,6 +7420,14 @@ func (c *Client) DropHeldItem(dropAll bool) {
 	sound.PlayHardwareFeedback(sound.SoundBlockWoodStep)
 	c.isSwinging = true
 	c.swingProgress = 0.0
+}
+
+func playerEffectsForHUD(player *sim.PlayerEntity) []world.PlayerStatusEffect {
+	if player == nil {
+		return nil
+	}
+	count := min(max(player.EffectCount, 0), len(player.ActiveEffects))
+	return player.ActiveEffects[:count]
 }
 
 func clientEffectIndex(player *sim.PlayerEntity, effectID string) int {

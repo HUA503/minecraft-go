@@ -8,6 +8,22 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
+func TestPlayerEffectsForHUDClampsInvalidEffectCount(t *testing.T) {
+	player := &sim.PlayerEntity{}
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 80}
+	player.EffectCount = len(player.ActiveEffects) + 1
+	if got := playerEffectsForHUD(player); len(got) != len(player.ActiveEffects) {
+		t.Fatalf("HUD effect snapshot length = %d, want clamp to %d", len(got), len(player.ActiveEffects))
+	}
+	player.EffectCount = -1
+	if got := playerEffectsForHUD(player); len(got) != 0 {
+		t.Fatalf("HUD effect snapshot for negative count has %d effects, want 0", len(got))
+	}
+	if got := playerEffectsForHUD(nil); got != nil {
+		t.Fatalf("nil player HUD effect snapshot = %#v, want nil", got)
+	}
+}
+
 func TestJumpBoostAndWeaknessAffectPlayerCombat(t *testing.T) {
 	player := &sim.PlayerEntity{}
 	if got := playerJumpVelocity(player); got != 8.4 {
