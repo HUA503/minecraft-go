@@ -12,6 +12,7 @@ func TestFunctionalWorkstationsArePlaceableCatalogItems(t *testing.T) {
 		{ItemCartographyTable, "minecraft:cartography_table", "cartography_table_top"},
 		{ItemFletchingTable, "minecraft:fletching_table", "fletching_table_top"},
 		{ItemSmithingTable, "minecraft:smithing_table", "smithing_table_top"},
+		{ItemEnchantingTable, "minecraft:enchanting_table", "enchanting_table_top"},
 		{ItemGrindstone, "minecraft:grindstone", "grindstone_side"},
 	}
 	for _, test := range tests {

@@ -239,6 +239,18 @@ func (cm *CraftingManager) registerDefaults() {
 		Output: ItemStack{ItemID: ItemCraftingTable, Count: 1},
 	})
 
+	// 3b. Book, two diamonds and four obsidian -> Enchanting Table.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width:  3,
+		Height: 3,
+		Pattern: []int32{
+			ItemAir, ItemBook, ItemAir,
+			ItemDiamond, ItemObsidian, ItemDiamond,
+			ItemObsidian, ItemObsidian, ItemObsidian,
+		},
+		Output: ItemStack{ItemID: ItemEnchantingTable, Count: 1},
+	})
+
 	// 4. Wooden Pickaxe (3x3)
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width:  3,

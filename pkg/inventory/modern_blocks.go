@@ -42,6 +42,7 @@ const (
 	ItemSmoker                 int32 = 14504
 	ItemBlastFurnace           int32 = 14505
 	ItemComposter              int32 = 14506
+	ItemEnchantingTable        int32 = 14509
 	ItemBarrel                 int32 = 17200
 	ItemBell                   int32 = 17600
 	ItemShulkerBox             int32 = 17400
@@ -1327,6 +1328,7 @@ func functionalWorkstationDefinitions() []ExtendedBlockDefinition {
 		{ItemSmithingTable, "smithing_table", "锻造台", "smithing_table_top", "smithing_table_bottom", "smithing_table_side", "smithing_table_top"},
 		{ItemSmoker, "smoker", "烟熏炉", "smoker_top", "smoker_bottom", "smoker_side", "smoker_front"},
 		{ItemBlastFurnace, "blast_furnace", "高炉", "blast_furnace_top", "blast_furnace_top", "blast_furnace_side", "blast_furnace_front"},
+		{ItemEnchantingTable, "enchanting_table", "附魔台", "enchanting_table_top", "enchanting_table_bottom", "enchanting_table_side", "enchanting_table_top"},
 	}
 	definitions := make([]ExtendedBlockDefinition, 0, len(blocks))
 	for _, block := range blocks {

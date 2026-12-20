@@ -12,6 +12,7 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		inventory.ItemCartographyTable,
 		inventory.ItemFletchingTable,
 		inventory.ItemSmithingTable,
+		inventory.ItemEnchantingTable,
 		inventory.ItemGrindstone,
 		inventory.ItemAnvil,
 		inventory.ItemChippedAnvil,
@@ -29,6 +30,9 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		}
 		if got := GetOfficialItemTextureName(itemID); got != definition.TextureItem {
 			t.Errorf("workstation %s item texture = %q, want %q", definition.Name, got, definition.TextureItem)
+		}
+		if _, ok := GetOfficialItemSprite(itemID); !ok {
+			t.Errorf("workstation %s has no inventory icon", definition.Name)
 		}
 	}
 }
