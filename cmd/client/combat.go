@@ -220,6 +220,34 @@ func (c *Client) updateWindChargeUse(isRightDown bool) bool {
 	return true
 }
 
+// updateSplashPotionUse throws the currently held splash potion and consumes
+// one bottle in Survival. The potion payload is copied into the projectile so
+// the inventory slot can safely be replaced immediately.
+func (c *Client) updateSplashPotionUse(isRightDown bool) bool {
+	selected := c.player.Inventory.GetSelectedItem()
+	if selected.ItemID != inventory.ItemSplashPotion {
+		return false
+	}
+	if !c.isLocal || !isRightDown || c.placeCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.showPauseMenu || c.showAdvancementsGUI {
+		return true
+	}
+	lx, ly, lz := c.camera.GetLookVector()
+	velocity := sim.Vec3{X: lx * .5, Y: ly * .5, Z: lz * .5}
+	origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
+	stack := inventory.ItemStack{ItemID: selected.ItemID, Count: 1, Components: selected.Components}
+	if c.engine.SpawnSplashPotionProjectile(c.player.ID, stack, origin, velocity) == nil {
+		return true
+	}
+	if !c.isCreative {
+		_ = c.player.Inventory.RemoveItem(c.player.Inventory.SelectedHotbar, 1)
+	}
+	c.placeCooldown = .75
+	c.isSwinging = true
+	c.swingProgress = 0
+	sound.PlayHardwareFeedback("minecraft:entity.splash_potion.throw")
+	return true
+}
+
 // maceSmashBonus applies Java's Mace smash falloff to whole fallen blocks:
 // the first 3 add 4 damage each, the next 5 add 2, and later blocks add 1.
 // A smash only happens once the player has fallen more than 1.5 blocks.

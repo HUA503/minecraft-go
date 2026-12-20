@@ -166,3 +166,29 @@ func TestCreativeWindChargeDoesNotConsumeItem(t *testing.T) {
 		t.Fatalf("creative launch failed or consumed charge: stack=%+v projectiles=%d", inv.Slots[inv.SelectedHotbar], len(engine.GetWindChargeProjectiles()))
 	}
 }
+
+func TestSplashPotionUseLaunchesBottleAndConsumesOne(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemSplashPotion, Count: 2, Components: inventory.PotionStack(inventory.ItemSplashPotion, "minecraft:water").Components}
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true}
+	if !client.updateSplashPotionUse(true) {
+		t.Fatal("splash potion right-click was not consumed")
+	}
+	if inv.Slots[inv.SelectedHotbar].Count != 1 || len(engine.GetSplashPotionProjectiles()) != 1 {
+		t.Fatalf("splash launch stack=%+v projectiles=%+v", inv.Slots[inv.SelectedHotbar], engine.GetSplashPotionProjectiles())
+	}
+	if !client.updateSplashPotionUse(true) || len(engine.GetSplashPotionProjectiles()) != 1 {
+		t.Fatal("held right-click bypassed the splash potion cooldown")
+	}
+}
+
+func TestCreativeSplashPotionUseKeepsBottle(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.PotionStack(inventory.ItemSplashPotion, "minecraft:water")
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, isCreative: true}
+	if !client.updateSplashPotionUse(true) || inv.Slots[inv.SelectedHotbar].ItemID != inventory.ItemSplashPotion || len(engine.GetSplashPotionProjectiles()) != 1 {
+		t.Fatalf("creative splash launch stack=%+v projectiles=%+v", inv.Slots[inv.SelectedHotbar], engine.GetSplashPotionProjectiles())
+	}
+}

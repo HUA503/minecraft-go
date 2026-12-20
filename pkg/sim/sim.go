@@ -184,64 +184,66 @@ type WorldEvent struct {
 
 // Engine manages the authoritative 20 TPS game simulation.
 type Engine struct {
-	mu                    sync.RWMutex
-	tickFailed            atomic.Bool
-	saveMu                sync.Mutex
-	mobMu                 sync.Mutex
-	World                 map[world.ChunkPos]*world.Chunk
-	DimensionWorlds       map[int]map[world.ChunkPos]*world.Chunk
-	CurrentDimension      int // 0: Overworld, 1: Nether, 2: End
-	Players               map[int32]*PlayerEntity
-	clientPlayers         map[int32]PlayerEntity
-	nextPlayerID          int32
-	Mobs                  map[int32]*MobEntity
-	nextMobID             int32
-	ItemDrops             map[int32]*ItemDrop
-	nextItemDropID        int32
-	TridentProjectiles    map[int32]*TridentProjectile
-	nextTridentID         int32
-	WindChargeProjectiles map[int32]*WindChargeProjectile
-	nextWindChargeID      int32
-	EnderDragon           *EnderDragon
-	EndCrystals           map[int32]*EndCrystal
-	nextCrystalID         int32
-	TickCount             int64
-	WorldTime             int64
-	randomTickState       uint64
-	Events                chan WorldEvent
-	stopChan              chan struct{}
-	loopMu                sync.Mutex
-	tickDone              chan struct{}
-	tickLoopStarted       bool
-	stopped               bool
-	stopOnce              sync.Once
-	Storage               *world.SaveManager
-	DimensionStorage      [3]*world.SaveManager
-	furnaces              map[FurnaceKey]*inventory.FurnaceBlockEntity
-	campfires             map[FurnaceKey]*inventory.CampfireBlockEntity
-	hoppers               map[HopperKey]*inventory.HopperBlockEntity
-	chests                map[ChestKey]*inventory.ChestBlockEntity
-	chestViewers          map[ChestKey]map[int32]struct{}
-	itemFrames            map[ItemFrameKey]ItemFrameEntity
-	unloadingChunks       map[chunkRuntimeKey]struct{}
-	buttonReleaseAt       map[world.BlockPos]int64
-	redstoneWires         [3]map[world.BlockPos]struct{}
-	redstoneRepeaters     [3]map[world.BlockPos]struct{}
-	redstoneRepeaterTicks map[redstoneRepeaterKey]redstoneRepeaterPending
-	redstoneTargets       [3]map[world.BlockPos]struct{}
-	redstoneTargetTicks   map[redstoneRepeaterKey]int64
-	redstoneComparators   [3]map[world.BlockPos]struct{}
-	daylightDetectors     [3]map[world.BlockPos]struct{}
-	comparatorTicks       map[redstoneRepeaterKey]int64
-	bigDripleafTiltAt     map[bigDripleafRuntimeKey]int64
-	brittleIceCrackAt     map[brittleIceRuntimeKey]int64
-	concretePowderTicks   [3]map[world.BlockPos]struct{}
-	fluidTicks            [3]map[world.BlockPos]int64
-	pressurePlatePowered  map[world.BlockPos]struct{}
-	composterReadyAt      map[composterRuntimeKey]int64
-	IsPaused              bool
-	Difficulty            int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
-	MobGriefing           bool
+	mu                      sync.RWMutex
+	tickFailed              atomic.Bool
+	saveMu                  sync.Mutex
+	mobMu                   sync.Mutex
+	World                   map[world.ChunkPos]*world.Chunk
+	DimensionWorlds         map[int]map[world.ChunkPos]*world.Chunk
+	CurrentDimension        int // 0: Overworld, 1: Nether, 2: End
+	Players                 map[int32]*PlayerEntity
+	clientPlayers           map[int32]PlayerEntity
+	nextPlayerID            int32
+	Mobs                    map[int32]*MobEntity
+	nextMobID               int32
+	ItemDrops               map[int32]*ItemDrop
+	nextItemDropID          int32
+	TridentProjectiles      map[int32]*TridentProjectile
+	nextTridentID           int32
+	WindChargeProjectiles   map[int32]*WindChargeProjectile
+	nextWindChargeID        int32
+	SplashPotionProjectiles map[int32]*SplashPotionProjectile
+	nextSplashPotionID      int32
+	EnderDragon             *EnderDragon
+	EndCrystals             map[int32]*EndCrystal
+	nextCrystalID           int32
+	TickCount               int64
+	WorldTime               int64
+	randomTickState         uint64
+	Events                  chan WorldEvent
+	stopChan                chan struct{}
+	loopMu                  sync.Mutex
+	tickDone                chan struct{}
+	tickLoopStarted         bool
+	stopped                 bool
+	stopOnce                sync.Once
+	Storage                 *world.SaveManager
+	DimensionStorage        [3]*world.SaveManager
+	furnaces                map[FurnaceKey]*inventory.FurnaceBlockEntity
+	campfires               map[FurnaceKey]*inventory.CampfireBlockEntity
+	hoppers                 map[HopperKey]*inventory.HopperBlockEntity
+	chests                  map[ChestKey]*inventory.ChestBlockEntity
+	chestViewers            map[ChestKey]map[int32]struct{}
+	itemFrames              map[ItemFrameKey]ItemFrameEntity
+	unloadingChunks         map[chunkRuntimeKey]struct{}
+	buttonReleaseAt         map[world.BlockPos]int64
+	redstoneWires           [3]map[world.BlockPos]struct{}
+	redstoneRepeaters       [3]map[world.BlockPos]struct{}
+	redstoneRepeaterTicks   map[redstoneRepeaterKey]redstoneRepeaterPending
+	redstoneTargets         [3]map[world.BlockPos]struct{}
+	redstoneTargetTicks     map[redstoneRepeaterKey]int64
+	redstoneComparators     [3]map[world.BlockPos]struct{}
+	daylightDetectors       [3]map[world.BlockPos]struct{}
+	comparatorTicks         map[redstoneRepeaterKey]int64
+	bigDripleafTiltAt       map[bigDripleafRuntimeKey]int64
+	brittleIceCrackAt       map[brittleIceRuntimeKey]int64
+	concretePowderTicks     [3]map[world.BlockPos]struct{}
+	fluidTicks              [3]map[world.BlockPos]int64
+	pressurePlatePowered    map[world.BlockPos]struct{}
+	composterReadyAt        map[composterRuntimeKey]int64
+	IsPaused                bool
+	Difficulty              int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
+	MobGriefing             bool
 }
 
 var ErrSimulationTickPanicked = errors.New("simulation tick panicked; refusing to save the in-memory world")
@@ -270,43 +272,44 @@ func (e *Engine) WithHealthySimulation(commit func() error) error {
 
 func NewEngine() *Engine {
 	eng := &Engine{
-		World:                 make(map[world.ChunkPos]*world.Chunk),
-		DimensionWorlds:       make(map[int]map[world.ChunkPos]*world.Chunk),
-		CurrentDimension:      0,
-		Players:               make(map[int32]*PlayerEntity),
-		clientPlayers:         make(map[int32]PlayerEntity),
-		nextPlayerID:          1,
-		Mobs:                  make(map[int32]*MobEntity),
-		nextMobID:             100,
-		ItemDrops:             make(map[int32]*ItemDrop),
-		nextItemDropID:        1,
-		TridentProjectiles:    make(map[int32]*TridentProjectile),
-		WindChargeProjectiles: make(map[int32]*WindChargeProjectile),
-		nextTridentID:         1,
-		EndCrystals:           make(map[int32]*EndCrystal),
-		nextCrystalID:         1,
-		WorldTime:             6000, // Canonical Minecraft noon daylight
-		randomTickState:       uint64(time.Now().UnixNano()) | 1,
-		Difficulty:            2, // Default: Normal difficulty
-		MobGriefing:           true,
-		Events:                make(chan WorldEvent, 1024),
-		stopChan:              make(chan struct{}),
-		tickDone:              make(chan struct{}),
-		furnaces:              make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
-		campfires:             make(map[FurnaceKey]*inventory.CampfireBlockEntity),
-		hoppers:               make(map[HopperKey]*inventory.HopperBlockEntity),
-		chests:                make(map[ChestKey]*inventory.ChestBlockEntity),
-		chestViewers:          make(map[ChestKey]map[int32]struct{}),
-		itemFrames:            make(map[ItemFrameKey]ItemFrameEntity),
-		unloadingChunks:       make(map[chunkRuntimeKey]struct{}),
-		buttonReleaseAt:       make(map[world.BlockPos]int64),
-		redstoneRepeaterTicks: make(map[redstoneRepeaterKey]redstoneRepeaterPending),
-		redstoneTargetTicks:   make(map[redstoneRepeaterKey]int64),
-		comparatorTicks:       make(map[redstoneRepeaterKey]int64),
-		bigDripleafTiltAt:     make(map[bigDripleafRuntimeKey]int64),
-		brittleIceCrackAt:     make(map[brittleIceRuntimeKey]int64),
-		pressurePlatePowered:  make(map[world.BlockPos]struct{}),
-		composterReadyAt:      make(map[composterRuntimeKey]int64),
+		World:                   make(map[world.ChunkPos]*world.Chunk),
+		DimensionWorlds:         make(map[int]map[world.ChunkPos]*world.Chunk),
+		CurrentDimension:        0,
+		Players:                 make(map[int32]*PlayerEntity),
+		clientPlayers:           make(map[int32]PlayerEntity),
+		nextPlayerID:            1,
+		Mobs:                    make(map[int32]*MobEntity),
+		nextMobID:               100,
+		ItemDrops:               make(map[int32]*ItemDrop),
+		nextItemDropID:          1,
+		TridentProjectiles:      make(map[int32]*TridentProjectile),
+		WindChargeProjectiles:   make(map[int32]*WindChargeProjectile),
+		SplashPotionProjectiles: make(map[int32]*SplashPotionProjectile),
+		nextTridentID:           1,
+		EndCrystals:             make(map[int32]*EndCrystal),
+		nextCrystalID:           1,
+		WorldTime:               6000, // Canonical Minecraft noon daylight
+		randomTickState:         uint64(time.Now().UnixNano()) | 1,
+		Difficulty:              2, // Default: Normal difficulty
+		MobGriefing:             true,
+		Events:                  make(chan WorldEvent, 1024),
+		stopChan:                make(chan struct{}),
+		tickDone:                make(chan struct{}),
+		furnaces:                make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
+		campfires:               make(map[FurnaceKey]*inventory.CampfireBlockEntity),
+		hoppers:                 make(map[HopperKey]*inventory.HopperBlockEntity),
+		chests:                  make(map[ChestKey]*inventory.ChestBlockEntity),
+		chestViewers:            make(map[ChestKey]map[int32]struct{}),
+		itemFrames:              make(map[ItemFrameKey]ItemFrameEntity),
+		unloadingChunks:         make(map[chunkRuntimeKey]struct{}),
+		buttonReleaseAt:         make(map[world.BlockPos]int64),
+		redstoneRepeaterTicks:   make(map[redstoneRepeaterKey]redstoneRepeaterPending),
+		redstoneTargetTicks:     make(map[redstoneRepeaterKey]int64),
+		comparatorTicks:         make(map[redstoneRepeaterKey]int64),
+		bigDripleafTiltAt:       make(map[bigDripleafRuntimeKey]int64),
+		brittleIceCrackAt:       make(map[brittleIceRuntimeKey]int64),
+		pressurePlatePowered:    make(map[world.BlockPos]struct{}),
+		composterReadyAt:        make(map[composterRuntimeKey]int64),
 	}
 	eng.DimensionWorlds[0] = eng.World
 	eng.DimensionWorlds[1] = make(map[world.ChunkPos]*world.Chunk)
@@ -5990,6 +5993,7 @@ func (e *Engine) Tick() {
 	e.tickHoppersLocked()
 	e.tickTridentProjectilesLocked(getBlock)
 	e.tickWindChargeProjectilesLocked(getBlock)
+	e.tickSplashPotionProjectilesLocked(getBlock)
 
 	// Natural Health Regeneration & Starvation per canonical Minecraft Java rules
 	for _, p := range e.Players {

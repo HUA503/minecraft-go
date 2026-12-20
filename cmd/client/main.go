@@ -4893,6 +4893,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.updateWindChargeUse(isRightDown) {
 		return
 	}
+	if c.updateSplashPotionUse(isRightDown) {
+		return
+	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && c.hasTargetedFrame {
 		if c.targetedFrame.Item.IsEmpty() {
 			if selected := c.player.Inventory.GetSelectedItem(); !selected.IsEmpty() {
@@ -5850,6 +5853,9 @@ func (c *Client) RenderFrame() {
 		}
 		for _, projectile := range c.engine.GetWindChargeProjectiles() {
 			c.drawWindChargeProjectile(projectile)
+		}
+		for _, projectile := range c.engine.GetSplashPotionProjectiles() {
+			c.drawSplashPotionProjectile(projectile)
 		}
 	}
 
@@ -7849,6 +7855,12 @@ func (c *Client) drawWindChargeProjectile(projectile sim.WindChargeProjectile) {
 	// The renderer currently has no emissive sprite pipeline for projectiles.
 	c.render3DBox(position.X, position.Y, position.Z, 0.11, 0.11, 0.11, 0, 0,
 		0xFFB9F7FF, 0xFF397DA8, 0xFF69C8EB)
+}
+
+func (c *Client) drawSplashPotionProjectile(projectile sim.SplashPotionProjectile) {
+	position := projectile.Position
+	c.render3DBox(position.X, position.Y, position.Z, 0.085, 0.085, 0.085, 0, 0,
+		0xFF8CCBFF, 0xFF315B9A, 0xFF558CD5)
 }
 
 func darkenColor(c uint32, factor float32) uint32 {
