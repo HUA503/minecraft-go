@@ -6037,6 +6037,8 @@ func (c *Client) RenderFrame() {
 	gameMode := 0
 	health := float32(20.0)
 	hunger := 20
+	air := 300
+	underwater := false
 	expProgress := float32(0.0)
 	level := 0
 	selectedSlot := 0
@@ -6045,6 +6047,9 @@ func (c *Client) RenderFrame() {
 		gameMode = c.player.GameMode
 		health = c.player.Health
 		hunger = c.player.Hunger
+		air = c.player.Air
+		inWater, atSurface := c.checkWaterState()
+		underwater = inWater && !atSurface
 		expProgress = c.player.ExpProgress
 		level = c.player.Level
 		selectedSlot = c.player.Inventory.SelectedHotbar
@@ -6052,7 +6057,7 @@ func (c *Client) RenderFrame() {
 			hotbarSlots[i] = c.player.Inventory.Slots[i]
 		}
 	}
-	c.framebuf.DrawFullHUD(gameMode, health, hunger, expProgress, level, selectedSlot, hotbarSlots)
+	c.framebuf.DrawFullHUDWithAir(gameMode, health, hunger, air, underwater, expProgress, level, selectedSlot, hotbarSlots)
 
 	// 5.5 Render Ender Dragon Boss Bar if in The End
 	if c.currentDim == gen.DimensionEnd && c.engine != nil {

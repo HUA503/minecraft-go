@@ -1530,6 +1530,36 @@ func TestDrawFullHUDSurvivalAndCreative(t *testing.T) {
 	}
 }
 
+func TestDrawFullHUDWithAirShowsOnlyTheUnderwaterBreathMeter(t *testing.T) {
+	const filledBubbleColor = uint32(0xFF63D8F4)
+	var slots [9]inventory.ItemStack
+
+	draw := func(underwater bool, air int) *Framebuffer {
+		fb := NewFramebuffer(320, 240)
+		fb.Clear(0xFF000000)
+		fb.DrawFullHUDWithAir(0, 20, 20, air, underwater, 0, 0, 0, slots)
+		return fb
+	}
+	countColor := func(fb *Framebuffer, color uint32) int {
+		count := 0
+		for _, pixel := range fb.Color {
+			if pixel == color {
+				count++
+			}
+		}
+		return count
+	}
+	if count := countColor(draw(false, 0), filledBubbleColor); count != 0 {
+		t.Fatalf("dry HUD drew %d breath-meter fill pixels", count)
+	}
+	if count := countColor(draw(true, 300), filledBubbleColor); count < 100 {
+		t.Fatalf("full underwater breath meter drew only %d fill pixels", count)
+	}
+	if count := countColor(draw(true, 0), filledBubbleColor); count != 0 {
+		t.Fatalf("empty breath meter drew %d filled-bubble pixels", count)
+	}
+}
+
 func TestCrossedQuadsFoliageUprightOrientation(t *testing.T) {
 	worldMap := map[[3]int32]int32{
 		{0, 0, 0}: 37, // Dandelion (yellow flower)

@@ -411,6 +411,22 @@ func (fb *Framebuffer) DrawFullHUD(
 	selectedSlot int,
 	slots [9]inventory.ItemStack,
 ) {
+	fb.DrawFullHUDWithAir(gameMode, health, hunger, 300, false, expProgress, level, selectedSlot, slots)
+}
+
+// DrawFullHUDWithAir renders the normal HUD and, while the player's head is
+// underwater, the Java-style ten-bubble breath meter.
+func (fb *Framebuffer) DrawFullHUDWithAir(
+	gameMode int,
+	health float32,
+	hunger int,
+	air int,
+	underwater bool,
+	expProgress float32,
+	level int,
+	selectedSlot int,
+	slots [9]inventory.ItemStack,
+) {
 	scale := fb.CalculateGUIScale()
 
 	// 1. Center Crosshair
@@ -593,6 +609,46 @@ func (fb *Framebuffer) DrawFullHUD(
 			} else {
 				fb.draw9x9BitmapScaled(hx, hy, scale, FoodHalfBitmap)
 			}
+		}
+	}
+
+	if underwater {
+		filled := (max(0, min(300, air)) + 29) / 30
+		for i := 0; i < 10; i++ {
+			x := hungerStartX - i*8*scale
+			drawAirBubble(fb, x, hudBaseY-10*scale, scale, i < filled)
+		}
+	}
+}
+
+func drawAirBubble(fb *Framebuffer, x, y, scale int, filled bool) {
+	const outline = 0xFF17617D
+	const water = 0xFF63D8F4
+	const highlight = 0xFFC9F7FF
+	shape := [9]string{
+		"...###...",
+		"..#...#..",
+		".#.....#.",
+		"#.......#",
+		"#.......#",
+		"#.......#",
+		".#.....#.",
+		"..#...#..",
+		"...###...",
+	}
+	for row, bits := range shape {
+		for col := range bits {
+			if bits[col] != '#' {
+				continue
+			}
+			var color uint32 = outline
+			if filled {
+				color = water
+				if row == 2 && (col == 3 || col == 4) {
+					color = highlight
+				}
+			}
+			fb.DrawRect(x+col*scale, y+row*scale, scale, scale, color)
 		}
 	}
 }
