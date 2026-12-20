@@ -88,6 +88,8 @@ func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
 		{"minecraft:strong_slowness", inventory.EffectSlowness, 400, 3},
 		{"minecraft:strength", inventory.EffectStrength, 3600, 0},
 		{"minecraft:strong_strength", inventory.EffectStrength, 1800, 1},
+		{"minecraft:slow_falling", inventory.EffectSlowFalling, 1800, 0},
+		{"minecraft:long_slow_falling", inventory.EffectSlowFalling, 4800, 0},
 	} {
 		engine := NewEngine()
 		player := engine.AddPlayer("drink-"+tc.potion, [16]byte{}, Vec3{Y: 70})
@@ -98,6 +100,31 @@ func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
 		if player.EffectCount != 1 || player.ActiveEffects[0].ID != tc.effect || player.ActiveEffects[0].DurationTicks != tc.duration || player.ActiveEffects[0].Amplifier != tc.amplifier {
 			t.Errorf("%s applied %+v, want %s duration=%d amplifier=%d", tc.potion, player.ActiveEffects[:player.EffectCount], tc.effect, tc.duration, tc.amplifier)
 		}
+	}
+}
+
+func TestSlowFallingPotionReducesGravityAndPreventsFallDamage(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("slow-falling", [16]byte{}, Vec3{X: .5, Y: 80, Z: .5})
+	player.OnGround = false
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectSlowFalling, DurationTicks: 100}
+	player.EffectCount = 1
+	engine.Tick()
+	if player.Velocity.Y < -0.011 || player.Velocity.Y > -0.009 {
+		t.Fatalf("slow-falling gravity velocity=%v, want about -0.01 blocks/tick", player.Velocity.Y)
+	}
+	player.Health = 20
+	engine.DamagePlayer(player.ID, 12, "fall")
+	if player.Health != 20 {
+		t.Fatalf("Slow Falling did not prevent fall damage: health=%v", player.Health)
+	}
+
+	normalEngine := NewEngine()
+	normal := normalEngine.AddPlayer("normal-fall", [16]byte{}, Vec3{X: .5, Y: 80, Z: .5})
+	normal.OnGround = false
+	normalEngine.Tick()
+	if normal.Velocity.Y > -0.078 || normal.Velocity.Y < -0.079 {
+		t.Fatalf("normal gravity velocity=%v, want about -0.0784 blocks/tick after air drag", normal.Velocity.Y)
 	}
 }
 

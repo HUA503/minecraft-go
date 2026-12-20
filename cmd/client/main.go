@@ -3422,9 +3422,13 @@ func (c *Client) PhysicsStep(fwdInput, strafeInput float64, jumpRequested bool, 
 			}
 		} else {
 			// Air Gravity: Authentic Minecraft 32.0 m/s^2 (0.08 blocks/tick^2 * 400), terminal velocity -78.4 m/s
-			c.player.Velocity.Y -= 32.0 * dt
-			if c.player.Velocity.Y < -78.4 {
-				c.player.Velocity.Y = -78.4
+			gravity, terminalVelocity := 32.0, -78.4
+			if c.player.Velocity.Y <= 0 && clientEffectIndex(c.player, inventory.EffectSlowFalling) >= 0 {
+				gravity, terminalVelocity = 4.0, -2.5
+			}
+			c.player.Velocity.Y -= gravity * dt
+			if c.player.Velocity.Y < terminalVelocity {
+				c.player.Velocity.Y = terminalVelocity
 			}
 		}
 	}

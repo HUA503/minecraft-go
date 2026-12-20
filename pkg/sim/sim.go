@@ -5361,6 +5361,9 @@ func (e *Engine) applyPlayerDamageLocked(player *PlayerEntity, amount float32, r
 	if hasFireResistance(player) && isFireDamage(reason) {
 		return false
 	}
+	if reason == "fall" && activeEffectIndex(player, inventory.EffectSlowFalling) >= 0 {
+		return false
+	}
 	if player.HurtTimer > 0 && reason != "void" && reason != "command" && reason != "fatal" {
 		return false
 	}
@@ -5887,7 +5890,14 @@ func (e *Engine) Tick() {
 		oldPos := p.Position
 		wasOnGround := p.OnGround
 		impactFallDistance := p.FallDistance
-		p.Velocity.Y -= 0.08                // Minecraft standard gravity per tick
+		gravity := 0.08
+		if p.Velocity.Y <= 0 && activeEffectIndex(p, inventory.EffectSlowFalling) >= 0 {
+			gravity = 0.01
+		}
+		p.Velocity.Y -= gravity
+		if activeEffectIndex(p, inventory.EffectSlowFalling) >= 0 && p.Velocity.Y < -0.125 {
+			p.Velocity.Y = -0.125
+		}
 		p.Velocity = p.Velocity.Scale(0.98) // Air resistance
 		delta := Vec3{X: p.Velocity.X, Y: p.Velocity.Y, Z: p.Velocity.Z}
 		resPos, ground, hitCeiling := ResolveMovementCollisionForBlocks(p.Position, delta, getBlock)
