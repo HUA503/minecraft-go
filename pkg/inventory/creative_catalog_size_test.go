@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1494
+const expectedCreativeCatalogSize = 1495
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
@@ -140,12 +140,12 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
 		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 21,
-		CreativeRedstone: 10, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 3,
+		CreativeRedstone: 10, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 2,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	wantFamilySelectors := map[CreativeCategory]int{
 		CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 2,
-		CreativeRedstone: 1, CreativeFood: 3,
+		CreativeRedstone: 1, CreativeFood: 2,
 	}
 	for _, category := range []CreativeCategory{
 		CreativeBlocks, CreativeDecoration, CreativeNatural, CreativeFunctional,
@@ -180,11 +180,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1568 || missing != 44 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 44 remaining family/direct-name entries", total, missing)
+	if total != 1568 || missing != 43 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 43 remaining family/direct-name entries", total, missing)
 	}
-	if familySelectors != 16 || missing-familySelectors != 28 {
-		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 44/16/28; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 15 || missing-familySelectors != 28 {
+		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 43/15/28; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
 	}
 }
 

@@ -66,3 +66,24 @@ func TestCauldronBucketRefusesPartialDrainAndDoesNotConsumeInCreative(t *testing
 		t.Fatal("failed interaction changed creative inventory")
 	}
 }
+
+func TestCauldronGlassBottleTransfersOneWaterLevel(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("cauldron-bottle-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+	pos := world.BlockPos{X: 9, Y: 64, Z: 9}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CauldronBlockState(inventory.CauldronWater, 2)) {
+		t.Fatal("failed to set water cauldron")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemGlassBottle, Count: 1}
+	state, used := engine.UseCauldronBucket(player.ID, pos)
+	kind, level, ok := inventory.CauldronStateProperties(state)
+	if !used || !ok || kind != inventory.CauldronWater || level != 1 || !inventory.IsWaterPotion(player.Inventory.GetSelectedItem()) {
+		t.Fatal("glass bottle did not take exactly one water level")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.CreativeItemStack(inventory.ItemWaterPotion, 2)
+	state, used = engine.UseCauldronBucket(player.ID, pos)
+	kind, level, ok = inventory.CauldronStateProperties(state)
+	if !used || !ok || kind != inventory.CauldronWater || level != 2 || player.Inventory.GetSelectedItem().ItemID != inventory.ItemGlassBottle {
+		t.Fatal("water potion did not add exactly one water level")
+	}
+}

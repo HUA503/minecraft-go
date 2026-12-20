@@ -60,6 +60,21 @@ func (e *Engine) UseCauldronBucket(playerID int32, pos world.BlockPos) (int32, b
 		default:
 			return state, false
 		}
+	case inventory.ItemGlassBottle:
+		if kind != inventory.CauldronWater || !filled || level < 1 {
+			return state, false
+		}
+		if level == 1 {
+			next = inventory.ItemCauldron
+		} else {
+			next = inventory.CauldronBlockState(inventory.CauldronWater, level-1)
+		}
+		replacement = inventory.ItemWaterPotion
+	case inventory.ItemWaterPotion:
+		if !inventory.IsWaterPotion(*selected) || !filled || kind != inventory.CauldronWater || level >= 3 {
+			return state, false
+		}
+		next, replacement = inventory.CauldronBlockState(inventory.CauldronWater, level+1), inventory.ItemGlassBottle
 	default:
 		return state, false
 	}
@@ -68,7 +83,11 @@ func (e *Engine) UseCauldronBucket(playerID int32, pos world.BlockPos) (int32, b
 	}
 	e.setBlockLocked(pos.X, pos.Y, pos.Z, next)
 	if player.GameMode != 1 {
-		*selected = inventory.ItemStack{ItemID: replacement, Count: 1}
+		if selected.ItemID == inventory.ItemGlassBottle {
+			*selected = inventory.WaterPotionStack()
+		} else {
+			*selected = inventory.ItemStack{ItemID: replacement, Count: 1}
+		}
 	}
 	return next, true
 }

@@ -718,7 +718,12 @@ func CreativeItemStack(itemID int32, button int) ItemStack {
 	if button == 2 {
 		count = 1
 	}
-	return ItemStack{ItemID: itemID, Count: count}
+	stack := ItemStack{ItemID: itemID, Count: count}
+	if itemID == ItemWaterPotion {
+		stack = WaterPotionStack()
+		stack.Count = count
+	}
+	return stack
 }
 
 // AddItem tries to stack or insert items into first available slot.

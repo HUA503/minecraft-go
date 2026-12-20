@@ -48,3 +48,13 @@ func TestCauldronFluidStatesRoundTrip(t *testing.T) {
 		t.Fatal("invalid cauldron levels accepted")
 	}
 }
+
+func TestWaterPotionCreativeStackHasPotionContents(t *testing.T) {
+	stack := CreativeItemStack(ItemWaterPotion, 2)
+	if stack.ItemID != ItemWaterPotion || stack.Count != 1 || !IsWaterPotion(stack) {
+		t.Fatalf("water potion stack=%+v", stack)
+	}
+	if item, ok := ModernCreativeItemByID(ItemWaterPotion); !ok || item.Name != "minecraft:potion" || item.Texture != "potion" {
+		t.Fatalf("water potion definition=%+v,%v", item, ok)
+	}
+}

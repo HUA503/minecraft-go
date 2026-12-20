@@ -1,5 +1,7 @@
 package inventory
 
+import "github.com/HUA503/minecraft-go/pkg/nbt"
+
 const (
 	ItemCauldron            int32 = 17803
 	CauldronOuterTextureID  int32 = 69100
@@ -45,4 +47,22 @@ func CauldronModelBoxes() []BlockBox {
 		{MinX: 2.0 / 16, MinY: 3.0 / 16, MinZ: 3.0 / 16, MaxX: 3.0 / 16, MaxY: 16.0 / 16, MaxZ: 13.0 / 16},
 		{MinX: 13.0 / 16, MinY: 3.0 / 16, MinZ: 3.0 / 16, MaxX: 14.0 / 16, MaxY: 16.0 / 16, MaxZ: 13.0 / 16},
 	}
+}
+
+// WaterPotionStack carries the vanilla potion_contents component used by a water bottle.
+func WaterPotionStack() ItemStack {
+	components := nbt.NewCompound()
+	contents := nbt.NewCompound()
+	contents.Put("potion", &nbt.StringTag{Value: "minecraft:water"})
+	components.Put("minecraft:potion_contents", contents)
+	return ItemStack{ItemID: ItemWaterPotion, Count: 1, Components: components}
+}
+
+func IsWaterPotion(stack ItemStack) bool {
+	contents, ok := stack.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
+	if !ok {
+		return false
+	}
+	potion, ok := contents.Get("potion").(*nbt.StringTag)
+	return ok && potion.Value == "minecraft:water"
 }
