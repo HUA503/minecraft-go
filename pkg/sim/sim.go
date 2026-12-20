@@ -5657,6 +5657,7 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 		return Vec3{X: 8.0, Y: 66.0, Z: 8.0}, false, false
 	}
 	p.ClientDriven = true
+	delta = applyPlayerMovementEffects(p, delta)
 	oldPos := p.Position
 	impactVelocityY := p.Velocity.Y
 	impactFallDistance := p.FallDistance
@@ -5738,6 +5739,30 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	}
 
 	return resolvedPos, ground, hitCeiling
+}
+
+func applyPlayerMovementEffects(player *PlayerEntity, delta Vec3) Vec3 {
+	if player == nil {
+		return delta
+	}
+	speed, slowness := 0, 0
+	for index := 0; index < player.EffectCount && index < len(player.ActiveEffects); index++ {
+		effect := player.ActiveEffects[index]
+		if effect.DurationTicks <= 0 {
+			continue
+		}
+		switch effect.ID {
+		case inventory.EffectSpeed:
+			speed = effect.Amplifier + 1
+		case inventory.EffectSlowness:
+			slowness = effect.Amplifier + 1
+		}
+	}
+	scale := 1 + 0.2*float64(speed) - 0.15*float64(slowness)
+	scale = max(0.05, min(4.0, scale))
+	delta.X *= scale
+	delta.Z *= scale
+	return delta
 }
 
 func shelfMushroomLandingAt(position Vec3, getBlock func(int32, int32, int32) int32) bool {

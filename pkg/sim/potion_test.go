@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestDrinkWaterBottleAtFullHungerReturnsGlassBottle(t *testing.T) {
@@ -70,5 +71,58 @@ func TestDrinkPotionRejectsUnknownPayloadWithoutConsuming(t *testing.T) {
 	}
 	if got := player.Inventory.Slots[0]; got.ItemID != inventory.ItemWaterPotion || inventory.PotionType(got) != "minecraft:not_real" {
 		t.Fatalf("invalid potion changed during rejection: %+v", got)
+	}
+}
+
+func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
+	for _, tc := range []struct {
+		potion    string
+		effect    string
+		duration  int
+		amplifier int
+	}{
+		{"minecraft:swiftness", inventory.EffectSpeed, 3600, 0},
+		{"minecraft:long_swiftness", inventory.EffectSpeed, 9600, 0},
+		{"minecraft:strong_swiftness", inventory.EffectSpeed, 1800, 1},
+		{"minecraft:slowness", inventory.EffectSlowness, 1800, 0},
+		{"minecraft:strong_slowness", inventory.EffectSlowness, 400, 3},
+		{"minecraft:strength", inventory.EffectStrength, 3600, 0},
+		{"minecraft:strong_strength", inventory.EffectStrength, 1800, 1},
+	} {
+		engine := NewEngine()
+		player := engine.AddPlayer("drink-"+tc.potion, [16]byte{}, Vec3{Y: 70})
+		player.Inventory.Slots[0] = inventory.PotionStack(inventory.ItemWaterPotion, tc.potion)
+		if !engine.ConsumePotion(player.ID, 0) {
+			t.Fatalf("could not drink %s", tc.potion)
+		}
+		if player.EffectCount != 1 || player.ActiveEffects[0].ID != tc.effect || player.ActiveEffects[0].DurationTicks != tc.duration || player.ActiveEffects[0].Amplifier != tc.amplifier {
+			t.Errorf("%s applied %+v, want %s duration=%d amplifier=%d", tc.potion, player.ActiveEffects[:player.EffectCount], tc.effect, tc.duration, tc.amplifier)
+		}
+	}
+}
+
+func TestSpeedAndSlownessPotionsChangePlayerMovement(t *testing.T) {
+	makeEngine := func(effect string) (*Engine, *PlayerEntity) {
+		engine := NewEngine()
+		player := engine.AddPlayer("movement-potion", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+		player.ActiveEffects[0] = world.PlayerStatusEffect{ID: effect, DurationTicks: 100}
+		player.EffectCount = 1
+		return engine, player
+	}
+	base := NewEngine()
+	basePlayer := base.AddPlayer("movement-base", [16]byte{}, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	basePos, _, _ := base.MovePlayerRelative(basePlayer.ID, Vec3{X: 1}, 0, 0)
+	baseDistance := basePos.X - basePlayer.SpawnPos.X
+
+	speedEngine, speedPlayer := makeEngine(inventory.EffectSpeed)
+	speedPos, _, _ := speedEngine.MovePlayerRelative(speedPlayer.ID, Vec3{X: 1}, 0, 0)
+	if speedPos.X-speedPlayer.SpawnPos.X <= baseDistance {
+		t.Fatalf("Speed potion did not increase movement: base=%v speed=%v", baseDistance, speedPos.X-speedPlayer.SpawnPos.X)
+	}
+
+	slowEngine, slowPlayer := makeEngine(inventory.EffectSlowness)
+	slowPos, _, _ := slowEngine.MovePlayerRelative(slowPlayer.ID, Vec3{X: 1}, 0, 0)
+	if slowPos.X-slowPlayer.SpawnPos.X >= baseDistance {
+		t.Fatalf("Slowness potion did not reduce movement: base=%v slowness=%v", baseDistance, slowPos.X-slowPlayer.SpawnPos.X)
 	}
 }

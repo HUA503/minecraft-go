@@ -274,6 +274,9 @@ const (
 	EffectJumpBoost      = "minecraft:jump_boost"
 	EffectNightVision    = "minecraft:night_vision"
 	EffectWeakness       = "minecraft:weakness"
+	EffectSpeed          = "minecraft:speed"
+	EffectSlowness       = "minecraft:slowness"
+	EffectStrength       = "minecraft:strength"
 )
 
 // FoodRegistry defines vanilla Minecraft Java food nutrition and saturation parameters.

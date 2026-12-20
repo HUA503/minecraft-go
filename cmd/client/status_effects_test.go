@@ -35,3 +35,20 @@ func TestJumpBoostAndWeaknessAffectPlayerCombat(t *testing.T) {
 		t.Fatalf("expired Weakness affected damage: %v", got)
 	}
 }
+
+func TestStrengthPotionIncreasesPlayerAttackDamage(t *testing.T) {
+	player := &sim.PlayerEntity{}
+	player.ActiveEffects[0] = world.PlayerStatusEffect{ID: inventory.EffectStrength, DurationTicks: 100}
+	player.EffectCount = 1
+	if got := applyStrengthDamage(player, 7); got != 10 {
+		t.Fatalf("Strength I raised 7 damage to %v, want 10", got)
+	}
+	player.ActiveEffects[0].Amplifier = 1
+	if got := applyStrengthDamage(player, 7); got != 13 {
+		t.Fatalf("Strength II raised 7 damage to %v, want 13", got)
+	}
+	player.ActiveEffects[0].DurationTicks = 0
+	if got := applyStrengthDamage(player, 7); got != 7 {
+		t.Fatalf("expired Strength raised damage to %v", got)
+	}
+}

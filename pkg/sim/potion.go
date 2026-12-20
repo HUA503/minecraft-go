@@ -40,6 +40,15 @@ var drinkablePotionProperties = map[string]potionDrinkProperties{
 	"minecraft:leaping":              {effect: inventory.FoodStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 3600}},
 	"minecraft:long_leaping":         {effect: inventory.FoodStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 9600}},
 	"minecraft:strong_leaping":       {effect: inventory.FoodStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 1800, Amplifier: 1}},
+	"minecraft:swiftness":            {effect: inventory.FoodStatusEffect{ID: inventory.EffectSpeed, DurationTicks: 3600}},
+	"minecraft:long_swiftness":       {effect: inventory.FoodStatusEffect{ID: inventory.EffectSpeed, DurationTicks: 9600}},
+	"minecraft:strong_swiftness":     {effect: inventory.FoodStatusEffect{ID: inventory.EffectSpeed, DurationTicks: 1800, Amplifier: 1}},
+	"minecraft:slowness":             {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowness, DurationTicks: 1800}},
+	"minecraft:long_slowness":        {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowness, DurationTicks: 4800}},
+	"minecraft:strong_slowness":      {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowness, DurationTicks: 400, Amplifier: 3}},
+	"minecraft:strength":             {effect: inventory.FoodStatusEffect{ID: inventory.EffectStrength, DurationTicks: 3600}},
+	"minecraft:long_strength":        {effect: inventory.FoodStatusEffect{ID: inventory.EffectStrength, DurationTicks: 9600}},
+	"minecraft:strong_strength":      {effect: inventory.FoodStatusEffect{ID: inventory.EffectStrength, DurationTicks: 1800, Amplifier: 1}},
 }
 
 // ConsumePotion drinks a valid potion in a player inventory slot. It does not

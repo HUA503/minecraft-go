@@ -7426,6 +7426,13 @@ func applyWeaknessDamage(player *sim.PlayerEntity, damage float32) float32 {
 	return max(0, damage)
 }
 
+func applyStrengthDamage(player *sim.PlayerEntity, damage float32) float32 {
+	if index := clientEffectIndex(player, inventory.EffectStrength); index >= 0 {
+		damage += 3 * float32(player.ActiveEffects[index].Amplifier+1)
+	}
+	return damage
+}
+
 func playerJumpVelocity(player *sim.PlayerEntity) float64 {
 	velocity := 8.4
 	if index := clientEffectIndex(player, inventory.EffectJumpBoost); index >= 0 {
@@ -7452,7 +7459,7 @@ func (c *Client) AttackMob() bool {
 		if tool, ok := inventory.GetToolProperties(sel.ItemID); ok {
 			dmg = tool.AttackDamage
 		}
-		dmg = applyWeaknessDamage(c.player, dmg)
+		dmg = applyWeaknessDamage(c.player, applyStrengthDamage(c.player, dmg))
 		camPos := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
 		lx, ly, lz := c.camera.GetLookVector()
 		look := sim.Vec3{X: lx, Y: ly, Z: lz}
@@ -7499,7 +7506,7 @@ func (c *Client) AttackMob() bool {
 		smashBonus = maceSmashBonus(c.player.FallDistance, c.player.OnGround)
 		dmg += smashBonus
 	}
-	dmg = applyWeaknessDamage(c.player, dmg)
+	dmg = applyWeaknessDamage(c.player, applyStrengthDamage(c.player, dmg))
 
 	camPos := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
 	lx, ly, lz := c.camera.GetLookVector()
