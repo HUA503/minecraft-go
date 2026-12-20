@@ -1,6 +1,10 @@
 package inventory
 
-import "github.com/HUA503/minecraft-go/pkg/nbt"
+import (
+	"strings"
+
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+)
 
 const (
 	ItemCauldron            int32 = 17803
@@ -51,18 +55,39 @@ func CauldronModelBoxes() []BlockBox {
 
 // WaterPotionStack carries the vanilla potion_contents component used by a water bottle.
 func WaterPotionStack() ItemStack {
+	return PotionStack(ItemWaterPotion, "minecraft:water")
+}
+
+// PotionStack creates a one-shot potion item with the vanilla named potion
+// contents component. Empty or unqualified potion names are rejected.
+func PotionStack(itemID int32, potion string) ItemStack {
+	if itemID != ItemWaterPotion || !strings.HasPrefix(potion, "minecraft:") || len(potion) == len("minecraft:") {
+		return ItemStack{}
+	}
 	components := nbt.NewCompound()
 	contents := nbt.NewCompound()
-	contents.Put("potion", &nbt.StringTag{Value: "minecraft:water"})
+	contents.Put("potion", &nbt.StringTag{Value: potion})
 	components.Put("minecraft:potion_contents", contents)
-	return ItemStack{ItemID: ItemWaterPotion, Count: 1, Components: components}
+	return ItemStack{ItemID: itemID, Count: 1, Components: components}
 }
 
 func IsWaterPotion(stack ItemStack) bool {
+	return PotionType(stack) == "minecraft:water"
+}
+
+// PotionType reads the namespaced potion type from the vanilla potion_contents
+// component. Empty string means the stack has no valid named potion payload.
+func PotionType(stack ItemStack) string {
+	if stack.Components == nil {
+		return ""
+	}
 	contents, ok := stack.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
 	if !ok {
-		return false
+		return ""
 	}
 	potion, ok := contents.Get("potion").(*nbt.StringTag)
-	return ok && potion.Value == "minecraft:water"
+	if !ok || potion.Value == "" {
+		return ""
+	}
+	return potion.Value
 }

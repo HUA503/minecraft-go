@@ -13,6 +13,7 @@ func TestCanConsumeSelectedFoodAtFullHunger(t *testing.T) {
 		inventory.ItemChorusFruit,
 		inventory.ItemMilkBucket,
 		inventory.ItemHoneyBottle,
+		inventory.ItemWaterPotion,
 	} {
 		if !canConsumeSelectedFood(itemID, 20) {
 			t.Errorf("food item %d should be usable at full hunger", itemID)
@@ -28,4 +29,3 @@ func TestCanConsumeSelectedFoodAtFullHunger(t *testing.T) {
 		t.Fatal("non-food item should not be consumable")
 	}
 }
-

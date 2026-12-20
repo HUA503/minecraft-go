@@ -1,0 +1,84 @@
+package sim
+
+import (
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+)
+
+type potionDrinkProperties struct {
+	effect      inventory.FoodStatusEffect
+	instantHeal int
+	instantHarm int
+	noEffect    bool
+}
+
+// drinkablePotionProperties covers drinkable vanilla potion types whose
+// effects are represented by the current player simulation. Durations are in
+// simulation ticks, matching 20 ticks per second.
+var drinkablePotionProperties = map[string]potionDrinkProperties{
+	"minecraft:water":             {noEffect: true},
+	"minecraft:mundane":           {noEffect: true},
+	"minecraft:thick":             {noEffect: true},
+	"minecraft:awkward":           {noEffect: true},
+	"minecraft:healing":           {instantHeal: 4},
+	"minecraft:strong_healing":    {instantHeal: 8},
+	"minecraft:harming":           {instantHarm: 6},
+	"minecraft:strong_harming":    {instantHarm: 12},
+	"minecraft:poison":            {effect: inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: 900}},
+	"minecraft:long_poison":       {effect: inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: 1800}},
+	"minecraft:strong_poison":     {effect: inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: 432, Amplifier: 1}},
+	"minecraft:regeneration":      {effect: inventory.FoodStatusEffect{ID: inventory.EffectRegeneration, DurationTicks: 900}},
+	"minecraft:long_regeneration": {effect: inventory.FoodStatusEffect{ID: inventory.EffectRegeneration, DurationTicks: 1800}},
+	"minecraft:strong_regeneration": {effect: inventory.FoodStatusEffect{
+		ID: inventory.EffectRegeneration, DurationTicks: 450, Amplifier: 1,
+	}},
+	"minecraft:fire_resistance":      {effect: inventory.FoodStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 3600}},
+	"minecraft:long_fire_resistance": {effect: inventory.FoodStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 9600}},
+	"minecraft:weakness":             {effect: inventory.FoodStatusEffect{ID: inventory.EffectWeakness, DurationTicks: 1800}},
+	"minecraft:long_weakness":        {effect: inventory.FoodStatusEffect{ID: inventory.EffectWeakness, DurationTicks: 4800}},
+	"minecraft:night_vision":         {effect: inventory.FoodStatusEffect{ID: inventory.EffectNightVision, DurationTicks: 3600}},
+	"minecraft:long_night_vision":    {effect: inventory.FoodStatusEffect{ID: inventory.EffectNightVision, DurationTicks: 9600}},
+	"minecraft:leaping":              {effect: inventory.FoodStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 3600}},
+	"minecraft:long_leaping":         {effect: inventory.FoodStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 9600}},
+	"minecraft:strong_leaping":       {effect: inventory.FoodStatusEffect{ID: inventory.EffectJumpBoost, DurationTicks: 1800, Amplifier: 1}},
+}
+
+// ConsumePotion drinks a valid potion in a player inventory slot. It does not
+// use hunger as a gate. Survival replaces the one-shot bottle with glass; in
+// Creative the effect is applied without changing the selected stack.
+func (e *Engine) ConsumePotion(playerID int32, slotIndex int) bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || !player.IsAlive || player.Inventory == nil || slotIndex < 0 || slotIndex >= len(player.Inventory.Slots) {
+		return false
+	}
+	stack := &player.Inventory.Slots[slotIndex]
+	if stack.ItemID != inventory.ItemWaterPotion || stack.Count != 1 {
+		return false
+	}
+	properties, known := drinkablePotionProperties[inventory.PotionType(*stack)]
+	if !known {
+		return false
+	}
+	if properties.instantHeal > 0 {
+		player.Health = min(20, player.Health+float32(properties.instantHeal))
+	}
+	if properties.instantHarm > 0 {
+		e.applyPlayerDamageLocked(player, float32(properties.instantHarm), "magic")
+	}
+	if properties.effect.ID != "" {
+		e.addPlayerEffectLocked(player, properties.effect)
+	}
+	consumedID := stack.ItemID
+	if player.GameMode != 1 {
+		*stack = inventory.ItemStack{ItemID: inventory.ItemGlassBottle, Count: 1}
+	}
+	select {
+	case e.Events <- WorldEvent{Type: "player_drink", PlayerID: playerID, BlockID: consumedID}:
+	default:
+	}
+	return true
+}

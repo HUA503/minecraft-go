@@ -5427,7 +5427,11 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 
 			// Eat complete (1.6s canonical Minecraft duration)
 			if c.eatTimer >= 1.6 {
-				if consumed, _ := c.engine.ConsumeFood(c.player.ID, c.player.Inventory.SelectedHotbar); consumed {
+				consumed, _ := c.engine.ConsumeFood(c.player.ID, c.player.Inventory.SelectedHotbar)
+				if !consumed {
+					consumed = c.engine.ConsumePotion(c.player.ID, c.player.Inventory.SelectedHotbar)
+				}
+				if consumed {
 					c.recordFoodEaten(sel.ItemID)
 					sound.PlayHardwareFeedback("minecraft:player.burp")
 				}
@@ -5547,6 +5551,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 }
 
 func canConsumeSelectedFood(itemID int32, hunger int) bool {
+	if itemID == inventory.ItemWaterPotion {
+		return true
+	}
 	food, ok := inventory.FoodRegistry[itemID]
 	return ok && (hunger < 20 || food.AlwaysEdible)
 }
