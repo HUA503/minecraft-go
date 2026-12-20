@@ -92,6 +92,8 @@ func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
 		{"minecraft:long_slow_falling", inventory.EffectSlowFalling, 4800, 0},
 		{"minecraft:water_breathing", inventory.EffectWaterBreathing, 3600, 0},
 		{"minecraft:long_water_breathing", inventory.EffectWaterBreathing, 9600, 0},
+		{"minecraft:invisibility", inventory.EffectInvisibility, 3600, 0},
+		{"minecraft:long_invisibility", inventory.EffectInvisibility, 9600, 0},
 	} {
 		engine := NewEngine()
 		player := engine.AddPlayer("drink-"+tc.potion, [16]byte{}, Vec3{Y: 70})

@@ -16,6 +16,22 @@ func activeEffectIndex(player *PlayerEntity, id string) int {
 	return -1
 }
 
+func (e *Engine) syncClientPlayerEffectsLocked(player *PlayerEntity) {
+	if player == nil {
+		return
+	}
+	snapshot, ok := e.clientPlayers[player.ID]
+	if !ok {
+		return
+	}
+	snapshot.ActiveEffects = player.ActiveEffects
+	snapshot.EffectCount = player.EffectCount
+	snapshot.Health = player.Health
+	snapshot.IsAlive = player.IsAlive
+	snapshot.Air = player.Air
+	e.clientPlayers[player.ID] = snapshot
+}
+
 // consumeTotemOfUndyingLocked prevents an ordinary lethal hit when the player
 // carries a totem in either hand. The engine lock must be held by the caller.
 func (e *Engine) consumeTotemOfUndyingLocked(player *PlayerEntity) bool {
@@ -93,6 +109,7 @@ func (e *Engine) addPlayerEffectLocked(player *PlayerEntity, effect inventory.Fo
 	if effect.ID == inventory.EffectAbsorption {
 		player.Absorption = float32(math.Max(float64(player.Absorption), float64(4*(effect.Amplifier+1))))
 	}
+	e.syncClientPlayerEffectsLocked(player)
 }
 
 func (e *Engine) consumeFoodEffectsLocked(player *PlayerEntity, food inventory.FoodProperties) {
@@ -100,6 +117,7 @@ func (e *Engine) consumeFoodEffectsLocked(player *PlayerEntity, food inventory.F
 		player.EffectCount = 0
 		player.ActiveEffects = [16]world.PlayerStatusEffect{}
 		player.Absorption = 0
+		e.syncClientPlayerEffectsLocked(player)
 	}
 	for _, id := range food.RemoveEffects {
 		if index := activeEffectIndex(player, id); index >= 0 {
@@ -131,6 +149,7 @@ func (e *Engine) removePlayerEffectLocked(player *PlayerEntity, index int) {
 	copy(player.ActiveEffects[index:], player.ActiveEffects[index+1:player.EffectCount])
 	player.EffectCount--
 	player.ActiveEffects[player.EffectCount] = world.PlayerStatusEffect{}
+	e.syncClientPlayerEffectsLocked(player)
 }
 
 func (e *Engine) tickPlayerStatusEffectsLocked(player *PlayerEntity) {
@@ -170,6 +189,7 @@ func (e *Engine) tickPlayerStatusEffectsLocked(player *PlayerEntity) {
 		}
 		index++
 	}
+	e.syncClientPlayerEffectsLocked(player)
 }
 
 func (e *Engine) teleportPlayerRandomlyLocked(player *PlayerEntity) bool {

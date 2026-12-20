@@ -558,6 +558,18 @@ func (e *Engine) UpdateClientPlayerSnapshot(id int32, pos Vec3, gameMode int) {
 	if snapshot, ok := e.clientPlayers[id]; ok {
 		snapshot.Position = pos
 		snapshot.GameMode = gameMode
+		if player := e.Players[id]; player != nil {
+			snapshot.Sneaking = player.Sneaking
+			snapshot.ActiveEffects = player.ActiveEffects
+			snapshot.EffectCount = player.EffectCount
+			snapshot.Air = player.Air
+			snapshot.Health = player.Health
+			snapshot.IsAlive = player.IsAlive
+			if player.Inventory != nil {
+				inventoryCopy := *player.Inventory
+				snapshot.Inventory = &inventoryCopy
+			}
+		}
 		e.clientPlayers[id] = snapshot
 	}
 }

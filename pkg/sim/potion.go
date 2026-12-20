@@ -57,6 +57,8 @@ var drinkablePotionProperties = map[string]potionDrinkProperties{
 	"minecraft:turtle_master":        {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowness, DurationTicks: 400, Amplifier: 3}, extraEffect: inventory.FoodStatusEffect{ID: inventory.EffectResistance, DurationTicks: 400, Amplifier: 2}},
 	"minecraft:long_turtle_master":   {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowness, DurationTicks: 800, Amplifier: 3}, extraEffect: inventory.FoodStatusEffect{ID: inventory.EffectResistance, DurationTicks: 800, Amplifier: 2}},
 	"minecraft:strong_turtle_master": {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowness, DurationTicks: 400, Amplifier: 5}, extraEffect: inventory.FoodStatusEffect{ID: inventory.EffectResistance, DurationTicks: 400, Amplifier: 3}},
+	"minecraft:invisibility":         {effect: inventory.FoodStatusEffect{ID: inventory.EffectInvisibility, DurationTicks: 3600}},
+	"minecraft:long_invisibility":    {effect: inventory.FoodStatusEffect{ID: inventory.EffectInvisibility, DurationTicks: 9600}},
 }
 
 // ConsumePotion drinks a valid potion in a player inventory slot. It does not

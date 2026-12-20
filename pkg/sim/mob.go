@@ -385,6 +385,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 
 	players := engine.GetPlayerList()
 	foodTarget := passiveFoodTarget(m, players)
+	rememberedTargetFound := false
 	for i := range players {
 		p := &players[i]
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
@@ -397,10 +398,45 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		dy := p.Position.Y - m.Position.Y
 		dz := p.Position.Z - m.Position.Z
 		distSq := dx*dx + dy*dy + dz*dz
-		if distSq < closestDistSq {
+		invisible := activeEffectIndex(p, inventory.EffectInvisibility) >= 0
+		maxRange := 16.0
+		if invisible {
+			if m.TargetPlayerID == p.ID {
+				// Once detected, mobs keep following an invisible player until
+				// that player leaves the ordinary follow range.
+			} else {
+				armorPieces := 0
+				if p.Inventory != nil {
+					for _, armor := range p.Inventory.Armor {
+						if !armor.IsEmpty() {
+							armorPieces++
+						}
+					}
+				}
+				detectionFactor := 0.07
+				if armorPieces > 0 {
+					detectionFactor = 0.175 * float64(armorPieces)
+				}
+				if p.Sneaking {
+					detectionFactor *= 0.8
+				}
+				maxRange = math.Max(2, 16*detectionFactor)
+			}
+		}
+		if m.TargetPlayerID == p.ID && distSq <= 16.0*16.0 {
+			rememberedTargetFound = true
+		}
+		if distSq <= maxRange*maxRange && distSq < closestDistSq {
 			closestDistSq = distSq
 			closestPlayer = p
+			if invisible {
+				m.TargetPlayerID = p.ID
+				rememberedTargetFound = true
+			}
 		}
+	}
+	if m.TargetPlayerID != 0 && !rememberedTargetFound {
+		m.TargetPlayerID = 0
 	}
 
 	// 3. AI Behavior Dispatch
