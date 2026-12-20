@@ -19,3 +19,32 @@ func TestEmptyCauldronCatalogShapeAndState(t *testing.T) {
 		t.Fatalf("cauldron NBT round trip = %d,%v", state, ok)
 	}
 }
+
+func TestCauldronFluidStatesRoundTrip(t *testing.T) {
+	for kind := CauldronWater; kind <= CauldronLava; kind++ {
+		start, end := 0, 3
+		if kind != CauldronLava {
+			start = 1
+		} else {
+			end = 0
+		}
+		for level := start; level <= end; level++ {
+			state := CauldronBlockState(kind, level)
+			gotKind, gotLevel, ok := CauldronStateProperties(state)
+			if !ok || gotKind != kind || gotLevel != level || BlockItemForState(state) != ItemCauldron {
+				t.Fatalf("state %d decoded to %d/%d/%v", state, gotKind, gotLevel, ok)
+			}
+			name, props, ok := BlockStateNBT(state)
+			if !ok {
+				t.Fatalf("state %d has no NBT mapping", state)
+			}
+			restored, ok := BlockStateFromNBT(name, props)
+			if !ok || restored != state {
+				t.Fatalf("%s %v restored as %d,%v", name, props, restored, ok)
+			}
+		}
+	}
+	if CauldronBlockState(CauldronWater, 0) != 0 || CauldronBlockState(CauldronLava, 1) != 0 {
+		t.Fatal("invalid cauldron levels accepted")
+	}
+}

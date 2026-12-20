@@ -2,7 +2,7 @@ package render
 
 import "github.com/HUA503/minecraft-go/pkg/inventory"
 
-func addCauldronMesh(mesh *Mesh, x, y, z int32, boxes []inventory.BlockBox, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+func addCauldronMesh(mesh *Mesh, x, y, z, state int32, boxes []inventory.BlockBox, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
 	for element, box := range boxes {
 		for face, offset := range NeighborOffsets {
 			if element == 0 && face == 3 {
@@ -28,5 +28,30 @@ func addCauldronMesh(mesh *Mesh, x, y, z int32, boxes []inventory.BlockBox, getB
 				vertex.BlockID = texture
 			}
 		}
+	}
+	kind, level, filled := inventory.CauldronStateProperties(state)
+	if !filled || kind == inventory.CauldronLava && level != 0 {
+		return
+	}
+	texture := inventory.CauldronWaterTextureID
+	if kind == inventory.CauldronPowderSnow {
+		texture = inventory.CauldronSnowTextureID
+	}
+	if kind == inventory.CauldronLava {
+		texture = inventory.CauldronLavaTextureID
+		level = 3
+	}
+	base := len(mesh.Vertices)
+	addFaceQuad(mesh, x, y, z, 2, texture, getBlock, isOpaque)
+	height := float32([]int{0, 6, 10, 14}[level]) / 16
+	if kind == inventory.CauldronLava {
+		height = 0.9
+	}
+	for i := base; i < len(mesh.Vertices); i++ {
+		vertex := &mesh.Vertices[i]
+		vertex.X = float32(x) + 2.0/16 + (vertex.X-float32(x))*10.0/16
+		vertex.Z = float32(z) + 2.0/16 + (vertex.Z-float32(z))*10.0/16
+		vertex.Y = float32(y) + height
+		vertex.BlockID = texture
 	}
 }

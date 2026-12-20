@@ -5079,6 +5079,17 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 			return
 		}
+		if inventory.IsCauldronBlockState(oldState) || oldState == inventory.ItemCauldron {
+			if newState, used := c.engine.UseCauldronBucket(c.player.ID, c.targetedPos); used {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+				}
+				sound.PlayHardwareFeedback("minecraft:item.bucket.fill")
+				c.placeCooldown = 0.3
+			}
+			return
+		}
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
 		inventory.IsCaveVines(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {

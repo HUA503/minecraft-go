@@ -57,6 +57,39 @@ func TestEmptyCauldronRendersHollowFivePartShell(t *testing.T) {
 	}
 }
 
+func TestFilledCauldronRendersFluidSurface(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		kind    int
+		level   int
+		texture int32
+	}{
+		{"water", inventory.CauldronWater, 2, inventory.CauldronWaterTextureID},
+		{"powder-snow", inventory.CauldronPowderSnow, 1, inventory.CauldronSnowTextureID},
+		{"lava", inventory.CauldronLava, 0, inventory.CauldronLavaTextureID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := inventory.CauldronBlockState(tc.kind, tc.level)
+			mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+				if x == 0 && y == 0 && z == 0 {
+					return state
+				}
+				return 0
+			}, 0, 0, 0)
+			found := false
+			for _, vertex := range mesh.Vertices {
+				if vertex.BlockID == tc.texture && vertex.FaceIndex == 2 {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("filled cauldron has no %s surface", tc.name)
+			}
+		})
+	}
+}
+
 func TestGrindstoneRendersFiveVanillaModelElementsInAllStates(t *testing.T) {
 	for face := inventory.GrindstoneFaceFloor; face <= inventory.GrindstoneFaceCeiling; face++ {
 		for facing := inventory.GrindstoneFacingNorth; facing <= inventory.GrindstoneFacingWest; facing++ {

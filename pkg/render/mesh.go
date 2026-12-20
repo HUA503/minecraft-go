@@ -285,8 +285,8 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					addAnvilMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
 					continue
 				}
-				if blockID == inventory.ItemCauldron {
-					addCauldronMesh(mesh, originX+x, originY+y, originZ+z, inventory.CauldronModelBoxes(), getBlock, isOpaque)
+				if blockID == inventory.ItemCauldron || inventory.IsCauldronBlockState(blockID) {
+					addCauldronMesh(mesh, originX+x, originY+y, originZ+z, blockID, inventory.CauldronModelBoxes(), getBlock, isOpaque)
 					continue
 				}
 				if _, _, _, isStair := inventory.StairStateProperties(blockID); isStair {

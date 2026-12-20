@@ -10,6 +10,14 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if kind, level, ok := CauldronStateProperties(state); ok {
+		name := [...]string{"minecraft:water_cauldron", "minecraft:powder_snow_cauldron", "minecraft:lava_cauldron"}[kind]
+		props := map[string]string{}
+		if kind != CauldronLava {
+			props["level"] = strconv.Itoa(level)
+		}
+		return name, props, true
+	}
 	if itemID, facing, ok := AnvilStateProperties(state); ok {
 		name := [...]string{"minecraft:anvil", "minecraft:chipped_anvil", "minecraft:damaged_anvil"}[itemID-ItemAnvil]
 		return name, map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}, true
@@ -431,6 +439,28 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	kind := -1
+	switch name {
+	case "minecraft:water_cauldron":
+		kind = CauldronWater
+	case "minecraft:powder_snow_cauldron":
+		kind = CauldronPowderSnow
+	case "minecraft:lava_cauldron":
+		kind = CauldronLava
+	}
+	if kind >= 0 {
+		if kind == CauldronLava {
+			if len(props) != 0 {
+				return 0, false
+			}
+			return CauldronBlockState(kind, 0), true
+		}
+		level, err := strconv.Atoi(props["level"])
+		if err != nil || len(props) != 1 || level < 1 || level > 3 {
+			return 0, false
+		}
+		return CauldronBlockState(kind, level), true
+	}
 	if name == "minecraft:anvil" || name == "minecraft:chipped_anvil" || name == "minecraft:damaged_anvil" {
 		if !onlyBlockStateProperties(props, "facing") {
 			return 0, false

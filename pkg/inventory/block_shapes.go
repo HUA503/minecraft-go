@@ -198,7 +198,7 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
-	if blockID == ItemCauldron {
+	if blockID == ItemCauldron || IsCauldronBlockState(blockID) {
 		return CauldronModelBoxes(), true
 	}
 	if boxes, ok := AnvilModelBoxes(blockID); ok {
@@ -405,6 +405,8 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 	}
 	return nil, false
 }
+
+func IsCauldronBlockState(state int32) bool { _, _, ok := CauldronStateProperties(state); return ok }
 
 // FlowerPotModelBoxes returns Java's four six-pixel shell walls and interior dirt volume.
 func FlowerPotModelBoxes() []BlockBox {
@@ -643,6 +645,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if IsCauldronBlockState(blockID) {
+		return ItemCauldron
+	}
 	if itemID, _, ok := AnvilStateProperties(blockID); ok {
 		return itemID
 	}

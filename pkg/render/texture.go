@@ -1142,6 +1142,9 @@ func initOfficialBlockTextures() {
 	loadSingle(inventory.CauldronOuterTextureID, "cauldron_side")
 	loadSingle(inventory.CauldronInnerTextureID, "cauldron_inner")
 	loadSingle(inventory.CauldronBottomTextureID, "cauldron_bottom")
+	loadSingle(inventory.CauldronWaterTextureID, "water_still")
+	loadSingle(inventory.CauldronLavaTextureID, "lava_still")
+	loadSingle(inventory.CauldronSnowTextureID, "powder_snow")
 	if detector, ok := inventory.ExtendedBlockByID(inventory.ItemDaylightDetector); ok {
 		for inverted := false; ; inverted = true {
 			for power := 0; power <= 15; power++ {

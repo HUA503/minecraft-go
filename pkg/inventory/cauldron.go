@@ -5,7 +5,36 @@ const (
 	CauldronOuterTextureID  int32 = 69100
 	CauldronInnerTextureID  int32 = 69101
 	CauldronBottomTextureID int32 = 69102
+	CauldronWaterTextureID  int32 = 69103
+	CauldronLavaTextureID   int32 = 69104
+	CauldronSnowTextureID   int32 = 69105
+	CauldronStateBase       int32 = 68200
 )
+
+const (
+	CauldronWater = iota
+	CauldronPowderSnow
+	CauldronLava
+)
+
+func CauldronBlockState(kind, level int) int32 {
+	if kind < CauldronWater || kind > CauldronLava || (kind == CauldronLava && level != 0) || (kind != CauldronLava && (level < 1 || level > 3)) {
+		return 0
+	}
+	return CauldronStateBase + int32(kind*4+level)
+}
+
+func CauldronStateProperties(state int32) (kind, level int, ok bool) {
+	offset := state - CauldronStateBase
+	if offset < 1 || offset > 11 {
+		return 0, 0, false
+	}
+	kind, level = int(offset/4), int(offset%4)
+	if kind == CauldronLava {
+		return kind, level, level == 0
+	}
+	return kind, level, level >= 1 && level <= 3
+}
 
 // CauldronModelBoxes describes the empty cauldron's base and four thin walls.
 func CauldronModelBoxes() []BlockBox {
