@@ -13,6 +13,7 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		inventory.ItemFletchingTable,
 		inventory.ItemSmithingTable,
 		inventory.ItemEnchantingTable,
+		inventory.ItemBrewingStand,
 		inventory.ItemGrindstone,
 		inventory.ItemAnvil,
 		inventory.ItemChippedAnvil,
