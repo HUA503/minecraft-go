@@ -513,11 +513,11 @@ func applyCreativeHotbarKey(inv *inventory.PlayerInventory, hit render.GUISlotHi
 		if hit.Index < 0 || hit.Index >= len(items) {
 			return false
 		}
-		itemID := items[hit.Index].ID
-		if itemID <= 0 {
+		item := items[hit.Index]
+		if item.ID <= 0 {
 			return false
 		}
-		inv.Slots[hotbarSlot] = inventory.CreativeItemStack(itemID, 1)
+		inv.Slots[hotbarSlot] = inventory.CreativeStackFromItem(item, 1)
 		return true
 	case render.SlotInventory:
 		if hit.Index < 0 || hit.Index >= len(inv.Slots) || hit.Index == hotbarSlot {

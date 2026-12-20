@@ -8862,7 +8862,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 							if wnd.IsKeyDown(0x11) {
 								button = 2
 							}
-							c.cursorItem = inventory.CreativeItemStack(items[focus.Index].ID, button)
+							c.cursorItem = inventory.CreativeStackFromItem(items[focus.Index], button)
 						}
 					}
 				}
@@ -9479,7 +9479,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					}
 					if hit.Index >= 0 && hit.Index < len(items) {
 						item := items[hit.Index]
-						c.cursorItem = inventory.CreativeItemStack(item.ID, btn)
+						c.cursorItem = inventory.CreativeStackFromItem(item, btn)
 						if btn == 1 || btn == 2 {
 							c.creativeDrag = creativeInventoryDrag{Active: true, Button: btn, StartIndex: -1}
 						}

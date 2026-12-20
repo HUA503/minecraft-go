@@ -164,6 +164,33 @@ func buildCreativeCatalog(category CreativeCategory) []CreativeItem {
 	return items
 }
 
+// CreativeStackFromItem returns the stack created from one creative catalog
+// entry. Component-bearing templates are deep-copied so editing a player copy
+// cannot mutate the shared cached catalog entry.
+func CreativeStackFromItem(item CreativeItem, button int) ItemStack {
+	template := creativeStackTemplate(item.ID)
+	if template.IsEmpty() {
+		return CreativeItemStack(item.ID, button)
+	}
+	if item.ID <= 0 || button < 1 || button > 3 || template.ItemID != item.ID {
+		return ItemStack{}
+	}
+	stack := template
+	stack.Count = GetMaxStackSize(item.ID)
+	if button == 2 {
+		stack.Count = 1
+	}
+	stack.Components = cloneComponentRoot(template.Components)
+	return stack
+}
+
+func creativeStackTemplate(itemID int32) ItemStack {
+	if itemID == ItemWaterPotion {
+		return WaterPotionStack()
+	}
+	return ItemStack{}
+}
+
 // creativeFamilyVariantRegistryNames expands Java creative-tab selectors into
 // the concrete registry entries that the game inserts for dynamic item families.
 func creativeFamilyVariantRegistryNames(selector string) []string {

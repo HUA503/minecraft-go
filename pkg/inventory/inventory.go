@@ -719,9 +719,9 @@ func CreativeItemStack(itemID int32, button int) ItemStack {
 		count = 1
 	}
 	stack := ItemStack{ItemID: itemID, Count: count}
-	if itemID == ItemWaterPotion {
-		stack = WaterPotionStack()
-		stack.Count = count
+	if template := creativeStackTemplate(itemID); !template.IsEmpty() {
+		template.Count = count
+		stack = template
 	}
 	return stack
 }

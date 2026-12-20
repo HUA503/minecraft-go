@@ -1,6 +1,10 @@
 package inventory
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+)
 
 func TestEmptyCauldronCatalogShapeAndState(t *testing.T) {
 	definition, ok := ExtendedBlockByID(ItemCauldron)
@@ -56,5 +60,23 @@ func TestWaterPotionCreativeStackHasPotionContents(t *testing.T) {
 	}
 	if item, ok := ModernCreativeItemByID(ItemWaterPotion); !ok || item.Name != "minecraft:potion" || item.Texture != "potion" {
 		t.Fatalf("water potion definition=%+v,%v", item, ok)
+	}
+}
+
+func TestCreativeCatalogStackTemplateClonesComponentData(t *testing.T) {
+	items := SearchCreativeCatalog(CreativeFood, "minecraft:potion")
+	if len(items) != 1 || items[0].ID != ItemWaterPotion {
+		t.Fatalf("water-potion creative entry=%+v", items)
+	}
+	first := CreativeStackFromItem(items[0], 1)
+	second := CreativeStackFromItem(items[0], 1)
+	if first.ItemID != ItemWaterPotion || first.Count != 1 || !IsWaterPotion(first) {
+		t.Fatalf("creative stack from template=%+v", first)
+	}
+	contents, _ := first.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
+	contents.Put("potion", &nbt.StringTag{Value: "minecraft:awkward"})
+	third := CreativeStackFromItem(items[0], 1)
+	if !IsWaterPotion(second) || !IsWaterPotion(third) {
+		t.Fatal("editing one created potion mutated another created stack or the item template")
 	}
 }

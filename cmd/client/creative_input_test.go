@@ -199,6 +199,20 @@ func TestCreativeHotbarNumberKeyCopiesCatalogItem(t *testing.T) {
 	}
 }
 
+func TestCreativeHotbarNumberKeyPreservesCatalogItemComponents(t *testing.T) {
+	items := inventory.SearchCreativeCatalog(inventory.CreativeFood, "minecraft:potion")
+	if len(items) != 1 {
+		t.Fatalf("water potion catalog entries=%d", len(items))
+	}
+	inv := inventory.NewPlayerInventory()
+	if !applyCreativeHotbarKey(inv, render.GUISlotHit{Type: render.SlotCreativeItem, Index: 0}, items, 0) {
+		t.Fatal("number-key shortcut did not copy potion")
+	}
+	if !inventory.IsWaterPotion(inv.Slots[0]) {
+		t.Fatalf("hotbar shortcut lost potion components: %+v", inv.Slots[0])
+	}
+}
+
 func TestCreativeHotbarNumberKeySwapsInventorySlot(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 32}
