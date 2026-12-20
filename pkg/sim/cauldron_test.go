@@ -183,3 +183,46 @@ func TestCauldronBucketStackConsumesExactlyOneAndRejectsFullInventory(t *testing
 		t.Fatalf("failed transfer changed cauldron: %d", got)
 	}
 }
+
+func TestCreativeCauldronStackTransfersDoNotRequireInventorySpace(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		item  int32
+		level int
+	}{
+		{name: "empty bucket", item: inventory.ItemBucket, level: 3},
+		{name: "glass bottle", item: inventory.ItemGlassBottle, level: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := NewEngine()
+			player := engine.AddPlayer("creative-cauldron-stack-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+			player.GameMode = 1
+			pos := world.BlockPos{X: 14, Y: 64, Z: 14}
+			if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CauldronBlockState(inventory.CauldronWater, tc.level)) {
+				t.Fatal("failed to set cauldron")
+			}
+			for i := range player.Inventory.Slots {
+				player.Inventory.Slots[i] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 64}
+			}
+			slot := player.Inventory.SelectedHotbar
+			player.Inventory.Slots[slot] = inventory.ItemStack{ItemID: tc.item, Count: 2}
+			state, used := engine.UseCauldronBucket(player.ID, pos)
+			if !used {
+				t.Fatal("creative cauldron interaction was blocked by full inventory")
+			}
+			if got := player.Inventory.Slots[slot]; got.ItemID != tc.item || got.Count != 2 {
+				t.Fatalf("creative interaction changed selected stack: %+v", got)
+			}
+			if tc.item == inventory.ItemBucket {
+				if state != inventory.ItemCauldron {
+					t.Fatalf("creative bucket interaction left cauldron state %d", state)
+				}
+			} else {
+				kind, level, filled := inventory.CauldronStateProperties(state)
+				if !filled || kind != inventory.CauldronWater || level != tc.level-1 {
+					t.Fatalf("creative bottle interaction cauldron state = %d (kind=%d level=%d filled=%t)", state, kind, level, filled)
+				}
+			}
+		})
+	}
+}

@@ -62,7 +62,7 @@ func (e *Engine) UseCauldronBucket(playerID int32, pos world.BlockPos) (int32, b
 		default:
 			return state, false
 		}
-		if selected.Count > 1 {
+		if player.GameMode != 1 && selected.Count > 1 {
 			trial := *player.Inventory
 			trial.Slots[hotbar].Count--
 			if remaining := trial.AddItemStack(inventory.ItemStack{ItemID: replacement, Count: 1}); remaining != 0 {
@@ -81,7 +81,7 @@ func (e *Engine) UseCauldronBucket(playerID int32, pos world.BlockPos) (int32, b
 			next = inventory.CauldronBlockState(inventory.CauldronWater, level-1)
 		}
 		replacement = inventory.ItemWaterPotion
-		if selected.Count > 1 {
+		if player.GameMode != 1 && selected.Count > 1 {
 			trial := *player.Inventory
 			trial.Slots[hotbar].Count--
 			if remaining := trial.AddItemStack(inventory.WaterPotionStack()); remaining != 0 {
