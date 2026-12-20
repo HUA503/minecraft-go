@@ -351,6 +351,11 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
+	if itemID == inventory.ItemWaterPotion {
+		if sprite, ok := renderWaterPotionIcon(); ok {
+			return sprite, true
+		}
+	}
 	if itemID == inventory.ItemMusicDiscFlurry {
 		return renderFlurryMusicDiscIcon(), true
 	}
@@ -384,6 +389,36 @@ func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
 		}
 	}
 	return [16][16]uint32{}, false
+}
+
+func renderWaterPotionIcon() ([16][16]uint32, bool) {
+	base, baseOK := GetOfficialTexture("item", "potion")
+	overlay, overlayOK := GetOfficialTexture("item", "potion_overlay")
+	if !baseOK || !overlayOK {
+		return [16][16]uint32{}, false
+	}
+	const waterR, waterG, waterB uint32 = 63, 118, 228
+	for y := range base {
+		for x := range base[y] {
+			mask := overlay[y][x]
+			a := (mask >> 24) & 0xff
+			if a == 0 {
+				continue
+			}
+			luma := (((mask >> 16) & 0xff) + ((mask >> 8) & 0xff) + (mask & 0xff)) / 3
+			if luma < 80 {
+				luma = 80
+			}
+			bottle := base[y][x]
+			br, bg, bb := (bottle>>16)&0xff, (bottle>>8)&0xff, bottle&0xff
+			r := (waterR*luma + br*(255-a)) / 255
+			g := (waterG*luma + bg*(255-a)) / 255
+			b := (waterB*luma + bb*(255-a)) / 255
+			alpha := ((bottle >> 24) & 0xff) | a
+			base[y][x] = alpha<<24 | r<<16 | g<<8 | b
+		}
+	}
+	return base, true
 }
 
 // GetOfficialItemImage returns a cached RGBA image for an item's official

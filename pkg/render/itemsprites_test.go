@@ -78,6 +78,37 @@ func TestOfficialItemImageIsCachedRGBAViewOfSprite(t *testing.T) {
 	}
 }
 
+func TestWaterPotionSpriteTintsVanillaOverlayBlue(t *testing.T) {
+	sprite, ok := GetOfficialItemSprite(inventory.ItemWaterPotion)
+	if !ok {
+		t.Fatal("water potion sprite unavailable")
+	}
+	mask, ok := GetOfficialTexture("item", "potion_overlay")
+	if !ok {
+		t.Fatal("vanilla potion overlay unavailable")
+	}
+	checked := false
+	for y := range mask {
+		for x, pixel := range mask[y] {
+			if pixel>>24 == 0 {
+				continue
+			}
+			result := sprite[y][x]
+			if result&0xff <= (result>>16)&0xff {
+				t.Fatalf("water potion pixel is not blue at %d,%d: %#08x", x, y, result)
+			}
+			checked = true
+			break
+		}
+		if checked {
+			break
+		}
+	}
+	if !checked {
+		t.Fatal("potion overlay mask has no visible pixels")
+	}
+}
+
 func TestJava263ColoredStairItemIconsUseTheirShape(t *testing.T) {
 	for _, stair := range inventory.ModernStairItemDefinitions() {
 		source, ok := inventory.ExtendedBlockByName(strings.TrimSuffix(stair.Name, "_stairs"))
