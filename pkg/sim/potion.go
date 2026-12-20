@@ -51,6 +51,8 @@ var drinkablePotionProperties = map[string]potionDrinkProperties{
 	"minecraft:strong_strength":      {effect: inventory.FoodStatusEffect{ID: inventory.EffectStrength, DurationTicks: 1800, Amplifier: 1}},
 	"minecraft:slow_falling":         {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowFalling, DurationTicks: 1800}},
 	"minecraft:long_slow_falling":    {effect: inventory.FoodStatusEffect{ID: inventory.EffectSlowFalling, DurationTicks: 4800}},
+	"minecraft:water_breathing":      {effect: inventory.FoodStatusEffect{ID: inventory.EffectWaterBreathing, DurationTicks: 3600}},
+	"minecraft:long_water_breathing": {effect: inventory.FoodStatusEffect{ID: inventory.EffectWaterBreathing, DurationTicks: 9600}},
 }
 
 // ConsumePotion drinks a valid potion in a player inventory slot. It does not

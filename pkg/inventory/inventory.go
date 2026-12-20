@@ -278,6 +278,7 @@ const (
 	EffectSlowness       = "minecraft:slowness"
 	EffectStrength       = "minecraft:strength"
 	EffectSlowFalling    = "minecraft:slow_falling"
+	EffectWaterBreathing = "minecraft:water_breathing"
 )
 
 // FoodRegistry defines vanilla Minecraft Java food nutrition and saturation parameters.

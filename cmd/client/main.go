@@ -877,6 +877,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 		c.player = c.engine.AddPlayer(c.username, c.uuid, spawnPos)
 		c.engine.SetPlayerClientDriven(c.player.ID, true)
 		c.player.GameMode = newGameMode
+		c.player.Air = 300
 		c.UnlockAdvancement("minecraft:story/root", "进入世界")
 		c.isCreative = (newGameMode == 1)
 		if c.isCreative {
@@ -1022,6 +1023,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 			} else {
 				c.player.Health = float32(math.Max(0, math.Min(20, float64(savedPlayer.Health))))
 			}
+			c.player.Air = max(-20, min(300, savedPlayer.Air))
 			c.player.Hunger = max(0, min(20, savedPlayer.Hunger))
 			if !math.IsNaN(float64(savedPlayer.Saturation)) && !math.IsInf(float64(savedPlayer.Saturation), 0) {
 				c.player.Saturation = float32(math.Max(0, math.Min(float64(c.player.Hunger), float64(savedPlayer.Saturation))))
@@ -1256,6 +1258,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 					Yaw:              float32(c.camera.Yaw),
 					Pitch:            float32(c.camera.Pitch),
 					Health:           saveHealth,
+					Air:              c.player.Air,
 					Hunger:           c.player.Hunger,
 					Saturation:       c.player.Saturation,
 					Absorption:       c.player.Absorption,
@@ -1476,6 +1479,7 @@ func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 			X: position.X, Y: position.Y, Z: position.Z,
 			Yaw: float32(c.camera.Yaw), Pitch: float32(c.camera.Pitch),
 			Health: c.player.Health, Hunger: c.player.Hunger, GameMode: gm,
+			Air:        c.player.Air,
 			Saturation: c.player.Saturation, Absorption: c.player.Absorption,
 			ExperienceLevel: c.player.Level, ExperiencePoints: c.player.ExpTotal, ExperienceTotal: c.player.ExperienceTotal,
 			Effects:   append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),

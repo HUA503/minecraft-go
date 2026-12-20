@@ -57,6 +57,7 @@ type PlayerSaveData struct {
 	X, Y, Z          float64
 	Yaw, Pitch       float32
 	Health           float32
+	Air              int // Underwater breath ticks; stored as vanilla TAG_Short.
 	Hunger           int
 	Saturation       float32
 	Absorption       float32
@@ -331,6 +332,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 					{"active effects", func(tag *nbt.CompoundTag) error { _, err := loadSavedEffects(tag); return err }},
 					{"advancements", func(tag *nbt.CompoundTag) error { _, err := loadSavedAdvancements(tag); return err }},
 					{"Health", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "Health", nbt.TagFloat) }},
+					{"Air", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "Air", nbt.TagShort) }},
 					{"foodLevel", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "foodLevel", nbt.TagInt) }},
 					{"foodSaturationLevel", func(tag *nbt.CompoundTag) error {
 						return validateOptionalTagType(tag, "foodSaturationLevel", nbt.TagFloat)
@@ -422,6 +424,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		}
 		pTag.Put("Rotation", rotList)
 		pTag.Put("Health", &nbt.FloatTag{Value: data.Player.Health})
+		pTag.Put("Air", &nbt.ShortTag{Value: int16(data.Player.Air)})
 		pTag.Put("foodLevel", &nbt.IntTag{Value: int32(data.Player.Hunger)})
 		pTag.Put("foodSaturationLevel", &nbt.FloatTag{Value: data.Player.Saturation})
 		pTag.Put("AbsorptionAmount", &nbt.FloatTag{Value: data.Player.Absorption})
@@ -628,13 +631,20 @@ func validateLevelDataForSave(data *LevelData) error {
 // validateExistingPlayerFields rejects values that the client would otherwise
 // clamp or discard when loading the existing level.dat player compound.
 func validateExistingPlayerFields(tag *nbt.CompoundTag) error {
-	player := PlayerSaveData{Health: 20, Hunger: 20, Saturation: 5}
+	player := PlayerSaveData{Health: 20, Air: 300, Hunger: 20, Saturation: 5}
 	if raw := tag.Get("Health"); raw != nil {
 		value, ok := raw.(*nbt.FloatTag)
 		if !ok {
 			return fmt.Errorf("Health must be TAG_Float")
 		}
 		player.Health = value.Value
+	}
+	if raw := tag.Get("Air"); raw != nil {
+		value, ok := raw.(*nbt.ShortTag)
+		if !ok {
+			return fmt.Errorf("Air must be TAG_Short")
+		}
+		player.Air = int(value.Value)
 	}
 	if raw := tag.Get("foodLevel"); raw != nil {
 		value, ok := raw.(*nbt.IntTag)
@@ -711,6 +721,9 @@ func validateSavedPlayerFields(player *PlayerSaveData) error {
 	}
 	if player.Health < 0 || player.Health > 20 {
 		return fmt.Errorf("player health %g is outside the supported range 0..20", player.Health)
+	}
+	if player.Air < -20 || player.Air > 300 {
+		return fmt.Errorf("player air %d is outside the supported range -20..300", player.Air)
 	}
 	if player.Hunger < 0 || player.Hunger > 20 {
 		return fmt.Errorf("player hunger %d is outside the vanilla range 0..20", player.Hunger)
@@ -1308,6 +1321,7 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 		}
 		pd := &PlayerSaveData{
 			Health:     20.0,
+			Air:        300,
 			Hunger:     20,
 			Saturation: 5.0,
 		}
@@ -1324,6 +1338,13 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 				return nil, fmt.Errorf("invalid level.dat player Health: expected TAG_Float")
 			}
 			pd.Health = healthTag.Value
+		}
+		if raw := pTag.Get("Air"); raw != nil {
+			airTag, ok := raw.(*nbt.ShortTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player Air: expected TAG_Short")
+			}
+			pd.Air = int(airTag.Value)
 		}
 		if raw := pTag.Get("foodLevel"); raw != nil {
 			foodTag, ok := raw.(*nbt.IntTag)

@@ -1429,6 +1429,7 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 			Yaw:             45.0,
 			Pitch:           10.0,
 			Health:          18.5,
+			Air:             245,
 			Hunger:          16,
 			Saturation:      3.25,
 			Absorption:      4,
@@ -1477,6 +1478,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if loaded.Player.X != original.Player.X || loaded.Player.Health != original.Player.Health {
 		t.Errorf("Player pos/health mismatch: got X=%.1f, Health=%.1f", loaded.Player.X, loaded.Player.Health)
+	}
+	if loaded.Player.Air != original.Player.Air {
+		t.Errorf("Player air round trip mismatch: got %d, want %d", loaded.Player.Air, original.Player.Air)
 	}
 	if loaded.Player.Hunger != original.Player.Hunger || loaded.Player.Saturation != original.Player.Saturation || loaded.Player.Absorption != original.Player.Absorption {
 		t.Errorf("Player food/absorption round trip mismatch: hunger=%d saturation=%v absorption=%v", loaded.Player.Hunger, loaded.Player.Saturation, loaded.Player.Absorption)

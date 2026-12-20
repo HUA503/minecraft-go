@@ -47,6 +47,7 @@ type PlayerEntity struct {
 	ExperienceTotal          int     // Cumulative experience points, persisted as vanilla XpTotal.
 	FallDistance             float32
 	HurtTimer                int // Damage immunity cooldown (10 ticks / 0.5s in Minecraft Java Edition)
+	Air                      int // Underwater breath in ticks (vanilla player NBT Air, normally 0..300).
 	IsAlive                  bool
 	ShieldBlocking           bool
 	ClientDriven             bool
@@ -5281,6 +5282,7 @@ func (e *Engine) AddPlayer(username string, uuid [16]byte, spawnPos Vec3) *Playe
 		SpawnPos:   spawnPos,
 		OnGround:   true,
 		Health:     20.0,
+		Air:        300,
 		Hunger:     20,
 		Saturation: 5.0,
 		IsAlive:    true,
@@ -6194,7 +6196,11 @@ func (e *Engine) Tick() {
 // tickPlayerContactEffectsLocked applies block-contact status effects using the
 // player's current collision box. It runs while Engine.mu is held.
 func (e *Engine) tickPlayerContactEffectsLocked(player *PlayerEntity) {
-	if player == nil || !player.IsAlive || activeEffectIndex(player, inventory.EffectWither) >= 0 {
+	if player == nil || !player.IsAlive {
+		return
+	}
+	e.tickPlayerAirLocked(player)
+	if activeEffectIndex(player, inventory.EffectWither) >= 0 {
 		return
 	}
 	box := NewPlayerAABB(player.Position)
@@ -6209,6 +6215,34 @@ func (e *Engine) tickPlayerContactEffectsLocked(player *PlayerEntity) {
 				}
 			}
 		}
+	}
+}
+
+// tickPlayerAirLocked updates the player's breath meter and drowning damage.
+// The head block is sampled at the vanilla eye height; the caller holds Engine.mu.
+func (e *Engine) tickPlayerAirLocked(player *PlayerEntity) {
+	if player == nil || player.GameMode == 1 || player.GameMode == 3 {
+		if player != nil {
+			player.Air = 300
+		}
+		return
+	}
+	headY := int32(math.Floor(player.Position.Y + 1.6))
+	headX := int32(math.Floor(player.Position.X))
+	headZ := int32(math.Floor(player.Position.Z))
+	underwater := inventory.IsWaterBlock(e.getBlockLocked(headX, headY, headZ))
+	if activeEffectIndex(player, inventory.EffectWaterBreathing) >= 0 {
+		player.Air = 300
+		return
+	}
+	if !underwater {
+		player.Air = min(300, player.Air+4)
+		return
+	}
+	player.Air--
+	if player.Air <= -20 {
+		player.Air = 0
+		e.applyPlayerDamageLocked(player, 2, "drown")
 	}
 }
 
