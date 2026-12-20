@@ -155,3 +155,36 @@ func TestSpeedAndSlownessPotionsChangePlayerMovement(t *testing.T) {
 		t.Fatalf("Slowness potion did not reduce movement: base=%v slowness=%v", baseDistance, slowPos.X-slowPlayer.SpawnPos.X)
 	}
 }
+
+func TestTurtleMasterPotionVariantsApplyBothVanillaEffects(t *testing.T) {
+	for _, tc := range []struct {
+		name                           string
+		duration, slowness, resistance int
+	}{
+		{"minecraft:turtle_master", 400, 3, 2},
+		{"minecraft:long_turtle_master", 800, 3, 2},
+		{"minecraft:strong_turtle_master", 400, 5, 3},
+	} {
+		engine := NewEngine()
+		player := engine.AddPlayer("turtle-master", [16]byte{}, Vec3{Y: 70})
+		player.Inventory.Slots[0] = inventory.PotionStack(inventory.ItemWaterPotion, tc.name)
+		if !engine.ConsumePotion(player.ID, 0) {
+			t.Fatalf("could not drink %s", tc.name)
+		}
+		if player.EffectCount != 2 {
+			t.Fatalf("%s applied %d effects, want 2: %+v", tc.name, player.EffectCount, player.ActiveEffects[:player.EffectCount])
+		}
+		if slow := player.ActiveEffects[0]; slow.ID != inventory.EffectSlowness || slow.DurationTicks != tc.duration || slow.Amplifier != tc.slowness {
+			t.Errorf("%s slowness = %+v", tc.name, slow)
+		}
+		if resistance := player.ActiveEffects[1]; resistance.ID != inventory.EffectResistance || resistance.DurationTicks != tc.duration || resistance.Amplifier != tc.resistance {
+			t.Errorf("%s resistance = %+v", tc.name, resistance)
+		}
+		player.HurtTimer = 0
+		engine.DamagePlayer(player.ID, 10, "mob")
+		wantHealth := float32(20 - (10 - 2*float32(tc.resistance+1)))
+		if player.Health != wantHealth {
+			t.Errorf("%s resistance health=%v, want %v", tc.name, player.Health, wantHealth)
+		}
+	}
+}
