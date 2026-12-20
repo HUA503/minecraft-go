@@ -6,6 +6,8 @@ Java 26.4 shipped on 2026-12-08. The broad historical catalog audit below is bas
 
 ## Current batch
 
+- Empty cauldron catalog/model increment (2026-12-19): registered the empty cauldron as a Functional item, with five hollow-shell collision pieces and separate outer, inner and bottom textures. Placement and drops use the existing extended-block path; empty-state NBT round trips. The creative catalog has 1,494 entries and the direct-name/family audit has 44 unmatched references (28 direct names, 16 family selectors). Filled water/lava/powder-snow states, bucket interaction, washing and brewing recipes are not implemented. Focused inventory, simulation and rendering tests pass; GUI was not opened.
+
 - Anvil variants (2026-12-19): added the anvil, chipped anvil and damaged anvil to the Functional creative catalog with bundled official textures, names and item identities. Placed anvils preserve variant and horizontal facing in local state and Java NBT, use rotated collision/model boxes, and are routed through the section mesh and simulation placement path. The creative catalog now has 1,493 entries and the Java 26.3 direct-name/family audit has 46 unmatched references (30 direct names, 16 family selectors). Focused inventory, simulation and rendering tests pass. Exact model bounds, all 21 face definitions and their UV regions now follow the vanilla asset; anvil use and damage-on-fall behavior remain incomplete. No GUI was opened.
 - Anvil model source: [Minecraft `template_anvil` model JSON](https://github.com/InventivetalentDev/minecraft-assets/blob/26.2-snapshot-4/assets/minecraft/models/block/template_anvil.json). The renderer uses its four element bounds, explicit face lists and texture UV rectangles.
 

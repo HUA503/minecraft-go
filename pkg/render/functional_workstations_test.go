@@ -16,6 +16,7 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		inventory.ItemAnvil,
 		inventory.ItemChippedAnvil,
 		inventory.ItemDamagedAnvil,
+		inventory.ItemCauldron,
 	} {
 		definition, ok := inventory.ExtendedBlockByID(itemID)
 		if !ok {
@@ -29,6 +30,30 @@ func TestFunctionalWorkstationCatalogUsesBundledBlockTextures(t *testing.T) {
 		if got := GetOfficialItemTextureName(itemID); got != definition.TextureItem {
 			t.Errorf("workstation %s item texture = %q, want %q", definition.Name, got, definition.TextureItem)
 		}
+	}
+}
+
+func TestEmptyCauldronRendersHollowFivePartShell(t *testing.T) {
+	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
+		if x == 0 && y == 0 && z == 0 {
+			return inventory.ItemCauldron
+		}
+		return 0
+	}, 0, 0, 0)
+	if len(mesh.Vertices) == 0 {
+		t.Fatal("empty cauldron produced no geometry")
+	}
+	seen := map[int32]bool{}
+	for _, vertex := range mesh.Vertices {
+		seen[vertex.BlockID] = true
+	}
+	for _, textureID := range []int32{inventory.CauldronOuterTextureID, inventory.CauldronInnerTextureID, inventory.CauldronBottomTextureID} {
+		if !seen[textureID] || Textures[textureID] == nil {
+			t.Errorf("cauldron texture %d missing from mesh or atlas", textureID)
+		}
+	}
+	if _, ok := GetOfficialItemSprite(inventory.ItemCauldron); !ok {
+		t.Fatal("cauldron has no creative sprite")
 	}
 }
 

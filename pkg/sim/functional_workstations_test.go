@@ -20,6 +20,7 @@ func TestFunctionalWorkstationsPlaceAndDropTheirItem(t *testing.T) {
 		{"anvil", inventory.ItemAnvil},
 		{"chipped-anvil", inventory.ItemChippedAnvil},
 		{"damaged-anvil", inventory.ItemDamagedAnvil},
+		{"cauldron", inventory.ItemCauldron},
 	} {
 		t.Run(workstation.name, func(t *testing.T) {
 			itemID := workstation.id

@@ -174,6 +174,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		grindstoneBlockDefinition(),
 	}
 	definitions = append(definitions, anvilDefinitions()...)
+	definitions = append(definitions, ExtendedBlockDefinition{RuntimeID: ItemCauldron, Name: "minecraft:cauldron", TextureTop: "cauldron_top", TextureBottom: "cauldron_bottom", TextureSide: "cauldron_side", TextureItem: "cauldron_side", Category: CreativeFunctional, Hardness: 2, HarvestTool: ToolPickaxe, DropRuntimeID: ItemCauldron})
 	definitions = append(definitions, []ExtendedBlockDefinition{
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		{RuntimeID: ItemBell, Name: "minecraft:bell", TextureTop: "bell_top", TextureBottom: "bell_bottom", TextureSide: "bell_side", TextureItem: "bell", Category: CreativeFunctional, Hardness: 5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemBell},
@@ -206,6 +207,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	extendedBlockDisplayNames["minecraft:anvil"] = "铁砧"
 	extendedBlockDisplayNames["minecraft:chipped_anvil"] = "开裂的铁砧"
 	extendedBlockDisplayNames["minecraft:damaged_anvil"] = "损坏的铁砧"
+	extendedBlockDisplayNames["minecraft:cauldron"] = "炼药锅"
 	extendedBlockDisplayNames["minecraft:chiseled_bookshelf"] = "雕纹书架"
 	extendedBlockDisplayNames["minecraft:flower_pot"] = "花盆"
 	extendedBlockDisplayNames["minecraft:shulker_box"] = "潜影盒"
