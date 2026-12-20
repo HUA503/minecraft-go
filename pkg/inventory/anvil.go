@@ -42,8 +42,9 @@ func AnvilModelBoxes(state int32) ([]BlockBox, bool) {
 	}
 	boxes := [...]BlockBox{
 		{MinX: 2.0 / 16, MinY: 0, MinZ: 2.0 / 16, MaxX: 14.0 / 16, MaxY: 4.0 / 16, MaxZ: 14.0 / 16},
-		{MinX: 5.0 / 16, MinY: 4.0 / 16, MinZ: 5.0 / 16, MaxX: 11.0 / 16, MaxY: 12.0 / 16, MaxZ: 11.0 / 16},
-		{MinX: 3.0 / 16, MinY: 12.0 / 16, MinZ: 3.0 / 16, MaxX: 13.0 / 16, MaxY: 1, MaxZ: 13.0 / 16},
+		{MinX: 4.0 / 16, MinY: 4.0 / 16, MinZ: 3.0 / 16, MaxX: 12.0 / 16, MaxY: 5.0 / 16, MaxZ: 13.0 / 16},
+		{MinX: 6.0 / 16, MinY: 5.0 / 16, MinZ: 4.0 / 16, MaxX: 10.0 / 16, MaxY: 10.0 / 16, MaxZ: 12.0 / 16},
+		{MinX: 3.0 / 16, MinY: 10.0 / 16, MinZ: 0, MaxX: 13.0 / 16, MaxY: 1, MaxZ: 1},
 	}
 	for i := range boxes {
 		boxes[i] = rotateBlockBox(boxes[i], 0, facing*90)

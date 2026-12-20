@@ -23,8 +23,14 @@ func TestAnvilStatesPreserveVariantFacingAndShape(t *testing.T) {
 				t.Fatalf("NBT round trip = %d,%v, want %d", decoded, ok, state)
 			}
 			boxes, ok := BlockCollisionBoxes(state)
-			if !ok || len(boxes) != 3 {
-				t.Fatalf("anvil boxes = %v,%v", boxes, ok)
+			top := BlockBox{}
+			if len(boxes) == 4 {
+				top = boxes[3]
+			}
+			topAlongX := top.MinX == 3.0/16 && top.MaxX == 13.0/16 && top.MinZ == 0 && top.MaxZ == 1
+			topAlongZ := top.MinZ == 3.0/16 && top.MaxZ == 13.0/16 && top.MinX == 0 && top.MaxX == 1
+			if !ok || len(boxes) != 4 || (!topAlongX && !topAlongZ) {
+				t.Fatalf("anvil model bounds = %v,%v", boxes, ok)
 			}
 		}
 		if definition.TextureTop == "" || definition.TextureSide != "anvil" {

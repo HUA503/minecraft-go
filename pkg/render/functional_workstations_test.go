@@ -75,8 +75,8 @@ func TestAnvilVariantsRenderTheirStateModel(t *testing.T) {
 				}
 				return 0
 			}, 0, 0, 0)
-			if len(mesh.Vertices) != 3*6*4 {
-				t.Fatalf("item=%d facing=%d vertices=%d, want 72", itemID, facing, len(mesh.Vertices))
+			if len(mesh.Vertices) != 4*6*4 {
+				t.Fatalf("item=%d facing=%d vertices=%d, want 96", itemID, facing, len(mesh.Vertices))
 			}
 			for _, vertex := range mesh.Vertices {
 				if vertex.BlockID != itemID {
