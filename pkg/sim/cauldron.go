@@ -30,6 +30,8 @@ func (e *Engine) UseCauldronBucket(playerID int32, pos world.BlockPos) (int32, b
 	}
 	selected := &player.Inventory.Slots[hotbar]
 	next, replacement := int32(0), int32(0)
+	consumeOneBottleFromStack := false
+	var bottleStackResult inventory.PlayerInventory
 	switch selected.ItemID {
 	case inventory.ItemWaterBucket:
 		if filled {
@@ -70,6 +72,15 @@ func (e *Engine) UseCauldronBucket(playerID int32, pos world.BlockPos) (int32, b
 			next = inventory.CauldronBlockState(inventory.CauldronWater, level-1)
 		}
 		replacement = inventory.ItemWaterPotion
+		if selected.Count > 1 {
+			trial := *player.Inventory
+			trial.Slots[hotbar].Count--
+			if remaining := trial.AddItemStack(inventory.WaterPotionStack()); remaining != 0 {
+				return state, false
+			}
+			bottleStackResult = trial
+			consumeOneBottleFromStack = true
+		}
 	case inventory.ItemWaterPotion:
 		if !inventory.IsWaterPotion(*selected) || !filled || kind != inventory.CauldronWater || level >= 3 {
 			return state, false
@@ -83,7 +94,9 @@ func (e *Engine) UseCauldronBucket(playerID int32, pos world.BlockPos) (int32, b
 	}
 	e.setBlockLocked(pos.X, pos.Y, pos.Z, next)
 	if player.GameMode != 1 {
-		if selected.ItemID == inventory.ItemGlassBottle {
+		if consumeOneBottleFromStack {
+			*player.Inventory = bottleStackResult
+		} else if selected.ItemID == inventory.ItemGlassBottle {
 			*selected = inventory.WaterPotionStack()
 		} else {
 			*selected = inventory.ItemStack{ItemID: replacement, Count: 1}

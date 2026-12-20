@@ -87,3 +87,51 @@ func TestCauldronGlassBottleTransfersOneWaterLevel(t *testing.T) {
 		t.Fatal("water potion did not add exactly one water level")
 	}
 }
+
+func TestCauldronBottleStackConsumesExactlyOneAndRejectsFullInventory(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("cauldron-bottle-stack-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+	pos := world.BlockPos{X: 10, Y: 64, Z: 10}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CauldronBlockState(inventory.CauldronWater, 2)) {
+		t.Fatal("failed to set cauldron")
+	}
+	slot := player.Inventory.SelectedHotbar
+	player.Inventory.Slots[slot] = inventory.ItemStack{ItemID: inventory.ItemGlassBottle, Count: 2}
+	if _, used := engine.UseCauldronBucket(player.ID, pos); !used {
+		t.Fatal("stacked bottle interaction failed")
+	}
+	if got := player.Inventory.Slots[slot]; got.ItemID != inventory.ItemGlassBottle || got.Count != 1 {
+		t.Fatalf("remaining bottle stack = %+v", got)
+	}
+	foundPotion := false
+	for _, stack := range player.Inventory.Slots {
+		if inventory.IsWaterPotion(stack) {
+			foundPotion = true
+			break
+		}
+	}
+	if !foundPotion {
+		t.Fatal("water potion was not inserted")
+	}
+
+	blocked := NewEngine()
+	full := blocked.AddPlayer("cauldron-bottle-full-test", [16]byte{}, Vec3{X: 0.5, Y: 70, Z: 0.5})
+	blockedPos := world.BlockPos{X: 11, Y: 64, Z: 11}
+	if !blocked.SetBlockChecked(blockedPos.X, blockedPos.Y, blockedPos.Z, inventory.CauldronBlockState(inventory.CauldronWater, 2)) {
+		t.Fatal("failed to set full-inventory cauldron")
+	}
+	for i := range full.Inventory.Slots {
+		full.Inventory.Slots[i] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 64}
+	}
+	fullSlot := full.Inventory.SelectedHotbar
+	full.Inventory.Slots[fullSlot] = inventory.ItemStack{ItemID: inventory.ItemGlassBottle, Count: 2}
+	if _, used := blocked.UseCauldronBucket(full.ID, blockedPos); used {
+		t.Fatal("consumed bottle when no room for potion")
+	}
+	if got := full.Inventory.Slots[fullSlot]; got.ItemID != inventory.ItemGlassBottle || got.Count != 2 {
+		t.Fatalf("failed transfer changed bottle stack: %+v", got)
+	}
+	if got := blocked.GetBlock(blockedPos.X, blockedPos.Y, blockedPos.Z); got != inventory.CauldronBlockState(inventory.CauldronWater, 2) {
+		t.Fatalf("failed transfer changed cauldron: %d", got)
+	}
+}
