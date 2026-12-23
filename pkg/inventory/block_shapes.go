@@ -198,6 +198,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if blockID == ItemLectern {
+		return LecternModelBoxes(), true
+	}
 	if blockID == ItemCauldron || IsCauldronBlockState(blockID) {
 		return CauldronModelBoxes(), true
 	}
@@ -404,6 +407,16 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 		return bottomSlabBox, true
 	}
 	return nil, false
+}
+
+// LecternModelBoxes provides the non-cubic base, post and reading surface.
+func LecternModelBoxes() []BlockBox {
+	return []BlockBox{
+		{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 2.0 / 16, MaxZ: 1},
+		{MinX: 6.0 / 16, MinY: 2.0 / 16, MinZ: 6.0 / 16, MaxX: 10.0 / 16, MaxY: 12.0 / 16, MaxZ: 10.0 / 16},
+		{MinX: 1.0 / 16, MinY: 12.0 / 16, MinZ: 1.0 / 16, MaxX: 15.0 / 16, MaxY: 14.0 / 16, MaxZ: 15.0 / 16},
+		{MinX: 2.0 / 16, MinY: 14.0 / 16, MinZ: 1.0 / 16, MaxX: 14.0 / 16, MaxY: 1, MaxZ: 5.0 / 16},
+	}
 }
 
 func IsCauldronBlockState(state int32) bool { _, _, ok := CauldronStateProperties(state); return ok }

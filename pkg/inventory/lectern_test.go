@@ -24,6 +24,9 @@ func TestLecternCatalogPlacementSaveIdentityAndCrafting(t *testing.T) {
 	if restored, ok := BlockStateFromNBT(name, props); !ok || restored != ItemLectern {
 		t.Fatalf("lectern palette round trip=(%d,%t)", restored, ok)
 	}
+	if boxes, ok := BlockCollisionBoxes(ItemLectern); !ok || len(boxes) != 4 {
+		t.Fatalf("lectern model/collision boxes=(%+v,%t), want four partial boxes", boxes, ok)
+	}
 	grid := []int32{ItemOakSlab, ItemOakSlab, ItemOakSlab, ItemAir, 47, ItemAir, ItemAir, ItemOakSlab, ItemAir}
 	if got, ok := NewCraftingManager().MatchCrafting(grid, 3); !ok || got != (ItemStack{ItemID: ItemLectern, Count: 1}) {
 		t.Fatalf("lectern crafting=(%+v,%t)", got, ok)
