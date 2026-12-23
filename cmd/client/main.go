@@ -5044,6 +5044,14 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			c.useChiseledBookshelf()
 			return
 		}
+		if inventory.IsLecternBlock(oldState) {
+			if c.engine.UseLecternBook(c.player.ID, c.targetedPos) {
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+			}
+			return
+		}
 		if inventory.IsWoodShelfBlock(oldState) {
 			c.useWoodShelf()
 			return
@@ -10065,6 +10073,12 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			if c.hasTarget && c.engine != nil {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if inventory.IsLecternBlock(targetID) {
+					if c.engine.UseLecternBook(c.player.ID, c.targetedPos) {
+						c.placeCooldown = 0.3
+					}
+					return
+				}
 				if inventory.IsChiseledBookshelfBlock(targetID) {
 					c.useChiseledBookshelf()
 					return

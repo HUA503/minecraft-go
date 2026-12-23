@@ -22,6 +22,8 @@ func containerBlockEntityID(blockID int32) string {
 		return "minecraft:barrel"
 	case inventory.ItemChiseledBookshelf:
 		return "minecraft:chiseled_bookshelf"
+	case inventory.ItemLectern:
+		return "minecraft:lectern"
 	default:
 		if inventory.IsWoodShelfItem(inventory.BlockItemForState(blockID)) {
 			return "minecraft:shelf"
@@ -64,6 +66,16 @@ func savedChestBlockEntity(pos world.BlockPos, blockID int32, chest *inventory.C
 			if !chest.Slots[slot].IsEmpty() {
 				return nil, fmt.Errorf("wood shelf item in invalid slot %d at %v", slot, pos)
 			}
+		}
+	}
+	if inventory.IsLecternBlock(blockID) {
+		for slot := 1; slot < len(chest.Slots); slot++ {
+			if !chest.Slots[slot].IsEmpty() {
+				return nil, fmt.Errorf("lectern item in invalid slot %d at %v", slot, pos)
+			}
+		}
+		if book := chest.Slots[0]; !book.IsEmpty() && (book.Count != 1 || !isBookshelfBook(book.ItemID)) {
+			return nil, fmt.Errorf("invalid lectern book in slot 0 at %v", pos)
 		}
 	}
 	items := &nbt.ListTag{ElementType: nbt.TagCompound}
@@ -123,6 +135,14 @@ func savedChestBlockEntity(pos world.BlockPos, blockID int32, chest *inventory.C
 		damages[slot] = int32(stack.Damage)
 	}
 	entity.Put("Items", items)
+	if inventory.IsLecternBlock(blockID) {
+		entity.Put("Page", &nbt.IntTag{Value: 0})
+		if len(items.Elements) == 1 {
+			book := cloneNBTCompound(items.Elements[0].(*nbt.CompoundTag))
+			delete(book.Value, "Slot")
+			entity.Put("Book", book)
+		}
+	}
 	entity.Put("MinecraftGoRuntimeItemIds", &nbt.IntArrayTag{Value: runtimeIDs})
 	entity.Put("MinecraftGoItemDamage", &nbt.IntArrayTag{Value: damages})
 	return entity, nil
@@ -263,7 +283,7 @@ func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
 		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:barrel" &&
-			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf") {
+			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf" && id.Value != "minecraft:lectern") {
 			merged = append(merged, entity)
 			continue
 		}
@@ -316,7 +336,7 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
 		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:barrel" &&
-			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf") {
+			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf" && id.Value != "minecraft:lectern") {
 			continue
 		}
 		x, xOK := entity.Get("x").(*nbt.IntTag)
@@ -361,6 +381,16 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 				if !chest.Slots[slot].IsEmpty() {
 					return fmt.Errorf("wood shelf has item outside slots 0-2 at %v", pos)
 				}
+			}
+		}
+		if id.Value == "minecraft:lectern" {
+			for slot := 1; slot < len(chest.Slots); slot++ {
+				if !chest.Slots[slot].IsEmpty() {
+					return fmt.Errorf("lectern has item outside slot 0 at %v", pos)
+				}
+			}
+			if book := chest.Slots[0]; !book.IsEmpty() && (book.Count != 1 || !isBookshelfBook(book.ItemID)) {
+				return fmt.Errorf("invalid lectern book in slot 0 at %v", pos)
 			}
 		}
 		key := ChestKey{Dimension: dimension, Position: pos}
@@ -663,6 +693,60 @@ func (e *Engine) UseChiseledBookshelfSlot(playerID int32, pos world.BlockPos, sl
 	return true
 }
 
+// UseLecternBook inserts the selected book into an empty lectern or retrieves
+// its stored book with an empty hand. Inventory and block entity changes are
+// committed together while holding the engine lock.
+func (e *Engine) UseLecternBook(playerID int32, pos world.BlockPos) bool {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !inventory.IsLecternBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
+		return false
+	}
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil || player.GameMode == 3 || !player.IsAlive {
+		return false
+	}
+	key := ChestKey{Dimension: e.CurrentDimension, Position: pos}
+	current := e.chests[key]
+	updated := inventory.ChestBlockEntity{LastInteractedSlot: -1}
+	if current != nil {
+		updated = *current
+	}
+	updatedInventory := *player.Inventory
+	if !updated.Slots[0].IsEmpty() {
+		if !updatedInventory.GetSelectedItem().IsEmpty() {
+			return false
+		}
+		book := updated.Slots[0]
+		if updatedInventory.AddItemStack(book) != 0 {
+			return false
+		}
+		updated.Slots[0] = inventory.ItemStack{}
+	} else {
+		selectedSlot := updatedInventory.SelectedHotbar
+		selected := updatedInventory.GetSelectedItem()
+		if !isBookshelfBook(selected.ItemID) || selected.Count <= 0 {
+			return false
+		}
+		book := selected
+		book.Count = 1
+		updated.Slots[0] = book
+		if player.GameMode != 1 && updatedInventory.RemoveItem(selectedSlot, 1) != nil {
+			return false
+		}
+	}
+	if e.chests == nil {
+		e.chests = make(map[ChestKey]*inventory.ChestBlockEntity)
+	}
+	e.chests[key] = &updated
+	*player.Inventory = updatedInventory
+	e.markChunkDirtyLocked(key.Dimension, pos)
+	return true
+}
+
 // ChestPartner returns one adjacent, already-loaded ordinary chest. It avoids
 // triggering chunk I/O from an interaction or rendering callback.
 func (e *Engine) ChestPartner(pos world.BlockPos) (world.BlockPos, bool) {
@@ -781,6 +865,16 @@ func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBloc
 			}
 		}
 	}
+	if inventory.IsLecternBlock(blockState) {
+		if !updated.Slots[0].IsEmpty() && (updated.Slots[0].Count != 1 || !isBookshelfBook(updated.Slots[0].ItemID)) {
+			return false
+		}
+		for slot := 1; slot < len(updated.Slots); slot++ {
+			if !updated.Slots[slot].IsEmpty() {
+				return false
+			}
+		}
+	}
 	for slot, stack := range updated.Slots {
 		if stack.IsEmpty() {
 			if stack != (inventory.ItemStack{}) {
@@ -847,7 +941,7 @@ func (e *Engine) dropChestContentsLocked(dimension int, pos world.BlockPos) {
 		x, _ := entity.Get("x").(*nbt.IntTag)
 		y, _ := entity.Get("y").(*nbt.IntTag)
 		z, _ := entity.Get("z").(*nbt.IntTag)
-		if id != nil && (id.Value == "minecraft:chest" || id.Value == "minecraft:trapped_chest" || id.Value == "minecraft:barrel" || id.Value == "minecraft:shulker_box" || id.Value == "minecraft:chiseled_bookshelf") && x != nil && y != nil && z != nil &&
+		if id != nil && (id.Value == "minecraft:chest" || id.Value == "minecraft:trapped_chest" || id.Value == "minecraft:barrel" || id.Value == "minecraft:shulker_box" || id.Value == "minecraft:chiseled_bookshelf" || id.Value == "minecraft:lectern") && x != nil && y != nil && z != nil &&
 			x.Value == pos.X && y.Value == pos.Y && z.Value == pos.Z {
 			removed = true
 			continue

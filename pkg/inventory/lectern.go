@@ -26,6 +26,15 @@ func LecternStateProperties(state int32) (int, bool) {
 	return int(offset), true
 }
 
+// IsLecternBlock reports either the lectern item ID or one of its placed states.
+func IsLecternBlock(state int32) bool {
+	if state == ItemLectern {
+		return true
+	}
+	_, ok := LecternStateProperties(state)
+	return ok
+}
+
 // LecternPlacementState makes the lectern front face toward the placer.
 func LecternPlacementState(yaw float64) int32 {
 	angle := math.Mod(yaw, 360)
