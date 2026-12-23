@@ -9,6 +9,8 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
+const maxLecternBookPages = 100
+
 func containerBlockEntityID(blockID int32) string {
 	if inventory.IsShulkerBoxBlock(blockID) {
 		return "minecraft:shulker_box"
@@ -592,7 +594,11 @@ func (e *Engine) ChestSnapshot(pos world.BlockPos) inventory.ChestBlockEntity {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	if chest := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]; chest != nil {
-		return *chest
+		snapshot := *chest
+		for slot := range snapshot.Slots {
+			snapshot.Slots[slot].Components = cloneNBTCompound(snapshot.Slots[slot].Components)
+		}
+		return snapshot
 	}
 	return inventory.ChestBlockEntity{LastInteractedSlot: -1}
 }
@@ -717,9 +723,8 @@ func (e *Engine) UseChiseledBookshelfSlot(playerID int32, pos world.BlockPos, sl
 	return true
 }
 
-// UseLecternBook inserts the selected book into an empty lectern or retrieves
-// its stored book with an empty hand. Inventory and block entity changes are
-// committed together while holding the engine lock.
+// UseLecternBook inserts one selected book into an empty lectern. Inventory
+// and block entity changes are committed together while holding the engine lock.
 func (e *Engine) UseLecternBook(playerID int32, pos world.BlockPos) bool {
 	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
 		return false
@@ -739,34 +744,51 @@ func (e *Engine) UseLecternBook(playerID int32, pos world.BlockPos) bool {
 	if current != nil {
 		updated = *current
 	}
-	updatedInventory := *player.Inventory
 	if !updated.Slots[0].IsEmpty() {
-		if !updatedInventory.GetSelectedItem().IsEmpty() {
-			return false
-		}
-		book := updated.Slots[0]
-		if updatedInventory.AddItemStack(book) != 0 {
-			return false
-		}
-		updated.Slots[0] = inventory.ItemStack{}
-	} else {
-		selectedSlot := updatedInventory.SelectedHotbar
-		selected := updatedInventory.GetSelectedItem()
-		if !isBookshelfBook(selected.ItemID) || selected.Count <= 0 {
-			return false
-		}
-		book := selected
-		book.Count = 1
-		updated.Slots[0] = book
-		if player.GameMode != 1 && updatedInventory.RemoveItem(selectedSlot, 1) != nil {
-			return false
-		}
+		return false
+	}
+	updatedInventory := *player.Inventory
+	selectedSlot := updatedInventory.SelectedHotbar
+	selected := updatedInventory.GetSelectedItem()
+	if !isBookshelfBook(selected.ItemID) || selected.Count <= 0 {
+		return false
+	}
+	book := selected
+	book.Count = 1
+	updated.Slots[0] = book
+	if player.GameMode != 1 && updatedInventory.RemoveItem(selectedSlot, 1) != nil {
+		return false
 	}
 	if e.chests == nil {
 		e.chests = make(map[ChestKey]*inventory.ChestBlockEntity)
 	}
 	e.chests[key] = &updated
 	*player.Inventory = updatedInventory
+	e.markChunkDirtyLocked(key.Dimension, pos)
+	return true
+}
+
+// SetLecternPage saves the currently displayed page for a populated lectern.
+func (e *Engine) SetLecternPage(pos world.BlockPos, page int) bool {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || page < 0 || page >= maxLecternBookPages {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !inventory.IsLecternBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
+		return false
+	}
+	key := ChestKey{Dimension: e.CurrentDimension, Position: pos}
+	chest := e.chests[key]
+	if chest == nil || chest.Slots[0].IsEmpty() {
+		return false
+	}
+	if chest.LecternPage == int32(page) {
+		return true
+	}
+	updated := *chest
+	updated.LecternPage = int32(page)
+	e.chests[key] = &updated
 	e.markChunkDirtyLocked(key.Dimension, pos)
 	return true
 }

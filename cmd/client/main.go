@@ -261,6 +261,10 @@ type Client struct {
 	campfireSmokeTimer     float64
 	particles              []render.Particle
 	showInventoryGUI       bool
+	lecternBookOpen        bool
+	lecternBookPos         world.BlockPos
+	lecternBookPages       []string
+	lecternBookPage        int
 	creativeTab            inventory.CreativeCategory
 	creativeKeyboardFocus  render.GUISlotHit
 	creativeSearch         string
@@ -5045,7 +5049,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			return
 		}
 		if inventory.IsLecternBlock(oldState) {
-			if c.engine.UseLecternBook(c.player.ID, c.targetedPos) {
+			if c.interactWithLectern(c.targetedPos) {
 				c.placeCooldown = 0.3
 				c.isSwinging = true
 				c.swingProgress = 0
@@ -8834,6 +8838,17 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.player != nil && c.player.Health <= 0 {
 			return
 		}
+		if c.lecternBookOpen {
+			switch vkCode {
+			case 0x1B:
+				c.closeLecternBook()
+			case 0x25:
+				c.stepLecternBookPage(-2)
+			case 0x27, 0x0D:
+				c.stepLecternBookPage(2)
+			}
+			return
+		}
 
 		if c.isChatOpen {
 			if vkCode == 0x1B { // Escape: cancel chat
@@ -9308,6 +9323,17 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			return
 		}
 		mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+		if c.lecternBookOpen {
+			if btn == 1 {
+				previous, next := render.LecternBookButtonRects(c.framebuf.Width, c.framebuf.Height)
+				if pointInRect(mx, my, previous) {
+					c.stepLecternBookPage(-2)
+				} else if pointInRect(mx, my, next) {
+					c.stepLecternBookPage(2)
+				}
+			}
+			return
+		}
 
 		if c.screenState == ScreenTitle {
 			if btn == 1 {
@@ -10074,9 +10100,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			if c.hasTarget && c.engine != nil {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if inventory.IsLecternBlock(targetID) {
-					if c.engine.UseLecternBook(c.player.ID, c.targetedPos) {
-						c.placeCooldown = 0.3
-					}
+					_ = c.interactWithLectern(c.targetedPos)
 					return
 				}
 				if inventory.IsChiseledBookshelfBlock(targetID) {
@@ -10472,6 +10496,23 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				continue
 			}
 			c.framebuf.DrawAdvancementScreen(c.advancementNodes(), c.advancementTab)
+			presentFrame()
+			continue
+		}
+
+		if c.lecternBookOpen {
+			time.Sleep(16 * time.Millisecond)
+			if !renderFrame() {
+				if c.renderPanicCount >= 3 {
+					break
+				}
+				continue
+			}
+			mouseX, mouseY := -1, -1
+			if c.wndRef != nil {
+				mouseX, mouseY = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			}
+			c.framebuf.DrawLecternBookGUI(c.lecternBookPages, c.lecternBookPage, mouseX, mouseY)
 			presentFrame()
 			continue
 		}

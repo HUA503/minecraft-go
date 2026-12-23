@@ -8,7 +8,7 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
-func TestLecternBookInsertRemoveAndPersist(t *testing.T) {
+func TestLecternBookInsertReaderPageAndPersist(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -23,15 +23,25 @@ func TestLecternBookInsertRemoveAndPersist(t *testing.T) {
 		t.Fatal("place lectern")
 	}
 	player := e.AddPlayer("lectern-test", [16]byte{8}, Vec3{X: 8, Y: 66, Z: 8})
-	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWrittenBook, Count: 1}
+	content := nbt.NewCompound()
+	content.Put("title", &nbt.StringTag{Value: "stable title"})
+	components := nbt.NewCompound()
+	components.Put("minecraft:written_book_content", content)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWrittenBook, Count: 1, Components: components}
 	if !e.UseLecternBook(player.ID, pos) {
 		t.Fatal("insert written book")
 	}
 	if !player.Inventory.Slots[0].IsEmpty() {
 		t.Fatalf("book remained in hand: %+v", player.Inventory.Slots[0])
 	}
-	if got := e.ChestSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemWrittenBook, Count: 1}) {
+	if got := e.ChestSnapshot(pos).Slots[0]; got.ItemID != inventory.ItemWrittenBook || got.Count != 1 || got.Components == nil {
 		t.Fatalf("stored book=%+v", got)
+	}
+	detached := e.ChestSnapshot(pos)
+	detached.Slots[0].Components.Get("minecraft:written_book_content").(*nbt.CompoundTag).Put("title", &nbt.StringTag{Value: "mutated"})
+	storedTitle := e.ChestSnapshot(pos).Slots[0].Components.Get("minecraft:written_book_content").(*nbt.CompoundTag).Get("title").(*nbt.StringTag).Value
+	if storedTitle != "stable title" {
+		t.Fatalf("snapshot mutation changed stored book title to %q", storedTitle)
 	}
 	if err := e.UnloadChunk(pos.ToChunkPos()); err != nil {
 		t.Fatal(err)
@@ -53,14 +63,20 @@ func TestLecternBookInsertRemoveAndPersist(t *testing.T) {
 	if got := e.ChestSnapshot(pos).Slots[0]; got.ItemID != inventory.ItemWrittenBook || got.Count != 1 {
 		t.Fatalf("restored book=%+v", got)
 	}
-	if !e.UseLecternBook(player.ID, pos) {
-		t.Fatal("retrieve book with empty hand")
+	if !e.SetLecternPage(pos, 7) {
+		t.Fatal("save current page")
 	}
-	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemWrittenBook, Count: 1}) {
-		t.Fatalf("returned book=%+v", got)
+	if err := e.UnloadChunk(pos.ToChunkPos()); err != nil {
+		t.Fatal(err)
 	}
-	if !e.ChestSnapshot(pos).Slots[0].IsEmpty() {
-		t.Fatal("lectern retained retrieved book")
+	if _, err := e.GetChunkInDimensionWithError(0, pos.ToChunkPos()); err != nil {
+		t.Fatal(err)
+	}
+	if e.UseLecternBook(player.ID, pos) {
+		t.Fatal("lectern interaction removed its book instead of opening it")
+	}
+	if got := e.ChestSnapshot(pos); got.Slots[0].ItemID != inventory.ItemWrittenBook || got.LecternPage != 7 {
+		t.Fatalf("lectern state after viewing=%+v", got)
 	}
 }
 
