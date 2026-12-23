@@ -136,7 +136,10 @@ func savedChestBlockEntity(pos world.BlockPos, blockID int32, chest *inventory.C
 	}
 	entity.Put("Items", items)
 	if inventory.IsLecternBlock(blockID) {
-		entity.Put("Page", &nbt.IntTag{Value: 0})
+		if chest.LecternPage < 0 {
+			return nil, fmt.Errorf("invalid lectern page %d at %v", chest.LecternPage, pos)
+		}
+		entity.Put("Page", &nbt.IntTag{Value: chest.LecternPage})
 		if len(items.Elements) == 1 {
 			book := cloneNBTCompound(items.Elements[0].(*nbt.CompoundTag))
 			delete(book.Value, "Slot")
@@ -151,8 +154,29 @@ func savedChestBlockEntity(pos world.BlockPos, blockID int32, chest *inventory.C
 func chestItemsFromBlockEntity(entity *nbt.CompoundTag, pos world.BlockPos) (inventory.ChestBlockEntity, error) {
 	chest := inventory.ChestBlockEntity{LastInteractedSlot: -1}
 	items, ok := entity.Get("Items").(*nbt.ListTag)
+	if !ok {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if id != nil && id.Value == "minecraft:lectern" {
+			items = &nbt.ListTag{ElementType: nbt.TagCompound}
+			if book, valid := entity.Get("Book").(*nbt.CompoundTag); valid && book != nil {
+				entry := cloneNBTCompound(book)
+				entry.Put("Slot", &nbt.ByteTag{Value: 0})
+				items.Elements = append(items.Elements, entry)
+			}
+			ok = true
+		}
+	}
 	if !ok || (len(items.Elements) > 0 && items.ElementType != nbt.TagCompound) {
 		return chest, fmt.Errorf("invalid chest Items list at %v", pos)
+	}
+	if id, _ := entity.Get("id").(*nbt.StringTag); id != nil && id.Value == "minecraft:lectern" {
+		if rawPage := entity.Get("Page"); rawPage != nil {
+			page, valid := rawPage.(*nbt.IntTag)
+			if !valid || page.Value < 0 {
+				return chest, fmt.Errorf("invalid lectern page at %v", pos)
+			}
+			chest.LecternPage = page.Value
+		}
 	}
 	runtimeIDs := [27]int32{}
 	runtimeExtension := false
@@ -866,7 +890,7 @@ func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBloc
 		}
 	}
 	if inventory.IsLecternBlock(blockState) {
-		if !updated.Slots[0].IsEmpty() && (updated.Slots[0].Count != 1 || !isBookshelfBook(updated.Slots[0].ItemID)) {
+		if updated.LecternPage < 0 || !updated.Slots[0].IsEmpty() && (updated.Slots[0].Count != 1 || !isBookshelfBook(updated.Slots[0].ItemID)) {
 			return false
 		}
 		for slot := 1; slot < len(updated.Slots); slot++ {

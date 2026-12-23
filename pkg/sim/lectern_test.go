@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -75,5 +76,29 @@ func TestLecternRejectsNonBook(t *testing.T) {
 	}
 	if got := player.Inventory.Slots[0]; got != stack {
 		t.Fatalf("invalid stack changed to %+v", got)
+	}
+}
+
+func TestLecternReadsVanillaBookAndPageTags(t *testing.T) {
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:lectern"})
+	entity.Put("Page", &nbt.IntTag{Value: 7})
+	book := nbt.NewCompound()
+	book.Put("id", &nbt.StringTag{Value: "minecraft:written_book"})
+	book.Put("count", &nbt.IntTag{Value: 1})
+	components := nbt.NewCompound()
+	components.Put("minecraft:written_book_content", &nbt.StringTag{Value: "preserved book data"})
+	book.Put("components", components)
+	entity.Put("Book", book)
+
+	loaded, err := chestItemsFromBlockEntity(entity, world.BlockPos{X: 1, Y: 64, Z: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Slots[0].ItemID != inventory.ItemWrittenBook || loaded.Slots[0].Count != 1 || loaded.LecternPage != 7 {
+		t.Fatalf("loaded lectern=%+v", loaded)
+	}
+	if loaded.Slots[0].Components == nil || loaded.Slots[0].Components.Get("minecraft:written_book_content") == nil {
+		t.Fatal("written book component was lost")
 	}
 }

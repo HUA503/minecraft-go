@@ -8,6 +8,7 @@ import "reflect"
 type ChestBlockEntity struct {
 	Slots              [27]ItemStack
 	LastInteractedSlot int
+	LecternPage        int32
 }
 
 func NewChestBlockEntity() *ChestBlockEntity {
