@@ -1,5 +1,7 @@
 package inventory
 
+import "strings"
+
 // BrewingStandFuelCapacity matches the number of brewing operations one blaze
 // powder can fund in Java Edition.
 const BrewingStandFuelCapacity = 20
@@ -11,12 +13,14 @@ type BrewingRecipe struct {
 	InputPotion  string
 	IngredientID int32
 	OutputPotion string
+	OutputItemID int32
 }
 
 var brewingRecipes = []BrewingRecipe{
 	{InputPotion: "minecraft:water", IngredientID: ItemNetherWart, OutputPotion: "minecraft:awkward"},
 	{InputPotion: "minecraft:water", IngredientID: ItemFermentedSpiderEye, OutputPotion: "minecraft:weakness"},
 	{InputPotion: "minecraft:awkward", IngredientID: ItemBlazePowder, OutputPotion: "minecraft:strength"},
+	{InputPotion: "minecraft:awkward", IngredientID: ItemGhastTear, OutputPotion: "minecraft:regeneration"},
 	{InputPotion: "minecraft:awkward", IngredientID: ItemGlisteringMelon, OutputPotion: "minecraft:healing"},
 	{InputPotion: "minecraft:awkward", IngredientID: ItemMagmaCream, OutputPotion: "minecraft:fire_resistance"},
 	{InputPotion: "minecraft:awkward", IngredientID: ItemGoldenCarrot, OutputPotion: "minecraft:night_vision"},
@@ -33,6 +37,30 @@ func BrewingRecipeFor(potion string, ingredientID int32) (BrewingRecipe, bool) {
 		if recipe.InputPotion == potion && recipe.IngredientID == ingredientID {
 			return recipe, true
 		}
+	}
+	if ingredientID == ItemRedstoneDust && canExtendPotion(potion) && !strings.HasPrefix(potion, "minecraft:long_") {
+		return BrewingRecipe{InputPotion: potion, IngredientID: ingredientID, OutputPotion: strings.Replace(potion, "minecraft:", "minecraft:long_", 1)}, true
+	}
+	if ingredientID == ItemGlowstoneDust && canStrengthenPotion(potion) && !strings.HasPrefix(potion, "minecraft:strong_") {
+		return BrewingRecipe{InputPotion: potion, IngredientID: ingredientID, OutputPotion: strings.Replace(potion, "minecraft:", "minecraft:strong_", 1)}, true
+	}
+	if ingredientID == ItemFermentedSpiderEye {
+		corrupted := map[string]string{
+			"minecraft:night_vision": "minecraft:invisibility", "minecraft:long_night_vision": "minecraft:long_invisibility",
+			"minecraft:healing": "minecraft:harming", "minecraft:strong_healing": "minecraft:strong_harming",
+			"minecraft:swiftness": "minecraft:slowness", "minecraft:long_swiftness": "minecraft:long_slowness", "minecraft:strong_swiftness": "minecraft:slowness",
+			"minecraft:leaping": "minecraft:slowness", "minecraft:long_leaping": "minecraft:long_slowness", "minecraft:strong_leaping": "minecraft:slowness",
+			"minecraft:poison": "minecraft:harming", "minecraft:long_poison": "minecraft:harming", "minecraft:strong_poison": "minecraft:strong_harming",
+		}
+		if output, ok := corrupted[potion]; ok {
+			return BrewingRecipe{InputPotion: potion, IngredientID: ingredientID, OutputPotion: output}, true
+		}
+	}
+	if ingredientID == ItemGunpowder && strings.HasPrefix(potion, "minecraft:") {
+		return BrewingRecipe{InputPotion: potion, IngredientID: ingredientID, OutputPotion: potion, OutputItemID: ItemSplashPotion}, true
+	}
+	if ingredientID == ItemDragonBreath && strings.HasPrefix(potion, "minecraft:") {
+		return BrewingRecipe{InputPotion: potion, IngredientID: ingredientID, OutputPotion: potion, OutputItemID: ItemLingeringPotion}, true
 	}
 	return BrewingRecipe{}, false
 }
@@ -109,11 +137,15 @@ func (b *BrewingStandBlockEntity) Tick() bool {
 		if bottle.IsEmpty() {
 			continue
 		}
-		recipe, ok := BrewingRecipeFor(PotionType(*bottle), b.Ingredient.ItemID)
+		recipe, ok := brewingRecipeForBottle(*bottle, b.Ingredient.ItemID)
 		if !ok {
 			continue
 		}
-		*bottle = PotionStack(bottle.ItemID, recipe.OutputPotion)
+		outputID := bottle.ItemID
+		if recipe.OutputItemID != 0 {
+			outputID = recipe.OutputItemID
+		}
+		*bottle = PotionStack(outputID, recipe.OutputPotion)
 		brewed = true
 	}
 	if brewed {
@@ -133,7 +165,7 @@ func (b *BrewingStandBlockEntity) currentRecipe() (BrewingRecipe, bool) {
 		if bottle.IsEmpty() {
 			continue
 		}
-		if recipe, ok := BrewingRecipeFor(PotionType(bottle), b.Ingredient.ItemID); ok {
+		if recipe, ok := brewingRecipeForBottle(bottle, b.Ingredient.ItemID); ok {
 			return recipe, true
 		}
 	}
@@ -141,12 +173,43 @@ func (b *BrewingStandBlockEntity) currentRecipe() (BrewingRecipe, bool) {
 }
 
 func isBrewingIngredient(itemID int32) bool {
+	if itemID == ItemRedstoneDust || itemID == ItemGlowstoneDust || itemID == ItemGunpowder || itemID == ItemDragonBreath {
+		return true
+	}
 	for _, recipe := range brewingRecipes {
 		if recipe.IngredientID == itemID {
 			return true
 		}
 	}
 	return false
+}
+
+func brewingRecipeForBottle(bottle ItemStack, ingredientID int32) (BrewingRecipe, bool) {
+	if ingredientID == ItemGunpowder && bottle.ItemID == ItemLingeringPotion {
+		return BrewingRecipe{}, false
+	}
+	if ingredientID == ItemDragonBreath && bottle.ItemID != ItemSplashPotion {
+		return BrewingRecipe{}, false
+	}
+	return BrewingRecipeFor(PotionType(bottle), ingredientID)
+}
+
+func canExtendPotion(potion string) bool {
+	switch potion {
+	case "minecraft:swiftness", "minecraft:slowness", "minecraft:strength", "minecraft:healing", "minecraft:harming", "minecraft:leaping", "minecraft:regeneration", "minecraft:poison", "minecraft:turtle_master", "minecraft:wind_charged", "minecraft:weaving", "minecraft:oozing", "minecraft:infestation":
+		return true
+	default:
+		return false
+	}
+}
+
+func canStrengthenPotion(potion string) bool {
+	switch potion {
+	case "minecraft:swiftness", "minecraft:slowness", "minecraft:strength", "minecraft:healing", "minecraft:harming", "minecraft:leaping", "minecraft:regeneration", "minecraft:poison", "minecraft:turtle_master":
+		return true
+	default:
+		return false
+	}
 }
 
 func cloneBrewingStack(stack ItemStack) ItemStack {

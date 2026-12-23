@@ -81,3 +81,43 @@ func TestBrewingRecipeRegistryResolvesSupportedPotionPairs(t *testing.T) {
 		t.Fatal("allowed sugar to make swiftness from a water bottle")
 	}
 }
+
+func TestBrewingModifiersAndBottleForms(t *testing.T) {
+	for _, tc := range []struct {
+		potion     string
+		ingredient int32
+		want       string
+	}{
+		{"minecraft:swiftness", ItemRedstoneDust, "minecraft:long_swiftness"},
+		{"minecraft:healing", ItemGlowstoneDust, "minecraft:strong_healing"},
+		{"minecraft:night_vision", ItemFermentedSpiderEye, "minecraft:invisibility"},
+		{"minecraft:swiftness", ItemFermentedSpiderEye, "minecraft:slowness"},
+	} {
+		recipe, ok := BrewingRecipeFor(tc.potion, tc.ingredient)
+		if !ok || recipe.OutputPotion != tc.want {
+			t.Errorf("modifier %q + %d = %+v, ok=%v; want %q", tc.potion, tc.ingredient, recipe, ok, tc.want)
+		}
+	}
+	stand := BrewingStandBlockEntity{Ingredient: ItemStack{ItemID: ItemGunpowder, Count: 1}, Fuel: 1}
+	stand.BottleSlots[0] = WaterPotionStack()
+	if !stand.Tick() {
+		t.Fatal("expected splash conversion to start")
+	}
+	for tick := 1; tick < BrewingDurationTicks; tick++ {
+		stand.Tick()
+	}
+	if got := stand.BottleSlots[0]; got.ItemID != ItemSplashPotion || PotionType(got) != "minecraft:water" {
+		t.Fatalf("gunpowder result = %+v potion=%q", got, PotionType(got))
+	}
+	stand.Ingredient = ItemStack{ItemID: ItemDragonBreath, Count: 1}
+	stand.Fuel = 1
+	if !stand.Tick() {
+		t.Fatal("expected dragon breath conversion to start")
+	}
+	for tick := 1; tick < BrewingDurationTicks; tick++ {
+		stand.Tick()
+	}
+	if got := stand.BottleSlots[0]; got.ItemID != ItemLingeringPotion || PotionType(got) != "minecraft:water" {
+		t.Fatalf("dragon breath result = %+v potion=%q", got, PotionType(got))
+	}
+}
