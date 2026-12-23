@@ -961,6 +961,13 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 				c.engine = nil
 				return
 			}
+			if err := c.engine.RestoreBrewingStands(lvlData.BrewingStands); err != nil {
+				log.Printf("[Client] Refusing to load world %q because brewing stand data is invalid: %v", worldDirName, err)
+				_ = c.engine.CloseStorage()
+				c.saveMgr = nil
+				c.engine = nil
+				return
+			}
 			if lvlData.Time != 0 || lvlData.DayTime != 0 {
 				c.engine.SetWorldClock(lvlData.Time, lvlData.DayTime)
 			} else {
@@ -1250,7 +1257,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 				SpawnZ:    int32(spawnPos.Z),
 				LevelName: c.currentWorldName,
 				GameMode:  gm,
-				Furnaces:  c.engine.SavedFurnaces(),
+				Furnaces:  c.engine.SavedFurnaces(), BrewingStands: c.engine.SavedBrewingStands(),
 				Player: &world.PlayerSaveData{
 					X:                saveX,
 					Y:                saveY,
@@ -1474,7 +1481,7 @@ func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 	return &world.LevelData{
 		Seed: seed, Time: ticks, DayTime: dayTime,
 		SpawnX: int32(spawnPos.X), SpawnY: int32(spawnPos.Y), SpawnZ: int32(spawnPos.Z),
-		LevelName: c.currentWorldName, GameMode: gm, MobGriefing: c.engine.MobGriefing, Furnaces: c.engine.SavedFurnaces(),
+		LevelName: c.currentWorldName, GameMode: gm, MobGriefing: c.engine.MobGriefing, Furnaces: c.engine.SavedFurnaces(), BrewingStands: c.engine.SavedBrewingStands(),
 		Player: &world.PlayerSaveData{
 			X: position.X, Y: position.Y, Z: position.Z,
 			Yaw: float32(c.camera.Yaw), Pitch: float32(c.camera.Pitch),

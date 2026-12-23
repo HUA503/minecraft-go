@@ -65,6 +65,56 @@ func TestSavedFurnacesRoundTripAndRemainDimensionScoped(t *testing.T) {
 	}
 }
 
+func TestSavedBrewingStandsRoundTripAndRemainDimensionScoped(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: -12, Y: 71, Z: 9}
+	engine.UpdateBrewingStand(pos, func(stand inventory.BrewingStandBlockEntity) inventory.BrewingStandBlockEntity {
+		stand.BottleSlots[0] = inventory.PotionStack(inventory.ItemWaterPotion, "minecraft:water")
+		stand.BottleSlots[2] = inventory.PotionStack(inventory.ItemSplashPotion, "minecraft:awkward")
+		stand.Ingredient = inventory.ItemStack{ItemID: inventory.ItemNetherWart, Count: 3}
+		stand.Fuel = 12
+		stand.BrewTime = 173
+		return stand
+	})
+	engine.SwitchDimension(1)
+	engine.UpdateBrewingStand(pos, func(stand inventory.BrewingStandBlockEntity) inventory.BrewingStandBlockEntity {
+		stand.Ingredient = inventory.ItemStack{ItemID: inventory.ItemSugar, Count: 1}
+		stand.Fuel = 4
+		return stand
+	})
+
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create world storage: %v", err)
+	}
+	defer storage.Close()
+	if err := storage.SaveLevel(&world.LevelData{Seed: 1, LevelName: "brewing stand round trip", BrewingStands: engine.SavedBrewingStands()}); err != nil {
+		t.Fatalf("save brewing stand data: %v", err)
+	}
+	level, err := storage.LoadLevel()
+	if err != nil {
+		t.Fatalf("load brewing stand data: %v", err)
+	}
+	if len(level.BrewingStands) != 2 || level.BrewingStands[0].Dimension != 0 || level.BrewingStands[1].Dimension != 1 {
+		t.Fatalf("dimensioned brewing stand snapshot = %+v", level.BrewingStands)
+	}
+	restored := NewEngine()
+	if err := restored.RestoreBrewingStands(level.BrewingStands); err != nil {
+		t.Fatalf("restore brewing stands: %v", err)
+	}
+	got := restored.BrewingStandSnapshot(pos)
+	if got.BottleSlots[0].ItemID != inventory.ItemWaterPotion || inventory.PotionType(got.BottleSlots[0]) != "minecraft:water" ||
+		got.BottleSlots[2].ItemID != inventory.ItemSplashPotion || inventory.PotionType(got.BottleSlots[2]) != "minecraft:awkward" ||
+		got.Ingredient.ItemID != inventory.ItemNetherWart || got.Ingredient.Count != 3 || got.Fuel != 12 || got.BrewTime != 173 {
+		t.Fatalf("restored Overworld brewing stand = %+v", got)
+	}
+	restored.SwitchDimension(1)
+	got = restored.BrewingStandSnapshot(pos)
+	if got.Ingredient.ItemID != inventory.ItemSugar || got.Fuel != 4 || !got.BottleSlots[0].IsEmpty() {
+		t.Fatalf("restored Nether brewing stand = %+v", got)
+	}
+}
+
 func TestFurnaceSnapshotIsDetachedFromEngineState(t *testing.T) {
 	engine := NewEngine()
 	pos := world.BlockPos{X: 2, Y: 70, Z: 3}

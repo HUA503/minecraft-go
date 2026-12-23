@@ -49,6 +49,21 @@ type SavedFurnace struct {
 	CookTimeProgress, CookTimeTotal       int
 }
 
+// SavedBrewingStand stores the local simulator's brewing inventory and timers.
+// Potion type strings preserve the potion component across level.dat round trips.
+type SavedBrewingStand struct {
+	Dimension        int
+	X, Y, Z          int32
+	BottleIDs        [3]int32
+	BottlePotions    [3]string
+	BottleDamage     [3]int
+	IngredientID     int32
+	IngredientCount  int
+	IngredientDamage int
+	Fuel             int
+	BrewTime         int
+}
+
 // PlayerOffhandInventorySlot is the signed byte slot used by Java player NBT.
 const PlayerOffhandInventorySlot = -106
 
@@ -73,17 +88,18 @@ type PlayerSaveData struct {
 
 // LevelData holds top-level world metadata.
 type LevelData struct {
-	Seed        int64
-	Time        int64
-	DayTime     int64
-	SpawnX      int32
-	SpawnY      int32
-	SpawnZ      int32
-	LevelName   string
-	GameMode    int // 0: Survival, 1: Creative
-	MobGriefing bool
-	Player      *PlayerSaveData
-	Furnaces    []SavedFurnace
+	Seed          int64
+	Time          int64
+	DayTime       int64
+	SpawnX        int32
+	SpawnY        int32
+	SpawnZ        int32
+	LevelName     string
+	GameMode      int // 0: Survival, 1: Creative
+	MobGriefing   bool
+	Player        *PlayerSaveData
+	Furnaces      []SavedFurnace
+	BrewingStands []SavedBrewingStand
 }
 
 // SaveManager coordinates persistence for chunks and world level data in Anvil MCA format.
@@ -406,6 +422,23 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		furnaces.Elements = append(furnaces.Elements, tag)
 	}
 	dataTag.Put("MinecraftGoFurnaces", furnaces)
+	brewingStands := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, len(data.BrewingStands))}
+	for _, stand := range data.BrewingStands {
+		tag := nbt.NewCompound()
+		for key, value := range map[string]int32{"X": stand.X, "Y": stand.Y, "Z": stand.Z, "IngredientID": stand.IngredientID} {
+			tag.Put(key, &nbt.IntTag{Value: value})
+		}
+		for key, value := range map[string]int32{"Dimension": int32(stand.Dimension), "IngredientCount": int32(stand.IngredientCount), "IngredientDamage": int32(stand.IngredientDamage), "Fuel": int32(stand.Fuel), "BrewTime": int32(stand.BrewTime)} {
+			tag.Put(key, &nbt.IntTag{Value: value})
+		}
+		for i := range stand.BottleIDs {
+			tag.Put(fmt.Sprintf("Bottle%dID", i), &nbt.IntTag{Value: stand.BottleIDs[i]})
+			tag.Put(fmt.Sprintf("Bottle%dDamage", i), &nbt.IntTag{Value: int32(stand.BottleDamage[i])})
+			tag.Put(fmt.Sprintf("Bottle%dPotion", i), &nbt.StringTag{Value: stand.BottlePotions[i]})
+		}
+		brewingStands.Elements = append(brewingStands.Elements, tag)
+	}
+	dataTag.Put("MinecraftGoBrewingStands", brewingStands)
 
 	if data.Player != nil {
 		pTag := dataTag.Get("Player").(*nbt.CompoundTag)
@@ -567,6 +600,9 @@ func validateLevelDataForSave(data *LevelData) error {
 		return fmt.Errorf("invalid world game mode %d", data.GameMode)
 	}
 	if err := ValidateSavedFurnaces(data.Furnaces); err != nil {
+		return err
+	}
+	if err := ValidateSavedBrewingStands(data.BrewingStands); err != nil {
 		return err
 	}
 	if data.Player == nil {
@@ -878,6 +914,54 @@ func ValidateSavedFurnaces(furnaces []SavedFurnace) error {
 		if furnace.BurnTimeRemaining < 0 || furnace.BurnTimeRemaining > 1_000_000 || furnace.MaxBurnTime < furnace.BurnTimeRemaining || furnace.MaxBurnTime > 1_000_000 ||
 			furnace.CookTimeTotal <= 0 || furnace.CookTimeTotal > 10_000 || furnace.CookTimeProgress < 0 || furnace.CookTimeProgress >= furnace.CookTimeTotal {
 			return fmt.Errorf("invalid furnace timers at %v", pos)
+		}
+	}
+	return nil
+}
+
+// ValidateSavedBrewingStands rejects malformed or unsafe brewing-stand data.
+func ValidateSavedBrewingStands(stands []SavedBrewingStand) error {
+	if len(stands) > 1<<16 {
+		return fmt.Errorf("brewing stand count %d exceeds save limit", len(stands))
+	}
+	type key struct {
+		dimension int
+		position  BlockPos
+	}
+	seen := make(map[key]struct{}, len(stands))
+	for _, stand := range stands {
+		if stand.Dimension < 0 || stand.Dimension > 2 {
+			return fmt.Errorf("invalid brewing stand dimension %d", stand.Dimension)
+		}
+		pos := BlockPos{X: stand.X, Y: stand.Y, Z: stand.Z}
+		if !ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+			return fmt.Errorf("invalid brewing stand position %v", pos)
+		}
+		k := key{dimension: stand.Dimension, position: pos}
+		if _, ok := seen[k]; ok {
+			return fmt.Errorf("duplicate brewing stand position %v", pos)
+		}
+		seen[k] = struct{}{}
+		if stand.Fuel < 0 || stand.Fuel > inventory.BrewingStandFuelCapacity || stand.BrewTime < 0 || stand.BrewTime > inventory.BrewingDurationTicks {
+			return fmt.Errorf("invalid brewing stand timers at %v", pos)
+		}
+		if stand.IngredientID == 0 {
+			if stand.IngredientCount != 0 || stand.IngredientDamage != 0 {
+				return fmt.Errorf("empty brewing ingredient has count or damage at %v", pos)
+			}
+		} else if stand.IngredientID < 0 || stand.IngredientCount <= 0 || stand.IngredientCount > inventory.GetMaxStackSize(stand.IngredientID) || stand.IngredientDamage < 0 || stand.IngredientDamage > 32767 {
+			return fmt.Errorf("invalid brewing ingredient at %v", pos)
+		}
+		for i, id := range stand.BottleIDs {
+			if id == 0 {
+				if stand.BottlePotions[i] != "" || stand.BottleDamage[i] != 0 {
+					return fmt.Errorf("empty brewing bottle slot %d has data at %v", i, pos)
+				}
+				continue
+			}
+			if id < 0 || !inventory.IsPotionItem(id) || stand.BottlePotions[i] == "" || len(stand.BottlePotions[i]) > 128 || stand.BottleDamage[i] < 0 || stand.BottleDamage[i] > 32767 {
+				return fmt.Errorf("invalid brewing bottle slot %d at %v", i, pos)
+			}
 		}
 	}
 	return nil
@@ -1313,6 +1397,10 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 	if err != nil {
 		return nil, err
 	}
+	res.BrewingStands, err = loadSavedBrewingStands(dataTag)
+	if err != nil {
+		return nil, err
+	}
 
 	if playerRaw := dataTag.Get("Player"); playerRaw != nil {
 		pTag, ok := playerRaw.(*nbt.CompoundTag)
@@ -1487,6 +1575,70 @@ func loadSavedFurnaces(tag *nbt.CompoundTag) ([]SavedFurnace, error) {
 		return nil, err
 	}
 	return furnaces, nil
+}
+
+func loadSavedBrewingStands(tag *nbt.CompoundTag) ([]SavedBrewingStand, error) {
+	raw := tag.Get("MinecraftGoBrewingStands")
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.(*nbt.ListTag)
+	if !ok || list.ElementType != nbt.TagCompound {
+		return nil, fmt.Errorf("invalid MinecraftGoBrewingStands: expected compound list")
+	}
+	if len(list.Elements) > 1<<16 {
+		return nil, fmt.Errorf("invalid MinecraftGoBrewingStands: count %d exceeds save limit", len(list.Elements))
+	}
+	readInt := func(compound *nbt.CompoundTag, field string) (int32, error) {
+		value, ok := compound.Get(field).(*nbt.IntTag)
+		if !ok || value == nil {
+			return 0, fmt.Errorf("field %s is missing or not an int", field)
+		}
+		return value.Value, nil
+	}
+	stands := make([]SavedBrewingStand, 0, len(list.Elements))
+	for index, element := range list.Elements {
+		compound, ok := element.(*nbt.CompoundTag)
+		if !ok || compound == nil {
+			return nil, fmt.Errorf("invalid MinecraftGoBrewingStands entry %d: expected compound", index)
+		}
+		fields := []string{"Dimension", "X", "Y", "Z", "IngredientID", "IngredientCount", "IngredientDamage", "Fuel", "BrewTime"}
+		values := make(map[string]int32, len(fields))
+		for _, field := range fields {
+			value, err := readInt(compound, field)
+			if err != nil {
+				return nil, fmt.Errorf("invalid MinecraftGoBrewingStands entry %d: %w", index, err)
+			}
+			values[field] = value
+		}
+		stand := SavedBrewingStand{
+			Dimension: int(values["Dimension"]), X: values["X"], Y: values["Y"], Z: values["Z"],
+			IngredientID: values["IngredientID"], IngredientCount: int(values["IngredientCount"]), IngredientDamage: int(values["IngredientDamage"]),
+			Fuel: int(values["Fuel"]), BrewTime: int(values["BrewTime"]),
+		}
+		for i := range stand.BottleIDs {
+			id, err := readInt(compound, fmt.Sprintf("Bottle%dID", i))
+			if err != nil {
+				return nil, fmt.Errorf("invalid MinecraftGoBrewingStands entry %d: %w", index, err)
+			}
+			stand.BottleIDs[i] = id
+			damage, err := readInt(compound, fmt.Sprintf("Bottle%dDamage", i))
+			if err != nil {
+				return nil, fmt.Errorf("invalid MinecraftGoBrewingStands entry %d: %w", index, err)
+			}
+			stand.BottleDamage[i] = int(damage)
+			potion, exists := compound.Get(fmt.Sprintf("Bottle%dPotion", i)).(*nbt.StringTag)
+			if !exists || potion == nil {
+				return nil, fmt.Errorf("invalid MinecraftGoBrewingStands entry %d: bottle %d potion is missing or not a string", index, i)
+			}
+			stand.BottlePotions[i] = potion.Value
+		}
+		stands = append(stands, stand)
+	}
+	if err := ValidateSavedBrewingStands(stands); err != nil {
+		return nil, err
+	}
+	return stands, nil
 }
 
 // Close closes all open region files.

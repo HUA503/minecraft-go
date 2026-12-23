@@ -223,6 +223,7 @@ type Engine struct {
 	Storage                 *world.SaveManager
 	DimensionStorage        [3]*world.SaveManager
 	furnaces                map[FurnaceKey]*inventory.FurnaceBlockEntity
+	brewingStands           map[FurnaceKey]*inventory.BrewingStandBlockEntity
 	campfires               map[FurnaceKey]*inventory.CampfireBlockEntity
 	hoppers                 map[HopperKey]*inventory.HopperBlockEntity
 	chests                  map[ChestKey]*inventory.ChestBlockEntity
@@ -300,6 +301,7 @@ func NewEngine() *Engine {
 		stopChan:                make(chan struct{}),
 		tickDone:                make(chan struct{}),
 		furnaces:                make(map[FurnaceKey]*inventory.FurnaceBlockEntity),
+		brewingStands:           make(map[FurnaceKey]*inventory.BrewingStandBlockEntity),
 		campfires:               make(map[FurnaceKey]*inventory.CampfireBlockEntity),
 		hoppers:                 make(map[HopperKey]*inventory.HopperBlockEntity),
 		chests:                  make(map[ChestKey]*inventory.ChestBlockEntity),
@@ -2275,6 +2277,23 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				e.spawnItemDropLocked(f.OutputSlot.ItemID, f.OutputSlot.Count, dropPos, Vec3{Y: 0.1}, 0.2)
 			}
 			delete(e.furnaces, key)
+		}
+		e.mu.Unlock()
+	}
+	if origBlock == inventory.ItemBrewingStand {
+		e.mu.Lock()
+		key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+		if stand := e.brewingStands[key]; stand != nil {
+			dropPos := Vec3{X: float64(pos.X) + .5, Y: float64(pos.Y) + .5, Z: float64(pos.Z) + .5}
+			for _, bottle := range stand.BottleSlots {
+				if !bottle.IsEmpty() {
+					e.spawnItemDropStackLocked(bottle, dropPos, Vec3{Y: .1}, .2)
+				}
+			}
+			if !stand.Ingredient.IsEmpty() {
+				e.spawnItemDropStackLocked(stand.Ingredient, dropPos, Vec3{Y: .1}, .2)
+			}
+			delete(e.brewingStands, key)
 		}
 		e.mu.Unlock()
 	}
@@ -6152,6 +6171,16 @@ func (e *Engine) Tick() {
 		}
 	}
 
+	// Tick brewing stands only while their dimension and owning chunk are active.
+	for key, stand := range e.brewingStands {
+		if key.Dimension < 0 || key.Dimension >= len(e.DimensionWorlds) || key.Dimension != e.CurrentDimension || e.DimensionWorlds[key.Dimension][key.Position.ToChunkPos()] == nil || stand == nil {
+			continue
+		}
+		if stand.Tick() {
+			e.markChunkDirtyLocked(key.Dimension, key.Position)
+		}
+	}
+
 	// Random block ticks are applied only to already loaded chunks near players.
 	e.tickFluidBlocksLocked()
 	e.tickRandomBlocksLocked()
@@ -6527,6 +6556,102 @@ func (e *Engine) UpdateFurnace(pos world.BlockPos, update func(inventory.Furnace
 		e.furnaces[key] = &updated
 		e.markChunkDirtyLocked(key.Dimension, pos)
 	}
+}
+
+// BrewingStandSnapshot returns a detached read snapshot suitable for rendering.
+func (e *Engine) BrewingStandSnapshot(pos world.BlockPos) inventory.BrewingStandBlockEntity {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if stand := e.brewingStands[FurnaceKey{Dimension: e.CurrentDimension, Position: pos}]; stand != nil {
+		return *stand
+	}
+	return inventory.BrewingStandBlockEntity{}
+}
+
+// UpdateBrewingStand applies an update to a detached value under the simulation lock.
+func (e *Engine) UpdateBrewingStand(pos world.BlockPos, update func(inventory.BrewingStandBlockEntity) inventory.BrewingStandBlockEntity) {
+	if update == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.brewingStands == nil {
+		e.brewingStands = make(map[FurnaceKey]*inventory.BrewingStandBlockEntity)
+	}
+	key := FurnaceKey{Dimension: e.CurrentDimension, Position: pos}
+	stand := e.brewingStands[key]
+	if stand == nil {
+		stand = &inventory.BrewingStandBlockEntity{}
+	}
+	updated := update(*stand)
+	if updated != *stand {
+		e.brewingStands[key] = &updated
+		e.markChunkDirtyLocked(key.Dimension, pos)
+	}
+}
+
+// SavedBrewingStands snapshots all brewing stand state in stable coordinate order.
+func (e *Engine) SavedBrewingStands() []world.SavedBrewingStand {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	keys := make([]FurnaceKey, 0, len(e.brewingStands))
+	for key := range e.brewingStands {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].Dimension != keys[j].Dimension {
+			return keys[i].Dimension < keys[j].Dimension
+		}
+		if keys[i].Position.X != keys[j].Position.X {
+			return keys[i].Position.X < keys[j].Position.X
+		}
+		if keys[i].Position.Y != keys[j].Position.Y {
+			return keys[i].Position.Y < keys[j].Position.Y
+		}
+		return keys[i].Position.Z < keys[j].Position.Z
+	})
+	saved := make([]world.SavedBrewingStand, 0, len(keys))
+	for _, key := range keys {
+		stand := e.brewingStands[key]
+		if stand == nil {
+			continue
+		}
+		value := world.SavedBrewingStand{Dimension: key.Dimension, X: key.Position.X, Y: key.Position.Y, Z: key.Position.Z,
+			IngredientID: stand.Ingredient.ItemID, IngredientCount: stand.Ingredient.Count, IngredientDamage: stand.Ingredient.Damage,
+			Fuel: stand.Fuel, BrewTime: stand.BrewTime}
+		for i, bottle := range stand.BottleSlots {
+			value.BottleIDs[i], value.BottleDamage[i] = bottle.ItemID, bottle.Damage
+			if !bottle.IsEmpty() {
+				value.BottlePotions[i] = inventory.PotionType(bottle)
+			}
+		}
+		saved = append(saved, value)
+	}
+	return saved
+}
+
+// RestoreBrewingStands installs validated brewing stand state from level.dat.
+func (e *Engine) RestoreBrewingStands(saved []world.SavedBrewingStand) error {
+	if err := world.ValidateSavedBrewingStands(saved); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.brewingStands = make(map[FurnaceKey]*inventory.BrewingStandBlockEntity, len(saved))
+	for _, value := range saved {
+		stand := &inventory.BrewingStandBlockEntity{
+			Ingredient: inventory.ItemStack{ItemID: value.IngredientID, Count: value.IngredientCount, Damage: value.IngredientDamage},
+			Fuel:       value.Fuel, BrewTime: value.BrewTime,
+		}
+		for i, id := range value.BottleIDs {
+			if id != 0 {
+				stand.BottleSlots[i] = inventory.PotionStack(id, value.BottlePotions[i])
+			}
+		}
+		key := FurnaceKey{Dimension: value.Dimension, Position: world.BlockPos{X: value.X, Y: value.Y, Z: value.Z}}
+		e.brewingStands[key] = stand
+	}
+	return nil
 }
 
 func (e *Engine) markChunkDirtyLocked(dimension int, pos world.BlockPos) {
