@@ -77,6 +77,15 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 	if hitFurnaceOut.Type != SlotFurnaceOutput {
 		t.Fatalf("expected furnace output slot, got %+v", hitFurnaceOut)
 	}
+	if hit := HitTestBrewingStandGUI(320, 240, gx+56+2, gy+51+2); hit.Type != SlotBrewingBottle || hit.Index != 0 {
+		t.Fatalf("expected first brewing bottle slot, got %+v", hit)
+	}
+	if hit := HitTestBrewingStandGUI(320, 240, gx+79+2, gy+17+2); hit.Type != SlotBrewingIngredient {
+		t.Fatalf("expected brewing ingredient slot, got %+v", hit)
+	}
+	if hit := HitTestBrewingStandGUI(320, 240, gx+17+2, gy+17+2); hit.Type != SlotBrewingFuel {
+		t.Fatalf("expected brewing fuel slot, got %+v", hit)
+	}
 
 	// Hopper container: five slots on one row, followed by the player inventory.
 	hopperScale := CalculateGUIScaleFromDimensions(320, 240)
@@ -138,6 +147,9 @@ func TestGUIHitTestingAndDrawing(t *testing.T) {
 	furnace.MaxBurnTime = 1600
 	furnace.CookTimeProgress = 100
 	fb.DrawFurnaceGUI(furnace, inv, inventory.ItemStack{}, 120, 120)
+	stand := &inventory.BrewingStandBlockEntity{Ingredient: inventory.ItemStack{ItemID: inventory.ItemNetherWart, Count: 1}, Fuel: 8, BrewTime: 200}
+	stand.BottleSlots[1] = inventory.WaterPotionStack()
+	fb.DrawBrewingStandGUI(stand, inv, inventory.ItemStack{}, 120, 120)
 	hopper := inventory.NewHopperBlockEntity()
 	hopper.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemOakPlanks, Count: 12}
 	fb.DrawHopperGUI(hopper, inv, inventory.ItemStack{}, 120, 120)

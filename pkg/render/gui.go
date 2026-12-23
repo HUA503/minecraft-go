@@ -34,6 +34,9 @@ const (
 	SlotLoomPatternNext
 	SlotGrindstoneInput
 	SlotGrindstoneOutput
+	SlotBrewingBottle
+	SlotBrewingIngredient
+	SlotBrewingFuel
 )
 
 // GUISlotHit records the detected slot hit during mouse interactions.
