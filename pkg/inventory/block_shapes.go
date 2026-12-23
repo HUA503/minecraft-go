@@ -199,7 +199,10 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
 	if blockID == ItemLectern {
-		return LecternModelBoxes(), true
+		return LecternModelBoxes(LecternFacingNorth), true
+	}
+	if facing, ok := LecternStateProperties(blockID); ok {
+		return LecternModelBoxes(facing), true
 	}
 	if blockID == ItemCauldron || IsCauldronBlockState(blockID) {
 		return CauldronModelBoxes(), true
@@ -410,13 +413,21 @@ func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, i
 }
 
 // LecternModelBoxes provides the non-cubic base, post and reading surface.
-func LecternModelBoxes() []BlockBox {
-	return []BlockBox{
+func LecternModelBoxes(facing int) []BlockBox {
+	boxes := []BlockBox{
 		{MinX: 0, MinY: 0, MinZ: 0, MaxX: 1, MaxY: 2.0 / 16, MaxZ: 1},
 		{MinX: 6.0 / 16, MinY: 2.0 / 16, MinZ: 6.0 / 16, MaxX: 10.0 / 16, MaxY: 12.0 / 16, MaxZ: 10.0 / 16},
 		{MinX: 1.0 / 16, MinY: 12.0 / 16, MinZ: 1.0 / 16, MaxX: 15.0 / 16, MaxY: 14.0 / 16, MaxZ: 15.0 / 16},
 		{MinX: 2.0 / 16, MinY: 14.0 / 16, MinZ: 1.0 / 16, MaxX: 14.0 / 16, MaxY: 1, MaxZ: 5.0 / 16},
 	}
+	for i := range boxes {
+		for turn := 0; turn < facing; turn++ {
+			old := boxes[i]
+			boxes[i].MinX, boxes[i].MaxX = old.MinZ, old.MaxZ
+			boxes[i].MinZ, boxes[i].MaxZ = 1-old.MaxX, 1-old.MinX
+		}
+	}
+	return boxes
 }
 
 func IsCauldronBlockState(state int32) bool { _, _, ok := CauldronStateProperties(state); return ok }
@@ -658,6 +669,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if _, ok := LecternStateProperties(blockID); ok {
+		return ItemLectern
+	}
 	if IsCauldronBlockState(blockID) {
 		return ItemCauldron
 	}

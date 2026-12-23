@@ -4603,6 +4603,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	if furnaceState, ok := inventory.FurnacePlacementState(selected.ItemID, c.camera.Yaw); ok {
 		placedBlockID = furnaceState
 	}
+	if selected.ItemID == inventory.ItemLectern {
+		placedBlockID = inventory.LecternPlacementState(c.camera.Yaw)
+	}
 	if selected.ItemID == inventory.ItemHopper {
 		placedBlockID = inventory.HopperPlacementState(res.FaceX, res.FaceY, res.FaceZ)
 	}

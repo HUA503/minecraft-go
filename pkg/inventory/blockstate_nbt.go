@@ -10,6 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if facing, ok := LecternStateProperties(state); ok {
+		return "minecraft:lectern", map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}, true
+	}
+	if state == ItemLectern {
+		return "minecraft:lectern", map[string]string{"facing": "north"}, true
+	}
 	if kind, level, ok := CauldronStateProperties(state); ok {
 		name := [...]string{"minecraft:water_cauldron", "minecraft:powder_snow_cauldron", "minecraft:lava_cauldron"}[kind]
 		props := map[string]string{}
@@ -439,6 +445,16 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:lectern" {
+		if !onlyBlockStateProperties(props, "facing") {
+			return 0, false
+		}
+		facing, ok := parseHorizontalFacing(props["facing"])
+		if !ok {
+			return 0, false
+		}
+		return LecternBlockState(facing), true
+	}
 	kind := -1
 	switch name {
 	case "minecraft:water_cauldron":
