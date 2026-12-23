@@ -1,0 +1,31 @@
+package inventory
+
+import "testing"
+
+func TestLecternCatalogPlacementSaveIdentityAndCrafting(t *testing.T) {
+	definition, ok := ExtendedBlockByID(ItemLectern)
+	if !ok || definition.Name != "minecraft:lectern" || definition.Category != CreativeFunctional || !IsPlaceableBlock(ItemLectern) {
+		t.Fatalf("lectern definition=%+v present=%t placeable=%t", definition, ok, IsPlaceableBlock(ItemLectern))
+	}
+	if registryName, ok := ItemRegistryName(ItemLectern); !ok || registryName != "minecraft:lectern" {
+		t.Fatalf("lectern registry=(%q,%t)", registryName, ok)
+	}
+	found := false
+	for _, item := range CreativeCatalog(CreativeFunctional) {
+		found = found || item.ID == ItemLectern
+	}
+	if !found {
+		t.Fatal("lectern is missing from the Functional creative tab")
+	}
+	name, props, ok := BlockStateNBT(ItemLectern)
+	if !ok || name != "minecraft:lectern" {
+		t.Fatalf("lectern palette=(%q,%v,%t)", name, props, ok)
+	}
+	if restored, ok := BlockStateFromNBT(name, props); !ok || restored != ItemLectern {
+		t.Fatalf("lectern palette round trip=(%d,%t)", restored, ok)
+	}
+	grid := []int32{ItemOakSlab, ItemOakSlab, ItemOakSlab, ItemAir, 47, ItemAir, ItemAir, ItemOakSlab, ItemAir}
+	if got, ok := NewCraftingManager().MatchCrafting(grid, 3); !ok || got != (ItemStack{ItemID: ItemLectern, Count: 1}) {
+		t.Fatalf("lectern crafting=(%+v,%t)", got, ok)
+	}
+}

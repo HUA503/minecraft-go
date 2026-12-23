@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1499
+const expectedCreativeCatalogSize = 1500
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
@@ -139,8 +139,8 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 19,
-		CreativeRedstone: 10, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 0,
+		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 18,
+		CreativeRedstone: 9, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 0,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	wantFamilySelectors := map[CreativeCategory]int{
@@ -180,11 +180,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1568 || missing != 39 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 39 remaining family/direct-name entries", total, missing)
+	if total != 1568 || missing != 37 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 37 remaining family/direct-name entries", total, missing)
 	}
-	if familySelectors != 13 || missing-familySelectors != 26 {
-		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 39/13/26; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 13 || missing-familySelectors != 24 {
+		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 37/13/24; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
 	}
 }
 

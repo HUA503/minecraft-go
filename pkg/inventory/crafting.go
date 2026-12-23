@@ -256,6 +256,11 @@ func (cm *CraftingManager) registerDefaults() {
 		Pattern: []int32{ItemAir, ItemBlazeRod, ItemAir, ItemCobblestone, ItemCobblestone, ItemCobblestone, ItemAir, ItemAir, ItemAir},
 		Output:  ItemStack{ItemID: ItemBrewingStand, Count: 1},
 	})
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{ItemOakSlab, ItemOakSlab, ItemOakSlab, ItemAir, 47, ItemAir, ItemAir, ItemOakSlab, ItemAir},
+		Output:  ItemStack{ItemID: ItemLectern, Count: 1},
+	})
 
 	// 4. Wooden Pickaxe (3x3)
 	cm.Recipes = append(cm.Recipes, Recipe{
