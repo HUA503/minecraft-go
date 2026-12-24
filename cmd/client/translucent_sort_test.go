@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -32,4 +33,20 @@ func TestCompareTranslucentTrianglesPreservesDepthAndTieBreakOrder(t *testing.T)
 			t.Fatalf("sorted marker[%d]=%d, want %d", index, got, want[index])
 		}
 	}
+}
+
+func TestCompareTranslucentTrianglesOrdersNaNDepthDeterministically(t *testing.T) {
+	triangles := []translucentTriangle{
+		{depth: math.NaN(), blockID: 1},
+		{depth: 2, blockID: 1},
+		{depth: 1, blockID: 1},
+	}
+	slices.SortFunc(triangles, compareTranslucentTriangles)
+	if !sameFloat64(triangles[0].depth, 2) || !sameFloat64(triangles[1].depth, 1) || !math.IsNaN(triangles[2].depth) {
+		t.Fatalf("translucent depth order = [%v, %v, %v], want [2, 1, NaN]", triangles[0].depth, triangles[1].depth, triangles[2].depth)
+	}
+}
+
+func sameFloat64(a, b float64) bool {
+	return a == b || math.IsNaN(a) && math.IsNaN(b)
 }

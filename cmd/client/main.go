@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -6014,7 +6015,10 @@ func (c *Client) RenderFrame() {
 		}
 	}
 	if len(translucent) > 1 {
-		slices.SortStableFunc(translucent, compareTranslucentTriangles)
+		// The comparator orders every triangle field, so stable ordering adds
+		// no visible determinism. The in-place sort avoids stable-sort scratch
+		// allocations on every rendered frame.
+		slices.SortFunc(translucent, compareTranslucentTriangles)
 	}
 	for _, tri := range translucent {
 		c.framebuf.DrawTranslucentVoxelTrianglePerspective(tri.v0, tri.v1, tri.v2)
@@ -6281,11 +6285,8 @@ func (c *Client) RenderFrame() {
 }
 
 func compareTranslucentTriangles(a, b translucentTriangle) int {
-	if a.depth != b.depth {
-		if a.depth > b.depth {
-			return -1
-		}
-		return 1
+	if order := cmp.Compare(b.depth, a.depth); order != 0 {
+		return order
 	}
 	if a.blockID != b.blockID {
 		if a.blockID < b.blockID {
@@ -6355,13 +6356,7 @@ func compareTranslucentVertex(a, b render.ScreenVertex) int {
 }
 
 func compareTranslucentFloat(a, b float32) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
+	return cmp.Compare(a, b)
 }
 
 func (c *Client) processLocalWorldEvents() {
