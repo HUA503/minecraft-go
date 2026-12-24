@@ -24,6 +24,9 @@ type BlockFaceTextures struct {
 var Textures = make(map[int32]*BlockFaceTextures)
 
 func renderTextureID(blockID int32) int32 {
+	if _, _, ok := inventory.ObserverStateProperties(blockID); ok {
+		return blockID
+	}
 	if _, ok := inventory.RespawnAnchorStateProperties(blockID); ok {
 		return blockID
 	}
@@ -1652,6 +1655,53 @@ func initOfficialBlockTextures() {
 	}
 	initPistonTextures()
 	initRespawnAnchorTextures()
+	initObserverTextures()
+}
+
+func initObserverTextures() {
+	front, frontOK := GetOfficialTexture("block", "observer_front")
+	back, backOK := GetOfficialTexture("block", "observer_back")
+	backOn, backOnOK := GetOfficialTexture("block", "observer_back_on")
+	side, sideOK := GetOfficialTexture("block", "observer_side")
+	if !frontOK || !backOK || !backOnOK || !sideOK {
+		return
+	}
+	frontTexture := BlockTexture(front)
+	backTexture := BlockTexture(back)
+	backOnTexture := BlockTexture(backOn)
+	sideTexture := BlockTexture(side)
+	worldFaces := [...]inventory.ObserverFacing{
+		inventory.PistonFacingEast, inventory.PistonFacingWest, inventory.PistonFacingUp,
+		inventory.PistonFacingDown, inventory.PistonFacingSouth, inventory.PistonFacingNorth,
+	}
+	for facing := inventory.PistonFacingDown; facing <= inventory.PistonFacingEast; facing++ {
+		for _, powered := range []bool{false, true} {
+			state := inventory.ObserverBlockState(facing, powered)
+			backFace := &backTexture
+			if powered {
+				backFace = &backOnTexture
+			}
+			texture := &BlockFaceTextures{Top: sideTexture, Bottom: sideTexture, Side: sideTexture}
+			if facing == inventory.PistonFacingUp {
+				texture.Top = frontTexture
+				texture.Bottom = *backFace
+			} else if facing == inventory.PistonFacingDown {
+				texture.Top = *backFace
+				texture.Bottom = frontTexture
+			}
+			for face, worldFacing := range worldFaces {
+				if worldFacing == facing {
+					texture.SideFaces[face] = &frontTexture
+				} else if worldFacing == oppositePistonFacing(facing) {
+					texture.SideFaces[face] = backFace
+				}
+			}
+			Textures[state] = texture
+			if facing == inventory.PistonFacingNorth && !powered {
+				Textures[inventory.ItemObserver] = texture
+			}
+		}
+	}
 }
 
 func initRespawnAnchorTextures() {

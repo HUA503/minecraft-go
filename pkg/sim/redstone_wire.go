@@ -43,6 +43,12 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 	if e.pistonBlocks[dimension] == nil {
 		e.pistonBlocks[dimension] = make(map[world.BlockPos]struct{})
 	}
+	if e.observerPoweredUntil[dimension] == nil {
+		e.observerPoweredUntil[dimension] = make(map[world.BlockPos]int64)
+	}
+	if e.observerActivationAt[dimension] == nil {
+		e.observerActivationAt[dimension] = make(map[world.BlockPos]int64)
+	}
 	e.clearRedstoneChunkLocked(dimension, chunk.Pos)
 	for index, section := range chunk.Sections {
 		if section == nil || section.NonAirCount == 0 || section.BlockStates == nil {
@@ -77,6 +83,8 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 				}
 			case inventory.IsDaylightDetectorBlock(state):
 				e.daylightDetectors[dimension][pos] = struct{}{}
+			case stateObserverPowered(state):
+				e.observerPoweredUntil[dimension][pos] = e.TickCount + 1
 			}
 		}
 	}
@@ -112,6 +120,21 @@ func (e *Engine) clearRedstoneChunkLocked(dimension int, cp world.ChunkPos) {
 			delete(e.comparatorTicks, key)
 		}
 	}
+	for pos := range e.observerPoweredUntil[dimension] {
+		if pos.ToChunkPos() == cp {
+			delete(e.observerPoweredUntil[dimension], pos)
+		}
+	}
+	for pos := range e.observerActivationAt[dimension] {
+		if pos.ToChunkPos() == cp {
+			delete(e.observerActivationAt[dimension], pos)
+		}
+	}
+}
+
+func stateObserverPowered(state int32) bool {
+	_, powered, ok := inventory.ObserverStateProperties(state)
+	return ok && powered
 }
 
 func (e *Engine) indexDaylightDetectorStateLocked(dimension int, pos world.BlockPos, state int32) {
@@ -251,7 +274,7 @@ func redstoneConnectsTo(state int32) bool {
 	if inventory.IsDaylightDetectorBlock(state) {
 		return true
 	}
-	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || inventory.IsTargetBlock(state) || inventory.IsCopperBulbState(state) || inventory.IsPistonItem(inventory.BlockItemForState(state)) {
+	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || inventory.IsTargetBlock(state) || inventory.IsCopperBulbState(state) || inventory.IsPistonItem(inventory.BlockItemForState(state)) || inventory.BlockItemForState(state) == inventory.ItemObserver {
 		return true
 	}
 	switch state {
@@ -263,6 +286,9 @@ func redstoneConnectsTo(state int32) bool {
 }
 
 func redstoneSourcePower(state int32) int {
+	if _, powered, ok := inventory.ObserverStateProperties(state); ok && powered {
+		return 15
+	}
 	if power, _, ok := inventory.DaylightDetectorStateProperties(state); ok {
 		return power
 	}
@@ -296,6 +322,16 @@ func redstoneSourcePower(state int32) int {
 }
 
 func redstonePowerTo(state int32, source, target world.BlockPos) int {
+	if facing, powered, ok := inventory.ObserverStateProperties(state); ok {
+		if !powered {
+			return 0
+		}
+		direction := pistonFacingOffsets[facing]
+		if target == (world.BlockPos{X: source.X - direction.X, Y: source.Y - direction.Y, Z: source.Z - direction.Z}) {
+			return 15
+		}
+		return 0
+	}
 	if facing, _, _, powered, ok := inventory.RepeaterStateProperties(state); ok {
 		if !powered {
 			return 0

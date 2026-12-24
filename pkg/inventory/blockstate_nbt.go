@@ -10,6 +10,9 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if facing, powered, ok := ObserverStateProperties(state); ok {
+		return "minecraft:observer", map[string]string{"facing": observerFacingName(facing), "powered": strconv.FormatBool(powered)}, true
+	}
 	if charges, ok := RespawnAnchorStateProperties(state); ok {
 		return "minecraft:respawn_anchor", map[string]string{"charges": strconv.Itoa(charges)}, true
 	}
@@ -465,6 +468,20 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:observer" {
+		if !onlyBlockStateProperties(props, "facing", "powered") {
+			return 0, false
+		}
+		facing, ok := parsePistonFacing(props["facing"])
+		if !ok {
+			return 0, false
+		}
+		powered := props["powered"] == "true"
+		if props["powered"] != "true" && props["powered"] != "false" {
+			return 0, false
+		}
+		return ObserverBlockState(facing, powered), true
+	}
 	if name == "minecraft:respawn_anchor" {
 		if len(props) != 1 {
 			return 0, false
