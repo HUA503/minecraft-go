@@ -1665,8 +1665,10 @@ func blockTextureFace(blockID int32, faceIndex int) (*BlockTexture, bool) {
 }
 
 func sampleBlockTextureFace(face *BlockTexture, u, v float32, lightMult float32) uint32 {
-	// UV coordinates map directly to 16x16 texels. Clamp integer coordinates
-	// after conversion to avoid separate floating-point clamp branches per pixel.
+	// UV coordinates map directly to 16x16 texels. The edge branches also clamp
+	// negative values to texel zero, so the integer coordinates are already in
+	// range after conversion; avoid repeating bounds checks in the rasterizer's
+	// per-pixel hot path.
 	tx, ty := 0, 0
 	if u >= 1 {
 		tx = 15
@@ -1677,16 +1679,6 @@ func sampleBlockTextureFace(face *BlockTexture, u, v float32, lightMult float32)
 		ty = 15
 	} else if v > 0 {
 		ty = int(v * 16.0)
-	}
-	if tx < 0 {
-		tx = 0
-	} else if tx > 15 {
-		tx = 15
-	}
-	if ty < 0 {
-		ty = 0
-	} else if ty > 15 {
-		ty = 15
 	}
 
 	pixel := face[ty][tx]
