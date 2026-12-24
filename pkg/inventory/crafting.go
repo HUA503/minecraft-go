@@ -1027,6 +1027,7 @@ func (cm *CraftingManager) registerDefaults() {
 	}
 	cm.registerDyeRecipes()
 	cm.registerConcretePowderRecipes()
+	cm.registerPistonRecipes()
 }
 
 func (cm *CraftingManager) registerConcretePowderRecipes() {
