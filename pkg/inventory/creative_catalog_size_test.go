@@ -139,8 +139,8 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 17,
-		CreativeRedstone: 6, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 0,
+		CreativeBlocks: 0, CreativeDecoration: 0, CreativeNatural: 0, CreativeFunctional: 15,
+		CreativeRedstone: 5, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 0,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	wantFamilySelectors := map[CreativeCategory]int{
@@ -155,6 +155,27 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 		categoryMissing, categoryFamilies := 0, 0
 		for _, name := range vanillaCreativeTabOrder[category] {
 			total++
+			if variants := creativeFamilyVariantRegistryNames(name); len(variants) > 0 {
+				categoryFamilies++
+				familyComplete := true
+				for _, variant := range variants {
+					found := false
+					for _, item := range catalog {
+						if creativeItemRegistryName(item.ID) == variant {
+							found = true
+							break
+						}
+					}
+					if !found {
+						familyComplete = false
+						t.Errorf("creative family selector %s in category %d is missing %s", name, category, variant)
+					}
+				}
+				if !familyComplete {
+					categoryMissing++
+				}
+				continue
+			}
 			found := false
 			for _, item := range catalog {
 				if creativeItemRegistryName(item.ID) == name {
@@ -165,9 +186,6 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			if !found {
 				categoryMissing++
 				t.Logf("missing creative reference: category=%d name=%s", category, name)
-				if isCreativeFamilySelector(name) {
-					categoryFamilies++
-				}
 			}
 		}
 		t.Logf("creative category %d: references=%d, unmapped=%d, family selectors=%d", category, len(vanillaCreativeTabOrder[category]), categoryMissing, categoryFamilies)
@@ -180,11 +198,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1568 || missing != 33 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 33 remaining family/direct-name entries", total, missing)
+	if total != 1568 || missing != 20 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1568 selectors and 20 unmapped direct items", total, missing)
 	}
-	if familySelectors != 13 || missing-familySelectors != 20 {
-		t.Errorf("unmatched selectors=%d family selectors=%d direct names=%d, want 33/13/20; every expanded color item is checked separately", missing, familySelectors, missing-familySelectors)
+	if familySelectors != 13 {
+		t.Errorf("expanded family selectors=%d, want 13; their concrete variants must be present in each tab", familySelectors)
 	}
 }
 
@@ -255,18 +273,6 @@ func TestColoredBannerItemsArePlacedAndSavedAsJavaStates(t *testing.T) {
 				t.Errorf("wall banner round trip item=%s facing=%d: (%q,%v,%v) restored=%d,%v", definition.Name, facing, name, props, encoded, restored, decoded)
 			}
 		}
-	}
-}
-
-func isCreativeFamilySelector(name string) bool {
-	switch name {
-	case "minecraft:wool", "minecraft:wool_stairs", "minecraft:carpet", "minecraft:dyed_terracotta",
-		"minecraft:concrete", "minecraft:concrete_stairs", "minecraft:concrete_powder", "minecraft:glazed_terracotta",
-		"minecraft:dyed_shulker_box", "minecraft:banner",
-		"minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion":
-		return true
-	default:
-		return false
 	}
 }
 
