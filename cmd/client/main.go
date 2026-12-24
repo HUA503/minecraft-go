@@ -4614,6 +4614,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	if state := inventory.ObserverPlacementState(c.camera.Yaw, c.camera.Pitch); selected.ItemID == inventory.ItemObserver && state != 0 {
 		placedBlockID = state
 	}
+	if state := inventory.DispenserPlacementState(c.camera.Yaw, c.camera.Pitch); selected.ItemID == inventory.ItemDispenser && state != 0 {
+		placedBlockID = state
+	}
 	if furnaceState, ok := inventory.FurnacePlacementState(selected.ItemID, c.camera.Yaw); ok {
 		placedBlockID = furnaceState
 	}
