@@ -10,6 +10,16 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if itemID, facing, ok := PistonStateProperties(state); ok {
+		name := "minecraft:piston"
+		if itemID == ItemStickyPiston {
+			name = "minecraft:sticky_piston"
+		}
+		return name, map[string]string{"extended": "false", "facing": pistonFacingName(facing)}, true
+	}
+	if IsPistonItem(state) {
+		return BlockStateNBT(PistonBlockState(state, PistonFacingNorth))
+	}
 	if facing, ok := LecternStateProperties(state); ok {
 		return "minecraft:lectern", map[string]string{"facing": [...]string{"north", "east", "south", "west"}[facing]}, true
 	}
@@ -445,6 +455,23 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:piston" || name == "minecraft:sticky_piston" {
+		if !onlyBlockStateProperties(props, "extended", "facing") {
+			return 0, false
+		}
+		if value, exists := props["extended"]; exists && value != "false" {
+			return 0, false // Moving pistons are not represented by this static state.
+		}
+		facing, ok := parsePistonFacing(props["facing"])
+		if !ok {
+			return 0, false
+		}
+		itemID := ItemPiston
+		if name == "minecraft:sticky_piston" {
+			itemID = ItemStickyPiston
+		}
+		return PistonBlockState(itemID, facing), true
+	}
 	if name == "minecraft:lectern" {
 		if !onlyBlockStateProperties(props, "facing") {
 			return 0, false

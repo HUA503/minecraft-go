@@ -1938,6 +1938,9 @@ func BlockTextureForState(blockID int32) int32 {
 	if _, _, ok := TallFlowerStateProperties(blockID); ok {
 		return blockID
 	}
+	if _, _, ok := PistonStateProperties(blockID); ok {
+		return blockID
+	}
 	return BlockItemForState(blockID)
 }
 

@@ -1643,6 +1643,70 @@ func initOfficialBlockTextures() {
 			Textures[id] = &BlockFaceTextures{Top: top, Bottom: top, Side: side}
 		}
 	}
+	initPistonTextures()
+}
+
+func initPistonTextures() {
+	worldFaces := [...]inventory.PistonFacing{
+		inventory.PistonFacingEast, inventory.PistonFacingWest, inventory.PistonFacingUp,
+		inventory.PistonFacingDown, inventory.PistonFacingSouth, inventory.PistonFacingNorth,
+	}
+	for _, itemID := range []int32{inventory.ItemPiston, inventory.ItemStickyPiston} {
+		definition, ok := inventory.ExtendedBlockByID(itemID)
+		if !ok {
+			continue
+		}
+		itemTop, itemTopOK := GetOfficialTexture("block", definition.TextureTop)
+		bottom, bottomOK := GetOfficialTexture("block", definition.TextureBottom)
+		side, sideOK := GetOfficialTexture("block", definition.TextureSide)
+		if !itemTopOK || !bottomOK || !sideOK {
+			continue
+		}
+		Textures[itemID] = &BlockFaceTextures{Top: itemTop, Bottom: bottom, Side: side}
+		for facing := inventory.PistonFacingDown; facing <= inventory.PistonFacingEast; facing++ {
+			state := inventory.PistonBlockState(itemID, facing)
+			faceTextures := &BlockFaceTextures{Top: side, Bottom: side, Side: side}
+			for face := 0; face < 6; face++ {
+				textureName := "piston_side"
+				if worldFaces[face] == facing {
+					textureName = definition.TextureTop
+				} else if worldFaces[face] == oppositePistonFacing(facing) {
+					textureName = "piston_bottom"
+				}
+				texture, found := GetOfficialTexture("block", textureName)
+				if !found {
+					continue
+				}
+				switch face {
+				case 2:
+					faceTextures.Top = texture
+				case 3:
+					faceTextures.Bottom = texture
+				default:
+					faceTexture := BlockTexture(texture)
+					faceTextures.SideFaces[face] = &faceTexture
+				}
+			}
+			Textures[state] = faceTextures
+		}
+	}
+}
+
+func oppositePistonFacing(facing inventory.PistonFacing) inventory.PistonFacing {
+	switch facing {
+	case inventory.PistonFacingDown:
+		return inventory.PistonFacingUp
+	case inventory.PistonFacingUp:
+		return inventory.PistonFacingDown
+	case inventory.PistonFacingNorth:
+		return inventory.PistonFacingSouth
+	case inventory.PistonFacingSouth:
+		return inventory.PistonFacingNorth
+	case inventory.PistonFacingWest:
+		return inventory.PistonFacingEast
+	default:
+		return inventory.PistonFacingWest
+	}
 }
 
 func blockTextureFace(blockID int32, faceIndex int) (*BlockTexture, bool) {
