@@ -1051,7 +1051,7 @@ func addPaneMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.BlockBox,
 				vertex.X = float32(x) + box.MinX + (vertex.X-float32(x))*(box.MaxX-box.MinX)
 				vertex.Y = float32(y) + box.MinY + (vertex.Y-float32(y))*(box.MaxY-box.MinY)
 				vertex.Z = float32(z) + box.MinZ + (vertex.Z-float32(z))*(box.MaxZ-box.MinZ)
-				vertex.BlockID = inventory.BlockTextureForState(blockID)
+				vertex.BlockID = renderTextureID(blockID)
 			}
 		}
 	}
@@ -1540,7 +1540,7 @@ func addFaceQuad(mesh *Mesh, x, y, z int32, face int, blockID int32, getBlock fu
 			Z:            corners[i][2],
 			U:            uvs[i][0],
 			V:            uvs[i][1],
-			BlockID:      inventory.BlockTextureForState(blockID),
+			BlockID:      renderTextureID(blockID),
 			FaceIndex:    uint8(face),
 			LightingMult: encodeLightingMultiplier(FaceLighting[face] * ao[i]),
 		})

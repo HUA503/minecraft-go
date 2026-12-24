@@ -23,6 +23,13 @@ type BlockFaceTextures struct {
 // Global texture registry for voxel rendering.
 var Textures = make(map[int32]*BlockFaceTextures)
 
+func renderTextureID(blockID int32) int32 {
+	if _, ok := inventory.RespawnAnchorStateProperties(blockID); ok {
+		return blockID
+	}
+	return inventory.BlockTextureForState(blockID)
+}
+
 func init() {
 	initDefaultTextures()
 	initOfficialBlockTextures()
@@ -1644,6 +1651,27 @@ func initOfficialBlockTextures() {
 		}
 	}
 	initPistonTextures()
+	initRespawnAnchorTextures()
+}
+
+func initRespawnAnchorTextures() {
+	for charges := 0; charges <= inventory.RespawnAnchorMaxCharge; charges++ {
+		state := inventory.RespawnAnchorBlockState(charges)
+		topName := "respawn_anchor_top_off"
+		if charges > 0 {
+			topName = "respawn_anchor_top"
+		}
+		top, topOK := GetOfficialTexture("block", topName)
+		bottom, bottomOK := GetOfficialTexture("block", "respawn_anchor_bottom")
+		side, sideOK := GetOfficialTexture("block", fmt.Sprintf("respawn_anchor_side%d", charges))
+		if !topOK || !bottomOK || !sideOK {
+			continue
+		}
+		Textures[state] = &BlockFaceTextures{Top: top, Bottom: bottom, Side: side}
+		if charges == 0 {
+			Textures[inventory.ItemRespawnAnchor] = Textures[state]
+		}
+	}
 }
 
 func initPistonTextures() {

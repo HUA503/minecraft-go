@@ -5169,6 +5169,19 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 			return
 		}
+		if _, isRespawnAnchor := inventory.RespawnAnchorStateProperties(oldState); isRespawnAnchor && sel.ItemID == inventory.ItemGlowstoneBlock {
+			if newState, used := c.engine.ChargeRespawnAnchor(c.player.ID, c.targetedPos); used {
+				c.RebuildAffectedMeshes(c.targetedPos)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+				}
+				sound.PlayHardwareFeedback("minecraft:block.respawn_anchor.charge")
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+			}
+			return
+		}
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
 		inventory.IsCaveVines(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
