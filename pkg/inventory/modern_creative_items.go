@@ -26,6 +26,7 @@ const (
 	ItemGhastTear              int32 = 16006
 	ItemEchoShard              int32 = 16007
 	ItemNautilusShell          int32 = 16008
+	ItemArmorStand             int32 = 16850
 	ItemDiscFragment5          int32 = 16009
 	ItemDragonBreath           int32 = 16010
 	ItemFermentedSpiderEye     int32 = 16011
@@ -255,6 +256,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemBamboo, "minecraft:bamboo", "竹子", "bamboo", CreativeNatural, 64},
 	{ItemFrame, "minecraft:item_frame", "物品展示框", "item_frame", CreativeFunctional, 64},
 	{ItemGlowItemFrame, "minecraft:glow_item_frame", "荧光物品展示框", "glow_item_frame", CreativeFunctional, 64},
+	{ItemArmorStand, "minecraft:armor_stand", "盔甲架", "armor_stand", CreativeFunctional, 16},
 	{ItemPumpkinSeeds, "minecraft:pumpkin_seeds", "南瓜种子", "pumpkin_seeds", CreativeNatural, 64},
 	{ItemMelonSeeds, "minecraft:melon_seeds", "西瓜种子", "melon_seeds", CreativeNatural, 64},
 	{ItemTorchflowerSeeds, "minecraft:torchflower_seeds", "火把花种子", "torchflower_seeds", CreativeNatural, 64},

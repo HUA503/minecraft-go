@@ -4578,6 +4578,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	if selected.IsEmpty() {
 		return false
 	}
+	if selected.ItemID == inventory.ItemArmorStand {
+		return c.placeArmorStandInFront()
+	}
 	if selected.ItemID == inventory.ItemFrame || selected.ItemID == inventory.ItemGlowItemFrame {
 		return c.placeItemFrameInFront()
 	}
@@ -4853,6 +4856,38 @@ func (c *Client) PlaceBlockInFront() bool {
 		}
 	}
 	return ok
+}
+
+func (c *Client) placeArmorStandInFront() bool {
+	if c == nil || !c.isLocal || c.camera == nil || c.engine == nil || c.player == nil || c.player.Inventory == nil || !c.blockTargetChunkLoaded() {
+		return false
+	}
+	origin := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
+	lx, ly, lz := c.camera.GetLookVector()
+	result := sim.RaycastBlocks(origin, sim.Vec3{X: lx, Y: ly, Z: lz}, 5.0, c.engine.GetBlockIfLoaded)
+	if !result.Hit || result.FaceY != 1 {
+		return false
+	}
+	position := world.BlockPos{X: result.BlockX, Y: result.BlockY + 1, Z: result.BlockZ}
+	if !c.blockNeighborhoodLoaded(position) || !sim.IsSolidBlock(c.engine.GetBlockIfLoaded(result.BlockX, result.BlockY, result.BlockZ)) {
+		return false
+	}
+	if !inventory.IsReplaceableBlock(c.engine.GetBlockIfLoaded(position.X, position.Y, position.Z)) ||
+		!inventory.IsReplaceableBlock(c.engine.GetBlockIfLoaded(position.X, position.Y+1, position.Z)) {
+		return false
+	}
+	stand := c.engine.SpawnMob(sim.MobArmorStand, sim.Vec3{X: float64(position.X) + .5, Y: float64(position.Y), Z: float64(position.Z) + .5})
+	if stand == nil {
+		return false
+	}
+	stand.Yaw = float32(c.camera.Yaw)
+	if !c.isCreative {
+		_ = c.player.Inventory.RemoveItem(c.player.Inventory.SelectedHotbar, 1)
+	}
+	c.isSwinging = true
+	c.swingProgress = 0
+	sound.PlayHardwareFeedback(sound.GetBlockPlaceSound(inventory.ItemArmorStand))
+	return true
 }
 
 func (c *Client) placeItemFrameInFront() bool {
@@ -6607,6 +6642,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 	}
 
 	switch m.Type {
+	case sim.MobArmorStand:
+		c.drawArmorStandModel(pos.X, pos.Y, pos.Z, yaw)
 	case sim.MobSlime:
 		side := 0.51 * float64(m.SlimeSize)
 		c.render3DBox(pos.X, pos.Y+side/2, pos.Z, side/2, side/2, side/2, yaw, 0, 0xFF75C936, 0xFF3F8A1E, 0xFF5EB52B)
@@ -7434,6 +7471,22 @@ func (c *Client) drawPlayerModel() {
 			}
 		}
 	}
+}
+
+func (c *Client) drawArmorStandModel(x, y, z, yaw float64) {
+	wood := uint32(0xFF9C7448)
+	darkWood := uint32(0xFF6F4C2C)
+	lightWood := uint32(0xFFB78A55)
+	c.render3DBox(x, y+0.018, z, .125, .018, .125, yaw, 0, darkWood, darkWood, darkWood)
+	c.render3DBox(x, y+.58, z, .018, .57, .018, yaw, 0, wood, wood, wood)
+	c.render3DBox(x, y+.47, z, .13, .025, .025, yaw, 0, lightWood, lightWood, lightWood)
+	c.render3DBox(x, y+.82, z, .11, .22, .045, yaw, 0, wood, lightWood, wood)
+	c.render3DBox(x, y+1.08, z, .22, .025, .025, yaw, 0, lightWood, lightWood, lightWood)
+	c.render3DBox(x-.155, y+.91, z, .025, .16, .025, yaw, 18, wood, wood, wood)
+	c.render3DBox(x+.155, y+.91, z, .025, .16, .025, yaw, -18, wood, wood, wood)
+	c.render3DBox(x-.075, y+.23, z, .025, .22, .025, yaw, -4, wood, wood, wood)
+	c.render3DBox(x+.075, y+.23, z, .025, .22, .025, yaw, 4, wood, wood, wood)
+	c.render3DBox(x, y+1.38, z, .125, .125, .125, yaw, 0, lightWood, lightWood, lightWood)
 }
 
 // DropHeldItem throws 1 item (or full stack if dropAll is true) from active hotbar slot into the world.

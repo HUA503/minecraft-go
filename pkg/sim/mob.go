@@ -46,6 +46,7 @@ const (
 	MobMooshroom
 	MobSlime
 	MobBee
+	MobArmorStand
 )
 
 func (m MobType) String() string {
@@ -90,6 +91,8 @@ func (m MobType) String() string {
 		return "Slime"
 	case MobBee:
 		return "Bee"
+	case MobArmorStand:
+		return "Armor Stand"
 	default:
 		return "Unknown"
 	}
@@ -271,6 +274,11 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 
 func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int32, int32, int32) int32, breedingTarget *Vec3) {
 	if !m.IsAlive {
+		return
+	}
+	if m.Type == MobArmorStand {
+		m.Velocity = Vec3{}
+		m.IsMoving = false
 		return
 	}
 	if m.IsBaby && mobCanAge(m.Type) && !m.AgeLocked {
@@ -758,6 +766,8 @@ func mobTouchesWitherRose(engine *Engine, mob *MobEntity, getBlock func(int32, i
 
 func mobMovementDimensions(mobType MobType) (radius, height float64) {
 	switch mobType {
+	case MobArmorStand:
+		return .25, 1.975
 	case MobCow, MobMooshroom, MobPig, MobSheep:
 		return 0.45, 1.4
 	case MobChicken:
@@ -1439,6 +1449,8 @@ func (m *MobEntity) DeathDrops() []inventory.ItemStack {
 // rabbit foot uses the Java base 10% drop chance before any Looting bonus.
 func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 	switch m.Type {
+	case MobArmorStand:
+		return []inventory.ItemStack{{ItemID: inventory.ItemArmorStand, Count: 1}}
 	case MobZombie, MobHusk, MobZombieVillager:
 		return []inventory.ItemStack{
 			{ItemID: 367, Count: 1}, // Rotten Flesh
