@@ -10,12 +10,19 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
-	if itemID, facing, ok := PistonStateProperties(state); ok {
+	if itemID, facing, extended, ok := PistonStatePropertiesExtended(state); ok {
 		name := "minecraft:piston"
 		if itemID == ItemStickyPiston {
 			name = "minecraft:sticky_piston"
 		}
-		return name, map[string]string{"extended": "false", "facing": pistonFacingName(facing)}, true
+		return name, map[string]string{"extended": strconv.FormatBool(extended), "facing": pistonFacingName(facing)}, true
+	}
+	if facing, sticky, short, ok := PistonHeadStateProperties(state); ok {
+		typeName := "normal"
+		if sticky {
+			typeName = "sticky"
+		}
+		return "minecraft:piston_head", map[string]string{"facing": pistonFacingName(facing), "short": strconv.FormatBool(short), "type": typeName}, true
 	}
 	if IsPistonItem(state) {
 		return BlockStateNBT(PistonBlockState(state, PistonFacingNorth))
@@ -459,8 +466,9 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		if !onlyBlockStateProperties(props, "extended", "facing") {
 			return 0, false
 		}
-		if value, exists := props["extended"]; exists && value != "false" {
-			return 0, false // Moving pistons are not represented by this static state.
+		extended := props["extended"] == "true"
+		if value, exists := props["extended"]; exists && value != "true" && value != "false" {
+			return 0, false
 		}
 		facing, ok := parsePistonFacing(props["facing"])
 		if !ok {
@@ -470,7 +478,25 @@ func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
 		if name == "minecraft:sticky_piston" {
 			itemID = ItemStickyPiston
 		}
-		return PistonBlockState(itemID, facing), true
+		return PistonBlockStateExtended(itemID, facing, extended), true
+	}
+	if name == "minecraft:piston_head" {
+		if !onlyBlockStateProperties(props, "facing", "short", "type") {
+			return 0, false
+		}
+		facing, ok := parsePistonFacing(props["facing"])
+		if !ok {
+			return 0, false
+		}
+		sticky := props["type"] == "sticky"
+		if props["type"] != "sticky" && props["type"] != "normal" {
+			return 0, false
+		}
+		short := props["short"] == "true"
+		if props["short"] != "true" && props["short"] != "false" {
+			return 0, false
+		}
+		return PistonHeadBlockState(facing, sticky, short), true
 	}
 	if name == "minecraft:lectern" {
 		if !onlyBlockStateProperties(props, "facing") {

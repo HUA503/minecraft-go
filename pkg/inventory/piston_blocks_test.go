@@ -18,9 +18,37 @@ func TestPistonBlockStateRoundTrip(t *testing.T) {
 	if PistonBlockState(ItemPiston, PistonFacing(-1)) != 0 || PistonBlockState(ItemStickyPiston, PistonFacingEast+1) != 0 || PistonBlockState(1, PistonFacingNorth) != 0 {
 		t.Fatal("invalid piston state inputs must return zero")
 	}
-	for _, state := range []int32{PistonBlockStateBase - 1, PistonBlockStateBase + 12} {
+	for _, state := range []int32{PistonBlockStateBase - 1, PistonBlockStateBase + 24} {
 		if _, _, ok := PistonStateProperties(state); ok {
 			t.Errorf("out-of-range state %d decoded as a piston", state)
+		}
+	}
+}
+
+func TestPistonExtendedAndHeadStateProperties(t *testing.T) {
+	for _, itemID := range []int32{ItemPiston, ItemStickyPiston} {
+		for facing := PistonFacingDown; facing <= PistonFacingEast; facing++ {
+			for _, extended := range []bool{false, true} {
+				state := PistonBlockStateExtended(itemID, facing, extended)
+				gotItem, gotFacing, gotExtended, ok := PistonStatePropertiesExtended(state)
+				if !ok || gotItem != itemID || gotFacing != facing || gotExtended != extended {
+					t.Errorf("extended state round trip = (%d,%d,%t,%t)", gotItem, gotFacing, gotExtended, ok)
+				}
+			}
+		}
+	}
+	for _, facing := range []PistonFacing{PistonFacingDown, PistonFacingUp, PistonFacingNorth, PistonFacingSouth, PistonFacingWest, PistonFacingEast} {
+		for _, sticky := range []bool{false, true} {
+			for _, short := range []bool{false, true} {
+				state := PistonHeadBlockState(facing, sticky, short)
+				gotFacing, gotSticky, gotShort, ok := PistonHeadStateProperties(state)
+				if !ok || gotFacing != facing || gotSticky != sticky || gotShort != short {
+					t.Errorf("head state round trip = (%d,%t,%t,%t)", gotFacing, gotSticky, gotShort, ok)
+				}
+				if boxes, ok := PistonHeadModelBoxes(state); !ok || len(boxes) != 2 {
+					t.Errorf("head model boxes=%v, valid=%t", boxes, ok)
+				}
+			}
 		}
 	}
 }
@@ -84,6 +112,36 @@ func TestPistonBlockDefinitions(t *testing.T) {
 	}
 }
 
+func TestPistonAndHeadJavaStateRoundTrip(t *testing.T) {
+	for _, itemID := range []int32{ItemPiston, ItemStickyPiston} {
+		for facing := PistonFacingDown; facing <= PistonFacingEast; facing++ {
+			for _, extended := range []bool{false, true} {
+				state := PistonBlockStateExtended(itemID, facing, extended)
+				name, properties, ok := BlockStateNBT(state)
+				if !ok {
+					t.Fatalf("state %d has no Java palette form", state)
+				}
+				got, ok := BlockStateFromNBT(name, properties)
+				if !ok || got != state {
+					t.Errorf("Java piston state %q %v round-trips to %d,%t; want %d", name, properties, got, ok, state)
+				}
+			}
+		}
+	}
+	for _, facing := range []PistonFacing{PistonFacingDown, PistonFacingUp, PistonFacingNorth, PistonFacingSouth, PistonFacingWest, PistonFacingEast} {
+		for _, sticky := range []bool{false, true} {
+			for _, short := range []bool{false, true} {
+				state := PistonHeadBlockState(facing, sticky, short)
+				name, properties, ok := BlockStateNBT(state)
+				got, parsed := BlockStateFromNBT(name, properties)
+				if !ok || !parsed || name != "minecraft:piston_head" || got != state {
+					t.Errorf("head state %d round-trips to %q %v -> %d (%t,%t)", state, name, properties, got, ok, parsed)
+				}
+			}
+		}
+	}
+}
+
 func TestPistonsRegisterAsPlaceableCreativeRedstoneBlocks(t *testing.T) {
 	wantNames := map[int32]string{ItemPiston: "minecraft:piston", ItemStickyPiston: "minecraft:sticky_piston"}
 	for itemID, name := range wantNames {
@@ -120,7 +178,9 @@ func TestPistonBlockStateMapsToItemAndVanillaNBT(t *testing.T) {
 			}
 		}
 	}
-	if _, ok := BlockStateFromNBT("minecraft:piston", map[string]string{"extended": "true", "facing": "north"}); ok {
-		t.Fatal("unsupported extended piston state was accepted")
+	if state, ok := BlockStateFromNBT("minecraft:piston", map[string]string{"extended": "true", "facing": "north"}); !ok {
+		t.Fatal("extended piston state was rejected")
+	} else if item, facing, extended, valid := PistonStatePropertiesExtended(state); !valid || item != ItemPiston || facing != PistonFacingNorth || !extended {
+		t.Fatalf("extended piston decoded as (%d,%d,%t,%t)", item, facing, extended, valid)
 	}
 }

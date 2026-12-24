@@ -269,6 +269,14 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					addLadderQuad(mesh, originX+x, originY+y, originZ+z, getBlock)
 					continue
 				}
+				if _, _, _, ok := inventory.PistonHeadStateProperties(blockID); ok {
+					addPistonHeadMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
+				if _, _, _, ok := inventory.PistonStatePropertiesExtended(blockID); ok {
+					addPistonBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
 				if inventory.IsScaffolding(blockID) {
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, inventory.ScaffoldingModelBoxes(), getBlock, isOpaque)
 					continue

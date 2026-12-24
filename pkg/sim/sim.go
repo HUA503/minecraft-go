@@ -237,6 +237,7 @@ type Engine struct {
 	redstoneTargets         [3]map[world.BlockPos]struct{}
 	redstoneTargetTicks     map[redstoneRepeaterKey]int64
 	redstoneComparators     [3]map[world.BlockPos]struct{}
+	pistonBlocks            [3]map[world.BlockPos]struct{}
 	daylightDetectors       [3]map[world.BlockPos]struct{}
 	comparatorTicks         map[redstoneRepeaterKey]int64
 	bigDripleafTiltAt       map[bigDripleafRuntimeKey]int64
@@ -325,6 +326,7 @@ func NewEngine() *Engine {
 		eng.redstoneRepeaters[dimension] = make(map[world.BlockPos]struct{})
 		eng.redstoneTargets[dimension] = make(map[world.BlockPos]struct{})
 		eng.redstoneComparators[dimension] = make(map[world.BlockPos]struct{})
+		eng.pistonBlocks[dimension] = make(map[world.BlockPos]struct{})
 		eng.daylightDetectors[dimension] = make(map[world.BlockPos]struct{})
 	}
 	for dim := range eng.concretePowderTicks {
@@ -1774,6 +1776,7 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	e.indexRedstoneRepeaterStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexRedstoneTargetStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexRedstoneComparatorStateLocked(e.CurrentDimension, pos, oldState, state)
+	e.indexPistonStateLocked(e.CurrentDimension, pos, state)
 	e.indexDaylightDetectorStateLocked(e.CurrentDimension, pos, state)
 	if oldState != state && (inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) ||
 		redstoneSourcePower(oldState) != redstoneSourcePower(state) ||
@@ -5901,6 +5904,7 @@ func (e *Engine) Tick() {
 	e.tickRedstoneComparatorsLocked()
 	e.tickRedstoneRepeatersLocked()
 	e.tickRedstoneWiresLocked()
+	e.tickPistonsLocked()
 	e.tickBigDripleafTiltsLocked()
 
 	getBlock := func(x, y, z int32) int32 {

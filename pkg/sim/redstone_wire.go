@@ -40,6 +40,9 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 	if e.daylightDetectors[dimension] == nil {
 		e.daylightDetectors[dimension] = make(map[world.BlockPos]struct{})
 	}
+	if e.pistonBlocks[dimension] == nil {
+		e.pistonBlocks[dimension] = make(map[world.BlockPos]struct{})
+	}
 	e.clearRedstoneChunkLocked(dimension, chunk.Pos)
 	for index, section := range chunk.Sections {
 		if section == nil || section.NonAirCount == 0 || section.BlockStates == nil {
@@ -68,6 +71,10 @@ func (e *Engine) indexRedstoneWiresChunkLocked(dimension int, chunk *world.Chunk
 				}
 			case state != inventory.ItemComparator && inventory.IsComparatorBlock(state):
 				e.redstoneComparators[dimension][pos] = struct{}{}
+			case inventory.IsPistonItem(inventory.BlockItemForState(state)):
+				if _, _, ok := inventory.PistonStateProperties(state); ok {
+					e.pistonBlocks[dimension][pos] = struct{}{}
+				}
 			case inventory.IsDaylightDetectorBlock(state):
 				e.daylightDetectors[dimension][pos] = struct{}{}
 			}
@@ -92,7 +99,7 @@ func (e *Engine) clearRedstoneChunkLocked(dimension int, cp world.ChunkPos) {
 	for _, index := range [...]map[world.BlockPos]struct{}{
 		e.redstoneWires[dimension], e.redstoneRepeaters[dimension],
 		e.redstoneTargets[dimension], e.redstoneComparators[dimension],
-		e.daylightDetectors[dimension],
+		e.daylightDetectors[dimension], e.pistonBlocks[dimension],
 	} {
 		for pos := range index {
 			if pos.ToChunkPos() != cp {
@@ -244,7 +251,7 @@ func redstoneConnectsTo(state int32) bool {
 	if inventory.IsDaylightDetectorBlock(state) {
 		return true
 	}
-	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || inventory.IsTargetBlock(state) || inventory.IsCopperBulbState(state) {
+	if inventory.IsLeverBlock(state) || inventory.IsButtonBlock(state) || inventory.IsPressurePlateBlock(state) || inventory.IsRepeaterBlock(state) || inventory.IsComparatorBlock(state) || inventory.IsTargetBlock(state) || inventory.IsCopperBulbState(state) || inventory.IsPistonItem(inventory.BlockItemForState(state)) {
 		return true
 	}
 	switch state {

@@ -1688,6 +1688,31 @@ func initPistonTextures() {
 				}
 			}
 			Textures[state] = faceTextures
+			Textures[inventory.PistonBlockStateExtended(itemID, facing, true)] = faceTextures
+
+			inner, innerOK := GetOfficialTexture("block", "piston_inner")
+			if innerOK {
+				headState := inventory.PistonHeadBlockState(facing, itemID == inventory.ItemStickyPiston, false)
+				headFaces := &BlockFaceTextures{Top: side, Bottom: side, Side: side}
+				for headFace := 0; headFace < 6; headFace++ {
+					texture := side
+					if worldFaces[headFace] == facing {
+						texture = itemTop
+					} else if worldFaces[headFace] == oppositePistonFacing(facing) {
+						texture = inner
+					}
+					switch headFace {
+					case 2:
+						headFaces.Top = texture
+					case 3:
+						headFaces.Bottom = texture
+					default:
+						faceTexture := BlockTexture(texture)
+						headFaces.SideFaces[headFace] = &faceTexture
+					}
+				}
+				Textures[headState] = headFaces
+			}
 		}
 	}
 }
