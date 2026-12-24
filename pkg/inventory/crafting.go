@@ -1030,6 +1030,7 @@ func (cm *CraftingManager) registerDefaults() {
 	cm.registerPistonRecipes()
 	cm.registerRespawnAnchorRecipe()
 	cm.registerDispenserRecipe()
+	cm.registerConduitRecipe()
 }
 
 func (cm *CraftingManager) registerConcretePowderRecipes() {

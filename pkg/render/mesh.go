@@ -463,6 +463,10 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					addCoralPlantMesh(mesh, originX+x, originY+y, originZ+z, blockID)
 					continue
 				}
+				if blockID == inventory.ItemConduit {
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, inventory.ConduitModelBoxes(), getBlock, isOpaque)
+					continue
+				}
 				if boxes, ok := inventory.RedstoneWireModelBoxes(blockID); ok {
 					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, inventory.BlockTextureForState(blockID), boxes, getBlock, isOpaque)
 					continue
