@@ -1836,7 +1836,7 @@ func (c *Client) getGenerator() *gen.Generator {
 
 // SwitchDimension transitions client world and chunks to target dimension.
 func (c *Client) SwitchDimension(dim gen.Dimension) {
-	if c.engine == nil || c.currentDim == dim {
+	if c.engine == nil || c.player == nil || c.currentDim == dim {
 		return
 	}
 	oldDimension := int(c.currentDim)
