@@ -6973,6 +6973,25 @@ func (c *Client) collectFurnaceOutput(pos world.BlockPos) bool {
 	return collected
 }
 
+var (
+	frostbiteTextureOnce  sync.Once
+	frostbiteTextureImage *render.RawImage
+)
+
+func frostbiteEntityTexture() *render.RawImage {
+	frostbiteTextureOnce.Do(func() {
+		base, baseOK := render.GetOfficialImage("entity/zombie/frostbite.png")
+		layer, layerOK := render.GetOfficialImage("entity/zombie/frostbite_outer_layer.png")
+		if baseOK && layerOK {
+			frostbiteTextureImage = render.CompositeTextureLayer(base, layer)
+		}
+		if frostbiteTextureImage == nil && baseOK {
+			frostbiteTextureImage = base
+		}
+	})
+	return frostbiteTextureImage
+}
+
 func (c *Client) drawMob(m *sim.MobEntity) {
 	pos := m.Position
 	dist := math.Hypot(math.Hypot(c.camera.X-pos.X, c.camera.Y-pos.Y), c.camera.Z-pos.Z)
@@ -7006,7 +7025,7 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			mobTex, _ = render.GetOfficialImage("entity/zombie/zombie.png")
 		}
 	case sim.MobFrostbite:
-		mobTex, _ = render.GetOfficialImage("entity/zombie/frostbite.png")
+		mobTex = frostbiteEntityTexture()
 	case sim.MobSkeleton:
 		mobTex, _ = render.GetOfficialImage("entity/skeleton/skeleton.png")
 	case sim.MobStray:
@@ -7069,7 +7088,7 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		for _, offset := range []float64{-side * 0.2, side * 0.2} {
 			c.render3DBox(pos.X+frontX+offset*cosY, eyeY, pos.Z+frontZ-offset*sinY, eyeSize, eyeSize, eyeSize/2, yaw, 0, 0xFF102A09, 0xFF102A09, 0xFF102A09)
 		}
-	case sim.MobZombie, sim.MobHusk, sim.MobZombieVillager:
+	case sim.MobZombie, sim.MobHusk, sim.MobZombieVillager, sim.MobFrostbite:
 		headUV := makeBoxFaceUVs(64, 64, [4]float32{8, 0, 16, 8}, [4]float32{16, 0, 24, 8}, [4]float32{24, 8, 32, 16}, [4]float32{8, 8, 16, 16}, [4]float32{16, 8, 24, 16}, [4]float32{0, 8, 8, 16})
 		fbHead := [6]uint32{0xFF325424, 0xFF325424, 0xFF325424, 0xFF4C7838, 0xFF4C7838, 0xFF4C7838}
 		c.renderTextured3DBox(pos.X, pos.Y+1.45, pos.Z, 0.22, 0.22, 0.22, yaw, pitch, mobTex, headUV, fbHead, tint)
@@ -7099,6 +7118,12 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		fbLeg := [6]uint32{0xFF2A3663, 0xFF2A3663, 0xFF2A3663, 0xFF2A3663, 0xFF2A3663, 0xFF2A3663}
 		c.renderTextured3DBox(pos.X-legOffX, pos.Y+0.36, pos.Z-legOffZ, 0.11, 0.35, 0.12, yaw, -walkSwing, mobTex, legUV, fbLeg, tint)
 		c.renderTextured3DBox(pos.X+legOffX, pos.Y+0.36, pos.Z+legOffZ, 0.11, 0.35, 0.12, yaw, walkSwing, mobTex, legUV, fbLeg, tint)
+		if m.Type == sim.MobFrostbite && m.IceBallAmmo > 0 {
+			if iceBallTex, ok := render.GetOfficialImage("item/snowball.png"); ok && iceBallTex != nil && iceBallTex.Width > 0 && iceBallTex.Height > 0 {
+				ballUV := makeUniformFaceUV(float32(iceBallTex.Width), float32(iceBallTex.Height), 0, 0, float32(iceBallTex.Width), float32(iceBallTex.Height))
+				c.renderTextured3DBox(pos.X+armOffX+forwardX, pos.Y+0.82, pos.Z+armOffZ+forwardZ, 0.075, 0.075, 0.075, yaw, 0, iceBallTex, ballUV, [6]uint32{0xFFD5F5FF, 0xFF8ACBE8, 0xFFD5F5FF, 0xFFD5F5FF, 0xFFD5F5FF, 0xFFD5F5FF}, tint)
+			}
+		}
 
 	case sim.MobSkeleton, sim.MobStray:
 		headUV := makeBoxFaceUVs(64, 32, [4]float32{8, 0, 16, 8}, [4]float32{16, 0, 24, 8}, [4]float32{24, 8, 32, 16}, [4]float32{8, 8, 16, 16}, [4]float32{16, 8, 24, 16}, [4]float32{0, 8, 8, 16})

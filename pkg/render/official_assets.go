@@ -41,6 +41,40 @@ type RawImage struct {
 	Pixels []uint32 // 0xAARRGGBB in row-major order
 }
 
+// CompositeTextureLayer blends an RGBA entity overlay over its base texture.
+// Both images must have matching dimensions; the returned image owns its pixels.
+func CompositeTextureLayer(base, overlay *RawImage) *RawImage {
+	if base == nil || overlay == nil || base.Width <= 0 || base.Height <= 0 ||
+		base.Width != overlay.Width || base.Height != overlay.Height ||
+		base.Width > maxTexturePixels/base.Height || len(base.Pixels) < base.Width*base.Height || len(overlay.Pixels) < overlay.Width*overlay.Height {
+		return nil
+	}
+	out := &RawImage{Width: base.Width, Height: base.Height, Pixels: make([]uint32, base.Width*base.Height)}
+	for i := range out.Pixels {
+		under := base.Pixels[i]
+		over := overlay.Pixels[i]
+		oa := (over >> 24) & 0xff
+		if oa == 0 {
+			out.Pixels[i] = under
+			continue
+		}
+		ua := (under >> 24) & 0xff
+		inv := 255 - oa
+		outA := oa + (ua*inv+127)/255
+		if outA == 0 {
+			continue
+		}
+		channel := func(shift uint) uint32 {
+			oc := (over >> shift) & 0xff
+			uc := (under >> shift) & 0xff
+			premultiplied := oc*oa + (uc*ua*inv+127)/255
+			return (premultiplied + outA/2) / outA
+		}
+		out.Pixels[i] = outA<<24 | channel(16)<<16 | channel(8)<<8 | channel(0)
+	}
+	return out
+}
+
 // Sample returns the pixel color at normalized UV coordinates [0.0, 1.0].
 func (img *RawImage) Sample(u, v float32) uint32 {
 	if img == nil || img.Width <= 0 || img.Height <= 0 || img.Height > len(img.Pixels)/img.Width {

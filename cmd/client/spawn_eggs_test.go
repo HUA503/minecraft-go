@@ -50,9 +50,9 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 }
 
 func TestFrostbiteTextureLoads(t *testing.T) {
-	image, ok := render.GetOfficialImage("entity/zombie/frostbite.png")
-	if !ok || image == nil || image.Width != 64 || image.Height != 64 {
-		t.Fatalf("frostbite texture = (%v, %v), want loaded 64x64 image", image, ok)
+	image := frostbiteEntityTexture()
+	if image == nil || image.Width != 64 || image.Height != 64 {
+		t.Fatalf("frostbite composited texture = %v, want loaded 64x64 image", image)
 	}
 }
 
