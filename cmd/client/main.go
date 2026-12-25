@@ -4674,6 +4674,13 @@ func (c *Client) PlaceBlockInFront() bool {
 			return false
 		}
 	}
+	if _, isSkull := inventory.SkullDefinitionByItem(selected.ItemID); isSkull {
+		state, ok := inventory.SkullPlacementState(selected.ItemID, res.FaceX, res.FaceY, res.FaceZ, c.camera.Yaw)
+		if !ok {
+			return false
+		}
+		placedBlockID = state
+	}
 	if inventory.IsWoodShelfItem(selected.ItemID) {
 		placedBlockID = inventory.WoodShelfPlacementState(selected.ItemID, c.camera.Yaw)
 	}

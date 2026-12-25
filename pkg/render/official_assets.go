@@ -358,6 +358,9 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
+	if skull, ok := inventory.SkullDefinitionByItem(itemID); ok {
+		return generateSkullItemSprite(skull.Texture)
+	}
 	if inventory.IsPotionItem(itemID) {
 		if sprite, ok := renderWaterPotionIcon(itemID); ok {
 			return sprite, true

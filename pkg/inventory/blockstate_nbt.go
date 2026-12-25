@@ -10,6 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if itemID, wall, orientation, ok := SkullStateProperties(state); ok {
+		return skullNBT(itemID, wall, orientation)
+	}
+	if _, ok := SkullDefinitionByItem(state); ok {
+		return skullNBT(state, false, 0)
+	}
 	if facing, ominous, vaultState, ok := VaultStateProperties(state); ok {
 		facingName, _ := VaultFacingName(facing)
 		stateName, _ := VaultStateName(vaultState)
@@ -486,7 +492,59 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // BlockStateFromNBT maps supported Java block IDs and properties into local
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
+func skullNBT(itemID int32, wall bool, orientation int) (string, map[string]string, bool) {
+	definition, ok := SkullDefinitionByItem(itemID)
+	if !ok {
+		return "", nil, false
+	}
+	name := definition.Name
+	if wall {
+		name = strings.TrimSuffix(name, "_skull") + "_wall_skull"
+		if strings.HasSuffix(definition.Name, "_head") {
+			name = strings.TrimSuffix(definition.Name, "_head") + "_wall_head"
+		}
+		return name, map[string]string{"facing": [...]string{"north", "east", "south", "west"}[orientation]}, true
+	}
+	return name, map[string]string{"rotation": strconv.Itoa(orientation)}, true
+}
+
+func skullItemForBlockName(name string) (int32, bool) {
+	for _, definition := range skullDefinitions {
+		if name == definition.Name {
+			return definition.ItemID, true
+		}
+		base := strings.TrimSuffix(definition.Name, "_skull")
+		if strings.HasSuffix(definition.Name, "_head") {
+			base = strings.TrimSuffix(definition.Name, "_head")
+		}
+		if name == base+"_wall_skull" || name == base+"_wall_head" {
+			return definition.ItemID, true
+		}
+	}
+	return 0, false
+}
+
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if itemID, ok := skullItemForBlockName(name); ok {
+		if strings.HasSuffix(name, "_wall_skull") || strings.HasSuffix(name, "_wall_head") {
+			if !onlyBlockStateProperties(props, "facing") {
+				return 0, false
+			}
+			facing, valid := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}[props["facing"]]
+			if !valid {
+				return 0, false
+			}
+			return SkullBlockState(itemID, true, facing), true
+		}
+		if !onlyBlockStateProperties(props, "rotation") {
+			return 0, false
+		}
+		rotation, err := strconv.Atoi(props["rotation"])
+		if err != nil || rotation < 0 || rotation > 15 {
+			return 0, false
+		}
+		return SkullBlockState(itemID, false, rotation), true
+	}
 	if name == "minecraft:vault" {
 		if !onlyBlockStateProperties(props, "facing", "ominous", "vault_state") {
 			return 0, false

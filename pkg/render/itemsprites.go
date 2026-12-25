@@ -765,6 +765,11 @@ func GetItemSprite16x16(itemID int32) [16][16]uint32 {
 	if itemID == inventory.ItemChest || itemID == inventory.ItemTrappedChest {
 		return generateChestItemSprite(itemID == inventory.ItemTrappedChest)
 	}
+	if skull, ok := inventory.SkullDefinitionByItem(itemID); ok {
+		if sprite, ok := generateSkullItemSprite(skull.Texture); ok {
+			return sprite
+		}
+	}
 
 	// 2. If placeable voxel block, render 3D isometric cube using block textures
 	if inventory.IsPlaceableBlock(itemID) {
@@ -842,6 +847,24 @@ func GetItemSprite16x16(itemID int32) [16][16]uint32 {
 		// Fallback simple icon
 		return generateStickSprite()
 	}
+}
+
+// generateSkullItemSprite uses the vanilla head's front UV as a clear 16px
+// inventory icon. The world mesh uses all six head UV faces from the same file.
+func generateSkullItemSprite(texturePath string) ([16][16]uint32, bool) {
+	var out [16][16]uint32
+	image, ok := GetOfficialImage(texturePath)
+	if !ok || image.Width < 32 || image.Height < 16 {
+		return out, false
+	}
+	for y := range out {
+		for x := range out {
+			sx := 8 + x*8/16
+			sy := 8 + y*8/16
+			out[y][x] = image.Pixels[sy*image.Width+sx]
+		}
+	}
+	return out, true
 }
 
 type chestModelPoint struct {

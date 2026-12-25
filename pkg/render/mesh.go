@@ -261,6 +261,14 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 				if blockID == 0 {
 					continue // Air: no mesh
 				}
+				if _, isSkull := inventory.SkullDefinitionByItem(blockID); isSkull {
+					addSkullHeadMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
+				if _, _, _, isSkull := inventory.SkullStateProperties(blockID); isSkull {
+					addSkullHeadMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
 				if isFluidBlock(blockID) {
 					addFluidBlockMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
@@ -1121,6 +1129,69 @@ func addBlockBoxesMesh(mesh *Mesh, x, y, z, blockID int32, boxes []inventory.Blo
 				vertex.Y = float32(y) + box.MinY + (vertex.Y-float32(y))*(box.MaxY-box.MinY)
 				vertex.Z = float32(z) + box.MinZ + (vertex.Z-float32(z))*(box.MaxZ-box.MinZ)
 				vertex.BlockID = inventory.BlockTextureForState(blockID)
+			}
+		}
+	}
+}
+
+// addSkullHeadMesh builds the small vanilla skull/head cube from its floor or
+// wall attachment state. Floor rotations turn the UV-facing head with its
+// 16-step rotation; wall variants use their directional support shape.
+func addSkullHeadMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	_, wall, orientation, ok := inventory.SkullStateProperties(state)
+	if !ok {
+		_, ok = inventory.SkullDefinitionByItem(state)
+		if !ok {
+			return
+		}
+		state = inventory.SkullBlockState(state, false, 0)
+		wall, orientation = false, 0
+	}
+	boxes, ok := inventory.BlockCollisionBoxes(state)
+	if !ok {
+		return
+	}
+	start := len(mesh.Vertices)
+	addBlockBoxesMesh(mesh, x, y, z, state, boxes, getBlock, isOpaque)
+	if !wall && orientation == 0 {
+		return
+	}
+	angle := float64(orientation) * (2 * math.Pi / 16)
+	if wall {
+		angle = [...]float64{math.Pi, -math.Pi / 2, 0, math.Pi / 2}[orientation]
+	}
+	sinYaw, cosYaw := math.Sin(angle), math.Cos(angle)
+	for i := start; i < len(mesh.Vertices); i++ {
+		vertex := &mesh.Vertices[i]
+		if !wall {
+			dx, dz := float64(vertex.X-float32(x)-.5), float64(vertex.Z-float32(z)-.5)
+			vertex.X = float32(x) + .5 + float32(dx*cosYaw-dz*sinYaw)
+			vertex.Z = float32(z) + .5 + float32(dx*sinYaw+dz*cosYaw)
+		}
+		// Preserve the authored face UV after rotating the model around Y.
+		face := int(vertex.FaceIndex)
+		if face == 0 || face == 1 || face == 4 || face == 5 {
+			var nx, nz float64
+			switch face {
+			case 0:
+				nx = 1
+			case 1:
+				nx = -1
+			case 4:
+				nz = 1
+			case 5:
+				nz = -1
+			}
+			rx, rz := nx*cosYaw-nz*sinYaw, nx*sinYaw+nz*cosYaw
+			switch {
+			case math.Abs(rx) >= math.Abs(rz) && rx > 0:
+				vertex.FaceIndex = 0
+			case math.Abs(rx) >= math.Abs(rz):
+				vertex.FaceIndex = 1
+			case rz > 0:
+				vertex.FaceIndex = 4
+			default:
+				vertex.FaceIndex = 5
 			}
 		}
 	}

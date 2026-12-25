@@ -213,6 +213,13 @@ const (
 const FirstSignItem int32 = 16700
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
+	{ItemSkeletonSkull, "minecraft:skeleton_skull", "骷髅头颅", "skeleton_skull", CreativeDecoration, 64},
+	{ItemWitherSkeletonSkull, "minecraft:wither_skeleton_skull", "凋灵骷髅头颅", "wither_skeleton_skull", CreativeDecoration, 64},
+	{ItemPlayerHead, "minecraft:player_head", "玩家头颅", "player_head", CreativeDecoration, 64},
+	{ItemZombieHead, "minecraft:zombie_head", "僵尸头颅", "zombie_head", CreativeDecoration, 64},
+	{ItemCreeperHead, "minecraft:creeper_head", "苦力怕头颅", "creeper_head", CreativeDecoration, 64},
+	{ItemPiglinHead, "minecraft:piglin_head", "猪灵头颅", "piglin_head", CreativeDecoration, 64},
+	{ItemDragonHead, "minecraft:dragon_head", "末影龙头颅", "dragon_head", CreativeDecoration, 64},
 	{FirstColoredBannerItem + 0, "minecraft:white_banner", "白色旗帜", "white_banner", CreativeDecoration, 16},
 	{FirstColoredBannerItem + 1, "minecraft:orange_banner", "橙色旗帜", "orange_banner", CreativeDecoration, 16},
 	{FirstColoredBannerItem + 2, "minecraft:magenta_banner", "品红色旗帜", "magenta_banner", CreativeDecoration, 16},

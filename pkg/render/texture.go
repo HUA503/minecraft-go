@@ -46,6 +46,36 @@ func init() {
 	initDefaultTextures()
 	initOfficialBlockTextures()
 	initBannerPatternTextures()
+	initSkullTextures()
+}
+
+// initSkullTextures extracts the six face UVs from each vanilla 64x64 head
+// skin. The geometry remains a small 8x8x8 cuboid and keeps transparent pixels.
+func initSkullTextures() {
+	for _, skull := range inventory.SkullDefinitions() {
+		image, ok := GetOfficialImage(skull.Texture)
+		if !ok || image.Width < 32 || image.Height < 16 {
+			continue
+		}
+		crop := func(x0, y0 int) *BlockTexture {
+			var texture BlockTexture
+			for y := 0; y < 16; y++ {
+				for x := 0; x < 16; x++ {
+					sx := x0 + x*8/16
+					sy := y0 + y*8/16
+					texture[y][x] = image.Pixels[sy*image.Width+sx]
+				}
+			}
+			return &texture
+		}
+		// Java head UV rectangles: top (8,0), bottom (16,0), right (0,8),
+		// front (8,8), left (16,8), back (24,8), each 8 by 8 pixels.
+		top, bottom := crop(8, 0), crop(16, 0)
+		right, front, left, back := crop(0, 8), crop(8, 8), crop(16, 8), crop(24, 8)
+		textures := &BlockFaceTextures{Top: *top, Bottom: *bottom, Side: *front}
+		textures.SideFaces = [6]*BlockTexture{right, left, front, back, front, back}
+		Textures[skull.ItemID] = textures
+	}
 }
 
 // bedModelWorldFace rotates a face from the north-facing vanilla bed model to

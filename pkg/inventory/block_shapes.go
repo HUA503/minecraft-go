@@ -198,6 +198,22 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if itemID, wall, facing, ok := SkullStateProperties(blockID); ok {
+		_ = itemID
+		if wall {
+			switch facing {
+			case 0:
+				return []BlockBox{{MinX: .25, MinY: .25, MinZ: 0, MaxX: .75, MaxY: .75, MaxZ: .5}}, true // north
+			case 1:
+				return []BlockBox{{MinX: .5, MinY: .25, MinZ: .25, MaxX: 1, MaxY: .75, MaxZ: .75}}, true // east
+			case 2:
+				return []BlockBox{{MinX: .25, MinY: .25, MinZ: .5, MaxX: .75, MaxY: .75, MaxZ: 1}}, true // south
+			default:
+				return []BlockBox{{MinX: 0, MinY: .25, MinZ: .25, MaxX: .5, MaxY: .75, MaxZ: .75}}, true // west
+			}
+		}
+		return []BlockBox{{MinX: .25, MinY: 0, MinZ: .25, MaxX: .75, MaxY: .5, MaxZ: .75}}, true
+	}
 	if blockID == ItemDecoratedPot {
 		return DecoratedPotModelBoxes(), true
 	}
@@ -681,6 +697,12 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if itemID, _, _, ok := SkullStateProperties(blockID); ok {
+		return itemID
+	}
+	if _, ok := SkullDefinitionByItem(blockID); ok {
+		return blockID
+	}
 	if IsVaultBlock(blockID) {
 		return ItemVault
 	}

@@ -1776,6 +1776,12 @@ func CandleStateProperties(stateID int32) (itemID int32, count int, lit bool, ok
 
 // BlockTextureForState preserves candle lighting in render texture lookup.
 func BlockTextureForState(blockID int32) int32 {
+	if itemID, _, _, ok := SkullStateProperties(blockID); ok {
+		return itemID
+	}
+	if _, ok := SkullDefinitionByItem(blockID); ok {
+		return blockID
+	}
 	if itemID, _, ok := AnvilStateProperties(blockID); ok {
 		return itemID
 	}

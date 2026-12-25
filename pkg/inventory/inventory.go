@@ -185,6 +185,12 @@ const (
 
 // IsPlaceableBlock reports whether an item ID corresponds to a placeable voxel block.
 func IsPlaceableBlock(itemID int32) bool {
+	if _, ok := SkullDefinitionByItem(itemID); ok {
+		return true
+	}
+	if itemID, _, _, ok := SkullStateProperties(itemID); ok {
+		return IsPlaceableBlock(itemID)
+	}
 	if IsColoredBannerItem(itemID) {
 		return true
 	}
