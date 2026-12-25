@@ -9,7 +9,18 @@ import (
 
 // expectedCreativeCatalogSize tracks item entries and component-backed stacks
 // intentionally surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1560
+const expectedCreativeCatalogSize = 1561
+
+func TestIceBallCreativeEntry(t *testing.T) {
+	definition, ok := ModernCreativeItemByID(ItemIceBall)
+	if !ok || definition.Name != "minecraft:ice_ball" || definition.Category != CreativeCombat || definition.MaxStack != 16 {
+		t.Fatalf("ice ball definition=%+v found=%v", definition, ok)
+	}
+	results := SearchCreativeCatalog(CreativeCombat, "minecraft:ice_ball")
+	if len(results) != 1 || results[0].ID != ItemIceBall || GetMaxStackSize(ItemIceBall) != 16 {
+		t.Fatalf("ice ball search results=%+v", results)
+	}
+}
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
