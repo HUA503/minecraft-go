@@ -345,18 +345,33 @@ func buildSectionMeshWithPanicFallback(key [3]int32, build func() *render.Mesh) 
 			buildErr = fmt.Errorf("build section mesh %v: %v", key, recovered)
 		}
 	}()
-	return build(), nil
+	mesh = build()
+	if err := validateSectionMesh(mesh); err != nil {
+		return &render.Mesh{}, fmt.Errorf("build section mesh %v: %w", key, err)
+	}
+	return mesh, nil
 }
 
-func meshTriangle(mesh *render.Mesh, index int) (render.Vertex, render.Vertex, render.Vertex, bool) {
-	if mesh == nil || index < 0 || index+2 >= len(mesh.Indices) {
-		return render.Vertex{}, render.Vertex{}, render.Vertex{}, false
+func validateSectionMesh(mesh *render.Mesh) error {
+	if mesh == nil {
+		return fmt.Errorf("mesh is nil")
 	}
-	i0, i1, i2 := mesh.Indices[index], mesh.Indices[index+1], mesh.Indices[index+2]
-	if uint64(i0) >= uint64(len(mesh.Vertices)) || uint64(i1) >= uint64(len(mesh.Vertices)) || uint64(i2) >= uint64(len(mesh.Vertices)) {
-		return render.Vertex{}, render.Vertex{}, render.Vertex{}, false
+	if len(mesh.Indices)%3 != 0 {
+		return fmt.Errorf("index count %d is not a triangle list", len(mesh.Indices))
 	}
-	return mesh.Vertices[int(i0)], mesh.Vertices[int(i1)], mesh.Vertices[int(i2)], true
+	if mesh.OpaqueIndexCount < 0 || mesh.OpaqueIndexCount > len(mesh.Indices) || mesh.OpaqueIndexCount%3 != 0 {
+		return fmt.Errorf("opaque index count %d is invalid for %d indices", mesh.OpaqueIndexCount, len(mesh.Indices))
+	}
+	for i, vertexIndex := range mesh.Indices {
+		if uint64(vertexIndex) >= uint64(len(mesh.Vertices)) {
+			return fmt.Errorf("index %d references vertex %d outside %d vertices", i, vertexIndex, len(mesh.Vertices))
+		}
+	}
+	return nil
+}
+
+func meshTriangleUnchecked(mesh *render.Mesh, index int) (render.Vertex, render.Vertex, render.Vertex) {
+	return mesh.Vertices[mesh.Indices[index]], mesh.Vertices[mesh.Indices[index+1]], mesh.Vertices[mesh.Indices[index+2]]
 }
 
 // findSafeSpawnPoint discovers an authentic, randomized safe surface spawn location in the procedural world.
@@ -6158,10 +6173,7 @@ func (c *Client) RenderFrame() {
 	for _, sec := range visibleSections {
 		mesh := sec.mesh
 		for i := 0; i+2 < mesh.OpaqueIndexCount; i += 3 {
-			v0, v1, v2, valid := meshTriangle(mesh, i)
-			if !valid {
-				continue
-			}
+			v0, v1, v2 := meshTriangleUnchecked(mesh, i)
 			wx0, wy0, wz0 := mesh.WorldPosition(v0)
 			wx1, wy1, wz1 := mesh.WorldPosition(v1)
 			wx2, wy2, wz2 := mesh.WorldPosition(v2)
@@ -6307,10 +6319,7 @@ func (c *Client) RenderFrame() {
 	for _, sec := range visibleSections {
 		mesh := sec.mesh
 		for i := mesh.OpaqueIndexCount; i+2 < len(mesh.Indices); i += 3 {
-			v0, v1, v2, valid := meshTriangle(mesh, i)
-			if !valid {
-				continue
-			}
+			v0, v1, v2 := meshTriangleUnchecked(mesh, i)
 			wx0, wy0, wz0 := mesh.WorldPosition(v0)
 			wx1, wy1, wz1 := mesh.WorldPosition(v1)
 			wx2, wy2, wz2 := mesh.WorldPosition(v2)
