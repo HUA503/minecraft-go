@@ -60,6 +60,7 @@ func TestBrewingRecipeRegistryResolvesSupportedPotionPairs(t *testing.T) {
 		potion, output string
 		ingredient     int32
 	}{
+		{"minecraft:awkward", "minecraft:freezing", ItemIceBall},
 		{"minecraft:water", "minecraft:awkward", ItemNetherWart},
 		{"minecraft:water", "minecraft:weakness", ItemFermentedSpiderEye},
 		{"minecraft:awkward", "minecraft:strength", ItemBlazePowder},

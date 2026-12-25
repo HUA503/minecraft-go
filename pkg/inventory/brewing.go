@@ -17,6 +17,7 @@ type BrewingRecipe struct {
 }
 
 var brewingRecipes = []BrewingRecipe{
+	{InputPotion: "minecraft:awkward", IngredientID: ItemIceBall, OutputPotion: "minecraft:freezing"},
 	{InputPotion: "minecraft:water", IngredientID: ItemNetherWart, OutputPotion: "minecraft:awkward"},
 	{InputPotion: "minecraft:water", IngredientID: ItemFermentedSpiderEye, OutputPotion: "minecraft:weakness"},
 	{InputPotion: "minecraft:awkward", IngredientID: ItemBlazePowder, OutputPotion: "minecraft:strength"},
