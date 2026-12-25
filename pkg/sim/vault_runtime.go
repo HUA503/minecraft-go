@@ -508,7 +508,18 @@ func (e *Engine) chooseVaultRewardLocked(entries []vaultRewardEntry) (inventory.
 
 func (e *Engine) vaultRewardsLocked(ominous bool) []inventory.ItemStack {
 	// Rare enchanted entries and component-bearing rewards are omitted until
-	// their exact item components can be represented and rendered.
+	// their exact item components can be represented and rendered. Retry an
+	// all-unsupported roll so an incomplete component implementation never
+	// consumes a key while producing an empty reward queue.
+	for attempt := 0; attempt < 32; attempt++ {
+		if rewards := e.rollVaultRewardsAttemptLocked(ominous); len(rewards) > 0 {
+			return rewards
+		}
+	}
+	return nil
+}
+
+func (e *Engine) rollVaultRewardsAttemptLocked(ominous bool) []inventory.ItemStack {
 	common := vaultCommonRewardEntries[:]
 	rare := vaultRareRewardEntries[:]
 	unique := vaultUniqueRewardEntries[:]
@@ -696,6 +707,9 @@ func (e *Engine) UseVault(playerID int32, pos world.BlockPos) (handled bool, err
 		return false, fmt.Errorf("vault at %v already has a pending ejection queue", pos)
 	}
 	rewards := e.vaultRewardsLocked(ominous)
+	if len(rewards) == 0 {
+		return false, fmt.Errorf("vault at %v could not generate a supported reward", pos)
+	}
 	spawnOffset := vaultFacingOffset(facing)
 	spawn := Vec3{X: float64(pos.X+spawnOffset.X) + .5, Y: float64(pos.Y+spawnOffset.Y) + .5, Z: float64(pos.Z+spawnOffset.Z) + .5}
 	velocity := Vec3{X: float64(spawnOffset.X) * .2, Y: .15, Z: float64(spawnOffset.Z) * .2}

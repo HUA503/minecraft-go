@@ -373,6 +373,22 @@ func TestVaultRareShieldRewardUsesVanillaDamageRange(t *testing.T) {
 	}
 }
 
+func TestVaultRewardRerollsWhenAllPickedEntriesAreUnsupported(t *testing.T) {
+	engine := NewEngine()
+	for seed := uint64(1); seed < 100000; seed++ {
+		engine.randomTickState = seed
+		if len(engine.rollVaultRewardsAttemptLocked(false)) != 0 {
+			continue
+		}
+		engine.randomTickState = seed
+		if rewards := engine.vaultRewardsLocked(false); len(rewards) == 0 {
+			t.Fatalf("vault reward retry returned no items for seed %d", seed)
+		}
+		return
+	}
+	t.Fatal("could not find a seed that selects only currently unsupported rewards")
+}
+
 func TestVaultBlockEntitySnapshotAppliesToLoadedVault(t *testing.T) {
 	source, _, player, pos := setupVaultUseTest(t, false)
 	key, ok := inventory.ItemIDByRegistryName("minecraft:trial_key")
