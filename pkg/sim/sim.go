@@ -241,6 +241,7 @@ type Engine struct {
 	observerActivationAt    [3]map[world.BlockPos]int64
 	observerPoweredUntil    [3]map[world.BlockPos]int64
 	daylightDetectors       [3]map[world.BlockPos]struct{}
+	conduitBlocks           [3]map[world.BlockPos]struct{}
 	comparatorTicks         map[redstoneRepeaterKey]int64
 	bigDripleafTiltAt       map[bigDripleafRuntimeKey]int64
 	brittleIceCrackAt       map[brittleIceRuntimeKey]int64
@@ -332,6 +333,7 @@ func NewEngine() *Engine {
 		eng.observerActivationAt[dimension] = make(map[world.BlockPos]int64)
 		eng.observerPoweredUntil[dimension] = make(map[world.BlockPos]int64)
 		eng.daylightDetectors[dimension] = make(map[world.BlockPos]struct{})
+		eng.conduitBlocks[dimension] = make(map[world.BlockPos]struct{})
 	}
 	for dim := range eng.concretePowderTicks {
 		eng.concretePowderTicks[dim] = make(map[world.BlockPos]struct{})
@@ -1379,6 +1381,7 @@ func (e *Engine) LoadChunkInDimension(dim int, cp world.ChunkPos, c *world.Chunk
 		}
 		chunks[cp] = c
 		e.indexRedstoneWiresChunkLocked(dim, c)
+		e.indexConduitsChunkLocked(dim, c)
 		e.scheduleConcretePowderChunkLocked(dim, c)
 		e.scheduleFluidChunkLocked(dim, c)
 		e.scheduleBigDripleafTiltChunkLocked(dim, c)
@@ -1410,6 +1413,7 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 		chunks = make(map[world.ChunkPos]*world.Chunk)
 		e.DimensionWorlds[dim] = chunks
 	}
+	newChunk := chunks[cp] == nil
 	if existing := chunks[cp]; existing == nil {
 		if e.composterReadyAt == nil {
 			e.composterReadyAt = make(map[composterRuntimeKey]int64)
@@ -1443,6 +1447,9 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 			return
 		}
 		chunks[cp] = c
+	}
+	if newChunk {
+		e.indexConduitsChunkLocked(dim, chunks[cp])
 	}
 	e.indexRedstoneWiresChunkLocked(dim, chunks[cp])
 	e.scheduleConcretePowderChunkLocked(dim, chunks[cp])
@@ -1527,6 +1534,7 @@ func (e *Engine) getChunkInDimensionWithError(dim int, cp world.ChunkPos, mobMuH
 			chunks[cp] = loaded
 			chunk = loaded
 			e.indexRedstoneWiresChunkLocked(dim, loaded)
+			e.indexConduitsChunkLocked(dim, loaded)
 			e.scheduleConcretePowderChunkLocked(dim, loaded)
 			e.scheduleFluidChunkLocked(dim, loaded)
 			e.scheduleBigDripleafTiltChunkLocked(dim, loaded)
@@ -1785,6 +1793,7 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	e.indexRedstoneComparatorStateLocked(e.CurrentDimension, pos, oldState, state)
 	e.indexPistonStateLocked(e.CurrentDimension, pos, state)
 	e.indexDaylightDetectorStateLocked(e.CurrentDimension, pos, state)
+	e.indexConduitStateLocked(e.CurrentDimension, pos, state)
 	if oldState != state && (inventory.IsRedstoneWire(oldState) || inventory.IsRedstoneWire(state) ||
 		redstoneSourcePower(oldState) != redstoneSourcePower(state) ||
 		inventory.IsRepeaterBlock(oldState) || inventory.IsRepeaterBlock(state) ||
@@ -5913,6 +5922,9 @@ func (e *Engine) Tick() {
 	e.tickRedstoneWiresLocked()
 	e.tickPistonsLocked()
 	e.tickObserversLocked()
+	if e.TickCount%20 == 0 {
+		e.tickConduitsLocked()
+	}
 	e.tickBigDripleafTiltsLocked()
 
 	getBlock := func(x, y, z int32) int32 {

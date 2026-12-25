@@ -279,6 +279,7 @@ const (
 	EffectStrength       = "minecraft:strength"
 	EffectSlowFalling    = "minecraft:slow_falling"
 	EffectWaterBreathing = "minecraft:water_breathing"
+	EffectConduitPower   = "minecraft:conduit_power"
 	EffectInvisibility   = "minecraft:invisibility"
 )
 
