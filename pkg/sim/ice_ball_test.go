@@ -15,6 +15,9 @@ func TestIceBallProjectileDamageScalesWithImpactSpeed(t *testing.T) {
 	if want := mob.MaxHealth - 5; mob.Health != want {
 		t.Fatalf("impact health=%.1f, want %.1f (ceil(3*1.395) damage)", mob.Health, want)
 	}
+	if mob.Velocity.Z <= 0 {
+		t.Fatalf("ice ball did not knock mob away: velocity=%+v", mob.Velocity)
+	}
 	if len(engine.GetIceBallProjectiles()) != 0 {
 		t.Fatal("ice ball remained after entity impact")
 	}
@@ -46,5 +49,8 @@ func TestIceBallProjectileDamagesOtherPlayer(t *testing.T) {
 	engine.mu.Unlock()
 	if target.Health != 15 {
 		t.Fatalf("target health=%.1f, want 15 after ceil(3*1.395)=5 damage", target.Health)
+	}
+	if target.Velocity.Z <= 0 {
+		t.Fatalf("ice ball did not knock player away: velocity=%+v", target.Velocity)
 	}
 }

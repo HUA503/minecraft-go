@@ -971,12 +971,21 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 	dirX, dirZ := horizontalDirection(dx, dz)
 	m.Yaw = float32(math.Atan2(-dx, dz) * 180.0 / math.Pi)
 
-	// Move toward player
+	// Frostbites prefer throwing ice balls at range and switch to melee nearby.
 	speed := 0.12
-	m.Velocity.X = dirX * speed
-	m.Velocity.Z = dirZ * speed
-	m.WalkDistance += speed
-	m.IsMoving = true
+	if m.Type == MobFrostbite && dist >= 5 && dist <= 10 {
+		m.Velocity.X = 0
+		m.Velocity.Z = 0
+		m.IsMoving = false
+	} else {
+		if m.Type == MobFrostbite && dist < 5 {
+			speed = -speed
+		}
+		m.Velocity.X = dirX * speed
+		m.Velocity.Z = dirZ * speed
+		m.WalkDistance += math.Abs(speed)
+		m.IsMoving = true
+	}
 
 	// Hill climbing / 1-block step jump AI
 	aheadX := int32(math.Floor(m.Position.X + dirX*0.6))
@@ -986,6 +995,17 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 	blockAbove1 := getBlock(aheadX, footY+1, aheadZ)
 	if IsSolidBlock(blockAhead) && !IsSolidBlock(blockAbove1) && m.Velocity.Y <= 0 {
 		m.Velocity.Y = 0.38
+	}
+
+	if m.Type == MobFrostbite && dist > 4.0 && m.AttackCooldown <= 0 {
+		mobEye := m.Position.Add(Vec3{Y: 1.45})
+		playerEye := player.Position.Add(Vec3{Y: 1.62})
+		if hasLineOfSight(getBlock, mobEye, playerEye) {
+			aim := playerEye.Add(Vec3{Y: math.Min(dist*0.025, 0.5)}).Sub(mobEye).Normalize()
+			engine.SpawnIceBallProjectile(-m.ID, mobEye, aim.Scale(1.25))
+			m.AttackCooldown = 40
+		}
+		return
 	}
 
 	// Melee attack: within 1.5 blocks and line of sight

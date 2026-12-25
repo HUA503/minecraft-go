@@ -99,6 +99,7 @@ func (e *Engine) tickIceBallProjectilesLocked(getBlock func(int32, int32, int32)
 			killedMob := false
 			if hitMob != nil && hitMob.HurtTime <= 5 {
 				hitMobType = hitMob.Type
+				hitMob.Velocity = hitMob.Velocity.Add(velocity.Normalize().Scale(0.25))
 				hitMob.Health -= damage
 				hitMob.HurtTime = 10
 				hitMob.LastHurtTime = time.Now()
@@ -114,6 +115,7 @@ func (e *Engine) tickIceBallProjectilesLocked(getBlock func(int32, int32, int32)
 					delete(e.Mobs, hitMob.ID)
 				}
 			} else if hitPlayer != nil && hitPlayer.HurtTimer <= 5 {
+				hitPlayer.Velocity = hitPlayer.Velocity.Add(velocity.Normalize().Scale(0.25))
 				e.applyPlayerDamageLocked(hitPlayer, damage, "projectile")
 			}
 			select {

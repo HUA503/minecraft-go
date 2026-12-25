@@ -30,6 +30,24 @@ func TestFrostbiteMeleeAppliesFreezingEffect(t *testing.T) {
 	t.Fatal("frostbite melee did not apply freezing")
 }
 
+func TestFrostbiteThrowsIceBallAtRange(t *testing.T) {
+	engine := NewEngine()
+	engine.WorldTime = 14000
+	player := engine.AddPlayer("frostbite ranged target", [16]byte{}, Vec3{X: .5, Y: 64, Z: 8.5})
+	mob := engine.SpawnMob(MobFrostbite, Vec3{X: .5, Y: 64, Z: .5})
+	mob.TickMob(engine)
+	projectiles := engine.GetIceBallProjectiles()
+	if len(projectiles) != 1 {
+		t.Fatalf("frostbite projectiles=%d, want 1 ranged attack", len(projectiles))
+	}
+	if projectiles[0].OwnerID != -mob.ID || mob.AttackCooldown != 40 {
+		t.Fatalf("projectile=%+v cooldown=%d, want mob-owned ice ball and 40 tick cooldown", projectiles[0], mob.AttackCooldown)
+	}
+	if player.Health != 20 {
+		t.Fatalf("ranged attack directly changed player health to %.1f", player.Health)
+	}
+}
+
 func TestIceBallHitEventRecordsFrostbiteKill(t *testing.T) {
 	engine := NewEngine()
 	mob := engine.SpawnMob(MobFrostbite, Vec3{Y: 64, Z: 3})
