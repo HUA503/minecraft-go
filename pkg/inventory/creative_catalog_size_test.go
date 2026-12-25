@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks item entries and component-backed stacks
 // intentionally surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1562
+const expectedCreativeCatalogSize = 1679
 
 func TestIceBallCreativeEntry(t *testing.T) {
 	definition, ok := ModernCreativeItemByID(ItemIceBall)
@@ -47,8 +47,9 @@ func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 
 func TestCreativePotionVariantsCreateDistinctComponentStacks(t *testing.T) {
 	variants := creativePotionItems()
-	if len(variants) != 24 || len(creativePotionVariants) != 24 {
-		t.Fatalf("creative potion variants=%d, want 24", len(variants))
+	const potionTypesPerBottle = 47
+	if len(variants) != 3*potionTypesPerBottle || len(creativePotionVariants) != 3*potionTypesPerBottle {
+		t.Fatalf("creative potion variants=%d, want %d", len(variants), 3*potionTypesPerBottle)
 	}
 	seen := make(map[string]struct{}, len(variants))
 	for _, item := range variants {
@@ -62,7 +63,7 @@ func TestCreativePotionVariantsCreateDistinctComponentStacks(t *testing.T) {
 		}
 		seen[name] = struct{}{}
 		stack := CreativeStackFromItem(item, 1)
-		if stack.ItemID != ItemWaterPotion || stack.Count != 1 || PotionType(stack) != variant.potion {
+		if stack.ItemID != variant.itemID || stack.Count != 1 || PotionType(stack) != variant.potion {
 			t.Errorf("creative potion %s produced wrong stack: %+v", variant.potion, stack)
 		}
 		if got := CreativeStackDisplayName(stack); got != item.Name {
@@ -84,14 +85,22 @@ func TestCreativePotionVariantsCreateDistinctComponentStacks(t *testing.T) {
 			}
 		}
 	}
-	if matches := SearchCreativeCatalog(CreativeFood, "freezing"); len(matches) != 1 || matches[0].ID != creativePotionVariantID(4) {
+	if matches := SearchCreativeCatalog(CreativeFood, "freezing"); len(matches) != 6 || matches[0].ID != creativePotionVariantID(4) {
 		t.Fatalf("search for the 26.4 freezing potion returned %#v", matches)
 	}
-	if matches := SearchCreativeCatalog(CreativeFood, "minecraft:potion"); len(matches) != 25 {
-		t.Fatalf("search for minecraft:potion returned %d entries, want 25 named regular potion stacks", len(matches))
+	if matches := SearchCreativeCatalog(CreativeFood, "long_freezing"); len(matches) != 3 {
+		t.Fatalf("search for the 26.4 long freezing potion returned %#v", matches)
+	}
+	if matches := SearchCreativeCatalog(CreativeFood, "minecraft:potion"); len(matches) != potionTypesPerBottle+1 {
+		t.Fatalf("search for minecraft:potion returned %d entries, want %d regular potion stacks", len(matches), potionTypesPerBottle+1)
 	}
 	if name, ok := ItemRegistryName(creativePotionVariantID(0)); !ok || name != "minecraft:potion" {
 		t.Fatalf("picker key exposed as item registry name %q, ok=%t", name, ok)
+	}
+	for _, itemID := range []int32{ItemWaterPotion, ItemSplashPotion, ItemLingeringPotion} {
+		if got := len(SearchCreativeCatalog(CreativeFood, creativeItemRegistryName(itemID))); got != potionTypesPerBottle+1 {
+			t.Errorf("search for %s returned %d entries, want %d", creativeItemRegistryName(itemID), got, potionTypesPerBottle+1)
+		}
 	}
 }
 

@@ -196,7 +196,7 @@ func CreativeStackFromItem(item CreativeItem, button int) ItemStack {
 func CreativeStackDisplayName(stack ItemStack) string {
 	if potion := PotionType(stack); potion != "" {
 		for _, variant := range creativePotionVariants {
-			if variant.potion == potion {
+			if variant.itemID == stack.ItemID && variant.potion == potion {
 				return variant.name
 			}
 		}
@@ -209,7 +209,7 @@ func CreativeStackDisplayName(stack ItemStack) string {
 
 func creativeStackTemplate(itemID int32) ItemStack {
 	if variant, ok := creativePotionVariantByID(itemID); ok {
-		return PotionStack(ItemWaterPotion, variant.potion)
+		return PotionStack(variant.itemID, variant.potion)
 	}
 	if IsPotionItem(itemID) {
 		return PotionStack(itemID, "minecraft:water")
@@ -422,7 +422,8 @@ func normalizeCreativeSearch(value string) string {
 
 func creativeItemRegistryName(itemID int32) string {
 	if variant, ok := creativePotionVariantByID(itemID); ok {
-		return "minecraft:potion[minecraft:potion_contents={potion:\"" + variant.potion + "\"}]"
+		definition, _ := ModernCreativeItemByID(variant.itemID)
+		return definition.Name + "[minecraft:potion_contents={potion:\"" + variant.potion + "\"}]"
 	}
 	if item, ok := ModernCreativeItemByID(itemID); ok {
 		return item.Name
@@ -502,8 +503,9 @@ func creativeItemRegistryName(itemID int32) string {
 // ItemRegistryName returns the namespaced Java registry identifier for a
 // runtime item ID when the item is represented in the local catalog.
 func ItemRegistryName(itemID int32) (string, bool) {
-	if _, ok := creativePotionVariantByID(itemID); ok {
-		return "minecraft:potion", true
+	if variant, ok := creativePotionVariantByID(itemID); ok {
+		definition, exists := ModernCreativeItemByID(variant.itemID)
+		return definition.Name, exists
 	}
 	name := creativeItemRegistryName(itemID)
 	if name == "" || strings.HasPrefix(name, "物品 #") {

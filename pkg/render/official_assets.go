@@ -393,7 +393,8 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
 	if variant, ok := inventory.CreativePotionVariant(itemID); ok {
-		return renderPotionIcon(inventory.ItemWaterPotion, variant)
+		bottleID, _ := inventory.CreativePotionItemID(itemID)
+		return renderPotionIcon(bottleID, variant)
 	}
 	if inventory.IsCopperChestItem(itemID) {
 		oxidation, _, _ := inventory.CopperChestItemProperties(itemID)
@@ -469,6 +470,10 @@ func renderPotionIcon(itemID int32, potion string) ([16][16]uint32, bool) {
 	}
 	color := potionColors[potion]
 	if color == 0 {
+		basePotion := strings.TrimPrefix(strings.TrimPrefix(potion, "minecraft:long_"), "minecraft:strong_")
+		color = potionColors["minecraft:"+basePotion]
+	}
+	if color == 0 {
 		color = 0xFF385DC6
 	}
 	waterR, waterG, waterB := (color>>16)&0xff, (color>>8)&0xff, color&0xff
@@ -542,8 +547,10 @@ func GetOfficialItemImage(itemID int32) (*RawImage, bool) {
 
 // GetOfficialItemTextureName maps item IDs to official Mojang vanilla texture filenames.
 func GetOfficialItemTextureName(itemID int32) string {
-	if _, ok := inventory.CreativePotionVariant(itemID); ok {
-		return "potion"
+	if bottleID, ok := inventory.CreativePotionItemID(itemID); ok {
+		if item, exists := inventory.ModernCreativeItemByID(bottleID); exists {
+			return item.Texture
+		}
 	}
 	if item, ok := inventory.ModernCreativeItemByID(itemID); ok {
 		return item.Texture
