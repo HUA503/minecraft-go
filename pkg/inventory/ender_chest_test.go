@@ -10,6 +10,13 @@ func TestEnderChestRegistryAndStateRoundTrip(t *testing.T) {
 	if !IsPlaceableBlock(ItemEnderChest) || GetMaxStackSize(ItemEnderChest) != 64 {
 		t.Fatal("ender chest is not registered as a placeable block")
 	}
+	if IsOpaqueFullBlock(ItemEnderChest) {
+		t.Fatal("ender chest must not occlude neighboring faces like a full cube")
+	}
+	boxes, valid := BlockCollisionBoxes(ItemEnderChest)
+	if !valid || len(boxes) != 1 || boxes[0].MaxY != 14.0/16 {
+		t.Fatalf("ender chest collision/model boxes = %+v, valid=%v", boxes, valid)
+	}
 	for facing := 0; facing < 4; facing++ {
 		for _, waterlogged := range []bool{false, true} {
 			state := EnderChestBlockState(facing, waterlogged)
