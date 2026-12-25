@@ -2406,10 +2406,7 @@ func (c *Client) warmBenchmarkScene(radius int32, timeout time.Duration) (int, i
 		return 0, 0, errors.New("benchmark scene timeout must be positive")
 	}
 	deadline := time.Now().Add(timeout)
-	for attempt := 0; attempt < 512; attempt++ {
-		if !time.Now().Before(deadline) {
-			break
-		}
+	for time.Now().Before(deadline) {
 		c.EnsureChunksAroundPlayer(c.player.Position.X, c.player.Position.Z, radius)
 		if !c.waitForChunkStreamIdleUntil(deadline) {
 			return 0, 0, fmt.Errorf("benchmark chunk streaming did not become idle within %s", timeout)
