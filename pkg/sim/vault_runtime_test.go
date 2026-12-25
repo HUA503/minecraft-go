@@ -262,7 +262,7 @@ func TestVaultOminousRewardTablesUseTheirOwnSupportedEntries(t *testing.T) {
 		{name: "minecraft:emerald", weight: 5, min: 4, max: 10},
 		{name: "minecraft:wind_charge", weight: 4, min: 8, max: 12},
 		{name: "minecraft:tipped_arrow", weight: 3, min: 4, max: 12, potion: "minecraft:strong_slowness"},
-		{name: "", weight: 1, min: 1, max: 1},
+		{name: "minecraft:ominous_bottle", weight: 1, min: 1, max: 1, amplifierMin: 2, amplifierMax: 4},
 		{name: "minecraft:diamond", weight: 2, min: 2, max: 3},
 	}
 	wantUnique := []vaultRewardEntry{
@@ -306,11 +306,36 @@ func TestVaultOminousRewardTablesUseTheirOwnSupportedEntries(t *testing.T) {
 		t.Fatalf("rare table weight = %d, want 23", total)
 	}
 	for _, entry := range append(append([]vaultRewardEntry{}, wantCommon...), wantUnique...) {
-		if entry.name == "" {
-			continue
-		}
 		if _, ok := inventory.ItemIDByRegistryName(entry.name); !ok {
 			t.Errorf("supported ominous reward %q is not in the local item registry", entry.name)
+		}
+	}
+}
+
+func TestVaultOminousBottleRewardPreservesAmplifier(t *testing.T) {
+	itemID, ok := inventory.ItemIDByRegistryName("minecraft:ominous_bottle")
+	if !ok || itemID != inventory.ItemOminousBottle {
+		t.Fatalf("ominous bottle registry ID = %d, ok=%t", itemID, ok)
+	}
+	engine := NewEngine()
+	for _, entry := range []vaultRewardEntry{vaultCommonRewardEntries[6], vaultOminousCommonRewardEntries[3]} {
+		for i := 0; i < 100; i++ {
+			stack, ok := engine.chooseVaultRewardLocked([]vaultRewardEntry{entry})
+			if !ok || stack.ItemID != itemID || stack.Count != 1 {
+				t.Fatalf("ominous bottle reward = %+v ok=%t", stack, ok)
+			}
+			component, ok := stack.Components.Get("minecraft:ominous_bottle_amplifier").(*nbt.IntTag)
+			if !ok || int(component.Value) < entry.amplifierMin || int(component.Value) > entry.amplifierMax {
+				t.Fatalf("ominous bottle amplifier = %v, ok=%t, entry=%+v", stack.Components.Get("minecraft:ominous_bottle_amplifier"), ok, entry)
+			}
+			entity := newVaultBlockEntity(world.BlockPos{X: int32(i), Y: 70, Z: -7})
+			if err := setVaultEjectQueue(entity, []inventory.ItemStack{stack}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := vaultEjectQueue(entity)
+			if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], stack) {
+				t.Fatalf("ominous bottle queue round trip = %+v err=%v", got, err)
+			}
 		}
 	}
 }
@@ -421,22 +446,28 @@ func TestVaultRareShieldRewardUsesVanillaDamageRange(t *testing.T) {
 	}
 }
 
-func TestVaultRewardRerollsWhenAllPickedEntriesAreUnsupported(t *testing.T) {
+func TestVaultRewardEntriesResolveToSupportedItems(t *testing.T) {
 	engine := NewEngine()
-	for seed := uint64(1); seed < 100000; seed++ {
-		engine.randomTickState = seed
-		if len(engine.rollVaultRewardsAttemptLocked(false)) != 0 {
-			continue
-		}
-		engine.randomTickState = seed
-		if rewards := engine.vaultRewardsLocked(false); len(rewards) == 0 {
-			t.Fatalf("vault reward retry returned no items for seed %d", seed)
-		}
-		return
+	groups := [][]vaultRewardEntry{
+		vaultCommonRewardEntries[:], vaultRareRewardEntries[:], vaultUniqueRewardEntries[:],
+		vaultOminousCommonRewardEntries[:], vaultOminousRareRewardEntries[:], vaultOminousUniqueRewardEntries[:],
 	}
-	t.Fatal("could not find a seed that selects only currently unsupported rewards")
+	for _, entries := range groups {
+		for _, entry := range entries {
+			if entry.name == "" {
+				t.Fatal("reward table still contains an unresolved item")
+			}
+			if _, ok := inventory.ItemIDByRegistryName(entry.name); !ok {
+				t.Errorf("reward item %q is not registered", entry.name)
+				continue
+			}
+			stack, ok := engine.chooseVaultRewardLocked([]vaultRewardEntry{entry})
+			if !ok || stack.Count < entry.min || stack.Count > entry.max {
+				t.Errorf("reward %+v produced stack %+v, ok=%t", entry, stack, ok)
+			}
+		}
+	}
 }
-
 func TestVaultBlockEntitySnapshotAppliesToLoadedVault(t *testing.T) {
 	source, _, player, pos := setupVaultUseTest(t, false)
 	key, ok := inventory.ItemIDByRegistryName("minecraft:trial_key")

@@ -13,23 +13,24 @@ import (
 const vaultBlockEntityID = "minecraft:vault"
 
 type vaultRewardEntry struct {
-	name        string
-	weight      uint64
-	min         int
-	max         int
-	damageMin   int
-	damageMax   int
-	potion      string
-	bookOptions []string
-	bookEnchant string
-	bookLevel   int
-	enchantMin  int
-	enchantMax  int
+	name         string
+	weight       uint64
+	min          int
+	max          int
+	damageMin    int
+	damageMax    int
+	potion       string
+	bookOptions  []string
+	bookEnchant  string
+	bookLevel    int
+	enchantMin   int
+	enchantMax   int
+	amplifierMin int
+	amplifierMax int
 }
 
-// Empty-name entries preserve the vanilla weight for results that still need
-// unsupported components (damage/enchantments) or item IDs. Such rolls do not
-// silently turn into a different, unenchanted item.
+// Reward entries keep vanilla table weights and attach supported item components.
+// Unknown item IDs or components are skipped rather than silently altered.
 var vaultCommonRewardEntries = [...]vaultRewardEntry{
 	{name: "minecraft:arrow", weight: 4, min: 2, max: 8},
 	{name: "minecraft:tipped_arrow", weight: 4, min: 2, max: 8, potion: "minecraft:poison"},
@@ -37,7 +38,7 @@ var vaultCommonRewardEntries = [...]vaultRewardEntry{
 	{name: "minecraft:wind_charge", weight: 3, min: 1, max: 3},
 	{name: "minecraft:iron_ingot", weight: 3, min: 1, max: 4},
 	{name: "minecraft:honey_bottle", weight: 3, min: 1, max: 2},
-	{name: "", weight: 2, min: 1, max: 1}, // amplified ominous bottle
+	{name: "minecraft:ominous_bottle", weight: 2, min: 1, max: 1, amplifierMin: 0, amplifierMax: 1},
 	{name: "minecraft:wind_charge", weight: 1, min: 4, max: 12},
 	{name: "minecraft:diamond", weight: 1, min: 1, max: 1},
 }
@@ -60,7 +61,7 @@ var vaultOminousCommonRewardEntries = [...]vaultRewardEntry{
 	{name: "minecraft:emerald", weight: 5, min: 4, max: 10},
 	{name: "minecraft:wind_charge", weight: 4, min: 8, max: 12},
 	{name: "minecraft:tipped_arrow", weight: 3, min: 4, max: 12, potion: "minecraft:strong_slowness"},
-	{name: "", weight: 1, min: 1, max: 1}, // amplified ominous bottle
+	{name: "minecraft:ominous_bottle", weight: 1, min: 1, max: 1, amplifierMin: 2, amplifierMax: 4},
 	{name: "minecraft:diamond", weight: 2, min: 2, max: 3},
 }
 
@@ -221,6 +222,11 @@ func vaultEjectQueue(entity *nbt.CompoundTag) ([]inventory.ItemStack, error) {
 			} else if itemID == inventory.ItemEnchantedBook {
 				if !validVaultStoredEnchantments(components.Get("minecraft:stored_enchantments")) {
 					return nil, fmt.Errorf("invalid enchanted-book component at index %d", i)
+				}
+			} else if itemID == inventory.ItemOminousBottle {
+				amplifier, ok := components.Get("minecraft:ominous_bottle_amplifier").(*nbt.IntTag)
+				if !ok || amplifier.Value < 0 || amplifier.Value > 4 {
+					return nil, fmt.Errorf("invalid ominous bottle component at index %d", i)
 				}
 			} else if !validVaultGearEnchantments(itemID, components.Get("minecraft:enchantments")) {
 				return nil, fmt.Errorf("invalid enchanted-gear component at index %d", i)
@@ -606,6 +612,11 @@ func (e *Engine) chooseVaultRewardLocked(entries []vaultRewardEntry) (inventory.
 					components.Put("minecraft:enchantments", value)
 					stack.Components = components
 				}
+			}
+			if entry.amplifierMax > entry.amplifierMin {
+				components := nbt.NewCompound()
+				components.Put("minecraft:ominous_bottle_amplifier", &nbt.IntTag{Value: int32(entry.amplifierMin + int(e.nextRandomTickValueLocked()%uint64(entry.amplifierMax-entry.amplifierMin+1)))})
+				stack.Components = components
 			}
 			return stack, true
 		}

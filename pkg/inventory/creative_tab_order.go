@@ -1497,6 +1497,7 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:flow_armor_trim_smithing_template",
 		"minecraft:bolt_armor_trim_smithing_template",
 		"minecraft:experience_bottle",
+		"minecraft:ominous_bottle",
 		"minecraft:trial_key",
 		"minecraft:ominous_trial_key",
 	},

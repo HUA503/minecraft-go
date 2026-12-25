@@ -13,6 +13,8 @@ type ModernCreativeItemDefinition struct {
 
 const FirstColoredBannerItem int32 = 30000
 
+const ItemOminousBottle int32 = 16184
+
 const (
 	ItemRedstoneTorch          int32 = 16618
 	ItemFrame                  int32 = 16600
@@ -363,6 +365,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{16181, "minecraft:experience_bottle", "\u9644\u9b54\u4e4b\u74f6", "experience_bottle", CreativeMaterials, 64},
 	{16182, "minecraft:trial_key", "\u8bd5\u70bc\u94a5\u5319", "trial_key", CreativeMaterials, 64},
 	{16183, "minecraft:ominous_trial_key", "\u4e0d\u7965\u8bd5\u70bc\u94a5\u5319", "ominous_trial_key", CreativeMaterials, 64},
+	{ItemOminousBottle, "minecraft:ominous_bottle", "\u4e0d\u7965\u4e4b\u74f6", "ominous_bottle", CreativeMaterials, 64},
 	{ItemHeavyCore, "minecraft:heavy_core", "\u91cd\u578b\u6838\u5fc3", "heavy_core", CreativeMaterials, 64},
 	{ItemMace, "minecraft:mace", "\u91cd\u9524", "mace", CreativeCombat, 1},
 	{ItemWoodenSpear, "minecraft:wooden_spear", "\u6728\u77db", "wooden_spear", CreativeCombat, 1},
