@@ -258,6 +258,32 @@ func (fb *Framebuffer) DrawItemIconScaled(x, y int, itemID int32, scale int) {
 	}
 }
 
+// DrawAdvancementToast renders the short-lived in-game advancement notification.
+func (fb *Framebuffer) DrawAdvancementToast(title string, iconItemID int32) {
+	if fb == nil || fb.Width < 40 || fb.Height < 32 || len(fb.Color) < fb.Width*fb.Height {
+		return
+	}
+	scale := max(1, min(2, fb.Width/640))
+	margin := 8 * scale
+	height := 42 * scale
+	width := min(250*scale, fb.Width-2*margin)
+	if width < 90*scale || fb.Height < height+margin {
+		return
+	}
+	x, y := fb.Width-width-margin, margin
+	fb.DrawRect(x, y, width, height, 0xFF171717)
+	fb.DrawRect(x+scale, y+scale, width-2*scale, height-2*scale, 0xFF3A3322)
+	fb.DrawRect(x+2*scale, y+2*scale, width-4*scale, height-4*scale, 0xFF242424)
+	iconX, iconY := x+7*scale, y+12*scale
+	if iconItemID > 0 {
+		fb.DrawItemIconScaled(iconX, iconY, iconItemID, scale)
+	}
+	textX := x + 30*scale
+	textMaxWidth := width - 36*scale
+	fb.DrawText5x7(textX, y+8*scale, "进度已达成", 0xFFFFD875, scale)
+	drawCreativeSearchText(fb, textX, y+25*scale, title, 0xFFFFFFFF, scale, textMaxWidth)
+}
+
 // DrawItemStackIconScaled renders component-driven variants such as banner
 // patterns while retaining the ordinary item icon for all other stacks.
 func (fb *Framebuffer) DrawItemStackIconScaled(x, y int, stack inventory.ItemStack, scale int) {

@@ -36,6 +36,28 @@ func TestDrawRectClipsAndRejectsInvalidFramebuffers(t *testing.T) {
 	fb.DrawRect(0, math.MaxInt, 1, math.MaxInt, 0xFFFFFFFF)
 }
 
+func TestDrawAdvancementToastAddsVisiblePanelAndHandlesSmallFramebuffers(t *testing.T) {
+	fb := NewFramebuffer(640, 360)
+	fb.DrawAdvancementToast("钻石！", inventory.ItemDiamond)
+	panelPixel := fb.Color[8*fb.Width+(fb.Width-250-8)]
+	if panelPixel != 0xFF171717 {
+		t.Fatalf("toast panel pixel = %#08x, want dark panel %#08x", panelPixel, uint32(0xFF171717))
+	}
+	changed := false
+	for _, pixel := range fb.Color {
+		if pixel != 0 {
+			changed = true
+			break
+		}
+	}
+	if !changed {
+		t.Fatal("toast did not render any pixels")
+	}
+	NewFramebuffer(48, 32).DrawAdvancementToast("title", inventory.ItemDiamond)
+	var nilFramebuffer *Framebuffer
+	nilFramebuffer.DrawAdvancementToast("title", inventory.ItemDiamond)
+}
+
 func TestRasterizerRejectsMismatchedFramebufferBuffers(t *testing.T) {
 	p0 := ScreenPoint{X: 0, Y: 0, Depth: 1}
 	p1 := ScreenPoint{X: 2, Y: 0, Depth: 1}

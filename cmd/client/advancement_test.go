@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
@@ -11,6 +12,33 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
+
+func TestAdvancementUnlockQueuesTimedToastWithTreeIcon(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	client.UnlockAdvancement("minecraft:story/mine_diamond", "钻石！")
+	if client.advancementToast == nil {
+		t.Fatal("first advancement did not start a toast")
+	}
+	if client.advancementToast.title != "钻石！" || client.advancementToast.iconItemID != inventory.ItemDiamond {
+		t.Fatalf("toast = %+v, want title and advancement tree icon", client.advancementToast)
+	}
+	first := client.advancementToast.startedAt
+	client.UnlockAdvancement("minecraft:story/mine_diamond", "钻石！")
+	if len(client.advancementToastQueue) != 0 {
+		t.Fatal("duplicate advancement queued another toast")
+	}
+	client.UnlockAdvancement("minecraft:story/smelt_iron", "来硬的")
+	if len(client.advancementToastQueue) != 1 {
+		t.Fatalf("queued toast count = %d, want 1", len(client.advancementToastQueue))
+	}
+	next := client.currentAdvancementToast(first.Add(5 * time.Second))
+	if next == nil || next.title != "来硬的" || next.iconItemID != inventory.ItemIronIngot {
+		t.Fatalf("toast after expiry = %+v, want queued smelt_iron toast", next)
+	}
+	if !next.startedAt.Equal(first.Add(5 * time.Second)) {
+		t.Fatalf("next toast started at %v, want expiry time", next.startedAt)
+	}
+}
 
 func TestAdvancementTreeUsesVanillaResourceLocations(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}

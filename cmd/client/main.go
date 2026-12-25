@@ -287,6 +287,8 @@ type Client struct {
 	creativeHotbars        inventory.CreativeHotbarPresets
 	showAdvancementsGUI    bool
 	advancementTab         int
+	advancementToast       *advancementToast
+	advancementToastQueue  []advancementToast
 	showPauseMenu          bool
 	backBtnRect            [4]int
 	quitBtnRect            [4]int
@@ -319,6 +321,12 @@ type Client struct {
 	lastSelectedSlot       int
 	respawnBtnRect         [4]int
 	deathTitleBtnRect      [4]int
+}
+
+type advancementToast struct {
+	title      string
+	iconItemID int32
+	startedAt  time.Time
 }
 
 func buildSectionMeshSafely(engine *sim.Engine, key [3]int32) (mesh *render.Mesh, buildErr error) {
@@ -4143,6 +4151,42 @@ func (c *Client) UnlockAdvancement(id, title string) {
 	}
 	c.advancements[id] = true
 	c.AddChatMessage("[进度已达成] " + title)
+	iconItemID := int32(0)
+	for _, node := range c.advancementNodes() {
+		if node.ID == id {
+			iconItemID = node.IconItemID
+			break
+		}
+	}
+	c.enqueueAdvancementToast(advancementToast{title: title, iconItemID: iconItemID})
+}
+
+func (c *Client) enqueueAdvancementToast(toast advancementToast) {
+	if c.advancementToast == nil {
+		toast.startedAt = time.Now()
+		c.advancementToast = &toast
+		return
+	}
+	c.advancementToastQueue = append(c.advancementToastQueue, toast)
+}
+
+func (c *Client) currentAdvancementToast(now time.Time) *advancementToast {
+	if c.advancementToast == nil && len(c.advancementToastQueue) > 0 {
+		toast := c.advancementToastQueue[0]
+		c.advancementToastQueue = c.advancementToastQueue[1:]
+		toast.startedAt = now
+		c.advancementToast = &toast
+	}
+	if c.advancementToast != nil && now.Sub(c.advancementToast.startedAt) >= 5*time.Second {
+		c.advancementToast = nil
+		if len(c.advancementToastQueue) > 0 {
+			toast := c.advancementToastQueue[0]
+			c.advancementToastQueue = c.advancementToastQueue[1:]
+			toast.startedAt = now
+			c.advancementToast = &toast
+		}
+	}
+	return c.advancementToast
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
@@ -6646,6 +6690,9 @@ func (c *Client) RenderFrame() {
 
 	// 8. Draw in-game chat log & command input bar
 	c.framebuf.DrawChatOverlay(c.chatMessages, c.isChatOpen, c.chatInput)
+	if toast := c.currentAdvancementToast(time.Now()); toast != nil {
+		c.framebuf.DrawAdvancementToast(toast.title, toast.iconItemID)
+	}
 }
 
 func compareTranslucentTriangles(a, b translucentTriangle) int {
