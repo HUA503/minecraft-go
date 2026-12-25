@@ -5593,6 +5593,47 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		}
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
+		statueState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if inventory.IsCopperGolemStatueBlock(statueState) && sel.ItemID == inventory.ItemHoneycomb {
+			nextState, changed := inventory.CopperGolemStatueWax(statueState)
+			if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
+				if !c.isCreative {
+					slot := &c.player.Inventory.Slots[c.player.Inventory.SelectedHotbar]
+					slot.Count--
+					if slot.Count <= 0 {
+						*slot = inventory.ItemStack{}
+					}
+				}
+				c.RebuildAffectedMeshes(c.targetedPos)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+				}
+				sound.PlayHardwareFeedback("minecraft:item.honeycomb.wax_on")
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+			}
+			return
+		}
+		if inventory.IsCopperGolemStatueBlock(statueState) {
+			if props, ok := inventory.GetToolProperties(sel.ItemID); ok && props.Type == inventory.ToolAxe {
+				nextState, changed := inventory.CopperGolemStatueAxe(statueState)
+				if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
+					if !c.isCreative {
+						inventory.ApplyToolWear(&c.player.Inventory.Slots[c.player.Inventory.SelectedHotbar])
+					}
+					c.RebuildAffectedMeshes(c.targetedPos)
+					if c.conn != nil {
+						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+					}
+					sound.PlayHardwareFeedback("minecraft:item.axe.strip")
+					c.placeCooldown = 0.3
+					c.isSwinging = true
+					c.swingProgress = 0
+				}
+				return
+			}
+		}
 		if props, ok := inventory.GetToolProperties(sel.ItemID); ok && props.Type == inventory.ToolAxe {
 			blockID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 			if strippedID, canStrip := inventory.StrippedWoodBlockVariant(blockID); canStrip &&

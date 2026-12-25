@@ -89,6 +89,37 @@ func CopperGolemStatueCyclePose(state int32) (int32, bool) {
 	return CopperGolemStatueBlockState(itemID, (pose+1)%4, facing, waterlogged), true
 }
 
+// CopperGolemStatueWax applies honeycomb to an unwaxed statue. It preserves
+// the current pose, facing, oxidation stage, and waterlogged state.
+func CopperGolemStatueWax(state int32) (int32, bool) {
+	itemID, pose, facing, waterlogged, ok := CopperGolemStatueStateProperties(state)
+	if !ok {
+		return 0, false
+	}
+	definition, _ := CopperGolemStatueDefinitionByItem(itemID)
+	if definition.Waxed {
+		return state, false
+	}
+	return CopperGolemStatueBlockState(itemID+4, pose, facing, waterlogged), true
+}
+
+// CopperGolemStatueAxe removes wax or one oxidation stage. An unwaxed,
+// unoxidized statue is left unchanged because this project has no golem mob.
+func CopperGolemStatueAxe(state int32) (int32, bool) {
+	itemID, pose, facing, waterlogged, ok := CopperGolemStatueStateProperties(state)
+	if !ok {
+		return 0, false
+	}
+	definition, _ := CopperGolemStatueDefinitionByItem(itemID)
+	if definition.Waxed {
+		return CopperGolemStatueBlockState(itemID-4, pose, facing, waterlogged), true
+	}
+	if definition.Oxidation == 0 {
+		return state, false
+	}
+	return CopperGolemStatueBlockState(itemID-1, pose, facing, waterlogged), true
+}
+
 func CopperGolemStatuePlacementState(itemID, faceY int32, yaw float64) (int32, bool) {
 	if _, ok := CopperGolemStatueDefinitionByItem(itemID); !ok || faceY != 1 {
 		return 0, false

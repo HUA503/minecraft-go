@@ -68,3 +68,50 @@ func TestCopperGolemStatueModelShapesAreNonEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestCopperGolemStatueWaxAndAxePreserveBlockProperties(t *testing.T) {
+	for _, definition := range CopperGolemStatueDefinitions() {
+		for pose := CopperGolemPoseStanding; pose <= CopperGolemPoseStar; pose++ {
+			state := CopperGolemStatueBlockState(definition.ItemID, pose, 3, true)
+			if definition.Waxed {
+				unwaxed, changed := CopperGolemStatueAxe(state)
+				if !changed {
+					t.Fatalf("axe did not remove wax from %s", definition.Name)
+				}
+				item, gotPose, facing, wet, _ := CopperGolemStatueStateProperties(unwaxed)
+				if item != definition.ItemID-4 || gotPose != pose || facing != 3 || !wet {
+					t.Fatalf("unwax result properties = (%d,%d,%d,%t)", item, gotPose, facing, wet)
+				}
+				continue
+			}
+			waxed, changed := CopperGolemStatueWax(state)
+			if !changed {
+				t.Fatalf("honeycomb did not wax %s", definition.Name)
+			}
+			item, gotPose, facing, wet, _ := CopperGolemStatueStateProperties(waxed)
+			if item != definition.ItemID+4 || gotPose != pose || facing != 3 || !wet {
+				t.Fatalf("wax result properties = (%d,%d,%d,%t)", item, gotPose, facing, wet)
+			}
+			if definition.Oxidation == 0 {
+				if after, stripped := CopperGolemStatueAxe(state); stripped || after != state {
+					t.Fatalf("axe changed unoxidized statue: state=%d after=%d changed=%t", state, after, stripped)
+				}
+			} else {
+				after, stripped := CopperGolemStatueAxe(state)
+				if !stripped {
+					t.Fatalf("axe did not strip oxidation from %s", definition.Name)
+				}
+				item, gotPose, facing, wet, _ := CopperGolemStatueStateProperties(after)
+				if item != definition.ItemID-1 || gotPose != pose || facing != 3 || !wet {
+					t.Fatalf("strip result properties = (%d,%d,%d,%t)", item, gotPose, facing, wet)
+				}
+			}
+		}
+		if definition.Waxed {
+			state := CopperGolemStatueBlockState(definition.ItemID, CopperGolemPoseStanding, 0, false)
+			if after, changed := CopperGolemStatueWax(state); changed || after != state {
+				t.Fatalf("honeycomb changed already waxed statue %s", definition.Name)
+			}
+		}
+	}
+}
