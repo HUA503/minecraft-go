@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
 
 func TestFrostbiteMeleeAppliesFreezingEffect(t *testing.T) {
@@ -107,6 +108,25 @@ func TestFrostbitePersistenceRoundTrip(t *testing.T) {
 	}
 	if decoded.Type != MobFrostbite || decoded.Position != mob.Position || decoded.Health != 13 || !decoded.IsBaby {
 		t.Fatalf("round-trip frostbite = %+v, want preserved type, position, health, and baby state", decoded)
+	}
+}
+
+func TestNaturalFrostbiteSpawnPoolIsLimitedToColdBiomes(t *testing.T) {
+	for _, biome := range []gen.BiomeType{gen.BiomeTaiga, gen.BiomeMountains} {
+		found := false
+		for _, mobType := range naturalHostileMobTypesForBiome(biome) {
+			found = found || mobType == MobFrostbite
+		}
+		if !found {
+			t.Errorf("cold biome %d spawn pool omitted frostbite", biome)
+		}
+	}
+	for _, biome := range []gen.BiomeType{gen.BiomePlains, gen.BiomeForest, gen.BiomeDesert} {
+		for _, mobType := range naturalHostileMobTypesForBiome(biome) {
+			if mobType == MobFrostbite {
+				t.Errorf("warm biome %d spawn pool included frostbite", biome)
+			}
+		}
 	}
 }
 

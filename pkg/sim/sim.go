@@ -17,6 +17,7 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
+	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
 
 // PlayerEntity represents an active player within the simulation.
@@ -7228,7 +7229,12 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 		}
 	} else { // Overworld
 		if isNight && hostileCount < 25 {
-			mobTypes := []MobType{MobZombie, MobSkeleton, MobSpider, MobCreeper, MobEnderman}
+			biome := gen.BiomePlains
+			chunkPos := (world.BlockPos{X: wx, Y: int32(surfY), Z: wz}).ToChunkPos()
+			if chunk := e.DimensionWorlds[0][chunkPos]; chunk != nil {
+				biome = gen.BiomeType(chunk.GetBiome(wx, int32(surfY), wz))
+			}
+			mobTypes := naturalHostileMobTypesForBiome(biome)
 			choice := mobTypes[(int(e.TickCount) % len(mobTypes))]
 			e.spawnMobLocked(choice, spawnPos)
 		} else if !isNight && passiveCount < 20 {
@@ -7244,6 +7250,14 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			}
 		}
 	}
+}
+
+func naturalHostileMobTypesForBiome(biome gen.BiomeType) []MobType {
+	mobTypes := []MobType{MobZombie, MobSkeleton, MobSpider, MobCreeper, MobEnderman}
+	if biome == gen.BiomeTaiga || biome == gen.BiomeMountains {
+		mobTypes = append(mobTypes, MobFrostbite)
+	}
+	return mobTypes
 }
 
 func (e *Engine) hasNearbyBeeFlowerLocked(x, y, z int32) bool {
