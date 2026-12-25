@@ -92,6 +92,24 @@ func TestFrostbiteDropsVariableRottenFleshAndIceBalls(t *testing.T) {
 	}
 }
 
+func TestFrostbitePersistenceRoundTrip(t *testing.T) {
+	mob := NewMobEntity(63, MobFrostbite, Vec3{X: 4.5, Y: 65, Z: 6.5})
+	mob.Dimension = 0
+	mob.Health = 13
+	mob.IsBaby = true
+	encoded, err := mobEntityNBT(mob)
+	if err != nil {
+		t.Fatalf("encode frostbite: %v", err)
+	}
+	decoded, recognized, err := parseMobEntity(encoded, 0)
+	if err != nil || !recognized || decoded == nil {
+		t.Fatalf("decode frostbite: mob=%+v recognized=%v err=%v", decoded, recognized, err)
+	}
+	if decoded.Type != MobFrostbite || decoded.Position != mob.Position || decoded.Health != 13 || !decoded.IsBaby {
+		t.Fatalf("round-trip frostbite = %+v, want preserved type, position, health, and baby state", decoded)
+	}
+}
+
 func TestIceBallHitEventRecordsFrostbiteKill(t *testing.T) {
 	engine := NewEngine()
 	mob := engine.SpawnMob(MobFrostbite, Vec3{Y: 64, Z: 3})
