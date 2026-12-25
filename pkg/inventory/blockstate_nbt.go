@@ -10,6 +10,17 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if itemID, pose, facing, waterlogged, ok := CopperGolemStatueStateProperties(state); ok {
+		name, exists := ItemRegistryName(itemID)
+		if !exists {
+			return "", nil, false
+		}
+		return name, map[string]string{
+			"facing":            [...]string{"north", "east", "south", "west"}[facing],
+			"waterlogged":       strconv.FormatBool(waterlogged),
+			"copper_golem_pose": [...]string{"standing", "sitting", "running", "star"}[pose],
+		}, true
+	}
 	if itemID, wall, orientation, ok := SkullStateProperties(state); ok {
 		return skullNBT(itemID, wall, orientation)
 	}
@@ -525,6 +536,20 @@ func skullItemForBlockName(name string) (int32, bool) {
 }
 
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if definition, exists := ModernCreativeItemByName(name); exists {
+		if _, statue := CopperGolemStatueDefinitionByItem(definition.RuntimeID); statue {
+			if !onlyBlockStateProperties(props, "facing", "waterlogged", "copper_golem_pose") {
+				return 0, false
+			}
+			facing, facingOK := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}[props["facing"]]
+			waterlogged, waterErr := strconv.ParseBool(props["waterlogged"])
+			pose, poseOK := map[string]CopperGolemPose{"standing": CopperGolemPoseStanding, "sitting": CopperGolemPoseSitting, "running": CopperGolemPoseRunning, "star": CopperGolemPoseStar}[props["copper_golem_pose"]]
+			if !facingOK || waterErr != nil || !poseOK {
+				return 0, false
+			}
+			return CopperGolemStatueBlockState(definition.RuntimeID, pose, facing, waterlogged), true
+		}
+	}
 	if itemID, ok := skullItemForBlockName(name); ok {
 		if strings.HasSuffix(name, "_wall_skull") || strings.HasSuffix(name, "_wall_head") {
 			if !onlyBlockStateProperties(props, "facing") {

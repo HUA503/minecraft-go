@@ -48,6 +48,9 @@ func comparatorContainerSignal(capacity int, groups ...[]inventory.ItemStack) in
 
 func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear bool) int {
 	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	if _, pose, _, _, isCopperGolemStatue := inventory.CopperGolemStatueStateProperties(state); isCopperGolemStatue && rear {
+		return int(pose) + 1
+	}
 	if _, lit, _, isCopperBulb := inventory.CopperBulbStateProperties(state); isCopperBulb && rear && lit {
 		return 15
 	}

@@ -185,6 +185,9 @@ const (
 
 // IsPlaceableBlock reports whether an item ID corresponds to a placeable voxel block.
 func IsPlaceableBlock(itemID int32) bool {
+	if IsCopperGolemStatueBlock(itemID) {
+		return true
+	}
 	if _, ok := SkullDefinitionByItem(itemID); ok {
 		return true
 	}

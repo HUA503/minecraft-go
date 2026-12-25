@@ -867,6 +867,35 @@ func generateSkullItemSprite(texturePath string) ([16][16]uint32, bool) {
 	return out, true
 }
 
+func generateCopperGolemStatueSprite(itemID int32) ([16][16]uint32, bool) {
+	var out [16][16]uint32
+	definition, ok := inventory.CopperGolemStatueDefinitionByItem(itemID)
+	if !ok {
+		return out, false
+	}
+	image, ok := GetOfficialImage("entity/copper_golem/copper_golem.png")
+	if !ok || image.Width < 56 || image.Height < 32 {
+		return out, false
+	}
+	blit := func(dstX, dstY, dstW, dstH, srcX, srcY, srcW, srcH int) {
+		for y := 0; y < dstH; y++ {
+			for x := 0; x < dstW; x++ {
+				color := image.Pixels[(srcY+y*srcH/dstH)*image.Width+srcX+x*srcW/dstW]
+				out[dstY+y][dstX+x] = tintCopperStatue(color, definition.Oxidation)
+			}
+		}
+	}
+	// Assemble head, torso, arms, and legs from the vanilla copper golem skin
+	// UVs into a compact isometric-style item sprite.
+	blit(5, 1, 6, 5, 8, 8, 8, 8)
+	blit(5, 6, 6, 5, 20, 20, 8, 12)
+	blit(2, 6, 3, 5, 44, 20, 4, 12)
+	blit(11, 6, 3, 5, 44, 20, 4, 12)
+	blit(4, 11, 3, 5, 4, 20, 4, 12)
+	blit(9, 11, 3, 5, 4, 20, 4, 12)
+	return out, true
+}
+
 type chestModelPoint struct {
 	x, y, z float64
 }

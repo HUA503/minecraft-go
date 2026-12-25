@@ -194,6 +194,13 @@ func creativeStackTemplate(itemID int32) ItemStack {
 // creativeFamilyVariantRegistryNames expands Java creative-tab selectors into
 // the concrete registry entries that the game inserts for dynamic item families.
 func creativeFamilyVariantRegistryNames(selector string) []string {
+	if selector == "minecraft:copper_golem_statue" {
+		variants := make([]string, 0, len(copperGolemStatueDefinitions))
+		for _, definition := range copperGolemStatueDefinitions {
+			variants = append(variants, definition.Name)
+		}
+		return variants
+	}
 	suffix, ok := map[string]string{
 		"minecraft:wool":              "_wool",
 		"minecraft:wool_stairs":       "_wool_stairs",

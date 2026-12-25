@@ -261,6 +261,10 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 				if blockID == 0 {
 					continue // Air: no mesh
 				}
+				if inventory.IsCopperGolemStatueBlock(blockID) {
+					addCopperGolemStatueMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
 				if _, isSkull := inventory.SkullDefinitionByItem(blockID); isSkull {
 					addSkullHeadMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue

@@ -105,6 +105,21 @@ func TestComparatorReadsShelfSlotPresenceFromItsBack(t *testing.T) {
 	requireComparatorOutput(t, e, wrongSide, 0)
 }
 
+func TestComparatorReadsCopperGolemStatuePose(t *testing.T) {
+	e := NewEngine()
+	statuePos := world.BlockPos{X: 8, Y: 64, Z: 7}
+	comparatorPos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	e.SetBlock(comparatorPos.X, comparatorPos.Y, comparatorPos.Z, inventory.ComparatorBlockState(2, false, false, 0))
+	for pose := inventory.CopperGolemPoseStanding; pose <= inventory.CopperGolemPoseStar; pose++ {
+		state := inventory.CopperGolemStatueBlockState(inventory.FirstCopperGolemStatueItem, pose, 0, false)
+		e.SetBlock(statuePos.X, statuePos.Y, statuePos.Z, state)
+		for range 3 {
+			e.Tick()
+		}
+		requireComparatorOutput(t, e, comparatorPos, int(pose)+1)
+	}
+}
+
 func TestComparatorModesSampleInputsAtDeadline(t *testing.T) {
 	e := NewEngine()
 	pos := world.BlockPos{X: 8, Y: 64, Z: 8}

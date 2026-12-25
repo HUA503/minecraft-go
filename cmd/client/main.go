@@ -4681,6 +4681,13 @@ func (c *Client) PlaceBlockInFront() bool {
 		}
 		placedBlockID = state
 	}
+	if _, isStatue := inventory.CopperGolemStatueDefinitionByItem(selected.ItemID); isStatue {
+		state, ok := inventory.CopperGolemStatuePlacementState(selected.ItemID, res.FaceY, c.camera.Yaw)
+		if !ok {
+			return false
+		}
+		placedBlockID = state
+	}
 	if inventory.IsWoodShelfItem(selected.ItemID) {
 		placedBlockID = inventory.WoodShelfPlacementState(selected.ItemID, c.camera.Yaw)
 	}
@@ -5650,6 +5657,16 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			// Check if clicking on Crafting Table or Furnace
 			if targetLoaded {
 				targetID := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+				if nextState, isStatue := inventory.CopperGolemStatueCyclePose(targetID); isStatue {
+					if c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
+						c.RebuildAffectedMeshes(c.targetedPos)
+						if c.conn != nil {
+							_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+						}
+						c.placeCooldown = 0.3
+					}
+					return
+				}
 				if _, _, isGrindstone := inventory.GrindstoneStateProperties(targetID); isGrindstone {
 					c.showInventoryGUI = true
 					c.isCraftingTableOpen = false
