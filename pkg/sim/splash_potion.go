@@ -155,6 +155,22 @@ func (e *Engine) applySplashPotionLocked(potion string, center Vec3) {
 			e.addPlayerEffectLocked(player, effect)
 		}
 	}
+	if properties.effect.ID == inventory.EffectFreezing {
+		for _, mob := range e.Mobs {
+			if !validMobState(mob) || mob.Dimension != e.CurrentDimension || mobImmuneToFreezing(mob.Type) {
+				continue
+			}
+			distance := mob.Position.Add(Vec3{Y: mobProjectileHeightForMob(mob) * .5}).DistanceTo(center)
+			if distance > 4 {
+				continue
+			}
+			scale := max(.5, 1-distance/4)
+			duration := max(1, int(float64(properties.effect.DurationTicks)*scale))
+			if duration > mob.FreezingEffectTicks {
+				mob.FreezingEffectTicks = duration
+			}
+		}
+	}
 	select {
 	case e.Events <- WorldEvent{Type: "potion_splash"}:
 	default:

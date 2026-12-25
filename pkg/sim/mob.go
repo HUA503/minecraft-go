@@ -119,34 +119,37 @@ type MobEntity struct {
 	IsAlive        bool
 
 	// Dynamic authentic AI & Animation states
-	WalkDistance       float64 // Continuous walking distance for leg-swing animations
-	IsMoving           bool
-	WanderTicks        int       // Countdown for current wander or idle action
-	IsIdle             bool      // Idle/grazing vs active walking
-	TargetYaw          float32   // Target heading towards which animal smoothly steers
-	HurtTime           int       // Authentic Minecraft hurt flash timer in ticks (10 ticks = 0.5s)
-	LastHurtTime       time.Time // Real-time timestamp of damage to guarantee flash duration resets
-	BurningTicks       int       // Daylight / fire burning tick counter
-	IsAggro            bool      // Hostile aggro state (e.g. Enderman stared at)
-	TeleportTimer      int       // Enderman teleport cooldown
-	WitherEffectTicks  int       // Remaining ticks for wither-rose contact damage
-	IsBaby             bool
-	AgeTicks           int32 // Negative ticks remaining before an ageable baby becomes an adult
-	AgeLocked          bool  // Golden dandelion prevents AgeTicks from advancing
-	LoveTicks          int32 // Ticks remaining in the breeding-ready state
-	LovePlayerID       int32 // Player who last fed this mob
-	BreedingCooldown   int32 // Ticks until this adult may breed again
-	EggLayTicks        int32 // Ticks until an adult chicken lays its next egg
-	Sheared            bool  // Whether a sheep has been shorn and needs to eat grass
-	SlimeSize          int32 // Slime edge length in vanilla entity size units
-	BeeHasNectar       bool
-	BeeAngry           bool
-	BeeNectarTicks     int32
-	BeeStingDeathTicks int32 // Ticks remaining before a bee dies after stinging.
-	BeeGoalKind        uint8 // 0 none, 1 flower, 2 bee nest/beehive
-	BeeGoalX           int32
-	BeeGoalY           int32
-	BeeGoalZ           int32
+	WalkDistance        float64 // Continuous walking distance for leg-swing animations
+	IsMoving            bool
+	WanderTicks         int       // Countdown for current wander or idle action
+	IsIdle              bool      // Idle/grazing vs active walking
+	TargetYaw           float32   // Target heading towards which animal smoothly steers
+	HurtTime            int       // Authentic Minecraft hurt flash timer in ticks (10 ticks = 0.5s)
+	LastHurtTime        time.Time // Real-time timestamp of damage to guarantee flash duration resets
+	BurningTicks        int       // Daylight / fire burning tick counter
+	IsAggro             bool      // Hostile aggro state (e.g. Enderman stared at)
+	TeleportTimer       int       // Enderman teleport cooldown
+	WitherEffectTicks   int       // Remaining ticks for wither-rose contact damage
+	FreezingEffectTicks int
+	FreezingTicks       int
+	FreezingDamageTicks int
+	IsBaby              bool
+	AgeTicks            int32 // Negative ticks remaining before an ageable baby becomes an adult
+	AgeLocked           bool  // Golden dandelion prevents AgeTicks from advancing
+	LoveTicks           int32 // Ticks remaining in the breeding-ready state
+	LovePlayerID        int32 // Player who last fed this mob
+	BreedingCooldown    int32 // Ticks until this adult may breed again
+	EggLayTicks         int32 // Ticks until an adult chicken lays its next egg
+	Sheared             bool  // Whether a sheep has been shorn and needs to eat grass
+	SlimeSize           int32 // Slime edge length in vanilla entity size units
+	BeeHasNectar        bool
+	BeeAngry            bool
+	BeeNectarTicks      int32
+	BeeStingDeathTicks  int32 // Ticks remaining before a bee dies after stinging.
+	BeeGoalKind         uint8 // 0 none, 1 flower, 2 bee nest/beehive
+	BeeGoalX            int32
+	BeeGoalY            int32
+	BeeGoalZ            int32
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -279,6 +282,9 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	if m.Type == MobArmorStand {
 		m.Velocity = Vec3{}
 		m.IsMoving = false
+		return
+	}
+	if m.tickFreezingEffect(engine) {
 		return
 	}
 	if m.IsBaby && mobCanAge(m.Type) && !m.AgeLocked {
@@ -472,6 +478,11 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	case MobCow, MobPig, MobMooshroom, MobSheep, MobChicken, MobRabbit, MobTurtle:
 		m.tickPassiveAI(engine, getBlock, breedingTarget, foodTarget)
 	}
+	if m.FreezingEffectTicks > 0 && !mobImmuneToFreezing(m.Type) {
+		freezeScale := 1 - .5*float64(min(140, max(0, m.FreezingTicks)))/140
+		m.Velocity.X *= freezeScale
+		m.Velocity.Z *= freezeScale
+	}
 
 	// 4. Apply velocity with voxel collision resolution so mobs don't clip into terrain or freeze
 	radius, height := mobMovementDimensionsForMob(m)
@@ -508,6 +519,42 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	}
 	m.Velocity.X *= 0.546 // Air / ground drag
 	m.Velocity.Z *= 0.546
+}
+
+func mobImmuneToFreezing(mobType MobType) bool {
+	switch mobType {
+	case MobZombie, MobHusk, MobSkeleton, MobStray, MobArmorStand:
+		return true
+	default:
+		return false
+	}
+}
+
+// tickFreezingEffect advances the mob freeze meter and periodic damage. It
+// returns true when the mob dies and should stop its normal AI update.
+func (m *MobEntity) tickFreezingEffect(engine *Engine) bool {
+	if m == nil || engine == nil || mobImmuneToFreezing(m.Type) {
+		return false
+	}
+	if m.FreezingEffectTicks > 0 {
+		m.FreezingEffectTicks--
+		if m.FreezingTicks < 140 {
+			m.FreezingTicks++
+			m.FreezingDamageTicks = 0
+		} else {
+			m.FreezingDamageTicks++
+			if m.FreezingDamageTicks >= 40 {
+				m.FreezingDamageTicks = 0
+				if engine.damageMobDuringTick(m, 1.5) {
+					return true
+				}
+			}
+		}
+	} else {
+		m.FreezingTicks = max(0, m.FreezingTicks-2)
+		m.FreezingDamageTicks = 0
+	}
+	return false
 }
 
 func mobCanAge(mobType MobType) bool {

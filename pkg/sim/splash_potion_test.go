@@ -25,6 +25,33 @@ func TestSplashPotionProjectileAppliesComponentEffectOnImpact(t *testing.T) {
 	}
 }
 
+func TestSplashFreezingPotionAffectsCowAndZombieIsImmune(t *testing.T) {
+	engine := NewEngine()
+	engine.SetWorldTime(18000)
+	cow := engine.SpawnMob(MobCow, Vec3{X: .5, Y: 64, Z: .5})
+	zombie := engine.SpawnMob(MobZombie, Vec3{X: 1, Y: 64, Z: .5})
+	stray := engine.SpawnMob(MobStray, Vec3{X: 1.5, Y: 64, Z: .5})
+	center := cow.Position.Add(Vec3{Y: mobProjectileHeightForMob(cow) * .5})
+	engine.mu.Lock()
+	engine.applySplashPotionLocked("minecraft:freezing", center)
+	engine.mu.Unlock()
+	if cow.FreezingEffectTicks != 900 {
+		t.Fatalf("cow freezing duration=%d, want 900 ticks", cow.FreezingEffectTicks)
+	}
+	if zombie.FreezingEffectTicks != 0 {
+		t.Fatalf("zombie freezing duration=%d, want immune", zombie.FreezingEffectTicks)
+	}
+	if stray.FreezingEffectTicks != 0 {
+		t.Fatalf("stray freezing duration=%d, want immune", stray.FreezingEffectTicks)
+	}
+	for tick := 0; tick < 180; tick++ {
+		cow.tickMobWithBlockReader(engine, engine.GetBlock)
+	}
+	if cow.Health != cow.MaxHealth-1.5 || cow.FreezingTicks != 140 {
+		t.Fatalf("cow after freezing health=%v freeze=%d, want one 1.5 damage tick at full freeze", cow.Health, cow.FreezingTicks)
+	}
+}
+
 func TestSplashPotionProjectileAppliesScaledTimedEffectAndExpiresAtImpact(t *testing.T) {
 	engine := NewEngine()
 	owner := engine.AddPlayer("splash-poison-owner", [16]byte{}, Vec3{Y: 64})
