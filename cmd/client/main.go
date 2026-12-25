@@ -5130,6 +5130,26 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			return
 		}
 	}
+	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
+		inventory.IsVaultBlock(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)) {
+		handled, err := c.engine.UseVault(c.player.ID, c.targetedPos)
+		if err != nil {
+			log.Printf("[Client] Could not use vault at %v: %v", c.targetedPos, err)
+		}
+		if handled {
+			c.RebuildAffectedMeshes(c.targetedPos)
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BlockUpdatePacket{
+					X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z,
+					BlockID: c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z),
+				})
+			}
+			c.placeCooldown = 0.3
+			c.isSwinging = true
+			c.swingProgress = 0
+		}
+		return
+	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		oldState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if inventory.IsChiseledBookshelfBlock(oldState) {

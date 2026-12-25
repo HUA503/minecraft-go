@@ -1,0 +1,154 @@
+package sim
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func setupVaultUseTest(t *testing.T, ominous bool) (*Engine, *world.Chunk, *PlayerEntity, world.BlockPos) {
+	t.Helper()
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	state := inventory.VaultBlockState(inventory.VaultFacingEast, ominous, inventory.VaultStateInactive)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("failed to place vault")
+	}
+	var uuid [16]byte
+	for i := range uuid {
+		uuid[i] = byte(i + 1)
+	}
+	player := engine.AddPlayer("vault-test", uuid, Vec3{X: 8.5, Y: 64.5, Z: 8.5})
+	return engine, chunk, player, pos
+}
+
+func TestUseVaultConsumesMatchingKeyAndRecordsPlayerOnce(t *testing.T) {
+	engine, chunk, player, pos := setupVaultUseTest(t, false)
+	key, ok := inventory.ItemIDByRegistryName("minecraft:trial_key")
+	if !ok {
+		t.Fatal("trial key is not in the item registry")
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 2}
+
+	if handled, err := engine.UseVault(player.ID, pos); !handled || err != nil {
+		t.Fatalf("UseVault handled=%t err=%v, want successful use", handled, err)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: key, Count: 1}) {
+		t.Fatalf("key after use = %+v, want one remaining key", got)
+	}
+	if len(engine.GetItemDrops()) == 0 {
+		t.Fatal("successful vault use did not eject any item drops")
+	}
+	if _, _, state, ok := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateEjecting {
+		t.Fatalf("vault state after use = %d, valid=%t; want ejecting", state, ok)
+	}
+
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, err := findVaultBlockEntity(entities, pos)
+	if err != nil || index < 0 {
+		t.Fatalf("vault entity missing after claim: index=%d err=%v", index, err)
+	}
+	claimed, err := vaultRewardedPlayers(entities[index])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := claimed[player.UUID]; !ok || len(claimed) != 1 {
+		t.Fatalf("saved rewarded player set = %v, want only player UUID", claimed)
+	}
+	if entities[index].Get("items_to_eject") != nil {
+		t.Fatal("completed vault kept transient items_to_eject queue")
+	}
+
+	dropsBefore := len(engine.GetItemDrops())
+	if handled, err := engine.UseVault(player.ID, pos); handled || err != nil {
+		t.Fatalf("repeat claim handled=%t err=%v, want rejected without error", handled, err)
+	}
+	if len(engine.GetItemDrops()) != dropsBefore || player.Inventory.Slots[0].Count != 1 {
+		t.Fatal("repeat claim duplicated rewards or consumed another key")
+	}
+	engine.RemovePlayer(player.ID)
+	rejoined := engine.AddPlayer("vault-test", player.UUID, player.Position)
+	rejoined.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 1}
+	if handled, err := engine.UseVault(rejoined.ID, pos); handled || err != nil {
+		t.Fatalf("rejoined same UUID claim handled=%t err=%v, want rejected", handled, err)
+	}
+}
+
+func TestUseVaultRejectsWrongKeyWithoutMutation(t *testing.T) {
+	engine, _, player, pos := setupVaultUseTest(t, true)
+	trialKey, _ := inventory.ItemIDByRegistryName("minecraft:trial_key")
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: trialKey, Count: 3}
+
+	if handled, err := engine.UseVault(player.ID, pos); handled || err != nil {
+		t.Fatalf("normal key on ominous vault handled=%t err=%v, want rejected", handled, err)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: trialKey, Count: 3}) || len(engine.GetItemDrops()) != 0 {
+		t.Fatalf("wrong key changed player or world: stack=%+v drops=%d", got, len(engine.GetItemDrops()))
+	}
+
+	omKey, ok := inventory.ItemIDByRegistryName("minecraft:ominous_trial_key")
+	if !ok {
+		t.Fatal("ominous trial key is not in the item registry")
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: omKey, Count: 1}
+	if handled, err := engine.UseVault(player.ID, pos); !handled || err != nil {
+		t.Fatalf("ominous key on ominous vault handled=%t err=%v, want success", handled, err)
+	}
+}
+
+func TestUseVaultRejectsMalformedClaimStateWithoutConsumingKey(t *testing.T) {
+	engine, chunk, player, pos := setupVaultUseTest(t, false)
+	key, _ := inventory.ItemIDByRegistryName("minecraft:trial_key")
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 1}
+	entity := newVaultBlockEntity(pos)
+	entity.Put("rewarded_players", &nbt.StringTag{Value: "malformed"})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{entity}); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := engine.UseVault(player.ID, pos); handled || err == nil {
+		t.Fatalf("malformed claim state handled=%t err=%v, want a safe error", handled, err)
+	}
+	if player.Inventory.Slots[0].Count != 1 || len(engine.GetItemDrops()) != 0 {
+		t.Fatal("malformed claim state consumed a key or created drops")
+	}
+}
+
+func TestUseVaultFailsClosedWhenEjectionQueueIsPending(t *testing.T) {
+	engine, chunk, player, pos := setupVaultUseTest(t, false)
+	key, _ := inventory.ItemIDByRegistryName("minecraft:trial_key")
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 1}
+	entity := newVaultBlockEntity(pos)
+	entity.Put("items_to_eject", &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{nbt.NewCompound()}})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{entity}); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := engine.UseVault(player.ID, pos); handled || err == nil {
+		t.Fatalf("vault with pending ejection handled=%t err=%v, want fail-closed error", handled, err)
+	}
+	if player.Inventory.Slots[0].Count != 1 || len(engine.GetItemDrops()) != 0 {
+		t.Fatal("pending ejection queue caused key consumption or duplicate rewards")
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, err := findVaultBlockEntity(entities, pos)
+	if err != nil || index < 0 || len(entities[index].Get("items_to_eject").(*nbt.ListTag).Elements) != 1 {
+		t.Fatalf("pending ejection queue was mutated: index=%d err=%v", index, err)
+	}
+}
+
+func TestVaultUUIDNBTRoundTrip(t *testing.T) {
+	want := [16]byte{0x80, 1, 2, 3, 0xff, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0xfe}
+	got, ok := uuidFromNBT(uuidNBT(want))
+	if !ok || got != want {
+		t.Fatalf("uuid round trip = %x, valid=%t; want %x", got, ok, want)
+	}
+}
