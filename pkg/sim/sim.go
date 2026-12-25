@@ -655,7 +655,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobFrostbite
+	return mobType >= MobZombie && mobType <= MobSulfurCube
 }
 
 func validMobState(mob *MobEntity) bool {
@@ -665,6 +665,7 @@ func validMobState(mob *MobEntity) bool {
 			(mob.Type != MobFrostbite && mob.IceBallAmmo == 0 && mob.UnderwaterTicks == 0 && mob.WaterConversionTicks == 0 && !mob.WaterConversionStarted)) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
 		((mob.Type == MobSlime && mob.SlimeSize >= 1 && mob.SlimeSize <= 4) || (mob.Type != MobSlime && mob.SlimeSize == 0)) &&
+		((mob.Type == MobSulfurCube && mob.SulfurCubeSize >= 1 && mob.SulfurCubeSize <= 2) || (mob.Type != MobSulfurCube && mob.SulfurCubeSize == 0)) &&
 		((mob.Type == MobBee && mob.BeeNectarTicks >= 0 && mob.BeeNectarTicks <= 1200 &&
 			mob.BeeStingDeathTicks >= 0 && mob.BeeStingDeathTicks <= 1200 &&
 			(mob.BeeHasNectar || mob.BeeNectarTicks == 0) && mob.BeeGoalKind <= 2 &&
@@ -728,6 +729,18 @@ func (e *Engine) resolveMobDeathLocked(mob *MobEntity) []inventory.ItemStack {
 			}
 			child.SlimeSize = childSize
 			child.MaxHealth = float32(childSize * childSize)
+			child.Health = child.MaxHealth
+			e.markMobChunkDirtyLocked(child.Dimension, child.Position)
+		}
+	}
+	if mob != nil && mob.Type == MobSulfurCube && mobSulfurCubeSize(mob) > 1 {
+		for _, offset := range []Vec3{{X: -.18, Z: -.18}, {X: .18, Z: .18}} {
+			child := e.spawnMobLocked(MobSulfurCube, mob.Position.Add(Vec3{X: offset.X, Y: .1, Z: offset.Z}))
+			if child == nil {
+				continue
+			}
+			child.SulfurCubeSize = 1
+			child.MaxHealth = 4
 			child.Health = child.MaxHealth
 			e.markMobChunkDirtyLocked(child.Dimension, child.Position)
 		}

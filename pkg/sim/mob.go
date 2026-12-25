@@ -48,6 +48,7 @@ const (
 	MobBee
 	MobArmorStand
 	MobFrostbite
+	MobSulfurCube
 )
 
 func (m MobType) String() string {
@@ -96,6 +97,8 @@ func (m MobType) String() string {
 		return "Armor Stand"
 	case MobFrostbite:
 		return "Frostbite"
+	case MobSulfurCube:
+		return "Sulfur Cube"
 	default:
 		return "Unknown"
 	}
@@ -145,6 +148,7 @@ type MobEntity struct {
 	EggLayTicks            int32 // Ticks until an adult chicken lays its next egg
 	Sheared                bool  // Whether a sheep has been shorn and needs to eat grass
 	SlimeSize              int32 // Slime edge length in vanilla entity size units
+	SulfurCubeSize         int32 // Sulfur Cube size: one small unit or two for the default large cube.
 	IceBallAmmo            int32 // Ice balls currently carried by a Frostbite.
 	UnderwaterTicks        int32 // Consecutive head-underwater ticks before zombification begins.
 	WaterConversionTicks   int32 // Elapsed ticks after underwater conversion has begun.
@@ -189,6 +193,8 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		maxHP = 12.0
 	} else if mobType == MobSlime {
 		maxHP = 16.0
+	} else if mobType == MobSulfurCube {
+		maxHP = 8.0
 	} else if mobType == MobBee {
 		maxHP = 10.0
 	} else if mobType == MobRabbit {
@@ -205,9 +211,14 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		variant = rabbitVariantForID(id)
 	}
 	var slimeSize int32
+	var sulfurCubeSize int32
 	wanderTicks := 20 + int(id*11)%40
 	if mobType == MobSlime {
 		slimeSize = 4
+		wanderTicks = 0
+	}
+	if mobType == MobSulfurCube {
+		sulfurCubeSize = 2
 		wanderTicks = 0
 	}
 	var eggLayTicks int32
@@ -215,18 +226,19 @@ func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 		eggLayTicks = chickenEggLayInterval(id)
 	}
 	return &MobEntity{
-		ID:            id,
-		Type:          mobType,
-		RabbitVariant: variant,
-		Position:      pos,
-		Health:        maxHP,
-		MaxHealth:     maxHP,
-		IsAlive:       true,
-		IsIdle:        true,
-		WanderTicks:   wanderTicks,
-		BatTargetY:    pos.Y + 1.5,
-		EggLayTicks:   eggLayTicks,
-		SlimeSize:     slimeSize,
+		ID:             id,
+		Type:           mobType,
+		RabbitVariant:  variant,
+		Position:       pos,
+		Health:         maxHP,
+		MaxHealth:      maxHP,
+		IsAlive:        true,
+		IsIdle:         true,
+		WanderTicks:    wanderTicks,
+		BatTargetY:     pos.Y + 1.5,
+		EggLayTicks:    eggLayTicks,
+		SlimeSize:      slimeSize,
+		SulfurCubeSize: sulfurCubeSize,
 	}
 }
 
@@ -471,7 +483,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		m.tickSkeletonAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobCreeper:
 		m.tickCreeperAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
-	case MobSlime:
+	case MobSlime, MobSulfurCube:
 		m.tickSlimeAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobEnderman:
 		m.tickEndermanAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
@@ -880,6 +892,8 @@ func mobMovementDimensions(mobType MobType) (radius, height float64) {
 		return 0.35, 0.5
 	case MobSlime:
 		return 1.02, 1.02 // Size four is the spawn egg's default size.
+	case MobSulfurCube:
+		return .49, .98 // The default large sulfur cube is about one block wide and tall.
 	case MobSilverfish:
 		return 0.2, 0.3
 	case MobEnderman:
@@ -894,6 +908,10 @@ func mobMovementDimensionsForMob(mob *MobEntity) (radius, height float64) {
 		size := float64(mobSlimeSize(mob))
 		return 0.255 * size, 0.255 * size
 	}
+	if mob != nil && mob.Type == MobSulfurCube {
+		size := float64(mobSulfurCubeSize(mob))
+		return 0.245 * size, 0.49 * size
+	}
 	if mob == nil {
 		return 0.3, 1.8
 	}
@@ -905,6 +923,13 @@ func mobSlimeSize(mob *MobEntity) int32 {
 		return 4
 	}
 	return mob.SlimeSize
+}
+
+func mobSulfurCubeSize(mob *MobEntity) int32 {
+	if mob == nil || mob.SulfurCubeSize < 1 || mob.SulfurCubeSize > 2 {
+		return 2
+	}
+	return mob.SulfurCubeSize
 }
 
 func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) bool {
@@ -942,6 +967,10 @@ func (m *MobEntity) tickSilverfishAI(engine *Engine, player *PlayerEntity, dist 
 }
 
 func (m *MobEntity) tickSlimeAI(engine *Engine, player *PlayerEntity, dist float64, getBlock func(int32, int32, int32) int32) {
+	size := mobSlimeSize(m)
+	if m != nil && m.Type == MobSulfurCube {
+		size = mobSulfurCubeSize(m)
+	}
 	if m.WanderTicks > 0 {
 		m.WanderTicks--
 	}
@@ -961,15 +990,15 @@ func (m *MobEntity) tickSlimeAI(engine *Engine, player *PlayerEntity, dist float
 	footX, footY, footZ := int32(math.Floor(m.Position.X)), int32(math.Floor(m.Position.Y-0.1)), int32(math.Floor(m.Position.Z))
 	onGround := getBlock(footX, footY, footZ) != 0 || m.Position.Y <= 64
 	if onGround && m.WanderTicks == 0 {
-		m.Velocity.Y = 0.42 + 0.08*float64(mobSlimeSize(m))
+		m.Velocity.Y = 0.42 + 0.08*float64(size)
 		m.WanderTicks = 20 + int(m.ID%20)
 	}
-	if player != nil && dist <= 1.2+float64(mobSlimeSize(m))*0.2 && m.AttackCooldown <= 0 {
+	if m.Type == MobSlime && player != nil && dist <= 1.2+float64(size)*0.2 && m.AttackCooldown <= 0 {
 		_, height := mobMovementDimensionsForMob(m)
 		mobChest := m.Position.Add(Vec3{Y: height * 0.7})
 		playerChest := player.Position.Add(Vec3{Y: 0.9})
 		if hasLineOfSight(getBlock, mobChest, playerChest) {
-			engine.DamagePlayerFrom(player.ID, float32(mobSlimeSize(m)), "slime", m.Position)
+			engine.DamagePlayerFrom(player.ID, float32(size), "slime", m.Position)
 			m.AttackCooldown = 20
 		}
 	}

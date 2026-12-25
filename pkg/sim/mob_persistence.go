@@ -55,6 +55,8 @@ func mobRegistryName(kind MobType) (string, bool) {
 		return "minecraft:armor_stand", true
 	case MobFrostbite:
 		return "minecraft:frostbite", true
+	case MobSulfurCube:
+		return "minecraft:sulfur_cube", true
 	default:
 		return "", false
 	}
@@ -110,6 +112,9 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	}
 	if mob.Type == MobSlime {
 		entity.Put("MinecraftGoMobSize", &nbt.IntTag{Value: mob.SlimeSize})
+	}
+	if mob.Type == MobSulfurCube {
+		entity.Put("MinecraftGoSulfurCubeSize", &nbt.IntTag{Value: mob.SulfurCubeSize})
 	}
 	if mob.Type == MobFrostbite {
 		entity.Put("MinecraftGoFrostbiteIceBallAmmo", &nbt.IntTag{Value: mob.IceBallAmmo})
@@ -256,6 +261,17 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 		mob.MaxHealth = float32(sizeTag.Value * sizeTag.Value)
 		if mob.Health > mob.MaxHealth {
 			return nil, true, fmt.Errorf("saved slime health exceeds size maximum")
+		}
+	}
+	if rawSize := entity.Get("MinecraftGoSulfurCubeSize"); rawSize != nil {
+		sizeTag, ok := rawSize.(*nbt.IntTag)
+		if !ok || sizeTag == nil || kind != MobSulfurCube || sizeTag.Value < 1 || sizeTag.Value > 2 {
+			return nil, true, fmt.Errorf("invalid saved sulfur cube size")
+		}
+		mob.SulfurCubeSize = sizeTag.Value
+		mob.MaxHealth = float32(4 * sizeTag.Value)
+		if mob.Health > mob.MaxHealth {
+			return nil, true, fmt.Errorf("saved sulfur cube health exceeds size maximum")
 		}
 	}
 	if rawAmmo := entity.Get("MinecraftGoFrostbiteIceBallAmmo"); rawAmmo != nil {

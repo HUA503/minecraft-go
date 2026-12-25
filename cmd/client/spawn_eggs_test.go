@@ -37,6 +37,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"husk", sim.MobHusk},
 		{"zombie_villager", sim.MobZombieVillager},
 		{"frostbite", sim.MobFrostbite},
+		{"sulfur_cube", sim.MobSulfurCube},
 	}
 	for _, tc := range cases {
 		got, ok := spawnEggMobType(tc.name)
@@ -186,6 +187,83 @@ func TestSlimeSpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) {
 	}
 	if got := player.Inventory.Slots[0].Count; got != 1 {
 		t.Fatalf("slime egg count=%d, want 1", got)
+	}
+}
+
+func TestSulfurCubeSpawnEggCreatesEntityAndConsumesInSurvival(t *testing.T) {
+	var egg inventory.SpawnEggDefinition
+	for _, definition := range inventory.SpawnEggDefinitions() {
+		if definition.EntityName == "sulfur_cube" {
+			egg = definition
+			break
+		}
+	}
+	if egg.RuntimeID == 0 {
+		t.Fatal("Java sulfur cube spawn egg is missing from the catalog")
+	}
+	engine := sim.NewEngine()
+	defer engine.CloseStorage()
+	player := engine.AddPlayer("sulfur cube spawn egg test", [16]byte{}, sim.Vec3{X: .5, Y: 64, Z: .5})
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: egg.RuntimeID, Count: 2}
+	client := &Client{engine: engine, player: player, isLocal: true, hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}}
+	client.UpdateRightClick(true, .05)
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobSulfurCube || mobs[0].SulfurCubeSize != 2 {
+		t.Fatalf("spawned mobs=%+v, want one large sulfur cube", mobs)
+	}
+	if got := player.Inventory.Slots[0].Count; got != 1 {
+		t.Fatalf("sulfur cube egg count=%d, want 1", got)
+	}
+}
+
+func TestSulfurCubeEntityTexturesLoad(t *testing.T) {
+	for _, path := range []string{
+		"entity/sulfur_cube/sulfur_cube_inner.png",
+		"entity/sulfur_cube/sulfur_cube_outer.png",
+		"entity/sulfur_cube/sulfur_cube_inner_small.png",
+		"entity/sulfur_cube/sulfur_cube_outer_small.png",
+	} {
+		image, ok := render.GetOfficialImage(path)
+		if !ok || image == nil || image.Width == 0 || image.Height == 0 {
+			t.Errorf("sulfur cube texture %q = %v, loaded=%t", path, image, ok)
+		}
+	}
+}
+
+func TestSulfurCubeBucketInputCapturesAndReleasesEntity(t *testing.T) {
+	engine := sim.NewEngine()
+	defer engine.CloseStorage()
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	engine.SetBlock(0, 63, 4, inventory.ItemStone)
+	player := engine.AddPlayer("sulfur bucket input test", [16]byte{}, sim.Vec3{X: .5, Y: 64, Z: .5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}
+	if engine.SpawnMob(sim.MobSulfurCube, sim.Vec3{X: .5, Y: 65, Z: 3.5}) == nil {
+		t.Fatal("spawn sulfur cube for input test")
+	}
+	client := &Client{
+		engine: engine, player: player, isLocal: true, camera: &render.Camera{X: .5, Y: 65.25, Z: .5},
+		hasTarget: true, targetedPos: world.BlockPos{X: 0, Y: 63, Z: 0}, targetedHitPos: sim.Vec3{X: .5, Y: 65.25, Z: 3.5},
+	}
+	client.UpdateRightClick(true, .05)
+	if got := player.Inventory.Slots[0]; got.ItemID != inventory.ItemSulfurCubeBucket || got.Count != 1 {
+		t.Fatalf("captured bucket input result=%+v", got)
+	}
+	if len(engine.GetMobs()) != 0 {
+		t.Fatal("bucket input did not remove captured entity")
+	}
+	client.placeCooldown = 0
+	client.hasTarget = true
+	client.targetedPos = world.BlockPos{X: 0, Y: 63, Z: 4}
+	client.targetedFace = world.BlockPos{Y: 1}
+	client.targetedHitPos = sim.Vec3{X: .5, Y: 64, Z: 4.5}
+	client.UpdateRightClick(true, .05)
+	mobs := engine.GetMobs()
+	if len(mobs) != 1 || mobs[0].Type != sim.MobSulfurCube {
+		t.Fatalf("released bucket input mobs=%+v", mobs)
+	}
+	if got := player.Inventory.Slots[0]; got.ItemID != inventory.ItemBucket || got.Count != 1 {
+		t.Fatalf("released bucket input result=%+v, want empty bucket", got)
 	}
 }
 

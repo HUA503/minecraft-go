@@ -4190,7 +4190,7 @@ func (c *Client) currentAdvancementToast(now time.Time) *advancementToast {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || (mobType > sim.MobBee && mobType != sim.MobFrostbite) {
+	if mobType < sim.MobZombie || (mobType > sim.MobBee && mobType != sim.MobFrostbite && mobType != sim.MobSulfurCube) {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -5227,6 +5227,32 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if c.hasTarget {
 			reach = origin.DistanceTo(c.targetedHitPos)
 		}
+		if selected := c.player.Inventory.GetSelectedItem(); selected.ItemID == inventory.ItemBucket && selected.Count > 0 {
+			targeted, captured := c.engine.CaptureSulfurCubeInFront(c.player.ID, origin, sim.Vec3{X: lx, Y: ly, Z: lz}, reach)
+			if targeted {
+				if captured {
+					sound.PlayHardwareFeedback("minecraft:item.bucket.fill_fish")
+					c.isSwinging = true
+					c.swingProgress = 0
+				}
+				c.placeCooldown = 0.3
+				return
+			}
+		}
+		if selected := c.player.Inventory.GetSelectedItem(); selected.ItemID == inventory.ItemSulfurCubeBucket && selected.Count > 0 && targetLoaded {
+			spawnPos := sim.Vec3{
+				X: float64(c.targetedPos.X+c.targetedFace.X) + 0.5,
+				Y: float64(c.targetedPos.Y + c.targetedFace.Y),
+				Z: float64(c.targetedPos.Z+c.targetedFace.Z) + 0.5,
+			}
+			if c.engine.ReleaseSulfurCubeFromBucket(c.player.ID, spawnPos) {
+				sound.PlayHardwareFeedback("minecraft:item.bucket.empty_fish")
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+				return
+			}
+		}
 		_, usedMooshroom := c.engine.UseMooshroomInFront(c.player.ID, origin, sim.Vec3{X: lx, Y: ly, Z: lz}, reach)
 		if usedMooshroom {
 			c.isSwinging = true
@@ -6080,6 +6106,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobZombieVillager, true
 	case "frostbite":
 		return sim.MobFrostbite, true
+	case "sulfur_cube":
+		return sim.MobSulfurCube, true
 	default:
 		return 0, false
 	}
@@ -6998,6 +7026,20 @@ func frostbiteEntityTexture() *render.RawImage {
 	return frostbiteTextureImage
 }
 
+func sulfurCubeOuterTexture(size int32) string {
+	if size <= 1 {
+		return "entity/sulfur_cube/sulfur_cube_outer_small.png"
+	}
+	return "entity/sulfur_cube/sulfur_cube_outer.png"
+}
+
+func sulfurCubeInnerTexture(size int32) string {
+	if size <= 1 {
+		return "entity/sulfur_cube/sulfur_cube_inner_small.png"
+	}
+	return "entity/sulfur_cube/sulfur_cube_inner.png"
+}
+
 func (c *Client) drawMob(m *sim.MobEntity) {
 	pos := m.Position
 	dist := math.Hypot(math.Hypot(c.camera.X-pos.X, c.camera.Y-pos.Y), c.camera.Z-pos.Z)
@@ -7032,6 +7074,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		}
 	case sim.MobFrostbite:
 		mobTex = frostbiteEntityTexture()
+	case sim.MobSulfurCube:
+		mobTex, _ = render.GetOfficialImage(sulfurCubeOuterTexture(m.SulfurCubeSize))
 	case sim.MobSkeleton:
 		mobTex, _ = render.GetOfficialImage("entity/skeleton/skeleton.png")
 	case sim.MobStray:
@@ -7093,6 +7137,18 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 		eyeY := pos.Y + side*0.68
 		for _, offset := range []float64{-side * 0.2, side * 0.2} {
 			c.render3DBox(pos.X+frontX+offset*cosY, eyeY, pos.Z+frontZ-offset*sinY, eyeSize, eyeSize, eyeSize/2, yaw, 0, 0xFF102A09, 0xFF102A09, 0xFF102A09)
+		}
+	case sim.MobSulfurCube:
+		size := 0.245 * float64(m.SulfurCubeSize)
+		inner, _ := render.GetOfficialImage(sulfurCubeInnerTexture(m.SulfurCubeSize))
+		outer := mobTex
+		if inner != nil && inner.Width > 0 && inner.Height > 0 {
+			uv := makeUniformFaceUV(float32(inner.Width), float32(inner.Height), 0, 0, float32(inner.Width), float32(inner.Height))
+			c.renderTextured3DBox(pos.X, pos.Y+size, pos.Z, size, size, size, yaw, 0, inner, uv, [6]uint32{0xFFB3A37C, 0xFF6F6047, 0xFFE2D0A1, 0xFF918061, 0xFFBEAF8C, 0xFF897A5B}, tint)
+		}
+		if outer != nil && outer.Width > 0 && outer.Height > 0 {
+			uv := makeUniformFaceUV(float32(outer.Width), float32(outer.Height), 0, 0, float32(outer.Width), float32(outer.Height))
+			c.renderTextured3DBox(pos.X, pos.Y+size, pos.Z, size, size, size, yaw, 0, outer, uv, [6]uint32{0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF}, tint)
 		}
 	case sim.MobZombie, sim.MobHusk, sim.MobZombieVillager, sim.MobFrostbite:
 		headUV := makeBoxFaceUVs(64, 64, [4]float32{8, 0, 16, 8}, [4]float32{16, 0, 24, 8}, [4]float32{24, 8, 32, 16}, [4]float32{8, 8, 16, 16}, [4]float32{16, 8, 24, 16}, [4]float32{0, 8, 8, 16})
