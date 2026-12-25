@@ -275,10 +275,10 @@ func TestVaultOminousRewardTablesUseTheirOwnSupportedEntries(t *testing.T) {
 	wantRare := []vaultRewardEntry{
 		{name: "minecraft:emerald_block", weight: 5, min: 1, max: 1},
 		{name: "minecraft:iron_block", weight: 4, min: 1, max: 1},
-		{name: "", weight: 4, min: 1, max: 1},
+		{name: "minecraft:crossbow", weight: 4, min: 1, max: 1, enchantMin: 5, enchantMax: 20},
 		{name: "minecraft:golden_apple", weight: 3, min: 1, max: 1},
-		{name: "", weight: 3, min: 1, max: 1},
-		{name: "", weight: 3, min: 1, max: 1},
+		{name: "minecraft:diamond_axe", weight: 3, min: 1, max: 1, enchantMin: 10, enchantMax: 20},
+		{name: "minecraft:diamond_chestplate", weight: 3, min: 1, max: 1, enchantMin: 10, enchantMax: 20},
 		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:knockback", "minecraft:punch", "minecraft:smite", "minecraft:looting", "minecraft:multishot"}},
 		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:breach", "minecraft:density"}},
 		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookEnchant: "minecraft:wind_burst", bookLevel: 1},
@@ -316,6 +316,17 @@ func TestVaultOminousRewardTablesUseTheirOwnSupportedEntries(t *testing.T) {
 }
 
 func TestVaultExplicitBookPoolsMatchVanillaEnchantLists(t *testing.T) {
+	wantGear := []vaultRewardEntry{
+		{name: "minecraft:bow", weight: 3, min: 1, max: 1, enchantMin: 5, enchantMax: 15},
+		{name: "minecraft:crossbow", weight: 2, min: 1, max: 1, enchantMin: 5, enchantMax: 20},
+		{name: "minecraft:iron_axe", weight: 2, min: 1, max: 1, enchantMin: 0, enchantMax: 10},
+		{name: "minecraft:iron_chestplate", weight: 2, min: 1, max: 1, enchantMin: 0, enchantMax: 10},
+		{name: "minecraft:diamond_chestplate", weight: 1, min: 1, max: 1, enchantMin: 5, enchantMax: 15},
+		{name: "minecraft:diamond_axe", weight: 1, min: 1, max: 1, enchantMin: 5, enchantMax: 15},
+	}
+	if got := []vaultRewardEntry{vaultRareRewardEntries[2], vaultRareRewardEntries[3], vaultRareRewardEntries[4], vaultRareRewardEntries[5], vaultRareRewardEntries[9], vaultRareRewardEntries[10]}; !reflect.DeepEqual(got, wantGear) {
+		t.Fatalf("normal gear pools = %+v; want %+v", got, wantGear)
+	}
 	wantNormal := []vaultRewardEntry{
 		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:sharpness", "minecraft:bane_of_arthropods", "minecraft:efficiency", "minecraft:fortune", "minecraft:silk_touch", "minecraft:feather_falling"}},
 		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:riptide", "minecraft:loyalty", "minecraft:channeling", "minecraft:impaling", "minecraft:mending"}},
