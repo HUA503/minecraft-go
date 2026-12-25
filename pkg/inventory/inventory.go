@@ -730,6 +730,9 @@ func CreativeItemStack(itemID int32, button int) ItemStack {
 	if itemID <= 0 || button < 1 || button > 3 {
 		return ItemStack{}
 	}
+	if variant, ok := creativePotionVariantByID(itemID); ok {
+		return PotionStack(ItemWaterPotion, variant.potion)
+	}
 	count := GetMaxStackSize(itemID)
 	if button == 2 {
 		count = 1

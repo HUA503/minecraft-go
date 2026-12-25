@@ -201,11 +201,19 @@ func TestCreativeHotbarNumberKeyCopiesCatalogItem(t *testing.T) {
 
 func TestCreativeHotbarNumberKeyPreservesCatalogItemComponents(t *testing.T) {
 	items := inventory.SearchCreativeCatalog(inventory.CreativeFood, "minecraft:potion")
-	if len(items) != 1 || items[0].ID != inventory.ItemWaterPotion {
-		t.Fatalf("potion catalog entries=%d", len(items))
+	var water inventory.CreativeItem
+	found := false
+	for _, item := range items {
+		if item.ID == inventory.ItemWaterPotion {
+			water, found = item, true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("water potion missing from %d potion catalog entries", len(items))
 	}
 	inv := inventory.NewPlayerInventory()
-	if !applyCreativeHotbarKey(inv, render.GUISlotHit{Type: render.SlotCreativeItem, Index: 0}, items, 0) {
+	if !applyCreativeHotbarKey(inv, render.GUISlotHit{Type: render.SlotCreativeItem, Index: 0}, []inventory.CreativeItem{water}, 0) {
 		t.Fatal("number-key shortcut did not copy potion")
 	}
 	if !inventory.IsWaterPotion(inv.Slots[0]) {

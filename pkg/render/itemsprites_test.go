@@ -124,6 +124,21 @@ func TestWaterPotionBottleFormsHaveDistinctOfficialSprites(t *testing.T) {
 	}
 }
 
+func TestPotionStackSpriteUsesPotionContentsTint(t *testing.T) {
+	water := inventory.PotionStack(inventory.ItemWaterPotion, "minecraft:water")
+	healing := inventory.PotionStack(inventory.ItemWaterPotion, "minecraft:healing")
+	poison := inventory.PotionStack(inventory.ItemSplashPotion, "minecraft:poison")
+	waterSprite := GetItemStackSprite16x16(water)
+	healingSprite := GetItemStackSprite16x16(healing)
+	poisonSprite := GetItemStackSprite16x16(poison)
+	if waterSprite == healingSprite || healingSprite == poisonSprite || waterSprite == poisonSprite {
+		t.Fatal("potion contents or bottle form did not affect the item icon")
+	}
+	if got := GetItemStackSprite16x16(inventory.PotionStack(inventory.ItemLingeringPotion, "minecraft:healing")); got == healingSprite {
+		t.Fatal("lingering and drinkable healing potion icons are identical")
+	}
+}
+
 func TestJava263ColoredStairItemIconsUseTheirShape(t *testing.T) {
 	for _, stair := range inventory.ModernStairItemDefinitions() {
 		source, ok := inventory.ExtendedBlockByName(strings.TrimSuffix(stair.Name, "_stairs"))

@@ -221,7 +221,12 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 		row, col := i/creativeColumns, i%creativeColumns
 		sx := px + (9+col*18)*scale
 		sy := py + (18+row*18)*scale
-		fb.DrawItemIconScaled(sx+scale, sy+scale, items[start+i].ID, scale)
+		preview := inventory.CreativeStackFromItem(items[start+i], 2)
+		if preview.IsEmpty() {
+			fb.DrawItemIconScaled(sx+scale, sy+scale, items[start+i].ID, scale)
+		} else {
+			fb.DrawItemStackIconScaled(sx+scale, sy+scale, preview, scale)
+		}
 		if mouseX >= sx && mouseX < sx+18*scale && mouseY >= sy && mouseY < sy+18*scale {
 			fb.DrawRect(sx+scale, sy+scale, 16*scale, 16*scale, 0x50FFFFFF)
 			hoveredName = items[start+i].Name
@@ -427,7 +432,7 @@ func drawCreativeOffhandSlot(fb *Framebuffer, inv *inventory.PlayerInventory, x,
 	}
 	if mouseX >= x && mouseX < x+18*scale && mouseY >= y && mouseY < y+18*scale && !item.IsEmpty() {
 		fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0x50FFFFFF)
-		return inventory.CreativeItemDisplayName(item.ItemID)
+		return inventory.CreativeStackDisplayName(item)
 	}
 	return ""
 }
@@ -873,7 +878,7 @@ func drawCreativePlayerSlot(fb *Framebuffer, inv *inventory.PlayerInventory, ind
 	if mouseX >= x && mouseX < x+18*scale && mouseY >= y && mouseY < y+18*scale {
 		fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0x50FFFFFF)
 		if !item.IsEmpty() {
-			return inventory.CreativeItemDisplayName(item.ItemID)
+			return inventory.CreativeStackDisplayName(item)
 		}
 	}
 	return ""
@@ -895,7 +900,7 @@ func drawCreativeArmorSlot(fb *Framebuffer, inv *inventory.PlayerInventory, inde
 	if mouseX >= x && mouseX < x+18*scale && mouseY >= y && mouseY < y+18*scale {
 		fb.DrawRect(x+scale, y+scale, 16*scale, 16*scale, 0x50FFFFFF)
 		if !item.IsEmpty() {
-			return inventory.CreativeItemDisplayName(item.ItemID)
+			return inventory.CreativeStackDisplayName(item)
 		}
 	}
 	return ""

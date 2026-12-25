@@ -7,13 +7,63 @@ import (
 	"testing"
 )
 
-// expectedCreativeCatalogSize tracks items intentionally implemented and
-// surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1536
+// expectedCreativeCatalogSize tracks item entries and component-backed stacks
+// intentionally surfaced in the local creative search catalog.
+const expectedCreativeCatalogSize = 1560
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
 		t.Fatalf("creative catalog has %d items, want %d", got, expectedCreativeCatalogSize)
+	}
+}
+
+func TestCreativePotionVariantsCreateDistinctComponentStacks(t *testing.T) {
+	variants := creativePotionItems()
+	if len(variants) != 24 || len(creativePotionVariants) != 24 {
+		t.Fatalf("creative potion variants=%d, want 24", len(variants))
+	}
+	seen := make(map[string]struct{}, len(variants))
+	for _, item := range variants {
+		variant, isPotion := creativePotionVariantByID(item.ID)
+		if item.Category != CreativeFood || !isPotion || item.ID == ItemWaterPotion {
+			t.Fatalf("invalid potion picker item: %+v", item)
+		}
+		name := creativeItemRegistryName(item.ID)
+		if _, exists := seen[name]; exists {
+			t.Fatalf("duplicate creative potion key %q", name)
+		}
+		seen[name] = struct{}{}
+		stack := CreativeStackFromItem(item, 1)
+		if stack.ItemID != ItemWaterPotion || stack.Count != 1 || PotionType(stack) != variant.potion {
+			t.Errorf("creative potion %s produced wrong stack: %+v", variant.potion, stack)
+		}
+		if got := CreativeStackDisplayName(stack); got != item.Name {
+			t.Errorf("creative potion %s display name=%q, want %q", variant.potion, got, item.Name)
+		}
+	}
+	for _, category := range []CreativeCategory{CreativeAll, CreativeFood} {
+		for _, variant := range variants {
+			found := false
+			for _, item := range CreativeCatalog(category) {
+				if item.ID == variant.ID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				entry, _ := creativePotionVariantByID(variant.ID)
+				t.Errorf("potion %s absent from category %d", entry.potion, category)
+			}
+		}
+	}
+	if matches := SearchCreativeCatalog(CreativeFood, "freezing"); len(matches) != 1 || matches[0].ID != creativePotionVariantID(4) {
+		t.Fatalf("search for the 26.4 freezing potion returned %#v", matches)
+	}
+	if matches := SearchCreativeCatalog(CreativeFood, "minecraft:potion"); len(matches) != 25 {
+		t.Fatalf("search for minecraft:potion returned %d entries, want 25 named regular potion stacks", len(matches))
+	}
+	if name, ok := ItemRegistryName(creativePotionVariantID(0)); !ok || name != "minecraft:potion" {
+		t.Fatalf("picker key exposed as item registry name %q, ok=%t", name, ok)
 	}
 }
 

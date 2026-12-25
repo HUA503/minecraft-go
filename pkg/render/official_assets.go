@@ -358,6 +358,9 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
+	if variant, ok := inventory.CreativePotionVariant(itemID); ok {
+		return renderPotionIcon(inventory.ItemWaterPotion, variant)
+	}
 	if inventory.IsCopperChestItem(itemID) {
 		oxidation, _, _ := inventory.CopperChestItemProperties(itemID)
 		sprite := generateChestItemSpriteWithTexture("entity/chest/normal.png", itemID)
@@ -415,6 +418,10 @@ func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
 }
 
 func renderWaterPotionIcon(itemID int32) ([16][16]uint32, bool) {
+	return renderPotionIcon(itemID, "minecraft:water")
+}
+
+func renderPotionIcon(itemID int32, potion string) ([16][16]uint32, bool) {
 	texture := "potion"
 	if itemID == inventory.ItemSplashPotion {
 		texture = "splash_potion"
@@ -426,7 +433,11 @@ func renderWaterPotionIcon(itemID int32) ([16][16]uint32, bool) {
 	if !baseOK || !overlayOK {
 		return [16][16]uint32{}, false
 	}
-	const waterR, waterG, waterB uint32 = 63, 118, 228
+	color := potionColors[potion]
+	if color == 0 {
+		color = 0xFF385DC6
+	}
+	waterR, waterG, waterB := (color>>16)&0xff, (color>>8)&0xff, color&0xff
 	for y := range base {
 		for x := range base[y] {
 			mask := overlay[y][x]
@@ -448,6 +459,21 @@ func renderWaterPotionIcon(itemID int32) ([16][16]uint32, bool) {
 		}
 	}
 	return base, true
+}
+
+var potionColors = map[string]uint32{
+	"minecraft:water": 0xFF3F76E4, "minecraft:awkward": 0xFF4E9331,
+	"minecraft:mundane": 0xFF385DC6, "minecraft:thick": 0xFF385DC6,
+	"minecraft:fire_resistance": 0xFFE49A3A, "minecraft:freezing": 0xFF91AFC4,
+	"minecraft:harming": 0xFF430A09, "minecraft:healing": 0xFFF82423,
+	"minecraft:infested": 0xFF4E9331, "minecraft:invisibility": 0xFF7F8392,
+	"minecraft:leaping": 0xFF22FF4C, "minecraft:night_vision": 0xFF1F1FA1,
+	"minecraft:oozing": 0xFF95A83F, "minecraft:poison": 0xFF4E9331,
+	"minecraft:regeneration": 0xFFCD5CAB, "minecraft:slow_falling": 0xFFF3CFB9,
+	"minecraft:slowness": 0xFF5A6C81, "minecraft:strength": 0xFF932423,
+	"minecraft:swiftness": 0xFF7CAFC6, "minecraft:turtle_master": 0xFF99A981,
+	"minecraft:water_breathing": 0xFF2E5299, "minecraft:weakness": 0xFF484D48,
+	"minecraft:weaving": 0xFF4E9331, "minecraft:wind_charged": 0xFFBABABA,
 }
 
 // GetOfficialItemImage returns a cached RGBA image for an item's official
@@ -482,6 +508,9 @@ func GetOfficialItemImage(itemID int32) (*RawImage, bool) {
 
 // GetOfficialItemTextureName maps item IDs to official Mojang vanilla texture filenames.
 func GetOfficialItemTextureName(itemID int32) string {
+	if _, ok := inventory.CreativePotionVariant(itemID); ok {
+		return "potion"
+	}
 	if item, ok := inventory.ModernCreativeItemByID(itemID); ok {
 		return item.Texture
 	}

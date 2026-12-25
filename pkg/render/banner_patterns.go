@@ -48,6 +48,11 @@ func initBannerPatternTextures() {
 // keeping GetItemSprite16x16 as the data-free fallback for registry icons.
 func GetItemStackSprite16x16(stack inventory.ItemStack) [16][16]uint32 {
 	sprite := GetItemSprite16x16(stack.ItemID)
+	if inventory.IsPotionItem(stack.ItemID) && inventory.PotionType(stack) != "" {
+		if potionSprite, ok := renderPotionIcon(stack.ItemID, inventory.PotionType(stack)); ok {
+			return potionSprite
+		}
+	}
 	if !inventory.IsColoredBannerItem(stack.ItemID) || stack.Components == nil {
 		return sprite
 	}

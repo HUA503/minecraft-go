@@ -86,17 +86,25 @@ func TestCreativePotionBottleFormsHaveSeparateItemsAndWaterComponents(t *testing
 
 func TestCreativeCatalogStackTemplateClonesComponentData(t *testing.T) {
 	items := SearchCreativeCatalog(CreativeFood, "minecraft:potion")
-	if len(items) != 1 || items[0].ID != ItemWaterPotion {
-		t.Fatalf("water-potion creative entry=%+v", items)
+	var water CreativeItem
+	found := false
+	for _, item := range items {
+		if item.ID == ItemWaterPotion {
+			water, found = item, true
+			break
+		}
 	}
-	first := CreativeStackFromItem(items[0], 1)
-	second := CreativeStackFromItem(items[0], 1)
+	if !found {
+		t.Fatalf("water-potion creative entry missing from %+v", items)
+	}
+	first := CreativeStackFromItem(water, 1)
+	second := CreativeStackFromItem(water, 1)
 	if first.ItemID != ItemWaterPotion || first.Count != 1 || !IsWaterPotion(first) {
 		t.Fatalf("creative stack from template=%+v", first)
 	}
 	contents, _ := first.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
 	contents.Put("potion", &nbt.StringTag{Value: "minecraft:awkward"})
-	third := CreativeStackFromItem(items[0], 1)
+	third := CreativeStackFromItem(water, 1)
 	if !IsWaterPotion(second) || !IsWaterPotion(third) {
 		t.Fatal("editing one created potion mutated another created stack or the item template")
 	}
