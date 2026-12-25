@@ -13,13 +13,16 @@ import (
 const vaultBlockEntityID = "minecraft:vault"
 
 type vaultRewardEntry struct {
-	name      string
-	weight    uint64
-	min       int
-	max       int
-	damageMin int
-	damageMax int
-	potion    string
+	name        string
+	weight      uint64
+	min         int
+	max         int
+	damageMin   int
+	damageMax   int
+	potion      string
+	bookOptions []string
+	bookEnchant string
+	bookLevel   int
 }
 
 // Empty-name entries preserve the vanilla weight for results that still need
@@ -45,8 +48,8 @@ var vaultRareRewardEntries = [...]vaultRewardEntry{
 	{name: "", weight: 2, min: 1, max: 1},                                                 // enchanted iron axe
 	{name: "", weight: 2, min: 1, max: 1},                                                 // enchanted iron chestplate
 	{name: "minecraft:golden_carrot", weight: 2, min: 1, max: 2},
-	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
-	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
+	{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:sharpness", "minecraft:bane_of_arthropods", "minecraft:efficiency", "minecraft:fortune", "minecraft:silk_touch", "minecraft:feather_falling"}},
+	{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:riptide", "minecraft:loyalty", "minecraft:channeling", "minecraft:impaling", "minecraft:mending"}},
 	{name: "", weight: 1, min: 1, max: 1}, // enchanted diamond chestplate
 	{name: "", weight: 1, min: 1, max: 1}, // enchanted diamond axe
 }
@@ -66,9 +69,9 @@ var vaultOminousRareRewardEntries = [...]vaultRewardEntry{
 	{name: "minecraft:golden_apple", weight: 3, min: 1, max: 1},
 	{name: "", weight: 3, min: 1, max: 1}, // enchanted diamond axe
 	{name: "", weight: 3, min: 1, max: 1}, // enchanted diamond chestplate
-	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
-	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
-	{name: "", weight: 2, min: 1, max: 1}, // wind_burst enchanted book
+	{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:knockback", "minecraft:punch", "minecraft:smite", "minecraft:looting", "minecraft:multishot"}},
+	{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:breach", "minecraft:density"}},
+	{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookEnchant: "minecraft:wind_burst", bookLevel: 1},
 	{name: "minecraft:diamond_block", weight: 1, min: 1, max: 1},
 }
 
@@ -213,6 +216,10 @@ func vaultEjectQueue(entity *nbt.CompoundTag) ([]inventory.ItemStack, error) {
 					return nil, fmt.Errorf("invalid shield damage component at index %d", i)
 				}
 				stack.Damage = int(damage.Value)
+			} else if itemID == inventory.ItemEnchantedBook {
+				if !validVaultStoredEnchantments(components.Get("minecraft:stored_enchantments")) {
+					return nil, fmt.Errorf("invalid enchanted-book component at index %d", i)
+				}
 			} else {
 				return nil, fmt.Errorf("unsupported vault ejection item components at index %d", i)
 			}
@@ -221,6 +228,33 @@ func vaultEjectQueue(entity *nbt.CompoundTag) ([]inventory.ItemStack, error) {
 		queued = append(queued, stack)
 	}
 	return queued, nil
+}
+
+var vaultBookEnchantMaxLevel = map[string]int32{
+	"minecraft:sharpness": 5, "minecraft:bane_of_arthropods": 5, "minecraft:efficiency": 5,
+	"minecraft:fortune": 3, "minecraft:silk_touch": 1, "minecraft:feather_falling": 4,
+	"minecraft:riptide": 3, "minecraft:loyalty": 3, "minecraft:channeling": 1,
+	"minecraft:impaling": 5, "minecraft:mending": 1, "minecraft:knockback": 2,
+	"minecraft:punch": 2, "minecraft:smite": 5, "minecraft:looting": 3,
+	"minecraft:multishot": 1, "minecraft:breach": 4, "minecraft:density": 5,
+	"minecraft:wind_burst": 3,
+}
+
+func validVaultStoredEnchantments(raw nbt.Tag) bool {
+	component, ok := raw.(*nbt.CompoundTag)
+	if !ok || len(component.Value) != 1 {
+		return false
+	}
+	levels, ok := component.Get("levels").(*nbt.CompoundTag)
+	if !ok || len(levels.Value) != 1 {
+		return false
+	}
+	for name, rawLevel := range levels.Value {
+		maxLevel, supported := vaultBookEnchantMaxLevel[name]
+		level, valid := rawLevel.(*nbt.IntTag)
+		return supported && valid && level.Value > 0 && level.Value <= maxLevel
+	}
+	return false
 }
 
 func setVaultEjectQueue(entity *nbt.CompoundTag, items []inventory.ItemStack) error {
@@ -497,6 +531,29 @@ func (e *Engine) chooseVaultRewardLocked(entries []vaultRewardEntry) (inventory.
 				contents := nbt.NewCompound()
 				contents.Put("potion", &nbt.StringTag{Value: entry.potion})
 				components.Put("minecraft:potion_contents", contents)
+				stack.Components = components
+			}
+			if entry.bookEnchant != "" || len(entry.bookOptions) > 0 {
+				if itemID != inventory.ItemEnchantedBook {
+					return inventory.ItemStack{}, false
+				}
+				enchantment := entry.bookEnchant
+				level := entry.bookLevel
+				if len(entry.bookOptions) > 0 {
+					enchantment = entry.bookOptions[e.nextRandomTickValueLocked()%uint64(len(entry.bookOptions))]
+					maxLevel := vaultBookEnchantMaxLevel[enchantment]
+					level = 1 + int(e.nextRandomTickValueLocked()%uint64(maxLevel))
+				}
+				maxLevel := vaultBookEnchantMaxLevel[enchantment]
+				if level < 1 || int32(level) > maxLevel {
+					return inventory.ItemStack{}, false
+				}
+				components := nbt.NewCompound()
+				levels := nbt.NewCompound()
+				levels.Put(enchantment, &nbt.IntTag{Value: int32(level)})
+				stored := nbt.NewCompound()
+				stored.Put("levels", levels)
+				components.Put("minecraft:stored_enchantments", stored)
 				stack.Components = components
 			}
 			return stack, true

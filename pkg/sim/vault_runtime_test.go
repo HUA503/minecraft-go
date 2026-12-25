@@ -279,9 +279,9 @@ func TestVaultOminousRewardTablesUseTheirOwnSupportedEntries(t *testing.T) {
 		{name: "minecraft:golden_apple", weight: 3, min: 1, max: 1},
 		{name: "", weight: 3, min: 1, max: 1},
 		{name: "", weight: 3, min: 1, max: 1},
-		{name: "", weight: 2, min: 1, max: 1},
-		{name: "", weight: 2, min: 1, max: 1},
-		{name: "", weight: 2, min: 1, max: 1},
+		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:knockback", "minecraft:punch", "minecraft:smite", "minecraft:looting", "minecraft:multishot"}},
+		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:breach", "minecraft:density"}},
+		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookEnchant: "minecraft:wind_burst", bookLevel: 1},
 		{name: "minecraft:diamond_block", weight: 1, min: 1, max: 1},
 	}
 	if !reflect.DeepEqual(vaultOminousCommonRewardEntries[:], wantCommon) {
@@ -311,6 +311,25 @@ func TestVaultOminousRewardTablesUseTheirOwnSupportedEntries(t *testing.T) {
 		}
 		if _, ok := inventory.ItemIDByRegistryName(entry.name); !ok {
 			t.Errorf("supported ominous reward %q is not in the local item registry", entry.name)
+		}
+	}
+}
+
+func TestVaultExplicitBookPoolsMatchVanillaEnchantLists(t *testing.T) {
+	wantNormal := []vaultRewardEntry{
+		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:sharpness", "minecraft:bane_of_arthropods", "minecraft:efficiency", "minecraft:fortune", "minecraft:silk_touch", "minecraft:feather_falling"}},
+		{name: "minecraft:enchanted_book", weight: 2, min: 1, max: 1, bookOptions: []string{"minecraft:riptide", "minecraft:loyalty", "minecraft:channeling", "minecraft:impaling", "minecraft:mending"}},
+	}
+	if got := []vaultRewardEntry{vaultRareRewardEntries[7], vaultRareRewardEntries[8]}; !reflect.DeepEqual(got, wantNormal) {
+		t.Fatalf("normal book pools = %+v; want %+v", got, wantNormal)
+	}
+	engine := NewEngine()
+	for _, entry := range append(append([]vaultRewardEntry{}, wantNormal...), vaultOminousRareRewardEntries[6:9]...) {
+		for tries := 0; tries < 100; tries++ {
+			stack, ok := engine.chooseVaultRewardLocked([]vaultRewardEntry{entry})
+			if !ok || stack.ItemID != inventory.ItemEnchantedBook || stack.Count != 1 || !validVaultStoredEnchantments(stack.Components.Get("minecraft:stored_enchantments")) {
+				t.Fatalf("book reward from %+v = %+v ok=%t", entry, stack, ok)
+			}
 		}
 	}
 }
@@ -350,6 +369,24 @@ func TestVaultEjectionQueuePreservesShieldDamageComponent(t *testing.T) {
 	got, err := vaultEjectQueue(entity)
 	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Fatalf("shield queue round trip = %+v err=%v; want %+v", got, err, want)
+	}
+}
+
+func TestVaultEjectionQueuePreservesEnchantedBookComponent(t *testing.T) {
+	components := nbt.NewCompound()
+	levels := nbt.NewCompound()
+	levels.Put("minecraft:wind_burst", &nbt.IntTag{Value: 1})
+	stored := nbt.NewCompound()
+	stored.Put("levels", levels)
+	components.Put("minecraft:stored_enchantments", stored)
+	want := inventory.ItemStack{ItemID: inventory.ItemEnchantedBook, Count: 1, Components: components}
+	entity := newVaultBlockEntity(world.BlockPos{X: 4, Y: 70, Z: -2})
+	if err := setVaultEjectQueue(entity, []inventory.ItemStack{want}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := vaultEjectQueue(entity)
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("enchanted-book queue round trip = %+v err=%v; want %+v", got, err, want)
 	}
 }
 
