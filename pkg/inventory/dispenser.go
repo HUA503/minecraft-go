@@ -28,6 +28,14 @@ func DispenserStateProperties(state int32) (facing DispenserFacing, triggered, o
 	return DispenserFacing(offset / 2), offset%2 == 1, true
 }
 
+func IsDispenserBlock(state int32) bool {
+	if state == ItemDispenser {
+		return true
+	}
+	_, _, ok := DispenserStateProperties(state)
+	return ok
+}
+
 func DispenserPlacementState(yaw, pitch float64) int32 {
 	if math.IsNaN(yaw) || math.IsInf(yaw, 0) || math.IsNaN(pitch) || math.IsInf(pitch, 0) {
 		return 0

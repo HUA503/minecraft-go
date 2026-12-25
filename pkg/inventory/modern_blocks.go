@@ -2054,7 +2054,7 @@ func IsChestOrBarrelBlock(blockID int32) bool {
 
 // IsContainerBlock reports blocks backed by the local block-entity storage map.
 func IsContainerBlock(blockID int32) bool {
-	return IsChestOrBarrelBlock(blockID) || IsShulkerBoxBlock(blockID) || IsChiseledBookshelfBlock(blockID) || IsWoodShelfBlock(blockID) || IsLecternBlock(blockID)
+	return IsChestOrBarrelBlock(blockID) || IsShulkerBoxBlock(blockID) || IsChiseledBookshelfBlock(blockID) || IsWoodShelfBlock(blockID) || IsLecternBlock(blockID) || IsDispenserBlock(blockID)
 }
 
 func IsShulkerBoxItem(itemID int32) bool {

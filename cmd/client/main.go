@@ -158,6 +158,7 @@ type Client struct {
 	currentHopperPos         world.BlockPos
 	isCrafterOpen            bool
 	currentCrafterPos        world.BlockPos
+	crafterIsDispenser       bool
 	isChestOpen              bool
 	isEnderChestOpen         bool
 	enderChestInventory      inventory.ChestBlockEntity
@@ -6019,7 +6020,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.placeCooldown = 0.3
 					return
 				}
-				if _, _, isCrafter := inventory.CrafterStateProperties(targetID); isCrafter {
+				if _, _, isCrafter := inventory.CrafterStateProperties(targetID); isCrafter || inventory.IsDispenserBlock(targetID) {
 					c.showInventoryGUI = false
 					c.isCraftingTableOpen = false
 					c.isLoomOpen = false
@@ -6030,6 +6031,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCrafterOpen = true
 					c.closeChest()
 					c.currentCrafterPos = c.targetedPos
+					c.crafterIsDispenser = inventory.IsDispenserBlock(targetID)
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
 					}
@@ -6610,8 +6612,13 @@ func (c *Client) RenderFrame() {
 		if c.wndRef != nil {
 			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		}
-		crafter := c.engine.CrafterSnapshot(c.currentCrafterPos)
-		c.framebuf.DrawCrafterGUI(&crafter, c.player.Inventory, c.cursorItem, mx, my)
+		if c.crafterIsDispenser {
+			dispenser := c.engine.DispenserSnapshot(c.currentCrafterPos)
+			c.framebuf.DrawDispenserGUI(&dispenser, c.player.Inventory, c.cursorItem, mx, my)
+		} else {
+			crafter := c.engine.CrafterSnapshot(c.currentCrafterPos)
+			c.framebuf.DrawCrafterGUI(&crafter, c.player.Inventory, c.cursorItem, mx, my)
+		}
 	} else if c.isChestOpen && c.player != nil && c.player.Inventory != nil && c.engine != nil {
 		mx, my := -1, -1
 		if c.wndRef != nil {
@@ -10562,11 +10569,19 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				return
 			}
 			if wnd.IsKeyDown(0x10) {
-				c.quickMoveCrafterSlot(crafterPos, hit.Type, hit.Index)
+				if c.crafterIsDispenser {
+					c.quickMoveDispenserSlot(crafterPos, hit.Type, hit.Index)
+				} else {
+					c.quickMoveCrafterSlot(crafterPos, hit.Type, hit.Index)
+				}
 				return
 			}
 			if hit.Type == render.SlotCrafterItem {
-				c.clickCrafterSlot(crafterPos, hit.Index, btn)
+				if c.crafterIsDispenser {
+					c.clickDispenserSlot(crafterPos, hit.Index, btn)
+				} else {
+					c.clickCrafterSlot(crafterPos, hit.Index, btn)
+				}
 				return
 			}
 			if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
@@ -10760,7 +10775,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					wnd.SetMouseCaptured(false)
 					return
 				}
-				if _, _, isCrafter := inventory.CrafterStateProperties(targetID); isCrafter {
+				if _, _, isCrafter := inventory.CrafterStateProperties(targetID); isCrafter || inventory.IsDispenserBlock(targetID) {
 					c.showInventoryGUI = false
 					c.isCraftingTableOpen = false
 					c.isLoomOpen = false
@@ -10771,6 +10786,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCrafterOpen = true
 					c.closeChest()
 					c.currentCrafterPos = c.targetedPos
+					c.crafterIsDispenser = inventory.IsDispenserBlock(targetID)
 					wnd.SetMouseCaptured(false)
 					return
 				}

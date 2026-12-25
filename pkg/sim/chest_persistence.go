@@ -12,6 +12,9 @@ import (
 const maxLecternBookPages = 100
 
 func containerBlockEntityID(blockID int32) string {
+	if inventory.IsDispenserBlock(blockID) {
+		return "minecraft:dispenser"
+	}
 	if inventory.IsShulkerBoxBlock(blockID) {
 		return "minecraft:shulker_box"
 	}
@@ -28,6 +31,8 @@ func containerBlockEntityID(blockID int32) string {
 		return "minecraft:lectern"
 	case inventory.ItemCrafter:
 		return "minecraft:crafter"
+	case inventory.ItemDispenser:
+		return "minecraft:dispenser"
 	default:
 		if inventory.IsCopperChestItem(inventory.BlockItemForState(blockID)) {
 			return "minecraft:copper_chest"
@@ -52,6 +57,13 @@ func savedChestBlockEntity(pos world.BlockPos, blockID int32, chest *inventory.C
 	entity.Put("x", &nbt.IntTag{Value: pos.X})
 	entity.Put("y", &nbt.IntTag{Value: pos.Y})
 	entity.Put("z", &nbt.IntTag{Value: pos.Z})
+	if inventory.IsDispenserBlock(blockID) {
+		for slot := 9; slot < len(chest.Slots); slot++ {
+			if !chest.Slots[slot].IsEmpty() {
+				return nil, fmt.Errorf("dispenser item in invalid slot %d at %v", slot, pos)
+			}
+		}
+	}
 	if inventory.IsChiseledBookshelfBlock(blockID) {
 		if chest.LastInteractedSlot < -1 || chest.LastInteractedSlot >= inventory.ChiseledBookshelfSlotCount {
 			return nil, fmt.Errorf("invalid chiseled bookshelf last interacted slot %d at %v", chest.LastInteractedSlot, pos)
@@ -313,7 +325,7 @@ func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk)
 	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(tracked))
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:copper_chest" && id.Value != "minecraft:barrel" &&
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:copper_chest" && id.Value != "minecraft:barrel" && id.Value != "minecraft:dispenser" &&
 			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf" && id.Value != "minecraft:lectern") {
 			merged = append(merged, entity)
 			continue
@@ -366,7 +378,7 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 	restored := make(map[ChestKey]*inventory.ChestBlockEntity)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:copper_chest" && id.Value != "minecraft:barrel" &&
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:copper_chest" && id.Value != "minecraft:barrel" && id.Value != "minecraft:dispenser" &&
 			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf" && id.Value != "minecraft:lectern") {
 			continue
 		}
@@ -387,6 +399,13 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 		chest, err := chestItemsFromBlockEntity(entity, pos)
 		if err != nil {
 			return err
+		}
+		if id.Value == "minecraft:dispenser" {
+			for slot := 9; slot < len(chest.Slots); slot++ {
+				if !chest.Slots[slot].IsEmpty() {
+					return fmt.Errorf("dispenser has item outside slots 0-8 at %v", pos)
+				}
+			}
 		}
 		if id.Value == "minecraft:chiseled_bookshelf" {
 			if lastSlot := entity.Get("last_interacted_slot"); lastSlot != nil {
@@ -937,6 +956,13 @@ func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBloc
 			return false
 		}
 		for slot := 1; slot < len(updated.Slots); slot++ {
+			if !updated.Slots[slot].IsEmpty() {
+				return false
+			}
+		}
+	}
+	if inventory.IsDispenserBlock(blockState) {
+		for slot := 9; slot < len(updated.Slots); slot++ {
 			if !updated.Slots[slot].IsEmpty() {
 				return false
 			}

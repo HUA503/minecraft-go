@@ -7,6 +7,25 @@ import "github.com/HUA503/minecraft-go/pkg/inventory"
 // panel uses the vanilla slot sprite and the same neutral container palette as
 // the neighboring machine screens.
 func (fb *Framebuffer) DrawCrafterGUI(crafter *inventory.CrafterBlockEntity, inv *inventory.PlayerInventory, cursor inventory.ItemStack, mouseX, mouseY int) {
+	var slots [9]inventory.ItemStack
+	var disabled uint16
+	if crafter != nil {
+		slots = crafter.Slots
+		disabled = crafter.DisabledSlots
+	}
+	fb.drawNineSlotMachineGUI("合成器", slots, disabled, inv, cursor, mouseX, mouseY)
+}
+
+// DrawDispenserGUI draws the standard nine-slot inventory used by dispensers.
+func (fb *Framebuffer) DrawDispenserGUI(dispenser *inventory.DispenserBlockEntity, inv *inventory.PlayerInventory, cursor inventory.ItemStack, mouseX, mouseY int) {
+	var slots [9]inventory.ItemStack
+	if dispenser != nil {
+		slots = dispenser.Slots
+	}
+	fb.drawNineSlotMachineGUI("发射器", slots, 0, inv, cursor, mouseX, mouseY)
+}
+
+func (fb *Framebuffer) drawNineSlotMachineGUI(title string, machineSlots [9]inventory.ItemStack, disabledSlots uint16, inv *inventory.PlayerInventory, cursor inventory.ItemStack, mouseX, mouseY int) {
 	if fb == nil || inv == nil {
 		return
 	}
@@ -21,7 +40,7 @@ func (fb *Framebuffer) DrawCrafterGUI(crafter *inventory.CrafterBlockEntity, inv
 	fb.DrawRect(gx, gy, scale, gh, 0xFF404040)
 	fb.DrawRect(gx+gw-scale, gy, scale, gh, 0xFFFFFFFF)
 	fb.DrawRect(gx, gy+gh-scale, gw, scale, 0xFFFFFFFF)
-	fb.DrawText5x7(gx+8*scale, gy+6*scale, "合成器", 0xFF404040, scale)
+	fb.DrawText5x7(gx+8*scale, gy+6*scale, title, 0xFF404040, scale)
 	fb.DrawText5x7(gx+8*scale, gy+40*scale, "物品栏", 0xFF404040, scale)
 
 	slotImage, hasSlotImage := GetOfficialImage("gui/sprites/container/slot.png")
@@ -52,11 +71,7 @@ func (fb *Framebuffer) DrawCrafterGUI(crafter *inventory.CrafterBlockEntity, inv
 	for row := 0; row < 3; row++ {
 		for col := 0; col < 3; col++ {
 			slot := row*3 + col
-			var stack inventory.ItemStack
-			if crafter != nil {
-				stack = crafter.Slots[slot]
-			}
-			drawSlot(stack, gx+(30+col*18)*scale, gy+(17+row*18)*scale, crafter != nil && crafter.DisabledSlots&(uint16(1)<<uint(slot)) != 0)
+			drawSlot(machineSlots[slot], gx+(30+col*18)*scale, gy+(17+row*18)*scale, disabledSlots&(uint16(1)<<uint(slot)) != 0)
 		}
 	}
 	for row := 0; row < 3; row++ {
