@@ -118,6 +118,9 @@ func TestFrostbitePersistenceRoundTrip(t *testing.T) {
 	mob.Health = 13
 	mob.IsBaby = true
 	mob.IceBallAmmo = 2
+	mob.UnderwaterTicks = 1200
+	mob.WaterConversionTicks = 42
+	mob.WaterConversionStarted = true
 	encoded, err := mobEntityNBT(mob)
 	if err != nil {
 		t.Fatalf("encode frostbite: %v", err)
@@ -126,8 +129,37 @@ func TestFrostbitePersistenceRoundTrip(t *testing.T) {
 	if err != nil || !recognized || decoded == nil {
 		t.Fatalf("decode frostbite: mob=%+v recognized=%v err=%v", decoded, recognized, err)
 	}
-	if decoded.Type != MobFrostbite || decoded.Position != mob.Position || decoded.Health != 13 || !decoded.IsBaby || decoded.IceBallAmmo != 2 {
-		t.Fatalf("round-trip frostbite = %+v, want preserved type, position, health, baby state, and ammo", decoded)
+	if decoded.Type != MobFrostbite || decoded.Position != mob.Position || decoded.Health != 13 || !decoded.IsBaby || decoded.IceBallAmmo != 2 || decoded.UnderwaterTicks != 1200 || decoded.WaterConversionTicks != 42 || !decoded.WaterConversionStarted {
+		t.Fatalf("round-trip frostbite = %+v, want preserved type, position, health, baby, ammo, and conversion state", decoded)
+	}
+}
+
+func TestFrostbiteWaterConversionWaitsAndContinuesAfterLeavingWater(t *testing.T) {
+	mob := NewMobEntity(1, MobFrostbite, Vec3{X: .5, Y: 64, Z: .5})
+	underwater := func(int32, int32, int32) int32 { return 8 }
+	for tick := 0; tick < 1199; tick++ {
+		if tickFrostbiteWaterConversion(mob, underwater) {
+			t.Fatalf("frostbite converted after only %d underwater ticks", tick+1)
+		}
+	}
+	if mob.UnderwaterTicks != 1199 || mob.WaterConversionStarted {
+		t.Fatalf("conversion started too early: underwater=%d started=%v", mob.UnderwaterTicks, mob.WaterConversionStarted)
+	}
+	tickFrostbiteWaterConversion(mob, underwater)
+	if !mob.WaterConversionStarted || mob.WaterConversionTicks != 0 {
+		t.Fatalf("conversion state after 1200 underwater ticks: %+v", mob)
+	}
+	air := func(int32, int32, int32) int32 { return 0 }
+	for tick := 0; tick < 299; tick++ {
+		if tickFrostbiteWaterConversion(mob, air) {
+			t.Fatalf("frostbite converted after only %d conversion ticks", tick+1)
+		}
+	}
+	if mob.Type != MobFrostbite || mob.WaterConversionTicks != 299 {
+		t.Fatalf("conversion before 300 ticks: type=%v ticks=%d", mob.Type, mob.WaterConversionTicks)
+	}
+	if !tickFrostbiteWaterConversion(mob, air) || mob.Type != MobZombie {
+		t.Fatalf("frostbite did not become zombie after 300 conversion ticks: %+v", mob)
 	}
 }
 

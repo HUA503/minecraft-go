@@ -122,38 +122,41 @@ type MobEntity struct {
 	IsAlive        bool
 
 	// Dynamic authentic AI & Animation states
-	WalkDistance        float64 // Continuous walking distance for leg-swing animations
-	IsMoving            bool
-	WanderTicks         int       // Countdown for current wander or idle action
-	IsIdle              bool      // Idle/grazing vs active walking
-	TargetYaw           float32   // Target heading towards which animal smoothly steers
-	HurtTime            int       // Authentic Minecraft hurt flash timer in ticks (10 ticks = 0.5s)
-	LastHurtTime        time.Time // Real-time timestamp of damage to guarantee flash duration resets
-	BurningTicks        int       // Daylight / fire burning tick counter
-	IsAggro             bool      // Hostile aggro state (e.g. Enderman stared at)
-	TeleportTimer       int       // Enderman teleport cooldown
-	WitherEffectTicks   int       // Remaining ticks for wither-rose contact damage
-	FreezingEffectTicks int
-	FreezingTicks       int
-	FreezingDamageTicks int
-	IsBaby              bool
-	AgeTicks            int32 // Negative ticks remaining before an ageable baby becomes an adult
-	AgeLocked           bool  // Golden dandelion prevents AgeTicks from advancing
-	LoveTicks           int32 // Ticks remaining in the breeding-ready state
-	LovePlayerID        int32 // Player who last fed this mob
-	BreedingCooldown    int32 // Ticks until this adult may breed again
-	EggLayTicks         int32 // Ticks until an adult chicken lays its next egg
-	Sheared             bool  // Whether a sheep has been shorn and needs to eat grass
-	SlimeSize           int32 // Slime edge length in vanilla entity size units
-	IceBallAmmo         int32 // Ice balls currently carried by a Frostbite.
-	BeeHasNectar        bool
-	BeeAngry            bool
-	BeeNectarTicks      int32
-	BeeStingDeathTicks  int32 // Ticks remaining before a bee dies after stinging.
-	BeeGoalKind         uint8 // 0 none, 1 flower, 2 bee nest/beehive
-	BeeGoalX            int32
-	BeeGoalY            int32
-	BeeGoalZ            int32
+	WalkDistance           float64 // Continuous walking distance for leg-swing animations
+	IsMoving               bool
+	WanderTicks            int       // Countdown for current wander or idle action
+	IsIdle                 bool      // Idle/grazing vs active walking
+	TargetYaw              float32   // Target heading towards which animal smoothly steers
+	HurtTime               int       // Authentic Minecraft hurt flash timer in ticks (10 ticks = 0.5s)
+	LastHurtTime           time.Time // Real-time timestamp of damage to guarantee flash duration resets
+	BurningTicks           int       // Daylight / fire burning tick counter
+	IsAggro                bool      // Hostile aggro state (e.g. Enderman stared at)
+	TeleportTimer          int       // Enderman teleport cooldown
+	WitherEffectTicks      int       // Remaining ticks for wither-rose contact damage
+	FreezingEffectTicks    int
+	FreezingTicks          int
+	FreezingDamageTicks    int
+	IsBaby                 bool
+	AgeTicks               int32 // Negative ticks remaining before an ageable baby becomes an adult
+	AgeLocked              bool  // Golden dandelion prevents AgeTicks from advancing
+	LoveTicks              int32 // Ticks remaining in the breeding-ready state
+	LovePlayerID           int32 // Player who last fed this mob
+	BreedingCooldown       int32 // Ticks until this adult may breed again
+	EggLayTicks            int32 // Ticks until an adult chicken lays its next egg
+	Sheared                bool  // Whether a sheep has been shorn and needs to eat grass
+	SlimeSize              int32 // Slime edge length in vanilla entity size units
+	IceBallAmmo            int32 // Ice balls currently carried by a Frostbite.
+	UnderwaterTicks        int32 // Consecutive head-underwater ticks before zombification begins.
+	WaterConversionTicks   int32 // Elapsed ticks after underwater conversion has begun.
+	WaterConversionStarted bool
+	BeeHasNectar           bool
+	BeeAngry               bool
+	BeeNectarTicks         int32
+	BeeStingDeathTicks     int32 // Ticks remaining before a bee dies after stinging.
+	BeeGoalKind            uint8 // 0 none, 1 flower, 2 bee nest/beehive
+	BeeGoalX               int32
+	BeeGoalY               int32
+	BeeGoalZ               int32
 }
 
 // IsHurt returns whether the mob is currently in the authentic 0.5s hurt flash window.
@@ -325,6 +328,9 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	}
 	if m.TeleportTimer > 0 {
 		m.TeleportTimer--
+	}
+	if m.Type == MobFrostbite && tickFrostbiteWaterConversion(m, getBlock) {
+		return
 	}
 	if m.HopCooldown > 0 {
 		m.HopCooldown--
@@ -523,6 +529,40 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	}
 	m.Velocity.X *= 0.546 // Air / ground drag
 	m.Velocity.Z *= 0.546
+}
+
+func tickFrostbiteWaterConversion(m *MobEntity, getBlock func(int32, int32, int32) int32) bool {
+	if m == nil || m.Type != MobFrostbite || getBlock == nil {
+		return false
+	}
+	if m.WaterConversionStarted {
+		m.WaterConversionTicks++
+		if m.WaterConversionTicks >= 300 {
+			m.Type = MobZombie
+			m.IceBallAmmo = 0
+			m.UnderwaterTicks = 0
+			m.WaterConversionTicks = 0
+			m.WaterConversionStarted = false
+			m.AttackCooldown = 0
+			return true
+		}
+		return false
+	}
+	headX := int32(math.Floor(m.Position.X))
+	headY := int32(math.Floor(m.Position.Y + 1.5))
+	headZ := int32(math.Floor(m.Position.Z))
+	if inventory.IsWaterBlock(getBlock(headX, headY, headZ)) {
+		if m.UnderwaterTicks < 1200 {
+			m.UnderwaterTicks++
+			if m.UnderwaterTicks >= 1200 {
+				m.WaterConversionStarted = true
+				m.WaterConversionTicks = 0
+			}
+		}
+	} else {
+		m.UnderwaterTicks = 0
+	}
+	return false
 }
 
 func mobImmuneToFreezing(mobType MobType) bool {

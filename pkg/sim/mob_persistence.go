@@ -113,6 +113,13 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	}
 	if mob.Type == MobFrostbite {
 		entity.Put("MinecraftGoFrostbiteIceBallAmmo", &nbt.IntTag{Value: mob.IceBallAmmo})
+		entity.Put("MinecraftGoFrostbiteUnderwaterTicks", &nbt.IntTag{Value: mob.UnderwaterTicks})
+		entity.Put("MinecraftGoFrostbiteWaterConversionTicks", &nbt.IntTag{Value: mob.WaterConversionTicks})
+		conversionStarted := int8(0)
+		if mob.WaterConversionStarted {
+			conversionStarted = 1
+		}
+		entity.Put("MinecraftGoFrostbiteWaterConversionStarted", &nbt.ByteTag{Value: conversionStarted})
 	}
 	if mob.Type == MobBee {
 		nectar, angry := int8(0), int8(0)
@@ -257,6 +264,27 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved frostbite ice ball ammo")
 		}
 		mob.IceBallAmmo = ammoTag.Value
+	}
+	if rawUnderwater := entity.Get("MinecraftGoFrostbiteUnderwaterTicks"); rawUnderwater != nil {
+		underwaterTag, ok := rawUnderwater.(*nbt.IntTag)
+		if !ok || underwaterTag == nil || kind != MobFrostbite || underwaterTag.Value < 0 || underwaterTag.Value > 1200 {
+			return nil, true, fmt.Errorf("invalid saved frostbite underwater timer")
+		}
+		mob.UnderwaterTicks = underwaterTag.Value
+	}
+	if rawConversion := entity.Get("MinecraftGoFrostbiteWaterConversionTicks"); rawConversion != nil {
+		conversionTag, ok := rawConversion.(*nbt.IntTag)
+		if !ok || conversionTag == nil || kind != MobFrostbite || conversionTag.Value < 0 || conversionTag.Value >= 300 {
+			return nil, true, fmt.Errorf("invalid saved frostbite conversion timer")
+		}
+		mob.WaterConversionTicks = conversionTag.Value
+	}
+	if rawStarted := entity.Get("MinecraftGoFrostbiteWaterConversionStarted"); rawStarted != nil {
+		startedTag, ok := rawStarted.(*nbt.ByteTag)
+		if !ok || startedTag == nil || kind != MobFrostbite || (startedTag.Value != 0 && startedTag.Value != 1) {
+			return nil, true, fmt.Errorf("invalid saved frostbite conversion state")
+		}
+		mob.WaterConversionStarted = startedTag.Value == 1
 	}
 	if rawSheared := entity.Get("MinecraftGoMobSheared"); rawSheared != nil {
 		shearedTag, ok := rawSheared.(*nbt.ByteTag)
