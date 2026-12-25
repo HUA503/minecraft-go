@@ -339,6 +339,40 @@ func TestVaultEjectionQueuePreservesTippedArrowPotionComponent(t *testing.T) {
 	}
 }
 
+func TestVaultEjectionQueuePreservesShieldDamageComponent(t *testing.T) {
+	components := nbt.NewCompound()
+	components.Put("minecraft:damage", &nbt.IntTag{Value: 241})
+	want := inventory.ItemStack{ItemID: inventory.ItemShield, Count: 1, Damage: 241, Components: components}
+	entity := newVaultBlockEntity(world.BlockPos{X: 4, Y: 70, Z: -2})
+	if err := setVaultEjectQueue(entity, []inventory.ItemStack{want}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := vaultEjectQueue(entity)
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("shield queue round trip = %+v err=%v; want %+v", got, err, want)
+	}
+}
+
+func TestVaultRareShieldRewardUsesVanillaDamageRange(t *testing.T) {
+	var shield *vaultRewardEntry
+	for i := range vaultRareRewardEntries {
+		if vaultRareRewardEntries[i].name == "minecraft:shield" {
+			shield = &vaultRareRewardEntries[i]
+			break
+		}
+	}
+	if shield == nil || shield.weight != 3 || shield.damageMin != 168 || shield.damageMax != 336 {
+		t.Fatalf("rare shield entry = %+v; want weight 3 and damage range 168..336", shield)
+	}
+	engine := NewEngine()
+	for tries := 0; tries < 10000; tries++ {
+		stack, ok := engine.chooseVaultRewardLocked([]vaultRewardEntry{*shield})
+		if !ok || stack.ItemID != inventory.ItemShield || stack.Count != 1 || stack.Damage < 168 || stack.Damage > 336 {
+			t.Fatalf("shield reward = %+v ok=%t; expected damage 168..336", stack, ok)
+		}
+	}
+}
+
 func TestVaultBlockEntitySnapshotAppliesToLoadedVault(t *testing.T) {
 	source, _, player, pos := setupVaultUseTest(t, false)
 	key, ok := inventory.ItemIDByRegistryName("minecraft:trial_key")

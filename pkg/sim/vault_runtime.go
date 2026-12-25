@@ -13,11 +13,13 @@ import (
 const vaultBlockEntityID = "minecraft:vault"
 
 type vaultRewardEntry struct {
-	name   string
-	weight uint64
-	min    int
-	max    int
-	potion string
+	name      string
+	weight    uint64
+	min       int
+	max       int
+	damageMin int
+	damageMax int
+	potion    string
 }
 
 // Empty-name entries preserve the vanilla weight for results that still need
@@ -37,11 +39,11 @@ var vaultCommonRewardEntries = [...]vaultRewardEntry{
 
 var vaultRareRewardEntries = [...]vaultRewardEntry{
 	{name: "minecraft:emerald", weight: 3, min: 2, max: 4},
-	{name: "", weight: 3, min: 1, max: 1}, // shield set_damage
-	{name: "", weight: 3, min: 1, max: 1}, // enchanted bow
-	{name: "", weight: 2, min: 1, max: 1}, // enchanted crossbow
-	{name: "", weight: 2, min: 1, max: 1}, // enchanted iron axe
-	{name: "", weight: 2, min: 1, max: 1}, // enchanted iron chestplate
+	{name: "minecraft:shield", weight: 3, min: 1, max: 1, damageMin: 168, damageMax: 336}, // set_damage 0.5..1.0 of 336 durability
+	{name: "", weight: 3, min: 1, max: 1},                                                 // enchanted bow
+	{name: "", weight: 2, min: 1, max: 1},                                                 // enchanted crossbow
+	{name: "", weight: 2, min: 1, max: 1},                                                 // enchanted iron axe
+	{name: "", weight: 2, min: 1, max: 1},                                                 // enchanted iron chestplate
 	{name: "minecraft:golden_carrot", weight: 2, min: 1, max: 2},
 	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
 	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
@@ -193,16 +195,26 @@ func vaultEjectQueue(entity *nbt.CompoundTag) ([]inventory.ItemStack, error) {
 		stack := inventory.ItemStack{ItemID: itemID, Count: int(countTag.Value)}
 		if rawComponents := item.Get("components"); rawComponents != nil {
 			components, ok := rawComponents.(*nbt.CompoundTag)
-			if !ok || itemID != inventory.ItemTippedArrow || components == nil || len(components.Value) != 1 {
+			if !ok || components == nil || len(components.Value) != 1 {
 				return nil, fmt.Errorf("unsupported vault ejection item components at index %d", i)
 			}
-			contents, ok := components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
-			if !ok || contents == nil {
-				return nil, fmt.Errorf("invalid tipped-arrow potion component at index %d", i)
-			}
-			potion, potionOK := contents.Get("potion").(*nbt.StringTag)
-			if !potionOK || potion.Value != "minecraft:poison" && potion.Value != "minecraft:strong_slowness" {
-				return nil, fmt.Errorf("invalid tipped-arrow potion component at index %d", i)
+			if itemID == inventory.ItemTippedArrow {
+				contents, ok := components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
+				if !ok || contents == nil {
+					return nil, fmt.Errorf("invalid tipped-arrow potion component at index %d", i)
+				}
+				potion, potionOK := contents.Get("potion").(*nbt.StringTag)
+				if !potionOK || potion.Value != "minecraft:poison" && potion.Value != "minecraft:strong_slowness" {
+					return nil, fmt.Errorf("invalid tipped-arrow potion component at index %d", i)
+				}
+			} else if itemID == inventory.ItemShield {
+				damage, ok := components.Get("minecraft:damage").(*nbt.IntTag)
+				if !ok || damage.Value < 0 || damage.Value > 336 {
+					return nil, fmt.Errorf("invalid shield damage component at index %d", i)
+				}
+				stack.Damage = int(damage.Value)
+			} else {
+				return nil, fmt.Errorf("unsupported vault ejection item components at index %d", i)
 			}
 			stack.Components = cloneNBTCompound(components)
 		}
@@ -218,11 +230,21 @@ func setVaultEjectQueue(entity *nbt.CompoundTag, items []inventory.ItemStack) er
 		if !ok || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) {
 			return fmt.Errorf("invalid vault ejection stack %+v", stack)
 		}
+		if stack.Damage < 0 || stack.Damage > 336 || stack.Damage > 0 && stack.ItemID != inventory.ItemShield {
+			return fmt.Errorf("unsupported vault ejection damage for stack %+v", stack)
+		}
 		item := nbt.NewCompound()
 		item.Put("id", &nbt.StringTag{Value: name})
 		item.Put("count", &nbt.IntTag{Value: int32(stack.Count)})
-		if stack.Components != nil {
-			item.Put("components", cloneNBTCompound(stack.Components))
+		if stack.Components != nil || stack.Damage > 0 {
+			components := cloneNBTCompound(stack.Components)
+			if components == nil {
+				components = nbt.NewCompound()
+			}
+			if stack.Damage > 0 {
+				components.Put("minecraft:damage", &nbt.IntTag{Value: int32(stack.Damage)})
+			}
+			item.Put("components", components)
 		}
 		list.Elements = append(list.Elements, item)
 	}
@@ -465,6 +487,11 @@ func (e *Engine) chooseVaultRewardLocked(entries []vaultRewardEntry) (inventory.
 				count += int(e.nextRandomTickValueLocked() % uint64(entry.max-entry.min+1))
 			}
 			stack := inventory.ItemStack{ItemID: itemID, Count: count}
+			if entry.damageMax > entry.damageMin {
+				stack.Damage = entry.damageMin + int(e.nextRandomTickValueLocked()%uint64(entry.damageMax-entry.damageMin+1))
+			} else if entry.damageMin > 0 {
+				stack.Damage = entry.damageMin
+			}
 			if entry.potion != "" {
 				components := nbt.NewCompound()
 				contents := nbt.NewCompound()
