@@ -892,7 +892,6 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 		c.engine.SetPlayerClientDriven(c.player.ID, true)
 		c.player.GameMode = newGameMode
 		c.player.Air = 300
-		c.UnlockAdvancement("minecraft:story/root", "进入世界")
 		c.isCreative = (newGameMode == 1)
 		if c.isCreative {
 			c.isFlying = true
@@ -1077,7 +1076,6 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 			restoreSavedArmor(c.player.Inventory, savedPlayer.Armor)
 			c.syncPlayerArmorProtection()
 		}
-		c.UnlockAdvancement("minecraft:story/root", "进入世界")
 	}
 
 	c.publishPlayerSnapshot()
@@ -4236,23 +4234,21 @@ func (c *Client) runSimulationTick(tick func()) bool {
 func (c *Client) advancementNodes() []render.AdvancementNode {
 	iconItemIDs := map[string]int32{
 		"minecraft:story/root":                     inventory.ItemGrass,
-		"minecraft:story/mine_wood":                inventory.ItemOakLog,
-		"minecraft:story/craft_planks":             inventory.ItemOakPlanks,
-		"minecraft:story/build_workbench":          inventory.ItemCraftingTable,
-		"minecraft:story/time_to_mine":             inventory.ItemWoodenPickaxe,
-		"minecraft:story/mine_stone":               inventory.ItemStonePickaxe,
-		"minecraft:story/upgrade_tools":            inventory.ItemCraftingTable,
-		"minecraft:story/mine_diamond":             inventory.ItemDiamond,
-		"minecraft:story/form_obsidian":            259, // flint and steel
-		"minecraft:story/follow_ender_eye":         381, // ender eye
-		"minecraft:story/lava_bucket":              inventory.ItemLavaBucket,
-		"minecraft:story/deflect_arrow":            inventory.ItemShield,
+		"minecraft:story/mine_stone":               inventory.ItemWoodenPickaxe,
+		"minecraft:story/upgrade_tools":            inventory.ItemStonePickaxe,
 		"minecraft:story/smelt_iron":               inventory.ItemIronIngot,
 		"minecraft:story/iron_tools":               inventory.ItemIronPickaxe,
+		"minecraft:story/mine_diamond":             inventory.ItemDiamond,
+		"minecraft:story/lava_bucket":              inventory.ItemLavaBucket,
 		"minecraft:story/obtain_armor":             inventory.ItemIronChestplate,
+		"minecraft:story/enchant_item":             403, // enchanted book
+		"minecraft:story/form_obsidian":            inventory.ItemObsidian,
+		"minecraft:story/follow_ender_eye":         381, // ender eye
+		"minecraft:story/deflect_arrow":            inventory.ItemShield,
 		"minecraft:story/shiny_gear":               inventory.ItemDiamondChestplate,
 		"minecraft:story/enter_the_nether":         inventory.ItemObsidian,
 		"minecraft:story/enter_the_end":            inventory.ItemEnderPearl,
+		"minecraft:story/cure_zombie_villager":     inventory.ItemGoldenApple,
 		"minecraft:nether/root":                    inventory.ItemObsidian,
 		"minecraft:end/root":                       inventory.ItemEnderPearl,
 		"minecraft:end/kill_dragon":                122, // dragon egg
@@ -4271,22 +4267,20 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		ID, Title, Parent, TabID, TabTitle string
 		Column, Row                        int
 	}{
-		{"minecraft:story/root", "进入世界", "", "minecraft", "Minecraft", 2, 0},
-		{"minecraft:story/mine_wood", "获取木头", "minecraft:story/root", "minecraft", "Minecraft", 2, 1},
-		{"minecraft:story/craft_planks", "获得木板", "minecraft:story/mine_wood", "minecraft", "Minecraft", 2, 2},
-		{"minecraft:story/build_workbench", "工作台", "minecraft:story/craft_planks", "minecraft", "Minecraft", 2, 3},
-		{"minecraft:story/time_to_mine", "开始挖矿！", "minecraft:story/build_workbench", "minecraft", "Minecraft", 2, 4},
-		{"minecraft:story/mine_stone", "石器时代", "minecraft:story/time_to_mine", "minecraft", "Minecraft", 2, 5},
-		{"minecraft:story/upgrade_tools", "装配升级", "minecraft:story/mine_stone", "minecraft", "Minecraft", 2, 6},
-		{"minecraft:story/mine_diamond", "钻石！", "minecraft:story/mine_stone", "minecraft", "Minecraft", 1, 6},
-		{"minecraft:story/form_obsidian", "冰桶挑战", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 1, 7},
-		{"minecraft:story/lava_bucket", "热腾腾的膏药", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 4, 2},
-		{"minecraft:story/deflect_arrow", "今天不行，谢谢", "minecraft:story/obtain_armor", "minecraft", "Minecraft", 4, 7},
-		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/mine_stone", "minecraft", "Minecraft", 3, 6},
-		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 7},
-		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 3, 7},
-		{"minecraft:story/shiny_gear", "钻石护体", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 3, 8},
-		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 8},
+		{"minecraft:story/root", "Minecraft", "", "minecraft", "Minecraft", 2, 0},
+		{"minecraft:story/mine_stone", "石器时代", "minecraft:story/root", "minecraft", "Minecraft", 2, 1},
+		{"minecraft:story/upgrade_tools", "装配升级", "minecraft:story/mine_stone", "minecraft", "Minecraft", 2, 2},
+		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 3},
+		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 2, 4},
+		{"minecraft:story/mine_diamond", "钻石！", "minecraft:story/iron_tools", "minecraft", "Minecraft", 2, 5},
+		{"minecraft:story/lava_bucket", "热腾腾的膏药", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 4, 3},
+		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 3, 4},
+		{"minecraft:story/enchant_item", "附魔师", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 1, 6},
+		{"minecraft:story/form_obsidian", "冰桶挑战", "minecraft:story/lava_bucket", "minecraft", "Minecraft", 2, 6},
+		{"minecraft:story/deflect_arrow", "今天不行，谢谢", "minecraft:story/obtain_armor", "minecraft", "Minecraft", 4, 5},
+		{"minecraft:story/shiny_gear", "钻石护体", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 3, 6},
+		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 7},
+		{"minecraft:story/cure_zombie_villager", "僵尸科医生", "minecraft:story/enter_the_nether", "minecraft", "Minecraft", 1, 8},
 		{"minecraft:story/follow_ender_eye", "追随末影之眼", "minecraft:story/enter_the_nether", "minecraft", "Minecraft", 4, 8},
 		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/follow_ender_eye", "minecraft", "Minecraft", 4, 9},
 		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
@@ -6600,14 +6594,9 @@ func (c *Client) spawnLoveParticles(position sim.Vec3, count int) {
 }
 
 func (c *Client) recordObtainedItem(itemID int32) {
-	if isPlanksItem(itemID) {
-		c.UnlockAdvancement("minecraft:story/craft_planks", "获得木板")
-	}
 	switch itemID {
 	case inventory.ItemCraftingTable:
-		c.UnlockAdvancement("minecraft:story/build_workbench", "工作台")
-	case inventory.ItemWoodenPickaxe:
-		c.UnlockAdvancement("minecraft:story/time_to_mine", "开始挖矿！")
+		c.UnlockAdvancement("minecraft:story/root", "Minecraft")
 	case inventory.ItemCobblestone:
 		c.UnlockAdvancement("minecraft:story/mine_stone", "石器时代")
 	case inventory.ItemStonePickaxe:
@@ -6627,10 +6616,18 @@ func (c *Client) recordObtainedItem(itemID int32) {
 			c.UnlockAdvancement("minecraft:story/obtain_armor", "穿上盔甲")
 		} else if isDiamondArmorItem(itemID) {
 			c.UnlockAdvancement("minecraft:story/shiny_gear", "钻石护体")
-		} else if isLogItem(itemID) {
-			c.UnlockAdvancement("minecraft:story/mine_wood", "获取木头")
+		} else if isStoneToolMaterialItem(itemID) {
+			c.UnlockAdvancement("minecraft:story/mine_stone", "石器时代")
 		}
 	}
+}
+
+func isStoneToolMaterialItem(itemID int32) bool {
+	if itemID == inventory.ItemCobblestone {
+		return true
+	}
+	block, ok := inventory.ExtendedBlockByID(itemID)
+	return ok && (block.Name == "minecraft:blackstone" || block.Name == "minecraft:cobbled_deepslate")
 }
 
 func isIronArmorItem(itemID int32) bool {
@@ -6640,14 +6637,6 @@ func isIronArmorItem(itemID int32) bool {
 	default:
 		return false
 	}
-}
-
-func isPlanksItem(itemID int32) bool {
-	if itemID == inventory.ItemOakPlanks {
-		return true
-	}
-	block, ok := inventory.ExtendedBlockByID(itemID)
-	return ok && strings.HasSuffix(strings.TrimPrefix(block.Name, "minecraft:"), "_planks")
 }
 
 func isDiamondArmorItem(itemID int32) bool {
@@ -6687,20 +6676,6 @@ func (c *Client) collectFurnaceOutput(pos world.BlockPos) bool {
 		c.recordObtainedItem(itemID)
 	}
 	return collected
-}
-
-func isLogItem(itemID int32) bool {
-	if itemID == 17 || itemID == 22 { // Legacy oak and spruce logs.
-		return true
-	}
-	block, ok := inventory.ExtendedBlockByID(itemID)
-	if !ok {
-		return false
-	}
-	name := strings.TrimPrefix(block.Name, "minecraft:")
-	return strings.HasSuffix(name, "_log") || strings.HasSuffix(name, "_wood") ||
-		strings.HasSuffix(name, "_stem") || strings.HasSuffix(name, "_hyphae") ||
-		name == "bamboo_block" || name == "stripped_bamboo_block"
 }
 
 func (c *Client) drawMob(m *sim.MobEntity) {

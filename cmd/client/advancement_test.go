@@ -26,8 +26,15 @@ func TestAdvancementTreeUsesVanillaResourceLocations(t *testing.T) {
 func TestHusbandryAdvancementsUseVanillaRootParents(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	nodes := make(map[string]render.AdvancementNode)
+	storyNodeCount := 0
 	for _, node := range client.advancementNodes() {
 		nodes[node.ID] = node
+		if strings.HasPrefix(node.ID, "minecraft:story/") {
+			storyNodeCount++
+		}
+	}
+	if storyNodeCount != 16 {
+		t.Errorf("26.3 Minecraft story tree has %d nodes, want 16", storyNodeCount)
 	}
 	root, ok := nodes["minecraft:husbandry/root"]
 	if !ok || root.ParentID != "" || root.Column != 2 || root.Row != 0 {
@@ -134,57 +141,66 @@ func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 		t.Fatal("iron_tools did not unlock after obtaining an iron pickaxe")
 	}
 
-	if !isLogItem(17) || !isLogItem(22) {
-		t.Fatal("legacy oak/spruce log items were not recognized")
-	}
-	if poplar, ok := inventory.ExtendedBlockByName("minecraft:poplar_log"); !ok || !isLogItem(poplar.RuntimeID) {
-		t.Fatal("Java 26.3 poplar log item was not recognized")
-	}
-	if isLogItem(inventory.ItemOakPlanks) {
-		t.Fatal("planks incorrectly satisfy the logs advancement criterion")
-	}
 }
 
 func TestEarlyStoryAdvancementsUseVanillaItemCriteriaAndParents(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
-	spruce, ok := inventory.ExtendedBlockByName("minecraft:spruce_planks")
-	if !ok || !isPlanksItem(spruce.RuntimeID) || isPlanksItem(inventory.ItemOakSlab) {
-		t.Fatalf("plank criterion classification: spruce=%+v exists=%v oak slab=%v", spruce, ok, isPlanksItem(inventory.ItemOakSlab))
-	}
-	for _, itemID := range []int32{inventory.ItemOakLog, inventory.ItemOakPlanks, inventory.ItemOakSlab, inventory.ItemCraftingTable, inventory.ItemWoodenPickaxe} {
+	for _, itemID := range []int32{inventory.ItemOakLog, inventory.ItemOakPlanks, inventory.ItemOakSlab, inventory.ItemWoodenPickaxe} {
 		client.recordObtainedItem(itemID)
 	}
-	if !client.advancements["minecraft:story/mine_wood"] || !client.advancements["minecraft:story/craft_planks"] ||
-		!client.advancements["minecraft:story/build_workbench"] || !client.advancements["minecraft:story/time_to_mine"] {
-		t.Fatalf("early story criteria did not unlock: %v", client.advancements)
+	if len(client.advancements) != 0 {
+		t.Fatalf("obsolete wood progression unlocked story advancements: %v", client.advancements)
 	}
-	if client.advancements["minecraft:story/mine_stone"] {
-		t.Fatal("wooden slabs incorrectly satisfied the mine_stone criterion")
+	client.recordObtainedItem(inventory.ItemCraftingTable)
+	client.recordObtainedItem(inventory.ItemCobblestone)
+	for _, name := range []string{"minecraft:blackstone", "minecraft:cobbled_deepslate"} {
+		block, exists := inventory.ExtendedBlockByName(name)
+		if !exists || !isStoneToolMaterialItem(block.RuntimeID) {
+			t.Errorf("stone tool material %s was not recognized: %+v exists=%v", name, block, exists)
+		}
+	}
+	client.recordObtainedItem(inventory.ItemStonePickaxe)
+	client.recordObtainedItem(inventory.ItemIronIngot)
+	client.recordObtainedItem(inventory.ItemIronPickaxe)
+	client.recordObtainedItem(inventory.ItemDiamond)
+	for _, id := range []string{
+		"minecraft:story/root", "minecraft:story/mine_stone", "minecraft:story/upgrade_tools",
+		"minecraft:story/smelt_iron", "minecraft:story/iron_tools", "minecraft:story/mine_diamond",
+	} {
+		if !client.advancements[id] {
+			t.Errorf("vanilla item criterion did not unlock %s; state=%v", id, client.advancements)
+		}
 	}
 
 	wantParents := map[string]string{
-		"minecraft:story/craft_planks":     "minecraft:story/mine_wood",
-		"minecraft:story/build_workbench":  "minecraft:story/craft_planks",
-		"minecraft:story/time_to_mine":     "minecraft:story/build_workbench",
-		"minecraft:story/mine_stone":       "minecraft:story/time_to_mine",
-		"minecraft:story/lava_bucket":      "minecraft:story/smelt_iron",
-		"minecraft:story/obtain_armor":     "minecraft:story/smelt_iron",
-		"minecraft:story/deflect_arrow":    "minecraft:story/obtain_armor",
-		"minecraft:story/shiny_gear":       "minecraft:story/mine_diamond",
-		"minecraft:story/follow_ender_eye": "minecraft:story/enter_the_nether",
-		"minecraft:story/enter_the_end":    "minecraft:story/follow_ender_eye",
-	}
-	wantUnlocked := map[string]bool{
-		"minecraft:story/craft_planks": true, "minecraft:story/build_workbench": true,
-		"minecraft:story/time_to_mine": true,
+		"minecraft:story/mine_stone":           "minecraft:story/root",
+		"minecraft:story/upgrade_tools":        "minecraft:story/mine_stone",
+		"minecraft:story/smelt_iron":           "minecraft:story/upgrade_tools",
+		"minecraft:story/iron_tools":           "minecraft:story/smelt_iron",
+		"minecraft:story/mine_diamond":         "minecraft:story/iron_tools",
+		"minecraft:story/lava_bucket":          "minecraft:story/smelt_iron",
+		"minecraft:story/obtain_armor":         "minecraft:story/smelt_iron",
+		"minecraft:story/enchant_item":         "minecraft:story/mine_diamond",
+		"minecraft:story/form_obsidian":        "minecraft:story/lava_bucket",
+		"minecraft:story/deflect_arrow":        "minecraft:story/obtain_armor",
+		"minecraft:story/shiny_gear":           "minecraft:story/mine_diamond",
+		"minecraft:story/enter_the_nether":     "minecraft:story/form_obsidian",
+		"minecraft:story/cure_zombie_villager": "minecraft:story/enter_the_nether",
+		"minecraft:story/follow_ender_eye":     "minecraft:story/enter_the_nether",
+		"minecraft:story/enter_the_end":        "minecraft:story/follow_ender_eye",
 	}
 	nodes := make(map[string]render.AdvancementNode)
 	for _, node := range client.advancementNodes() {
 		nodes[node.ID] = node
 	}
 	for id, parent := range wantParents {
-		if node, ok := nodes[id]; !ok || node.ParentID != parent || node.Unlocked != wantUnlocked[id] {
-			t.Errorf("story advancement %s=%+v exists=%v, want unlocked=%v child of %s", id, node, ok, wantUnlocked[id], parent)
+		if node, ok := nodes[id]; !ok || node.ParentID != parent {
+			t.Errorf("story advancement %s=%+v exists=%v, want child of %s", id, node, ok, parent)
+		}
+	}
+	for _, staleID := range []string{"minecraft:story/mine_wood", "minecraft:story/craft_planks", "minecraft:story/build_workbench", "minecraft:story/time_to_mine"} {
+		if _, exists := nodes[staleID]; exists {
+			t.Errorf("obsolete advancement %s is present in the 26.3 story tree", staleID)
 		}
 	}
 }
