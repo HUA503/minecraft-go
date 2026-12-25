@@ -10,6 +10,16 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if facing, ominous, vaultState, ok := VaultStateProperties(state); ok {
+		facingName, _ := VaultFacingName(facing)
+		stateName, _ := VaultStateName(vaultState)
+		return "minecraft:vault", map[string]string{
+			"facing": facingName, "ominous": strconv.FormatBool(ominous), "vault_state": stateName,
+		}, true
+	}
+	if state == ItemVault {
+		return BlockStateNBT(VaultBlockState(VaultFacingNorth, false, VaultStateInactive))
+	}
 	if facing, triggered, ok := CrafterStateProperties(state); ok {
 		return "minecraft:crafter", map[string]string{"facing": pistonFacingName(facing), "triggered": strconv.FormatBool(triggered)}, true
 	}
@@ -477,6 +487,18 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:vault" {
+		if !onlyBlockStateProperties(props, "facing", "ominous", "vault_state") {
+			return 0, false
+		}
+		facing, facingOK := ParseVaultFacing(props["facing"])
+		vaultState, stateOK := ParseVaultState(props["vault_state"])
+		ominous, ominousErr := strconv.ParseBool(props["ominous"])
+		if !facingOK || !stateOK || ominousErr != nil || props["ominous"] != "true" && props["ominous"] != "false" {
+			return 0, false
+		}
+		return VaultBlockState(facing, ominous, vaultState), true
+	}
 	if name == "minecraft:crafter" {
 		if !onlyBlockStateProperties(props, "facing", "triggered") {
 			return 0, false

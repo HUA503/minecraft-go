@@ -24,6 +24,9 @@ type BlockFaceTextures struct {
 var Textures = make(map[int32]*BlockFaceTextures)
 
 func renderTextureID(blockID int32) int32 {
+	if inventory.IsVaultBlock(blockID) {
+		return blockID
+	}
 	if _, _, ok := inventory.CrafterStateProperties(blockID); ok {
 		return blockID
 	}
@@ -1664,6 +1667,58 @@ func initOfficialBlockTextures() {
 	initObserverTextures()
 	initDispenserTextures()
 	initCrafterTextures()
+	initVaultTextures()
+}
+
+// initVaultTextures maps all facing/ominous/vault_state combinations from the
+// Java blockstate definition to their official face textures.
+func initVaultTextures() {
+	worldFaces := [...]inventory.VaultFacing{
+		inventory.VaultFacingEast, inventory.VaultFacingWest, 255,
+		255, inventory.VaultFacingSouth, inventory.VaultFacingNorth,
+	}
+	for facing := inventory.VaultFacingNorth; facing <= inventory.VaultFacingWest; facing++ {
+		for _, ominous := range []bool{false, true} {
+			for state := inventory.VaultStateInactive; state <= inventory.VaultStateEjecting; state++ {
+				suffix := ""
+				if ominous {
+					suffix = "_ominous"
+				}
+				topName := "vault_top" + suffix
+				if state == inventory.VaultStateEjecting {
+					topName = "vault_top_ejecting" + suffix
+				}
+				bottom, bottomOK := GetOfficialTexture("block", "vault_bottom"+suffix)
+				top, topOK := GetOfficialTexture("block", topName)
+				frontPrefix, sidePrefix := "vault_front_off", "vault_side_off"
+				switch state {
+				case inventory.VaultStateActive, inventory.VaultStateUnlocking:
+					frontPrefix, sidePrefix = "vault_front_on", "vault_side_on"
+				case inventory.VaultStateEjecting:
+					frontPrefix, sidePrefix = "vault_front_ejecting", "vault_side_on"
+				}
+				front, frontOK := GetOfficialTexture("block", frontPrefix+suffix)
+				side, sideOK := GetOfficialTexture("block", sidePrefix+suffix)
+				if !topOK || !bottomOK || !frontOK || !sideOK {
+					continue
+				}
+				frontTexture, sideTexture := BlockTexture(front), BlockTexture(side)
+				texture := &BlockFaceTextures{Top: BlockTexture(top), Bottom: BlockTexture(bottom), Side: sideTexture}
+				for face, worldFacing := range worldFaces {
+					if worldFacing == facing {
+						texture.SideFaces[face] = &frontTexture
+					} else if worldFacing != 255 {
+						texture.SideFaces[face] = &sideTexture
+					}
+				}
+				blockState := inventory.VaultBlockState(facing, ominous, state)
+				Textures[blockState] = texture
+				if facing == inventory.VaultFacingNorth && !ominous && state == inventory.VaultStateInactive {
+					Textures[inventory.ItemVault] = texture
+				}
+			}
+		}
+	}
 }
 
 func initCrafterTextures() {
