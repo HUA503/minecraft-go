@@ -163,14 +163,16 @@ func TestEarlyStoryAdvancementsUseVanillaItemCriteriaAndParents(t *testing.T) {
 	}
 
 	wantParents := map[string]string{
-		"minecraft:story/craft_planks":    "minecraft:story/mine_wood",
-		"minecraft:story/build_workbench": "minecraft:story/craft_planks",
-		"minecraft:story/time_to_mine":    "minecraft:story/build_workbench",
-		"minecraft:story/mine_stone":      "minecraft:story/time_to_mine",
-		"minecraft:story/lava_bucket":     "minecraft:story/smelt_iron",
-		"minecraft:story/obtain_armor":    "minecraft:story/smelt_iron",
-		"minecraft:story/deflect_arrow":   "minecraft:story/obtain_armor",
-		"minecraft:story/shiny_gear":      "minecraft:story/mine_diamond",
+		"minecraft:story/craft_planks":     "minecraft:story/mine_wood",
+		"minecraft:story/build_workbench":  "minecraft:story/craft_planks",
+		"minecraft:story/time_to_mine":     "minecraft:story/build_workbench",
+		"minecraft:story/mine_stone":       "minecraft:story/time_to_mine",
+		"minecraft:story/lava_bucket":      "minecraft:story/smelt_iron",
+		"minecraft:story/obtain_armor":     "minecraft:story/smelt_iron",
+		"minecraft:story/deflect_arrow":    "minecraft:story/obtain_armor",
+		"minecraft:story/shiny_gear":       "minecraft:story/mine_diamond",
+		"minecraft:story/follow_ender_eye": "minecraft:story/enter_the_nether",
+		"minecraft:story/enter_the_end":    "minecraft:story/follow_ender_eye",
 	}
 	wantUnlocked := map[string]bool{
 		"minecraft:story/craft_planks": true, "minecraft:story/build_workbench": true,

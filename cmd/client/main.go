@@ -4244,6 +4244,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		"minecraft:story/upgrade_tools":            inventory.ItemCraftingTable,
 		"minecraft:story/mine_diamond":             inventory.ItemDiamond,
 		"minecraft:story/form_obsidian":            259, // flint and steel
+		"minecraft:story/follow_ender_eye":         381, // ender eye
 		"minecraft:story/lava_bucket":              inventory.ItemLavaBucket,
 		"minecraft:story/deflect_arrow":            inventory.ItemShield,
 		"minecraft:story/smelt_iron":               inventory.ItemIronIngot,
@@ -4286,7 +4287,8 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 3, 7},
 		{"minecraft:story/shiny_gear", "钻石护体", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 3, 8},
 		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 8},
-		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 4, 7},
+		{"minecraft:story/follow_ender_eye", "追随末影之眼", "minecraft:story/enter_the_nether", "minecraft", "Minecraft", 4, 8},
+		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/follow_ender_eye", "minecraft", "Minecraft", 4, 9},
 		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
 		{"minecraft:end/root", "末地？", "", "end", "末地", 2, 0},
 		{"minecraft:end/kill_dragon", "解放末地", "minecraft:end/root", "end", "末地", 2, 1},
