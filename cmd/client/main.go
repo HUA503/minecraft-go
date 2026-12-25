@@ -4190,7 +4190,7 @@ func (c *Client) currentAdvancementToast(now time.Time) *advancementToast {
 }
 
 func (c *Client) recordKilledMob(mobType sim.MobType) {
-	if mobType < sim.MobZombie || mobType > sim.MobBee {
+	if mobType < sim.MobZombie || (mobType > sim.MobBee && mobType != sim.MobFrostbite) {
 		return
 	}
 	c.UnlockAdvancement("minecraft:adventure/root", "冒险")
@@ -4204,6 +4204,8 @@ func mobCountsForMonsterHunter(mobType sim.MobType) bool {
 	case sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman,
 		sim.MobSpider, sim.MobSilverfish, sim.MobStray, sim.MobHusk,
 		sim.MobZombieVillager, sim.MobCaveSpider, sim.MobSlime:
+		return true
+	case sim.MobFrostbite:
 		return true
 	default:
 		return false
@@ -4359,35 +4361,36 @@ func (c *Client) runSimulationTick(tick func()) bool {
 
 func (c *Client) advancementNodes() []render.AdvancementNode {
 	iconItemIDs := map[string]int32{
-		"minecraft:story/root":                     inventory.ItemGrass,
-		"minecraft:story/mine_stone":               inventory.ItemWoodenPickaxe,
-		"minecraft:story/upgrade_tools":            inventory.ItemStonePickaxe,
-		"minecraft:story/smelt_iron":               inventory.ItemIronIngot,
-		"minecraft:story/iron_tools":               inventory.ItemIronPickaxe,
-		"minecraft:story/mine_diamond":             inventory.ItemDiamond,
-		"minecraft:story/lava_bucket":              inventory.ItemLavaBucket,
-		"minecraft:story/obtain_armor":             inventory.ItemIronChestplate,
-		"minecraft:story/enchant_item":             403, // enchanted book
-		"minecraft:story/form_obsidian":            inventory.ItemObsidian,
-		"minecraft:story/follow_ender_eye":         381, // ender eye
-		"minecraft:story/deflect_arrow":            inventory.ItemShield,
-		"minecraft:story/shiny_gear":               inventory.ItemDiamondChestplate,
-		"minecraft:story/enter_the_nether":         inventory.ItemObsidian,
-		"minecraft:story/enter_the_end":            inventory.ItemEnderPearl,
-		"minecraft:story/cure_zombie_villager":     inventory.ItemGoldenApple,
-		"minecraft:nether/root":                    inventory.ItemObsidian,
-		"minecraft:end/root":                       inventory.ItemEnderPearl,
-		"minecraft:end/kill_dragon":                122, // dragon egg
-		"minecraft:adventure/root":                 inventory.ItemStoneSword,
-		"minecraft:adventure/kill_a_mob":           inventory.ItemIronSword,
-		"minecraft:adventure/sleep_in_bed":         355, // bed
-		"minecraft:adventure/totem_of_undying":     inventory.ItemTotemOfUndying,
-		"minecraft:adventure/throw_trident":        inventory.ItemTrident,
-		"minecraft:husbandry/root":                 inventory.ItemWheat,
-		"minecraft:husbandry/breed_an_animal":      inventory.ItemWheat,
-		"minecraft:husbandry/plant_seed":           inventory.ItemWheatSeeds,
-		"minecraft:husbandry/balanced_diet":        inventory.ItemApple,
-		"minecraft:husbandry/safely_harvest_honey": inventory.ItemHoneyBottle,
+		"minecraft:story/root":                              inventory.ItemGrass,
+		"minecraft:story/mine_stone":                        inventory.ItemWoodenPickaxe,
+		"minecraft:story/upgrade_tools":                     inventory.ItemStonePickaxe,
+		"minecraft:story/smelt_iron":                        inventory.ItemIronIngot,
+		"minecraft:story/iron_tools":                        inventory.ItemIronPickaxe,
+		"minecraft:story/mine_diamond":                      inventory.ItemDiamond,
+		"minecraft:story/lava_bucket":                       inventory.ItemLavaBucket,
+		"minecraft:story/obtain_armor":                      inventory.ItemIronChestplate,
+		"minecraft:story/enchant_item":                      403, // enchanted book
+		"minecraft:story/form_obsidian":                     inventory.ItemObsidian,
+		"minecraft:story/follow_ender_eye":                  381, // ender eye
+		"minecraft:story/deflect_arrow":                     inventory.ItemShield,
+		"minecraft:story/shiny_gear":                        inventory.ItemDiamondChestplate,
+		"minecraft:story/enter_the_nether":                  inventory.ItemObsidian,
+		"minecraft:story/enter_the_end":                     inventory.ItemEnderPearl,
+		"minecraft:story/cure_zombie_villager":              inventory.ItemGoldenApple,
+		"minecraft:nether/root":                             inventory.ItemObsidian,
+		"minecraft:end/root":                                inventory.ItemEnderPearl,
+		"minecraft:end/kill_dragon":                         122, // dragon egg
+		"minecraft:adventure/root":                          inventory.ItemStoneSword,
+		"minecraft:adventure/kill_a_mob":                    inventory.ItemIronSword,
+		"minecraft:adventure/what_goes_around_comes_around": inventory.ItemIceBall,
+		"minecraft:adventure/sleep_in_bed":                  355, // bed
+		"minecraft:adventure/totem_of_undying":              inventory.ItemTotemOfUndying,
+		"minecraft:adventure/throw_trident":                 inventory.ItemTrident,
+		"minecraft:husbandry/root":                          inventory.ItemWheat,
+		"minecraft:husbandry/breed_an_animal":               inventory.ItemWheat,
+		"minecraft:husbandry/plant_seed":                    inventory.ItemWheatSeeds,
+		"minecraft:husbandry/balanced_diet":                 inventory.ItemApple,
+		"minecraft:husbandry/safely_harvest_honey":          inventory.ItemHoneyBottle,
 	}
 	definitions := []struct {
 		ID, Title, Parent, TabID, TabTitle string
@@ -4414,6 +4417,7 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:end/kill_dragon", "解放末地", "minecraft:end/root", "end", "末地", 2, 1},
 		{"minecraft:adventure/root", "冒险", "", "adventure", "冒险", 2, 0},
 		{"minecraft:adventure/kill_a_mob", "怪物猎人", "minecraft:adventure/root", "adventure", "冒险", 2, 1},
+		{"minecraft:adventure/what_goes_around_comes_around", "还掷其身", "minecraft:adventure/kill_a_mob", "adventure", "冒险", 2, 2},
 		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},
 		{"minecraft:adventure/totem_of_undying", "死而复生", "minecraft:adventure/root", "adventure", "冒险", 3, 1},
 		{"minecraft:adventure/throw_trident", "抖包袱", "minecraft:adventure/root", "adventure", "冒险", 3, 2},
@@ -6070,6 +6074,8 @@ func spawnEggMobType(entityName string) (sim.MobType, bool) {
 		return sim.MobHusk, true
 	case "zombie_villager":
 		return sim.MobZombieVillager, true
+	case "frostbite":
+		return sim.MobFrostbite, true
 	default:
 		return 0, false
 	}
@@ -6809,6 +6815,9 @@ func (c *Client) processLocalWorldEvents() {
 			if event.Type == "trident_hit_entity" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:adventure/throw_trident", "抖包袱")
 			}
+			if event.Type == "ice_ball_hit" && event.PlayerID == c.player.ID && event.MobType == sim.MobFrostbite && event.Killed {
+				c.UnlockAdvancement("minecraft:adventure/what_goes_around_comes_around", "还掷其身")
+			}
 			if event.Type == "player_teleport" && event.PlayerID == c.player.ID {
 				c.camera.X = event.Position.X
 				c.camera.Y = event.Position.Y + 1.62
@@ -6996,6 +7005,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 			// Keep the entity textured when the matching variant asset is not bundled.
 			mobTex, _ = render.GetOfficialImage("entity/zombie/zombie.png")
 		}
+	case sim.MobFrostbite:
+		mobTex, _ = render.GetOfficialImage("entity/zombie/frostbite.png")
 	case sim.MobSkeleton:
 		mobTex, _ = render.GetOfficialImage("entity/skeleton/skeleton.png")
 	case sim.MobStray:

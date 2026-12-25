@@ -36,6 +36,7 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 		{"stray", sim.MobStray},
 		{"husk", sim.MobHusk},
 		{"zombie_villager", sim.MobZombieVillager},
+		{"frostbite", sim.MobFrostbite},
 	}
 	for _, tc := range cases {
 		got, ok := spawnEggMobType(tc.name)
@@ -45,6 +46,13 @@ func TestSpawnEggMobTypeMapsSupportedEntities(t *testing.T) {
 	}
 	if _, ok := spawnEggMobType("warden"); ok {
 		t.Fatal("unsupported warden egg resolved to a simulated mob")
+	}
+}
+
+func TestFrostbiteTextureLoads(t *testing.T) {
+	image, ok := render.GetOfficialImage("entity/zombie/frostbite.png")
+	if !ok || image == nil || image.Width != 64 || image.Height != 64 {
+		t.Fatalf("frostbite texture = (%v, %v), want loaded 64x64 image", image, ok)
 	}
 }
 

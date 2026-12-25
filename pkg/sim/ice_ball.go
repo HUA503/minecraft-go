@@ -95,13 +95,17 @@ func (e *Engine) tickIceBallProjectilesLocked(getBlock func(int32, int32, int32)
 		if (hitMob != nil || hitPlayer != nil) && (!blockHit.Hit || nearestT*speed < blockHit.Distance) {
 			projectile.Position = start.Add(velocity.Scale(nearestT))
 			damage := float32(math.Ceil(speed * 1.395))
+			var hitMobType MobType
+			killedMob := false
 			if hitMob != nil && hitMob.HurtTime <= 5 {
+				hitMobType = hitMob.Type
 				hitMob.Health -= damage
 				hitMob.HurtTime = 10
 				hitMob.LastHurtTime = time.Now()
 				e.silverfishCallForHelpLocked(hitMob)
 				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
 				if hitMob.Health <= 0 {
+					killedMob = true
 					hitMob.Health = 0
 					hitMob.IsAlive = false
 					for _, stack := range e.resolveMobDeathLocked(hitMob) {
@@ -113,7 +117,7 @@ func (e *Engine) tickIceBallProjectilesLocked(getBlock func(int32, int32, int32)
 				e.applyPlayerDamageLocked(hitPlayer, damage, "projectile")
 			}
 			select {
-			case e.Events <- WorldEvent{Type: "ice_ball_hit", PlayerID: projectile.OwnerID, Position: projectile.Position}:
+			case e.Events <- WorldEvent{Type: "ice_ball_hit", PlayerID: projectile.OwnerID, Position: projectile.Position, MobType: hitMobType, Killed: killedMob}:
 			default:
 			}
 			delete(e.IceBallProjectiles, id)

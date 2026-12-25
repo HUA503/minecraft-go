@@ -47,6 +47,7 @@ const (
 	MobSlime
 	MobBee
 	MobArmorStand
+	MobFrostbite
 )
 
 func (m MobType) String() string {
@@ -93,6 +94,8 @@ func (m MobType) String() string {
 		return "Bee"
 	case MobArmorStand:
 		return "Armor Stand"
+	case MobFrostbite:
+		return "Frostbite"
 	default:
 		return "Unknown"
 	}
@@ -347,7 +350,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	}
 
 	// Daylight burning for undead (Zombie, Skeleton and Stray).
-	if (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobZombieVillager) && engine.WorldTime >= 0 && engine.WorldTime <= 12000 {
+	if (m.Type == MobZombie || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobZombieVillager || m.Type == MobFrostbite) && engine.WorldTime >= 0 && engine.WorldTime <= 12000 {
 		footX := int32(math.Floor(m.Position.X))
 		footY := int32(math.Floor(m.Position.Y))
 		footZ := int32(math.Floor(m.Position.Z))
@@ -405,7 +408,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		if !p.IsAlive || p.GameMode == 1 || p.GameMode == 3 {
 			continue
 		}
-		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobHusk || m.Type == MobZombieVillager || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobCaveSpider || m.Type == MobSilverfish || m.Type == MobSlime) {
+		if engine.Difficulty == 0 && (m.Type == MobZombie || m.Type == MobHusk || m.Type == MobZombieVillager || m.Type == MobFrostbite || m.Type == MobSkeleton || m.Type == MobStray || m.Type == MobCreeper || m.Type == MobEnderman || m.Type == MobSpider || m.Type == MobCaveSpider || m.Type == MobSilverfish || m.Type == MobSlime) {
 			continue
 		}
 		dx := p.Position.X - m.Position.X
@@ -455,7 +458,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 
 	// 3. AI Behavior Dispatch
 	switch m.Type {
-	case MobZombie, MobHusk, MobZombieVillager:
+	case MobZombie, MobHusk, MobZombieVillager, MobFrostbite:
 		m.tickZombieAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
 	case MobSkeleton, MobStray:
 		m.tickSkeletonAI(engine, closestPlayer, math.Sqrt(closestDistSq), getBlock)
@@ -523,7 +526,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 
 func mobImmuneToFreezing(mobType MobType) bool {
 	switch mobType {
-	case MobZombie, MobHusk, MobSkeleton, MobStray, MobArmorStand:
+	case MobZombie, MobHusk, MobSkeleton, MobStray, MobArmorStand, MobFrostbite:
 		return true
 	default:
 		return false
@@ -990,7 +993,15 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 		mobChest := m.Position.Add(Vec3{Y: 1.2})
 		playerChest := player.Position.Add(Vec3{Y: 1.0})
 		if hasLineOfSight(getBlock, mobChest, playerChest) {
-			engine.DamagePlayerFrom(player.ID, 3.0, "zombie", m.Position)
+			if m.Type == MobFrostbite {
+				freezeDuration := 200
+				if engine.Difficulty == 1 {
+					freezeDuration = 100
+				}
+				engine.DamagePlayerFromWithEffect(player.ID, 3.0, "zombie", m.Position, &inventory.FoodStatusEffect{ID: inventory.EffectFreezing, DurationTicks: freezeDuration})
+			} else {
+				engine.DamagePlayerFrom(player.ID, 3.0, "zombie", m.Position)
+			}
 			m.AttackCooldown = 20 // 1 attack per second
 		}
 	}

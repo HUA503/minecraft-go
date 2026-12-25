@@ -53,6 +53,8 @@ func mobRegistryName(kind MobType) (string, bool) {
 		return "minecraft:bee", true
 	case MobArmorStand:
 		return "minecraft:armor_stand", true
+	case MobFrostbite:
+		return "minecraft:frostbite", true
 	default:
 		return "", false
 	}

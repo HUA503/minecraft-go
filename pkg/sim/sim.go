@@ -195,6 +195,8 @@ type WorldEvent struct {
 	Yaw      float32
 	Pitch    float32
 	Health   float32
+	MobType  MobType
+	Killed   bool
 }
 
 // Engine manages the authoritative 20 TPS game simulation.
@@ -652,7 +654,7 @@ func (e *Engine) SpawnMob(mobType MobType, pos Vec3) *MobEntity {
 }
 
 func validMobType(mobType MobType) bool {
-	return mobType >= MobZombie && mobType <= MobArmorStand
+	return mobType >= MobZombie && mobType <= MobFrostbite
 }
 
 func validMobState(mob *MobEntity) bool {

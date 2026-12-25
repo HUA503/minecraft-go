@@ -40,6 +40,29 @@ func TestAdvancementUnlockQueuesTimedToastWithTreeIcon(t *testing.T) {
 	}
 }
 
+func TestIceBallFrostbiteKillUnlocksAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("ice-ball advancement", [16]byte{63}, sim.Vec3{X: .5, Y: 64, Z: .5})
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+	engine.Events <- sim.WorldEvent{Type: "ice_ball_hit", PlayerID: player.ID, MobType: sim.MobFrostbite, Killed: true}
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:adventure/what_goes_around_comes_around"] {
+		t.Fatal("ice ball frostbite kill did not unlock What Goes Around Comes Around")
+	}
+	if node := advancementNodeByID(client.advancementNodes(), "minecraft:adventure/what_goes_around_comes_around"); node.IconItemID != inventory.ItemIceBall {
+		t.Fatalf("advancement icon item=%d, want ice ball %d", node.IconItemID, inventory.ItemIceBall)
+	}
+}
+
+func advancementNodeByID(nodes []render.AdvancementNode, id string) render.AdvancementNode {
+	for _, node := range nodes {
+		if node.ID == id {
+			return node
+		}
+	}
+	return render.AdvancementNode{}
+}
+
 func TestAdvancementTreeUsesVanillaResourceLocations(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	for _, node := range client.advancementNodes() {
