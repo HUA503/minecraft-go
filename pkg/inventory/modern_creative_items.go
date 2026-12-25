@@ -214,6 +214,14 @@ const FirstSignItem int32 = 16700
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemEnderChest, "minecraft:ender_chest", "末影箱", "ender_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 0, "minecraft:copper_chest", "铜箱子", "copper_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 1, "minecraft:waxed_copper_chest", "涂蜡铜箱子", "waxed_copper_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 2, "minecraft:exposed_copper_chest", "斑驳铜箱子", "exposed_copper_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 3, "minecraft:waxed_exposed_copper_chest", "涂蜡斑驳铜箱子", "waxed_exposed_copper_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 4, "minecraft:weathered_copper_chest", "风化铜箱子", "weathered_copper_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 5, "minecraft:waxed_weathered_copper_chest", "涂蜡风化铜箱子", "waxed_weathered_copper_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 6, "minecraft:oxidized_copper_chest", "氧化铜箱子", "oxidized_copper_chest", CreativeFunctional, 64},
+	{FirstCopperChestItem + 7, "minecraft:waxed_oxidized_copper_chest", "涂蜡氧化铜箱子", "waxed_oxidized_copper_chest", CreativeFunctional, 64},
 	{ItemSkeletonSkull, "minecraft:skeleton_skull", "骷髅头颅", "skeleton_skull", CreativeDecoration, 64},
 	{ItemWitherSkeletonSkull, "minecraft:wither_skeleton_skull", "凋灵骷髅头颅", "wither_skeleton_skull", CreativeDecoration, 64},
 	{ItemPlayerHead, "minecraft:player_head", "玩家头颅", "player_head", CreativeDecoration, 64},

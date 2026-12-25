@@ -52,6 +52,7 @@ func init() {
 	initSkullTextures()
 	initCopperGolemStatueTextures()
 	initEnderChestModelTextures()
+	initCopperChestModelTextures()
 }
 
 // initSkullTextures extracts the six face UVs from each vanilla 64x64 head

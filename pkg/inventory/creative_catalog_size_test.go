@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks items intentionally implemented and
 // surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1528
+const expectedCreativeCatalogSize = 1536
 
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
@@ -139,13 +139,13 @@ func TestWoodSignVariantsAreListedWithVanillaIconsAndStackLimits(t *testing.T) {
 func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 	total, missing, familySelectors := 0, 0, 0
 	wantUnmatched := map[CreativeCategory]int{
-		CreativeBlocks: 0, CreativeDecoration: 0, CreativeNatural: 0, CreativeFunctional: 1,
-		CreativeRedstone: 1, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 0,
+		CreativeBlocks: 0, CreativeDecoration: 0, CreativeNatural: 0, CreativeFunctional: 0,
+		CreativeRedstone: 0, CreativeTools: 0, CreativeCombat: 0, CreativeFood: 0,
 		CreativeMaterials: 0, CreativeSpawnEggs: 0,
 	}
 	wantFamilySelectors := map[CreativeCategory]int{
-		CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 3,
-		CreativeRedstone: 1, CreativeFood: 0,
+		CreativeDecoration: 10, CreativeNatural: 0, CreativeFunctional: 4,
+		CreativeRedstone: 2, CreativeFood: 0,
 	}
 	for _, category := range []CreativeCategory{
 		CreativeBlocks, CreativeDecoration, CreativeNatural, CreativeFunctional,
@@ -198,11 +198,11 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1569 || missing != 2 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1569 selectors and 2 unmapped direct items", total, missing)
+	if total != 1569 || missing != 0 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1569 selectors and no unmapped direct items", total, missing)
 	}
-	if familySelectors != 14 {
-		t.Errorf("expanded family selectors=%d, want 14; their concrete variants must be present in each tab", familySelectors)
+	if familySelectors != 16 {
+		t.Errorf("expanded family selectors=%d, want 16; their concrete variants must be present in each tab", familySelectors)
 	}
 }
 

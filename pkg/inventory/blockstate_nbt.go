@@ -10,6 +10,18 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if itemID, facing, chestType, open, waterlogged, ok := CopperChestStateProperties(state); ok {
+		name, exists := ItemRegistryName(itemID)
+		if !exists {
+			return "", nil, false
+		}
+		facingNames := [...]string{"north", "east", "south", "west"}
+		typeNames := [...]string{"single", "left", "right"}
+		return name, map[string]string{
+			"facing": facingNames[facing], "type": typeNames[chestType],
+			"open": strconv.FormatBool(open), "waterlogged": strconv.FormatBool(waterlogged),
+		}, true
+	}
 	if facing, waterlogged, ok := EnderChestStateProperties(state); ok {
 		return "minecraft:ender_chest", map[string]string{
 			"facing":      [...]string{"north", "east", "south", "west"}[facing],
@@ -542,6 +554,19 @@ func skullItemForBlockName(name string) (int32, bool) {
 }
 
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if item, exists := ModernCreativeItemByName(name); exists && IsCopperChestItem(item.RuntimeID) {
+		if !onlyBlockStateProperties(props, "facing", "type", "open", "waterlogged") {
+			return 0, false
+		}
+		facing, ok := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}[props["facing"]]
+		chestType, typeOK := map[string]int{"single": CopperChestTypeSingle, "left": CopperChestTypeLeft, "right": CopperChestTypeRight}[props["type"]]
+		open, openErr := strconv.ParseBool(props["open"])
+		waterlogged, wetErr := strconv.ParseBool(props["waterlogged"])
+		if !ok || !typeOK || openErr != nil || wetErr != nil {
+			return 0, false
+		}
+		return CopperChestBlockState(item.RuntimeID, facing, chestType, open, waterlogged), true
+	}
 	if name == "minecraft:ender_chest" {
 		if !onlyBlockStateProperties(props, "facing", "waterlogged") {
 			return 0, false

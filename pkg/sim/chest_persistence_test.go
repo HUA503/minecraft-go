@@ -79,6 +79,54 @@ func TestChestBlockEntitySaveLoadAndDetachedSnapshot(t *testing.T) {
 	}
 }
 
+func TestCopperChestInventoryPersistsAcrossOxidationAndWaxStates(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create storage: %v", err)
+	}
+	defer storage.Close()
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatalf("attach storage: %v", err)
+	}
+	defer engine.CloseStorage()
+	pos := world.BlockPos{X: 18, Y: 70, Z: -7}
+	cp := pos.ToChunkPos()
+	engine.LoadGeneratedChunk(cp, world.NewChunk(cp))
+	state := inventory.CopperChestBlockState(inventory.CopperChestItem(2, true), inventory.CopperChestFacingWest, inventory.CopperChestTypeSingle, false, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("place waxed weathered copper chest")
+	}
+	if !engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[26] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 13}
+		return chest
+	}) {
+		t.Fatal("write copper chest inventory")
+	}
+	if err := engine.SaveAll(); err != nil {
+		t.Fatalf("save copper chest chunk: %v", err)
+	}
+	saved, err := storage.LoadChunk(cp)
+	if err != nil {
+		t.Fatalf("read saved copper chest chunk: %v", err)
+	}
+	entities, err := saved.BlockEntities()
+	if err != nil || len(entities) != 1 || entities[0].GetString("id") != "minecraft:copper_chest" {
+		t.Fatalf("saved copper chest block entities=%#v err=%v", entities, err)
+	}
+	reloaded := NewEngine()
+	if err := reloaded.SetStorage(storage); err != nil {
+		t.Fatalf("attach reloaded engine: %v", err)
+	}
+	defer reloaded.CloseStorage()
+	if _, err := reloaded.GetChunkInDimensionWithError(0, cp); err != nil {
+		t.Fatalf("load copper chest chunk: %v", err)
+	}
+	if got := reloaded.ChestSnapshot(pos).Slots[26]; got != (inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 13}) {
+		t.Fatalf("reloaded copper chest slot = %+v", got)
+	}
+}
+
 func TestShulkerBoxInventoryPersistsUnderVanillaBlockEntityType(t *testing.T) {
 	storage, err := world.NewSaveManager(t.TempDir())
 	if err != nil {

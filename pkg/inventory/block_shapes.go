@@ -198,6 +198,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if IsCopperChestBlock(blockID) {
+		return []BlockBox{{MinX: 1.0 / 16, MinY: 0, MinZ: 1.0 / 16, MaxX: 15.0 / 16, MaxY: 14.0 / 16, MaxZ: 15.0 / 16}}, true
+	}
 	if _, _, ok := EnderChestStateProperties(blockID); ok {
 		return []BlockBox{{MinX: 1.0 / 16, MinY: 0, MinZ: 1.0 / 16, MaxX: 15.0 / 16, MaxY: 14.0 / 16, MaxZ: 15.0 / 16}}, true
 	}
@@ -703,6 +706,9 @@ func SlabMergeState(existingBlockID, itemID, faceY int32, localHitY float64) (in
 // BlockItemForState returns the placeable item represented by a runtime block
 // state, leaving ordinary block IDs unchanged.
 func BlockItemForState(blockID int32) int32 {
+	if itemID, _, _, _, _, ok := CopperChestStateProperties(blockID); ok {
+		return itemID
+	}
 	if _, _, ok := EnderChestStateProperties(blockID); ok {
 		return ItemEnderChest
 	}

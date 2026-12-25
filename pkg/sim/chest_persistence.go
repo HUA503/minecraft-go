@@ -29,6 +29,9 @@ func containerBlockEntityID(blockID int32) string {
 	case inventory.ItemCrafter:
 		return "minecraft:crafter"
 	default:
+		if inventory.IsCopperChestItem(inventory.BlockItemForState(blockID)) {
+			return "minecraft:copper_chest"
+		}
 		if inventory.IsWoodShelfItem(inventory.BlockItemForState(blockID)) {
 			return "minecraft:shelf"
 		}
@@ -310,7 +313,7 @@ func (e *Engine) syncChestBlockEntitiesLocked(dimension int, chunk *world.Chunk)
 	merged := make([]*nbt.CompoundTag, 0, len(entities)+len(tracked))
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:barrel" &&
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:copper_chest" && id.Value != "minecraft:barrel" &&
 			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf" && id.Value != "minecraft:lectern") {
 			merged = append(merged, entity)
 			continue
@@ -363,7 +366,7 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 	restored := make(map[ChestKey]*inventory.ChestBlockEntity)
 	for _, entity := range entities {
 		id, _ := entity.Get("id").(*nbt.StringTag)
-		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:barrel" &&
+		if id == nil || (id.Value != "minecraft:chest" && id.Value != "minecraft:trapped_chest" && id.Value != "minecraft:copper_chest" && id.Value != "minecraft:barrel" &&
 			id.Value != "minecraft:shulker_box" && id.Value != "minecraft:chiseled_bookshelf" && id.Value != "minecraft:shelf" && id.Value != "minecraft:lectern") {
 			continue
 		}
@@ -853,7 +856,18 @@ func chestPartnerInChunks(worldChunks map[world.ChunkPos]*world.Chunk, pos world
 }
 
 func chestStatesCanPair(itemID, first, second int32) bool {
-	if inventory.BlockItemForState(second) != itemID {
+	secondItemID := inventory.BlockItemForState(second)
+	if inventory.IsCopperChestItem(itemID) && inventory.IsCopperChestItem(secondItemID) {
+		facingA, typeA, waterA, okA := copperChestPairProperties(first)
+		facingB, typeB, waterB, okB := copperChestPairProperties(second)
+		if !okA || !okB || facingA != facingB || waterA != waterB {
+			return false
+		}
+		return typeA == inventory.CopperChestTypeSingle && typeB == inventory.CopperChestTypeSingle ||
+			typeA == inventory.CopperChestTypeLeft && typeB == inventory.CopperChestTypeRight ||
+			typeA == inventory.CopperChestTypeRight && typeB == inventory.CopperChestTypeLeft
+	}
+	if secondItemID != itemID {
 		return false
 	}
 	if itemID != inventory.ItemTrappedChest {
@@ -867,6 +881,11 @@ func chestStatesCanPair(itemID, first, second int32) bool {
 	return typeA == inventory.TrappedChestTypeSingle && typeB == inventory.TrappedChestTypeSingle ||
 		typeA == inventory.TrappedChestTypeLeft && typeB == inventory.TrappedChestTypeRight ||
 		typeA == inventory.TrappedChestTypeRight && typeB == inventory.TrappedChestTypeLeft
+}
+
+func copperChestPairProperties(state int32) (facing, chestType int, waterlogged bool, ok bool) {
+	_, facing, chestType, _, waterlogged, ok = inventory.CopperChestStateProperties(state)
+	return
 }
 
 func (e *Engine) UpdateChest(pos world.BlockPos, update func(inventory.ChestBlockEntity) inventory.ChestBlockEntity) bool {
@@ -989,7 +1008,7 @@ func (e *Engine) dropChestContentsLocked(dimension int, pos world.BlockPos) {
 		x, _ := entity.Get("x").(*nbt.IntTag)
 		y, _ := entity.Get("y").(*nbt.IntTag)
 		z, _ := entity.Get("z").(*nbt.IntTag)
-		if id != nil && (id.Value == "minecraft:chest" || id.Value == "minecraft:trapped_chest" || id.Value == "minecraft:barrel" || id.Value == "minecraft:shulker_box" || id.Value == "minecraft:chiseled_bookshelf" || id.Value == "minecraft:lectern") && x != nil && y != nil && z != nil &&
+		if id != nil && (id.Value == "minecraft:chest" || id.Value == "minecraft:trapped_chest" || id.Value == "minecraft:copper_chest" || id.Value == "minecraft:barrel" || id.Value == "minecraft:shulker_box" || id.Value == "minecraft:chiseled_bookshelf" || id.Value == "minecraft:lectern") && x != nil && y != nil && z != nil &&
 			x.Value == pos.X && y.Value == pos.Y && z.Value == pos.Z {
 			removed = true
 			continue

@@ -358,6 +358,16 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
+	if inventory.IsCopperChestItem(itemID) {
+		oxidation, _, _ := inventory.CopperChestItemProperties(itemID)
+		sprite := generateChestItemSpriteWithTexture("entity/chest/normal.png", itemID)
+		for y := range sprite {
+			for x := range sprite[y] {
+				sprite[y][x] = tintCopperChestColor(sprite[y][x], oxidation)
+			}
+		}
+		return sprite, true
+	}
 	if _, ok := inventory.CopperGolemStatueDefinitionByItem(itemID); ok {
 		return generateCopperGolemStatueSprite(itemID)
 	}

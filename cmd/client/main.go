@@ -480,6 +480,9 @@ func (c *Client) openChest(pos world.BlockPos) {
 		} else if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(blockID); ok {
 			c.currentChestTitle = "木桶"
 			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, true, waterlogged))
+		} else if itemID, facing, chestType, _, waterlogged, ok := inventory.CopperChestStateProperties(blockID); ok {
+			c.currentChestTitle = inventory.CreativeItemDisplayName(itemID)
+			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CopperChestBlockState(itemID, facing, chestType, true, waterlogged))
 		} else if inventory.BlockItemForState(blockID) == inventory.ItemTrappedChest {
 			c.currentChestTitle = "陷阱箱"
 		} else if inventory.IsShulkerBoxBlock(blockID) {
@@ -512,6 +515,8 @@ func (c *Client) closeChest() {
 		}
 		if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
 			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, false, waterlogged))
+		} else if itemID, facing, chestType, _, waterlogged, ok := inventory.CopperChestStateProperties(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)); ok {
+			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CopperChestBlockState(itemID, facing, chestType, false, waterlogged))
 		}
 	}
 	c.isChestOpen = false
@@ -4726,6 +4731,12 @@ func (c *Client) PlaceBlockInFront() bool {
 	if selected.ItemID == inventory.ItemEnderChest {
 		placedBlockID = inventory.EnderChestPlacementState(c.camera.Yaw, inventory.IsWaterBlock(hitBlockID))
 	}
+	if inventory.IsCopperChestItem(selected.ItemID) {
+		placedBlockID = inventory.CopperChestPlacementState(selected.ItemID, c.camera.Yaw, inventory.IsWaterBlock(hitBlockID))
+		if placedBlockID == 0 {
+			return false
+		}
+	}
 	if selected.ItemID == inventory.ItemBell {
 		placedBlockID = inventory.BellPlacementState(res.FaceX, res.FaceY, res.FaceZ, c.camera.Yaw)
 		if placedBlockID == 0 {
@@ -5652,6 +5663,46 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		statueState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if inventory.IsCopperChestBlock(statueState) && sel.ItemID == inventory.ItemHoneycomb {
+			nextState, changed := inventory.CopperChestWax(statueState)
+			if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
+				if !c.isCreative {
+					slot := &c.player.Inventory.Slots[c.player.Inventory.SelectedHotbar]
+					slot.Count--
+					if slot.Count <= 0 {
+						*slot = inventory.ItemStack{}
+					}
+				}
+				c.RebuildAffectedMeshes(c.targetedPos)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+				}
+				sound.PlayHardwareFeedback("minecraft:item.honeycomb.wax_on")
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+			}
+			return
+		}
+		if inventory.IsCopperChestBlock(statueState) {
+			if props, ok := inventory.GetToolProperties(sel.ItemID); ok && props.Type == inventory.ToolAxe {
+				nextState, changed := inventory.CopperChestAxe(statueState)
+				if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
+					if !c.isCreative {
+						inventory.ApplyToolWear(&c.player.Inventory.Slots[c.player.Inventory.SelectedHotbar])
+					}
+					c.RebuildAffectedMeshes(c.targetedPos)
+					if c.conn != nil {
+						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+					}
+					sound.PlayHardwareFeedback("minecraft:item.axe.strip")
+					c.placeCooldown = 0.3
+					c.isSwinging = true
+					c.swingProgress = 0
+				}
+				return
+			}
+		}
 		if inventory.IsCopperGolemStatueBlock(statueState) && sel.ItemID == inventory.ItemHoneycomb {
 			nextState, changed := inventory.CopperGolemStatueWax(statueState)
 			if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {

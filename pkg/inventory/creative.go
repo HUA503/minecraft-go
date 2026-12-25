@@ -201,6 +201,13 @@ func creativeFamilyVariantRegistryNames(selector string) []string {
 		}
 		return variants
 	}
+	if selector == "minecraft:copper_chest" {
+		variants := make([]string, 0, 8)
+		for _, prefix := range copperChestOxidationNames {
+			variants = append(variants, "minecraft:"+prefix+"_chest", "minecraft:waxed_"+prefix+"_chest")
+		}
+		return variants
+	}
 	suffix, ok := map[string]string{
 		"minecraft:wool":              "_wool",
 		"minecraft:wool_stairs":       "_wool_stairs",
