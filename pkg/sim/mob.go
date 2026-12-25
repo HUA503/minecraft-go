@@ -1536,6 +1536,15 @@ func (m *MobEntity) DeathDropsWithSeed(seed uint64) []inventory.ItemStack {
 		return []inventory.ItemStack{
 			{ItemID: 367, Count: 1}, // Rotten Flesh
 		}
+	case MobFrostbite:
+		drops := make([]inventory.ItemStack, 0, 2)
+		if count := int(seed % 3); count > 0 {
+			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemRottenFlesh, Count: count})
+		}
+		if count := int((seed >> 2) % 4); count > 0 {
+			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemIceBall, Count: count})
+		}
+		return drops
 	case MobSkeleton, MobStray:
 		return []inventory.ItemStack{
 			{ItemID: 352, Count: 2}, // Bones

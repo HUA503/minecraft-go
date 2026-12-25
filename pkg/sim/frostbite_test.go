@@ -61,6 +61,37 @@ func TestFrostbiteUsesHostileMobRules(t *testing.T) {
 	}
 }
 
+func TestFrostbiteDropsVariableRottenFleshAndIceBalls(t *testing.T) {
+	mob := NewMobEntity(1, MobFrostbite, Vec3{Y: 64})
+	seenFlesh := make(map[int]bool)
+	seenIceBalls := make(map[int]bool)
+	for seed := uint64(0); seed < 16; seed++ {
+		drops := mob.DeathDropsWithSeed(seed)
+		counts := map[int32]int{}
+		for _, drop := range drops {
+			counts[drop.ItemID] = drop.Count
+		}
+		if got := counts[inventory.ItemRottenFlesh]; got < 0 || got > 2 {
+			t.Fatalf("seed %d rotten flesh count=%d, want 0..2", seed, got)
+		}
+		if got := counts[inventory.ItemIceBall]; got < 0 || got > 3 {
+			t.Fatalf("seed %d ice ball count=%d, want 0..3", seed, got)
+		}
+		seenFlesh[counts[inventory.ItemRottenFlesh]] = true
+		seenIceBalls[counts[inventory.ItemIceBall]] = true
+	}
+	for count := 0; count <= 2; count++ {
+		if !seenFlesh[count] {
+			t.Fatalf("rotten flesh roll never produced %d", count)
+		}
+	}
+	for count := 0; count <= 3; count++ {
+		if !seenIceBalls[count] {
+			t.Fatalf("ice ball roll never produced %d", count)
+		}
+	}
+}
+
 func TestIceBallHitEventRecordsFrostbiteKill(t *testing.T) {
 	engine := NewEngine()
 	mob := engine.SpawnMob(MobFrostbite, Vec3{Y: 64, Z: 3})
