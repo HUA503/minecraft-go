@@ -276,6 +276,31 @@ func TestSignTextUpdateRoundTripAndBounds(t *testing.T) {
 	}
 }
 
+func TestVaultBlockEntityPacketRoundTripAndBounds(t *testing.T) {
+	orig := &VaultBlockEntityPacket{X: -14, Y: 82, Z: 309, BlockEntity: []byte{10, 0, 0, 0}}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, orig); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != orig.PacketID() {
+		t.Fatalf("packet ID = %#x, want %#x", raw.ID, orig.PacketID())
+	}
+	var decoded VaultBlockEntityPacket
+	if err := decoded.Decode(bytes.NewReader(raw.Data)); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.X != orig.X || decoded.Y != orig.Y || decoded.Z != orig.Z || !bytes.Equal(decoded.BlockEntity, orig.BlockEntity) {
+		t.Fatalf("vault packet mismatch: %+v != %+v", decoded, orig)
+	}
+	if err := (&VaultBlockEntityPacket{BlockEntity: make([]byte, maxVaultBlockEntityBytes+1)}).Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("accepted over-sized vault block entity payload")
+	}
+}
+
 func TestBellRingPacketRoundTrip(t *testing.T) {
 	original := &BellRingPacket{X: -301, Y: 64, Z: 987}
 	var encoded bytes.Buffer

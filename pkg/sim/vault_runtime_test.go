@@ -338,3 +338,68 @@ func TestVaultEjectionQueuePreservesTippedArrowPotionComponent(t *testing.T) {
 		t.Fatalf("tipped-arrow queue round trip = %+v err=%v; want %+v", got, err, want)
 	}
 }
+
+func TestVaultBlockEntitySnapshotAppliesToLoadedVault(t *testing.T) {
+	source, _, player, pos := setupVaultUseTest(t, false)
+	key, ok := inventory.ItemIDByRegistryName("minecraft:trial_key")
+	if !ok {
+		t.Fatal("trial key is not registered")
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 1}
+	if handled, err := source.UseVault(player.ID, pos); !handled || err != nil {
+		t.Fatalf("UseVault handled=%t err=%v", handled, err)
+	}
+	snapshot, ok := source.VaultBlockEntitySnapshot(pos)
+	if !ok || snapshot == nil {
+		t.Fatal("vault snapshot unavailable after use")
+	}
+	target := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	target.LoadGeneratedChunk(chunk.Pos, chunk)
+	state := inventory.VaultBlockState(inventory.VaultFacingEast, false, inventory.VaultStateUnlocking)
+	if !target.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("could not create target vault block")
+	}
+	priorClaim := [16]byte{0xaa, 0xbb}
+	priorEntity := newVaultBlockEntity(pos)
+	setVaultRewardedPlayers(priorEntity, map[[16]byte]struct{}{priorClaim: {}})
+	if err := chunk.SetBlockEntities([]*nbt.CompoundTag{priorEntity}); err != nil {
+		t.Fatal(err)
+	}
+	if err := target.ApplyVaultBlockEntitySnapshot(pos, snapshot); err != nil {
+		t.Fatalf("apply snapshot: %v", err)
+	}
+	got, ok := target.VaultBlockEntitySnapshot(pos)
+	if !ok || !reflect.DeepEqual(got, snapshot) {
+		t.Fatalf("applied vault snapshot = %+v, want %+v", got, snapshot)
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, err := findVaultBlockEntity(entities, pos)
+	if err != nil || index < 0 {
+		t.Fatalf("applied entity missing: index=%d err=%v", index, err)
+	}
+	if _, err := vaultEjectQueue(entities[index]); err != nil {
+		t.Fatalf("applied queue is invalid: %v", err)
+	}
+	claims, err := vaultRewardedPlayers(entities[index])
+	if err != nil || len(claims) != 2 {
+		t.Fatalf("claims after sync = %d, err=%v; want both prior and synced UUID", len(claims), err)
+	}
+	if _, ok := claims[priorClaim]; !ok {
+		t.Fatal("snapshot replaced an existing rewarded player")
+	}
+	if _, ok := claims[player.UUID]; !ok {
+		t.Fatal("synced claim was not applied")
+	}
+	if err := target.ApplyVaultBlockEntitySnapshot(pos, got); err != nil {
+		t.Fatalf("idempotent duplicate snapshot was rejected: %v", err)
+	}
+
+	wrongPos := world.BlockPos{X: pos.X + 1, Y: pos.Y, Z: pos.Z}
+	if err := target.ApplyVaultBlockEntitySnapshot(wrongPos, snapshot); err == nil {
+		t.Fatal("accepted a snapshot whose NBT position differs from packet position")
+	}
+}

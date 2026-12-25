@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/protocol"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -402,6 +403,29 @@ func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) 
 	for _, session := range sessions {
 		if err := session.Send(packet); err != nil {
 			log.Printf("[Server] Could not broadcast sign text to session %d: %v", session.ID, err)
+		}
+	}
+}
+
+func (s *Server) broadcastVaultBlockEntity(packet *protocol.VaultBlockEntityPacket, blockID int32) {
+	if s == nil || packet == nil {
+		return
+	}
+	s.mu.Lock()
+	sessions := make([]*ClientSession, 0, len(s.sessions))
+	for _, session := range s.sessions {
+		state, _, _, _ := session.snapshot()
+		if state == protocol.StatePlay {
+			sessions = append(sessions, session)
+		}
+	}
+	s.mu.Unlock()
+	for _, session := range sessions {
+		if err := session.Send(&protocol.BlockUpdatePacket{X: packet.X, Y: packet.Y, Z: packet.Z, BlockID: blockID}); err != nil {
+			continue
+		}
+		if err := session.Send(packet); err != nil {
+			log.Printf("[Server] Could not broadcast vault state to session %d: %v", session.ID, err)
 		}
 	}
 }
@@ -848,6 +872,37 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			sess.server.modifiedBlocks[pos] = state
 			sess.server.mu.Unlock()
 			sess.server.broadcastSignTextUpdate(&update)
+
+		case 0x2C: // VaultBlockEntityPacket
+			var update protocol.VaultBlockEntityPacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid vault block entity update: %w", err)
+			}
+			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
+			if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
+				return nil
+			}
+			_, snapshot, err := nbt.Unmarshal(update.BlockEntity)
+			if err != nil {
+				return fmt.Errorf("invalid vault block entity NBT at %v: %w", pos, err)
+			}
+			if snapshot == nil {
+				return fmt.Errorf("vault block entity NBT at %v has no root compound", pos)
+			}
+			if err := sess.server.simEngine.ApplyVaultBlockEntitySnapshot(pos, snapshot); err != nil {
+				log.Printf("[Server] Rejected vault state update at %v: %v", pos, err)
+				return nil
+			}
+			stored, ok := sess.server.simEngine.VaultBlockEntitySnapshot(pos)
+			if !ok {
+				return nil
+			}
+			payload, err := nbt.Marshal("", stored)
+			if err != nil {
+				log.Printf("[Server] Could not encode stored vault state at %v: %v", pos, err)
+				return nil
+			}
+			sess.server.broadcastVaultBlockEntity(&protocol.VaultBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload}, sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z))
 
 		case 0x26: // KeepAlive
 			var ka protocol.KeepAlivePacket

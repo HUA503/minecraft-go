@@ -3,6 +3,7 @@ package sim
 import (
 	"encoding/binary"
 	"fmt"
+	"reflect"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
@@ -242,6 +243,147 @@ func setVaultStateResumeTick(entity *nbt.CompoundTag, tick int64) {
 		tick = 0
 	}
 	entity.Put("state_updating_resumes_at", &nbt.LongTag{Value: tick})
+}
+
+// VaultBlockEntitySnapshot returns a detached block-entity copy for bounded
+// project-local multiplayer replication.
+func (e *Engine) VaultBlockEntitySnapshot(pos world.BlockPos) (*nbt.CompoundTag, bool) {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return nil, false
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) {
+		return nil, false
+	}
+	chunk := e.DimensionWorlds[e.CurrentDimension][pos.ToChunkPos()]
+	if chunk == nil || !inventory.IsVaultBlock(chunk.GetBlock(pos.X, pos.Y, pos.Z)) {
+		return nil, false
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return nil, false
+	}
+	index, err := findVaultBlockEntity(entities, pos)
+	if err != nil || index < 0 {
+		return nil, false
+	}
+	return cloneNBTCompound(entities[index]), true
+}
+
+// ApplyVaultBlockEntitySnapshot replaces one loaded vault's persisted runtime
+// data after checking its identity and every field consumed by the simulator.
+// Callers still need to validate network reach and authorization.
+func (e *Engine) ApplyVaultBlockEntitySnapshot(pos world.BlockPos, snapshot *nbt.CompoundTag) error {
+	if e == nil || snapshot == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return fmt.Errorf("invalid vault snapshot or position")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) {
+		return fmt.Errorf("invalid current dimension %d", e.CurrentDimension)
+	}
+	if !inventory.IsVaultBlock(e.getBlockLocked(pos.X, pos.Y, pos.Z)) {
+		return fmt.Errorf("no vault at %v", pos)
+	}
+	id, _ := snapshot.Get("id").(*nbt.StringTag)
+	x, xOK := snapshot.Get("x").(*nbt.IntTag)
+	y, yOK := snapshot.Get("y").(*nbt.IntTag)
+	z, zOK := snapshot.Get("z").(*nbt.IntTag)
+	if id == nil || id.Value != vaultBlockEntityID || !xOK || !yOK || !zOK ||
+		x.Value != pos.X || y.Value != pos.Y || z.Value != pos.Z {
+		return fmt.Errorf("vault snapshot identity does not match %v", pos)
+	}
+	claimed, err := vaultRewardedPlayers(snapshot)
+	if err != nil {
+		return fmt.Errorf("invalid vault claim data at %v: %w", pos, err)
+	}
+	if len(claimed) > 4096 {
+		return fmt.Errorf("vault claim data at %v exceeds player limit", pos)
+	}
+	queue, err := vaultEjectQueue(snapshot)
+	if err != nil {
+		return fmt.Errorf("invalid vault reward queue at %v: %w", pos, err)
+	}
+	if len(queue) > 32 {
+		return fmt.Errorf("vault reward queue at %v exceeds stack limit", pos)
+	}
+	_, _, state, ok := inventory.VaultStateProperties(e.getBlockLocked(pos.X, pos.Y, pos.Z))
+	if !ok {
+		return fmt.Errorf("invalid vault block state at %v", pos)
+	}
+	resumeAt, hasResumeAt := vaultStateResumeTick(snapshot)
+	if state == inventory.VaultStateUnlocking || state == inventory.VaultStateEjecting {
+		if !hasResumeAt {
+			return fmt.Errorf("invalid vault update deadline at %v", pos)
+		}
+	} else if hasResumeAt && resumeAt != 0 || len(queue) > 0 {
+		return fmt.Errorf("idle vault at %v has pending runtime data", pos)
+	}
+	chunk := e.DimensionWorlds[e.CurrentDimension][pos.ToChunkPos()]
+	if chunk == nil {
+		return fmt.Errorf("vault chunk at %v is not loaded", pos)
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return fmt.Errorf("read vault block entities at %v: %w", pos, err)
+	}
+	index, err := findVaultBlockEntity(entities, pos)
+	if err != nil {
+		return err
+	}
+	if index >= 0 {
+		if reflect.DeepEqual(entities[index], snapshot) {
+			return nil
+		}
+		currentQueue, queueErr := vaultEjectQueue(entities[index])
+		if queueErr != nil {
+			return fmt.Errorf("invalid existing vault queue at %v: %w", pos, queueErr)
+		}
+		if len(currentQueue) > 0 && !reflect.DeepEqual(currentQueue, queue) {
+			return fmt.Errorf("vault at %v already has a pending reward queue", pos)
+		}
+		currentClaims, claimsErr := vaultRewardedPlayers(entities[index])
+		if claimsErr != nil {
+			return fmt.Errorf("invalid existing vault claims at %v: %w", pos, claimsErr)
+		}
+		for uuid := range currentClaims {
+			claimed[uuid] = struct{}{}
+		}
+		if len(claimed) > 4096 {
+			return fmt.Errorf("vault claim data at %v exceeds player limit", pos)
+		}
+		setVaultRewardedPlayers(snapshot, claimed)
+	}
+	copy := cloneNBTCompound(snapshot)
+	if copy == nil {
+		return fmt.Errorf("could not clone vault snapshot at %v", pos)
+	}
+	// Tick counters are process-local, so preserve the animation's remaining
+	// phase with a short local deadline instead of copying another engine's tick.
+	if state == inventory.VaultStateUnlocking {
+		setVaultStateResumeTick(copy, e.TickCount+14)
+	} else if state == inventory.VaultStateEjecting {
+		setVaultStateResumeTick(copy, e.TickCount+1)
+	}
+	if index >= 0 {
+		entities[index] = copy
+	} else {
+		entities = append(entities, copy)
+	}
+	if err := chunk.SetBlockEntities(entities); err != nil {
+		return fmt.Errorf("save vault snapshot at %v: %w", pos, err)
+	}
+	if e.vaultStateTicks == nil {
+		e.vaultStateTicks = make(map[VaultKey]struct{})
+	}
+	key := VaultKey{Dimension: e.CurrentDimension, Position: pos}
+	if state == inventory.VaultStateUnlocking || state == inventory.VaultStateEjecting || len(queue) > 0 {
+		e.vaultStateTicks[key] = struct{}{}
+	} else {
+		delete(e.vaultStateTicks, key)
+	}
+	return nil
 }
 
 // restoreVaultStateTicksFromChunkLocked indexes only vaults that have a

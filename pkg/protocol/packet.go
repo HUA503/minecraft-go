@@ -372,6 +372,50 @@ type BellRingPacket struct {
 	Z int32
 }
 
+// VaultBlockEntityPacket replicates a project-local vault block entity snapshot.
+// The payload is bounded NBT so the server can validate it before applying it.
+type VaultBlockEntityPacket struct {
+	X           int32
+	Y           int32
+	Z           int32
+	BlockEntity []byte
+}
+
+const maxVaultBlockEntityBytes = 64 * 1024
+
+func (p *VaultBlockEntityPacket) PacketID() int32 { return 0x2C }
+func (p *VaultBlockEntityPacket) Encode(w io.Writer) error {
+	if len(p.BlockEntity) == 0 || len(p.BlockEntity) > maxVaultBlockEntityBytes {
+		return fmt.Errorf("vault block entity payload length %d is outside 1..%d", len(p.BlockEntity), maxVaultBlockEntityBytes)
+	}
+	if err := WritePosition(w, p.X, p.Y, p.Z); err != nil {
+		return err
+	}
+	if _, err := WriteVarInt(w, int32(len(p.BlockEntity))); err != nil {
+		return err
+	}
+	_, err := w.Write(p.BlockEntity)
+	return err
+}
+
+func (p *VaultBlockEntityPacket) Decode(r io.Reader) error {
+	var err error
+	p.X, p.Y, p.Z, err = ReadPosition(r)
+	if err != nil {
+		return err
+	}
+	length, _, err := ReadVarInt(r)
+	if err != nil {
+		return err
+	}
+	if length <= 0 || length > maxVaultBlockEntityBytes {
+		return fmt.Errorf("vault block entity payload length %d is outside 1..%d", length, maxVaultBlockEntityBytes)
+	}
+	p.BlockEntity = make([]byte, int(length))
+	_, err = io.ReadFull(r, p.BlockEntity)
+	return err
+}
+
 func (p *BellRingPacket) PacketID() int32 { return 0x2B }
 func (p *BellRingPacket) Encode(w io.Writer) error {
 	return WritePosition(w, p.X, p.Y, p.Z)

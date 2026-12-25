@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/protocol"
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
@@ -3168,6 +3169,27 @@ func (c *Client) networkReceiveLoop() {
 					sound.PlayHardwareFeedback("minecraft:block.bell.use")
 				}
 			}
+		case 0x2C: // VaultBlockEntityPacket
+			var update protocol.VaultBlockEntityPacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid vault block entity packet: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			_, snapshot, err := nbt.Unmarshal(update.BlockEntity)
+			if err != nil || snapshot == nil {
+				log.Printf("[Client] Invalid vault block entity NBT at %d %d %d: %v", update.X, update.Y, update.Z, err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
+			if c.engine != nil && world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+				if err := c.engine.ApplyVaultBlockEntitySnapshot(pos, snapshot); err != nil {
+					log.Printf("[Client] Ignoring vault block entity update at %v: %v", pos, err)
+				}
+			}
 		case 0x1A: // PlayerPositionPacket
 			var pos protocol.PlayerPositionPacket
 			if err := pos.Decode(raw.Reader()); err != nil {
@@ -5143,6 +5165,13 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z,
 					BlockID: c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z),
 				})
+				if snapshot, ok := c.engine.VaultBlockEntitySnapshot(c.targetedPos); ok {
+					if payload, marshalErr := nbt.Marshal("", snapshot); marshalErr == nil {
+						_ = c.sendPacket(&protocol.VaultBlockEntityPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockEntity: payload})
+					} else {
+						log.Printf("[Client] Could not encode vault state at %v: %v", c.targetedPos, marshalErr)
+					}
+				}
 			}
 			c.placeCooldown = 0.3
 			c.isSwinging = true
