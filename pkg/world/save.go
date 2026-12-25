@@ -69,22 +69,24 @@ const PlayerOffhandInventorySlot = -106
 
 // PlayerSaveData holds persistent player information matching vanilla Minecraft level.dat.
 type PlayerSaveData struct {
-	X, Y, Z          float64
-	Yaw, Pitch       float32
-	Health           float32
-	Air              int // Underwater breath ticks; stored as vanilla TAG_Short.
-	Hunger           int
-	Saturation       float32
-	Absorption       float32
-	ExperienceLevel  int
-	ExperiencePoints int // Current bar points; stored in a project-owned field for lossless local round trips.
-	ExperienceTotal  int // Vanilla XpTotal: cumulative experience points gained.
-	Effects          []PlayerStatusEffect
-	GameMode         int // 0: Survival, 1: Creative
-	Inventory        []SavedItemStack
-	EnderItems       []SavedItemStack // Player-owned 27-slot Ender Chest inventory.
-	Armor            []SavedItemStack
-	Advancements     []string
+	X, Y, Z             float64
+	Yaw, Pitch          float32
+	Health              float32
+	Air                 int // Underwater breath ticks; stored as vanilla TAG_Short.
+	Hunger              int
+	Saturation          float32
+	Absorption          float32
+	FreezingTicks       int
+	FreezingDamageTicks int
+	ExperienceLevel     int
+	ExperiencePoints    int // Current bar points; stored in a project-owned field for lossless local round trips.
+	ExperienceTotal     int // Vanilla XpTotal: cumulative experience points gained.
+	Effects             []PlayerStatusEffect
+	GameMode            int // 0: Survival, 1: Creative
+	Inventory           []SavedItemStack
+	EnderItems          []SavedItemStack // Player-owned 27-slot Ender Chest inventory.
+	Armor               []SavedItemStack
+	Advancements        []string
 }
 
 // LevelData holds top-level world metadata.
@@ -462,6 +464,8 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		pTag.Put("foodLevel", &nbt.IntTag{Value: int32(data.Player.Hunger)})
 		pTag.Put("foodSaturationLevel", &nbt.FloatTag{Value: data.Player.Saturation})
 		pTag.Put("AbsorptionAmount", &nbt.FloatTag{Value: data.Player.Absorption})
+		pTag.Put("TicksFrozen", &nbt.IntTag{Value: int32(data.Player.FreezingTicks)})
+		pTag.Put("MinecraftGoFreezingDamageTicks", &nbt.IntTag{Value: int32(data.Player.FreezingDamageTicks)})
 		pTag.Put("playerGameType", &nbt.IntTag{Value: int32(data.Player.GameMode)})
 		pTag.Put("XpLevel", &nbt.IntTag{Value: int32(data.Player.ExperienceLevel)})
 		pTag.Put("XpP", &nbt.FloatTag{Value: float32(data.Player.ExperiencePoints) / float32(experienceBarCap(data.Player.ExperienceLevel))})
@@ -743,6 +747,20 @@ func validateExistingPlayerFields(tag *nbt.CompoundTag) error {
 		}
 		player.Absorption = value.Value
 	}
+	if raw := tag.Get("TicksFrozen"); raw != nil {
+		value, ok := raw.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("TicksFrozen must be TAG_Int")
+		}
+		player.FreezingTicks = int(value.Value)
+	}
+	if raw := tag.Get("MinecraftGoFreezingDamageTicks"); raw != nil {
+		value, ok := raw.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("MinecraftGoFreezingDamageTicks must be TAG_Int")
+		}
+		player.FreezingDamageTicks = int(value.Value)
+	}
 	if err := loadSavedExperience(tag, &player); err != nil {
 		return err
 	}
@@ -809,6 +827,12 @@ func validateSavedPlayerFields(player *PlayerSaveData) error {
 	}
 	if player.Absorption < 0 || player.Absorption > 20 {
 		return fmt.Errorf("player absorption %g is outside the supported range 0..20", player.Absorption)
+	}
+	if player.FreezingTicks < 0 || player.FreezingTicks > 140 {
+		return fmt.Errorf("player TicksFrozen %d is outside the supported range 0..140", player.FreezingTicks)
+	}
+	if player.FreezingDamageTicks < 0 || player.FreezingDamageTicks >= 40 {
+		return fmt.Errorf("player freezing damage ticks %d is outside the supported range 0..39", player.FreezingDamageTicks)
 	}
 	if player.ExperienceLevel < 0 || player.ExperienceLevel > 100_000 {
 		return fmt.Errorf("player experience level %d is outside the supported range 0..100000", player.ExperienceLevel)
@@ -1502,6 +1526,20 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 				return nil, fmt.Errorf("invalid level.dat player AbsorptionAmount: expected TAG_Float")
 			}
 			pd.Absorption = absorptionTag.Value
+		}
+		if raw := pTag.Get("TicksFrozen"); raw != nil {
+			freezingTag, ok := raw.(*nbt.IntTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player TicksFrozen: expected TAG_Int")
+			}
+			pd.FreezingTicks = int(freezingTag.Value)
+		}
+		if raw := pTag.Get("MinecraftGoFreezingDamageTicks"); raw != nil {
+			damageTicksTag, ok := raw.(*nbt.IntTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player MinecraftGoFreezingDamageTicks: expected TAG_Int")
+			}
+			pd.FreezingDamageTicks = int(damageTicksTag.Value)
 		}
 		if err := loadSavedExperience(pTag, pd); err != nil {
 			return nil, fmt.Errorf("invalid level.dat player experience: %w", err)

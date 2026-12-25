@@ -197,7 +197,7 @@ func brewingRecipeForBottle(bottle ItemStack, ingredientID int32) (BrewingRecipe
 
 func canExtendPotion(potion string) bool {
 	switch potion {
-	case "minecraft:swiftness", "minecraft:slowness", "minecraft:strength", "minecraft:healing", "minecraft:harming", "minecraft:leaping", "minecraft:regeneration", "minecraft:poison", "minecraft:turtle_master", "minecraft:wind_charged", "minecraft:weaving", "minecraft:oozing", "minecraft:infestation":
+	case "minecraft:swiftness", "minecraft:slowness", "minecraft:strength", "minecraft:healing", "minecraft:harming", "minecraft:leaping", "minecraft:regeneration", "minecraft:poison", "minecraft:turtle_master", "minecraft:freezing", "minecraft:wind_charged", "minecraft:weaving", "minecraft:oozing", "minecraft:infestation":
 		return true
 	default:
 		return false

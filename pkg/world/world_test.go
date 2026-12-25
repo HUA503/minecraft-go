@@ -1424,17 +1424,19 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 			BurnTimeRemaining: 640, MaxBurnTime: 1600, CookTimeProgress: 120, CookTimeTotal: 200,
 		}},
 		Player: &PlayerSaveData{
-			X:               12.5,
-			Y:               65.0,
-			Z:               -18.3,
-			Yaw:             45.0,
-			Pitch:           10.0,
-			Health:          18.5,
-			Air:             245,
-			Hunger:          16,
-			Saturation:      3.25,
-			Absorption:      4,
-			ExperienceLevel: 24, ExperiencePoints: 37, ExperienceTotal: 865,
+			X:                   12.5,
+			Y:                   65.0,
+			Z:                   -18.3,
+			Yaw:                 45.0,
+			Pitch:               10.0,
+			Health:              18.5,
+			Air:                 245,
+			Hunger:              16,
+			Saturation:          3.25,
+			Absorption:          4,
+			FreezingTicks:       73,
+			FreezingDamageTicks: 17,
+			ExperienceLevel:     24, ExperiencePoints: 37, ExperienceTotal: 865,
 			Effects:  []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 200}},
 			GameMode: 0,
 			Inventory: []SavedItemStack{
@@ -1492,6 +1494,12 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if loaded.Player.Hunger != original.Player.Hunger || loaded.Player.Saturation != original.Player.Saturation || loaded.Player.Absorption != original.Player.Absorption {
 		t.Errorf("Player food/absorption round trip mismatch: hunger=%d saturation=%v absorption=%v", loaded.Player.Hunger, loaded.Player.Saturation, loaded.Player.Absorption)
+	}
+	if loaded.Player.FreezingTicks != original.Player.FreezingTicks {
+		t.Errorf("Player freezing ticks round trip mismatch: got %d, want %d", loaded.Player.FreezingTicks, original.Player.FreezingTicks)
+	}
+	if loaded.Player.FreezingDamageTicks != original.Player.FreezingDamageTicks {
+		t.Errorf("Player freezing damage ticks round trip mismatch: got %d, want %d", loaded.Player.FreezingDamageTicks, original.Player.FreezingDamageTicks)
 	}
 	if loaded.Player.ExperienceLevel != original.Player.ExperienceLevel || loaded.Player.ExperiencePoints != original.Player.ExperiencePoints || loaded.Player.ExperienceTotal != original.Player.ExperienceTotal {
 		t.Errorf("Player experience round trip mismatch: level=%d points=%d total=%d, want level=%d points=%d total=%d", loaded.Player.ExperienceLevel, loaded.Player.ExperiencePoints, loaded.Player.ExperienceTotal, original.Player.ExperienceLevel, original.Player.ExperiencePoints, original.Player.ExperienceTotal)

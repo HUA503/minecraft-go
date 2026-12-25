@@ -89,6 +89,7 @@ func TestBrewingModifiersAndBottleForms(t *testing.T) {
 		ingredient int32
 		want       string
 	}{
+		{"minecraft:freezing", ItemRedstoneDust, "minecraft:long_freezing"},
 		{"minecraft:swiftness", ItemRedstoneDust, "minecraft:long_swiftness"},
 		{"minecraft:healing", ItemGlowstoneDust, "minecraft:strong_healing"},
 		{"minecraft:night_vision", ItemFermentedSpiderEye, "minecraft:invisibility"},

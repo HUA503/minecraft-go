@@ -1076,6 +1076,8 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 			if !math.IsNaN(float64(savedPlayer.Absorption)) && !math.IsInf(float64(savedPlayer.Absorption), 0) {
 				c.player.Absorption = float32(math.Max(0, math.Min(20, float64(savedPlayer.Absorption))))
 			}
+			c.player.FreezingTicks = max(0, min(140, savedPlayer.FreezingTicks))
+			c.player.FreezingDamageTicks = max(0, min(39, savedPlayer.FreezingDamageTicks))
 			for _, effect := range savedPlayer.Effects {
 				if c.player.EffectCount >= len(c.player.ActiveEffects) || effect.ID == "" || effect.DurationTicks <= 0 || effect.Amplifier < 0 {
 					continue
@@ -1303,25 +1305,27 @@ func (c *Client) SaveAndQuitToTitle() error {
 				GameMode:  gm,
 				Furnaces:  c.engine.SavedFurnaces(), BrewingStands: c.engine.SavedBrewingStands(),
 				Player: &world.PlayerSaveData{
-					X:                saveX,
-					Y:                saveY,
-					Z:                saveZ,
-					Yaw:              float32(c.camera.Yaw),
-					Pitch:            float32(c.camera.Pitch),
-					Health:           saveHealth,
-					Air:              c.player.Air,
-					Hunger:           c.player.Hunger,
-					Saturation:       c.player.Saturation,
-					Absorption:       c.player.Absorption,
-					ExperienceLevel:  c.player.Level,
-					ExperiencePoints: c.player.ExpTotal,
-					ExperienceTotal:  c.player.ExperienceTotal,
-					Effects:          append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),
-					GameMode:         gm,
-					Inventory:        savedInv,
-					EnderItems:       savedEnderItems,
-					Armor:            savedArmor,
-					Advancements:     c.advancementIDs(),
+					X:                   saveX,
+					Y:                   saveY,
+					Z:                   saveZ,
+					Yaw:                 float32(c.camera.Yaw),
+					Pitch:               float32(c.camera.Pitch),
+					Health:              saveHealth,
+					Air:                 c.player.Air,
+					Hunger:              c.player.Hunger,
+					Saturation:          c.player.Saturation,
+					Absorption:          c.player.Absorption,
+					FreezingTicks:       c.player.FreezingTicks,
+					FreezingDamageTicks: c.player.FreezingDamageTicks,
+					ExperienceLevel:     c.player.Level,
+					ExperiencePoints:    c.player.ExpTotal,
+					ExperienceTotal:     c.player.ExperienceTotal,
+					Effects:             append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),
+					GameMode:            gm,
+					Inventory:           savedInv,
+					EnderItems:          savedEnderItems,
+					Armor:               savedArmor,
+					Advancements:        c.advancementIDs(),
 				},
 			}
 			if err := c.saveMgr.SaveLevel(lvl); err != nil {
@@ -1541,7 +1545,9 @@ func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 			Health: c.player.Health, Hunger: c.player.Hunger, GameMode: gm,
 			Air:        c.player.Air,
 			Saturation: c.player.Saturation, Absorption: c.player.Absorption,
-			ExperienceLevel: c.player.Level, ExperiencePoints: c.player.ExpTotal, ExperienceTotal: c.player.ExperienceTotal,
+			FreezingTicks:       c.player.FreezingTicks,
+			FreezingDamageTicks: c.player.FreezingDamageTicks,
+			ExperienceLevel:     c.player.Level, ExperiencePoints: c.player.ExpTotal, ExperienceTotal: c.player.ExperienceTotal,
 			Effects:   append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),
 			Inventory: inventory, Advancements: c.advancementIDs(),
 			EnderItems: enderItems,

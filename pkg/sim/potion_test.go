@@ -94,6 +94,8 @@ func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
 		{"minecraft:long_water_breathing", inventory.EffectWaterBreathing, 9600, 0},
 		{"minecraft:invisibility", inventory.EffectInvisibility, 3600, 0},
 		{"minecraft:long_invisibility", inventory.EffectInvisibility, 9600, 0},
+		{"minecraft:freezing", inventory.EffectFreezing, 900, 0},
+		{"minecraft:long_freezing", inventory.EffectFreezing, 1800, 0},
 	} {
 		engine := NewEngine()
 		player := engine.AddPlayer("drink-"+tc.potion, [16]byte{}, Vec3{Y: 70})
@@ -104,6 +106,54 @@ func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
 		if player.EffectCount != 1 || player.ActiveEffects[0].ID != tc.effect || player.ActiveEffects[0].DurationTicks != tc.duration || player.ActiveEffects[0].Amplifier != tc.amplifier {
 			t.Errorf("%s applied %+v, want %s duration=%d amplifier=%d", tc.potion, player.ActiveEffects[:player.EffectCount], tc.effect, tc.duration, tc.amplifier)
 		}
+	}
+}
+
+func TestFreezingEffectBuildsFrostSlowsAndDealsPeriodicDamage(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("freezing-effect", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})
+	engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectFreezing, DurationTicks: 240})
+	advance := func() {
+		engine.tickPlayerStatusEffectsLocked(player)
+		if player.HurtTimer > 0 {
+			player.HurtTimer--
+		}
+	}
+	for i := 0; i < 70; i++ {
+		advance()
+	}
+	delta := applyPlayerMovementEffects(player, Vec3{X: 1})
+	if player.FreezingTicks != 70 || delta.X < .749 || delta.X > .751 {
+		t.Fatalf("partial freezing ticks=%d movement=%v, want 70 ticks and 0.75 scale", player.FreezingTicks, delta.X)
+	}
+	for i := 70; i < 140; i++ {
+		advance()
+	}
+	if player.Health != 20 || player.FreezingTicks != 140 {
+		t.Fatalf("fully frozen health=%v ticks=%d, want 20 health and 140 ticks", player.Health, player.FreezingTicks)
+	}
+	for i := 0; i < 80; i++ {
+		advance()
+	}
+	if player.Health != 17 || player.FreezingTicks != 140 || player.FreezingDamageTicks != 0 {
+		t.Fatalf("continued freezing health=%v ticks=%d, want 17 health and a 140-tick freeze meter", player.Health, player.FreezingTicks)
+	}
+}
+
+func TestLeatherArmorPreventsFreezingProgressAndDamage(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("leather-freezing", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})
+	player.Inventory.Armor[0] = inventory.ItemStack{ItemID: inventory.ItemLeatherBoots, Count: 1}
+	engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectFreezing, DurationTicks: 200})
+	for tick := 0; tick < 180; tick++ {
+		engine.tickPlayerStatusEffectsLocked(player)
+	}
+	if player.Health != 20 || player.FreezingTicks != 0 {
+		t.Fatalf("leather protection health=%v ticks=%d, want 20 health and no accumulated freezing", player.Health, player.FreezingTicks)
+	}
+	player.FreezingTicks = 100
+	if got := applyPlayerMovementEffects(player, Vec3{X: 1}); got.X != 1 {
+		t.Fatalf("leather armor did not prevent freeze slowdown: %v", got.X)
 	}
 }
 

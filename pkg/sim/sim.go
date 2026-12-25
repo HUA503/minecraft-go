@@ -36,6 +36,8 @@ type PlayerEntity struct {
 	Hunger                   int     // 0 to 20
 	Saturation               float32 // 0.0 to 20.0 (canonical vanilla saturation)
 	Absorption               float32
+	FreezingTicks            int
+	FreezingDamageTicks      int
 	ActiveEffects            [16]world.PlayerStatusEffect
 	EffectCount              int
 	Exhaustion               float32 // 0.0 to 4.0
@@ -5875,6 +5877,10 @@ func applyPlayerMovementEffects(player *PlayerEntity, delta Vec3) Vec3 {
 		}
 	}
 	scale := 1 + 0.2*float64(speed) - 0.15*float64(slowness)
+	if activeEffectIndex(player, inventory.EffectFreezing) >= 0 && !playerWearsLeatherArmor(player) {
+		freezeProgress := math.Min(1, math.Max(0, float64(player.FreezingTicks)/140))
+		scale *= 1 - .5*freezeProgress
+	}
 	scale = max(0.05, min(4.0, scale))
 	delta.X *= scale
 	delta.Z *= scale

@@ -26,6 +26,8 @@ func (e *Engine) syncClientPlayerEffectsLocked(player *PlayerEntity) {
 	}
 	snapshot.ActiveEffects = player.ActiveEffects
 	snapshot.EffectCount = player.EffectCount
+	snapshot.FreezingTicks = player.FreezingTicks
+	snapshot.FreezingDamageTicks = player.FreezingDamageTicks
 	snapshot.Health = player.Health
 	snapshot.IsAlive = player.IsAlive
 	snapshot.Air = player.Air
@@ -153,6 +155,7 @@ func (e *Engine) removePlayerEffectLocked(player *PlayerEntity, index int) {
 }
 
 func (e *Engine) tickPlayerStatusEffectsLocked(player *PlayerEntity) {
+	freezingActive := false
 	for index := 0; index < player.EffectCount; {
 		effect := &player.ActiveEffects[index]
 		effect.DurationTicks--
@@ -182,6 +185,21 @@ func (e *Engine) tickPlayerStatusEffectsLocked(player *PlayerEntity) {
 			if effect.DurationTicks > 0 && effect.DurationTicks%interval == 0 && player.Health < 20 {
 				player.Health = min(20, player.Health+1)
 			}
+		case inventory.EffectFreezing:
+			freezingActive = true
+			if playerWearsLeatherArmor(player) {
+				player.FreezingTicks = max(0, player.FreezingTicks-2)
+				player.FreezingDamageTicks = 0
+			} else if player.FreezingTicks < 140 {
+				player.FreezingTicks++
+				player.FreezingDamageTicks = 0
+			} else {
+				player.FreezingDamageTicks++
+				if player.FreezingDamageTicks >= 40 {
+					player.FreezingDamageTicks = 0
+					e.applyPlayerDamageLocked(player, 1.5, "freezing")
+				}
+			}
 		}
 		if effect.DurationTicks <= 0 {
 			e.removePlayerEffectLocked(player, index)
@@ -189,7 +207,26 @@ func (e *Engine) tickPlayerStatusEffectsLocked(player *PlayerEntity) {
 		}
 		index++
 	}
+	if !freezingActive {
+		player.FreezingTicks = 0
+		player.FreezingDamageTicks = 0
+	}
 	e.syncClientPlayerEffectsLocked(player)
+}
+
+func playerWearsLeatherArmor(player *PlayerEntity) bool {
+	if player == nil || player.Inventory == nil {
+		return false
+	}
+	for _, stack := range player.Inventory.Armor {
+		switch stack.ItemID {
+		case inventory.ItemLeatherHelmet, inventory.ItemLeatherChestplate, inventory.ItemLeatherLeggings, inventory.ItemLeatherBoots:
+			if stack.Count > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (e *Engine) teleportPlayerRandomlyLocked(player *PlayerEntity) bool {

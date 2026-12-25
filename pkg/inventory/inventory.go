@@ -290,6 +290,7 @@ const (
 	EffectWaterBreathing = "minecraft:water_breathing"
 	EffectConduitPower   = "minecraft:conduit_power"
 	EffectInvisibility   = "minecraft:invisibility"
+	EffectFreezing       = "minecraft:freezing"
 )
 
 // FoodRegistry defines vanilla Minecraft Java food nutrition and saturation parameters.
