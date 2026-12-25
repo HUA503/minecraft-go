@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -253,5 +254,87 @@ func TestVaultUUIDNBTRoundTrip(t *testing.T) {
 	got, ok := uuidFromNBT(uuidNBT(want))
 	if !ok || got != want {
 		t.Fatalf("uuid round trip = %x, valid=%t; want %x", got, ok, want)
+	}
+}
+
+func TestVaultOminousRewardTablesUseTheirOwnSupportedEntries(t *testing.T) {
+	wantCommon := []vaultRewardEntry{
+		{name: "minecraft:emerald", weight: 5, min: 4, max: 10},
+		{name: "minecraft:wind_charge", weight: 4, min: 8, max: 12},
+		{name: "minecraft:tipped_arrow", weight: 3, min: 4, max: 12, potion: "minecraft:strong_slowness"},
+		{name: "", weight: 1, min: 1, max: 1},
+		{name: "minecraft:diamond", weight: 2, min: 2, max: 3},
+	}
+	wantUnique := []vaultRewardEntry{
+		{name: "minecraft:enchanted_golden_apple", weight: 3, min: 1, max: 1},
+		{name: "minecraft:flow_armor_trim_smithing_template", weight: 3, min: 1, max: 1},
+		{name: "minecraft:flow_banner_pattern", weight: 2, min: 1, max: 1},
+		{name: "minecraft:music_disc_creator", weight: 1, min: 1, max: 1},
+		{name: "minecraft:heavy_core", weight: 1, min: 1, max: 1},
+	}
+	wantRare := []vaultRewardEntry{
+		{name: "minecraft:emerald_block", weight: 5, min: 1, max: 1},
+		{name: "minecraft:iron_block", weight: 4, min: 1, max: 1},
+		{name: "", weight: 4, min: 1, max: 1},
+		{name: "minecraft:golden_apple", weight: 3, min: 1, max: 1},
+		{name: "", weight: 3, min: 1, max: 1},
+		{name: "", weight: 3, min: 1, max: 1},
+		{name: "", weight: 2, min: 1, max: 1},
+		{name: "", weight: 2, min: 1, max: 1},
+		{name: "", weight: 2, min: 1, max: 1},
+		{name: "minecraft:diamond_block", weight: 1, min: 1, max: 1},
+	}
+	if !reflect.DeepEqual(vaultOminousCommonRewardEntries[:], wantCommon) {
+		t.Fatalf("ominous common entries = %+v, want %+v", vaultOminousCommonRewardEntries, wantCommon)
+	}
+	if !reflect.DeepEqual(vaultOminousRareRewardEntries[:], wantRare) {
+		t.Fatalf("ominous rare entries = %+v, want %+v", vaultOminousRareRewardEntries, wantRare)
+	}
+	if !reflect.DeepEqual(vaultOminousUniqueRewardEntries[:], wantUnique) {
+		t.Fatalf("ominous unique entries = %+v, want %+v", vaultOminousUniqueRewardEntries, wantUnique)
+	}
+	if total := rewardTableWeight(vaultOminousCommonRewardEntries[:]); total != 15 {
+		t.Fatalf("ominous common table weight = %d, want 15", total)
+	}
+	if total := rewardTableWeight(vaultOminousRareRewardEntries[:]); total != 29 {
+		t.Fatalf("ominous rare table weight = %d, want 29", total)
+	}
+	if total := rewardTableWeight(vaultCommonRewardEntries[:]); total != 25 {
+		t.Fatalf("common table weight = %d, want 25", total)
+	}
+	if total := rewardTableWeight(vaultRareRewardEntries[:]); total != 23 {
+		t.Fatalf("rare table weight = %d, want 23", total)
+	}
+	for _, entry := range append(append([]vaultRewardEntry{}, wantCommon...), wantUnique...) {
+		if entry.name == "" {
+			continue
+		}
+		if _, ok := inventory.ItemIDByRegistryName(entry.name); !ok {
+			t.Errorf("supported ominous reward %q is not in the local item registry", entry.name)
+		}
+	}
+}
+
+func rewardTableWeight(entries []vaultRewardEntry) uint64 {
+	var total uint64
+	for _, entry := range entries {
+		total += entry.weight
+	}
+	return total
+}
+
+func TestVaultEjectionQueuePreservesTippedArrowPotionComponent(t *testing.T) {
+	components := nbt.NewCompound()
+	contents := nbt.NewCompound()
+	contents.Put("potion", &nbt.StringTag{Value: "minecraft:strong_slowness"})
+	components.Put("minecraft:potion_contents", contents)
+	want := inventory.ItemStack{ItemID: inventory.ItemTippedArrow, Count: 7, Components: components}
+	entity := newVaultBlockEntity(world.BlockPos{X: 4, Y: 70, Z: -2})
+	if err := setVaultEjectQueue(entity, []inventory.ItemStack{want}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := vaultEjectQueue(entity)
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("tipped-arrow queue round trip = %+v err=%v; want %+v", got, err, want)
 	}
 }

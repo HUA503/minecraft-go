@@ -16,27 +16,73 @@ type vaultRewardEntry struct {
 	weight uint64
 	min    int
 	max    int
+	potion string
 }
 
-// The supported common entries are from the vanilla Trial Chamber reward
-// table. Entries needing item components (poison tipped arrows and amplified
-// ominous bottles) are left out until the local item-component model can keep
-// their exact data.
-var supportedVaultCommonRewards = [...]vaultRewardEntry{
-	{"minecraft:arrow", 4, 2, 8},
-	{"minecraft:emerald", 4, 2, 4},
-	{"minecraft:wind_charge", 3, 1, 3},
-	{"minecraft:iron_ingot", 3, 1, 4},
-	{"minecraft:honey_bottle", 3, 1, 2},
-	{"minecraft:diamond", 1, 1, 2},
+// Empty-name entries preserve the vanilla weight for results that still need
+// unsupported components (damage/enchantments) or item IDs. Such rolls do not
+// silently turn into a different, unenchanted item.
+var vaultCommonRewardEntries = [...]vaultRewardEntry{
+	{name: "minecraft:arrow", weight: 4, min: 2, max: 8},
+	{name: "minecraft:tipped_arrow", weight: 4, min: 2, max: 8, potion: "minecraft:poison"},
+	{name: "minecraft:emerald", weight: 4, min: 2, max: 4},
+	{name: "minecraft:wind_charge", weight: 3, min: 1, max: 3},
+	{name: "minecraft:iron_ingot", weight: 3, min: 1, max: 4},
+	{name: "minecraft:honey_bottle", weight: 3, min: 1, max: 2},
+	{name: "", weight: 2, min: 1, max: 1}, // amplified ominous bottle
+	{name: "minecraft:wind_charge", weight: 1, min: 4, max: 12},
+	{name: "minecraft:diamond", weight: 1, min: 1, max: 1},
 }
 
-var supportedVaultUniqueRewards = [...]vaultRewardEntry{
-	{"minecraft:golden_apple", 4, 1, 1},
-	{"minecraft:bolt_armor_trim_smithing_template", 3, 1, 1},
-	{"minecraft:guster_banner_pattern", 2, 1, 1},
-	{"minecraft:music_disc_precipice", 2, 1, 1},
-	{"minecraft:trident", 1, 1, 1},
+var vaultRareRewardEntries = [...]vaultRewardEntry{
+	{name: "minecraft:emerald", weight: 3, min: 2, max: 4},
+	{name: "", weight: 3, min: 1, max: 1}, // shield set_damage
+	{name: "", weight: 3, min: 1, max: 1}, // enchanted bow
+	{name: "", weight: 2, min: 1, max: 1}, // enchanted crossbow
+	{name: "", weight: 2, min: 1, max: 1}, // enchanted iron axe
+	{name: "", weight: 2, min: 1, max: 1}, // enchanted iron chestplate
+	{name: "minecraft:golden_carrot", weight: 2, min: 1, max: 2},
+	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
+	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
+	{name: "", weight: 1, min: 1, max: 1}, // enchanted diamond chestplate
+	{name: "", weight: 1, min: 1, max: 1}, // enchanted diamond axe
+}
+
+var vaultOminousCommonRewardEntries = [...]vaultRewardEntry{
+	{name: "minecraft:emerald", weight: 5, min: 4, max: 10},
+	{name: "minecraft:wind_charge", weight: 4, min: 8, max: 12},
+	{name: "minecraft:tipped_arrow", weight: 3, min: 4, max: 12, potion: "minecraft:strong_slowness"},
+	{name: "", weight: 1, min: 1, max: 1}, // amplified ominous bottle
+	{name: "minecraft:diamond", weight: 2, min: 2, max: 3},
+}
+
+var vaultOminousRareRewardEntries = [...]vaultRewardEntry{
+	{name: "minecraft:emerald_block", weight: 5, min: 1, max: 1},
+	{name: "minecraft:iron_block", weight: 4, min: 1, max: 1},
+	{name: "", weight: 4, min: 1, max: 1}, // enchanted crossbow
+	{name: "minecraft:golden_apple", weight: 3, min: 1, max: 1},
+	{name: "", weight: 3, min: 1, max: 1}, // enchanted diamond axe
+	{name: "", weight: 3, min: 1, max: 1}, // enchanted diamond chestplate
+	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
+	{name: "", weight: 2, min: 1, max: 1}, // randomly enchanted book
+	{name: "", weight: 2, min: 1, max: 1}, // wind_burst enchanted book
+	{name: "minecraft:diamond_block", weight: 1, min: 1, max: 1},
+}
+
+var vaultUniqueRewardEntries = [...]vaultRewardEntry{
+	{name: "minecraft:golden_apple", weight: 4, min: 1, max: 1},
+	{name: "minecraft:bolt_armor_trim_smithing_template", weight: 3, min: 1, max: 1},
+	{name: "minecraft:guster_banner_pattern", weight: 2, min: 1, max: 1},
+	{name: "minecraft:music_disc_precipice", weight: 2, min: 1, max: 1},
+	{name: "minecraft:trident", weight: 1, min: 1, max: 1},
+}
+
+var vaultOminousUniqueRewardEntries = [...]vaultRewardEntry{
+	{name: "minecraft:enchanted_golden_apple", weight: 3, min: 1, max: 1},
+	{name: "minecraft:flow_armor_trim_smithing_template", weight: 3, min: 1, max: 1},
+	{name: "minecraft:flow_banner_pattern", weight: 2, min: 1, max: 1},
+	{name: "minecraft:music_disc_creator", weight: 1, min: 1, max: 1},
+	{name: "minecraft:heavy_core", weight: 1, min: 1, max: 1},
 }
 
 func uuidNBT(uuid [16]byte) *nbt.IntArrayTag {
@@ -144,8 +190,20 @@ func vaultEjectQueue(entity *nbt.CompoundTag) ([]inventory.ItemStack, error) {
 			return nil, fmt.Errorf("invalid vault ejection count at index %d", i)
 		}
 		stack := inventory.ItemStack{ItemID: itemID, Count: int(countTag.Value)}
-		if item.Get("components") != nil {
-			return nil, fmt.Errorf("unsupported vault ejection item components at index %d", i)
+		if rawComponents := item.Get("components"); rawComponents != nil {
+			components, ok := rawComponents.(*nbt.CompoundTag)
+			if !ok || itemID != inventory.ItemTippedArrow || components == nil || len(components.Value) != 1 {
+				return nil, fmt.Errorf("unsupported vault ejection item components at index %d", i)
+			}
+			contents, ok := components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
+			if !ok || contents == nil {
+				return nil, fmt.Errorf("invalid tipped-arrow potion component at index %d", i)
+			}
+			potion, potionOK := contents.Get("potion").(*nbt.StringTag)
+			if !potionOK || potion.Value != "minecraft:poison" && potion.Value != "minecraft:strong_slowness" {
+				return nil, fmt.Errorf("invalid tipped-arrow potion component at index %d", i)
+			}
+			stack.Components = cloneNBTCompound(components)
 		}
 		queued = append(queued, stack)
 	}
@@ -162,6 +220,9 @@ func setVaultEjectQueue(entity *nbt.CompoundTag, items []inventory.ItemStack) er
 		item := nbt.NewCompound()
 		item.Put("id", &nbt.StringTag{Value: name})
 		item.Put("count", &nbt.IntTag{Value: int32(stack.Count)})
+		if stack.Components != nil {
+			item.Put("components", cloneNBTCompound(stack.Components))
+		}
 		list.Elements = append(list.Elements, item)
 	}
 	entity.Put("items_to_eject", list)
@@ -242,32 +303,34 @@ func setVaultRewardedPlayers(entity *nbt.CompoundTag, claimed map[[16]byte]struc
 	entity.Put("rewarded_players", list)
 }
 
-func (e *Engine) chooseVaultRewardLocked(unique bool) (inventory.ItemStack, bool) {
-	entries := supportedVaultCommonRewards[:]
-	if unique {
-		entries = supportedVaultUniqueRewards[:]
-	}
+func (e *Engine) chooseVaultRewardLocked(entries []vaultRewardEntry) (inventory.ItemStack, bool) {
 	var total uint64
 	for _, entry := range entries {
-		if _, ok := inventory.ItemIDByRegistryName(entry.name); ok {
-			total += entry.weight
-		}
+		total += entry.weight
 	}
 	if total == 0 {
 		return inventory.ItemStack{}, false
 	}
 	roll := e.nextRandomTickValueLocked() % total
 	for _, entry := range entries {
-		itemID, ok := inventory.ItemIDByRegistryName(entry.name)
-		if !ok {
-			continue
-		}
 		if roll < entry.weight {
+			itemID, ok := inventory.ItemIDByRegistryName(entry.name)
+			if !ok {
+				return inventory.ItemStack{}, false
+			}
 			count := entry.min
 			if entry.max > entry.min {
 				count += int(e.nextRandomTickValueLocked() % uint64(entry.max-entry.min+1))
 			}
-			return inventory.ItemStack{ItemID: itemID, Count: count}, true
+			stack := inventory.ItemStack{ItemID: itemID, Count: count}
+			if entry.potion != "" {
+				components := nbt.NewCompound()
+				contents := nbt.NewCompound()
+				contents.Put("potion", &nbt.StringTag{Value: entry.potion})
+				components.Put("minecraft:potion_contents", contents)
+				stack.Components = components
+			}
+			return stack, true
 		}
 		roll -= entry.weight
 	}
@@ -275,19 +338,35 @@ func (e *Engine) chooseVaultRewardLocked(unique bool) (inventory.ItemStack, bool
 }
 
 func (e *Engine) vaultRewardsLocked(ominous bool) []inventory.ItemStack {
-	// The local runtime currently models the common pool and unique reward
-	// chance. Rare enchanted entries and ominous-specific tables are omitted
-	// until their data components can be represented without losing NBT.
+	// Rare enchanted entries and component-bearing rewards are omitted until
+	// their exact item components can be represented and rendered.
+	common := vaultCommonRewardEntries[:]
+	rare := vaultRareRewardEntries[:]
+	unique := vaultUniqueRewardEntries[:]
+	uniqueChance := uint64(1)
+	if ominous {
+		common = vaultOminousCommonRewardEntries[:]
+		rare = vaultOminousRareRewardEntries[:]
+		unique = vaultOminousUniqueRewardEntries[:]
+		uniqueChance = 3
+	}
+	rewards := make([]inventory.ItemStack, 0, 5)
+	baseTable := common
+	if e.nextRandomTickValueLocked()%10 < 8 {
+		baseTable = rare
+	}
+	if reward, ok := e.chooseVaultRewardLocked(baseTable); ok {
+		rewards = append(rewards, reward)
+	}
 	count := 1 + int(e.nextRandomTickValueLocked()%3)
-	rewards := make([]inventory.ItemStack, 0, count+1)
 	for i := 0; i < count; i++ {
-		if reward, ok := e.chooseVaultRewardLocked(false); ok {
+		if reward, ok := e.chooseVaultRewardLocked(common); ok {
 			rewards = append(rewards, reward)
 		}
 	}
 	roll := e.nextRandomTickValueLocked() % 4
-	if !ominous && roll == 0 || ominous && roll < 3 {
-		if reward, ok := e.chooseVaultRewardLocked(true); ok {
+	if roll < uniqueChance {
+		if reward, ok := e.chooseVaultRewardLocked(unique); ok {
 			rewards = append(rewards, reward)
 		}
 	}
@@ -448,9 +527,6 @@ func (e *Engine) UseVault(playerID int32, pos world.BlockPos) (handled bool, err
 		return false, fmt.Errorf("vault at %v already has a pending ejection queue", pos)
 	}
 	rewards := e.vaultRewardsLocked(ominous)
-	if len(rewards) == 0 {
-		return false, fmt.Errorf("vault at %v has no supported rewards", pos)
-	}
 	spawnOffset := vaultFacingOffset(facing)
 	spawn := Vec3{X: float64(pos.X+spawnOffset.X) + .5, Y: float64(pos.Y+spawnOffset.Y) + .5, Z: float64(pos.Z+spawnOffset.Z) + .5}
 	velocity := Vec3{X: float64(spawnOffset.X) * .2, Y: .15, Z: float64(spawnOffset.Z) * .2}
