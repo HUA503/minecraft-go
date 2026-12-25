@@ -1553,6 +1553,7 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:camel_husk_spawn_egg",
 		"minecraft:drowned_spawn_egg",
 		"minecraft:husk_spawn_egg",
+		"minecraft:frostbite_spawn_egg",
 		"minecraft:parched_spawn_egg",
 		"minecraft:skeleton_spawn_egg",
 		"minecraft:skeleton_horse_spawn_egg",

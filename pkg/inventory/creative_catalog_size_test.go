@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks item entries and component-backed stacks
 // intentionally surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1561
+const expectedCreativeCatalogSize = 1562
 
 func TestIceBallCreativeEntry(t *testing.T) {
 	definition, ok := ModernCreativeItemByID(ItemIceBall)
@@ -19,6 +19,23 @@ func TestIceBallCreativeEntry(t *testing.T) {
 	results := SearchCreativeCatalog(CreativeCombat, "minecraft:ice_ball")
 	if len(results) != 1 || results[0].ID != ItemIceBall || GetMaxStackSize(ItemIceBall) != 16 {
 		t.Fatalf("ice ball search results=%+v", results)
+	}
+}
+
+func TestFrostbiteSpawnEggIsPresentInCreativeCatalog(t *testing.T) {
+	var found bool
+	for _, item := range CreativeCatalog(CreativeSpawnEggs) {
+		definition, ok := SpawnEggByID(item.ID)
+		if ok && definition.EntityName == "frostbite" {
+			found = true
+			if item.Category != CreativeSpawnEggs || definition.DisplayName != "冻尸刷怪蛋" {
+				t.Fatalf("frostbite spawn egg = item %+v, definition %+v", item, definition)
+			}
+			break
+		}
+	}
+	if !found {
+		t.Fatal("26.4 frostbite spawn egg is missing from the creative catalog")
 	}
 }
 
@@ -259,8 +276,8 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1569 || missing != 0 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1569 selectors and no unmapped direct items", total, missing)
+	if total != 1570 || missing != 0 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1570 selectors and no unmapped direct items", total, missing)
 	}
 	if familySelectors != 16 {
 		t.Errorf("expanded family selectors=%d, want 16; their concrete variants must be present in each tab", familySelectors)
@@ -454,10 +471,10 @@ func TestAllJava264MusicDiscsAreCataloguedAndNonStackable(t *testing.T) {
 	}
 }
 
-func TestJava263SpawnEggCatalogIncludesEveryConcreteVariant(t *testing.T) {
+func TestJava264SpawnEggCatalogIncludesEveryConcreteVariant(t *testing.T) {
 	eggs := SpawnEggDefinitions()
-	if len(eggs) != 86 {
-		t.Fatalf("spawn egg definitions = %d, want all 86 Java 26.3 variants", len(eggs))
+	if len(eggs) != 87 {
+		t.Fatalf("spawn egg definitions = %d, want all 87 Java 26.4 variants", len(eggs))
 	}
 	seenNames := make(map[string]bool, len(eggs))
 	seenIDs := make(map[int32]bool, len(eggs))
