@@ -162,7 +162,7 @@ func (e *Engine) tickConduitsLocked() {
 func conduitHostileMob(mobType MobType) bool {
 	switch mobType {
 	case MobZombie, MobSkeleton, MobCreeper, MobEnderman, MobSpider, MobSilverfish,
-		MobStray, MobHusk, MobZombieVillager, MobCaveSpider, MobSlime:
+		MobStray, MobHusk, MobZombieVillager, MobFrostbite, MobCaveSpider, MobSlime:
 		return true
 	default:
 		return false

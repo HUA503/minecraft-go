@@ -7156,7 +7156,7 @@ func (e *Engine) tickNaturalMobSpawningLocked() {
 			continue
 		}
 		switch m.Type {
-		case MobZombie, MobHusk, MobZombieVillager, MobSkeleton, MobStray, MobCreeper, MobSpider, MobCaveSpider, MobEnderman, MobSilverfish, MobSlime:
+		case MobZombie, MobHusk, MobZombieVillager, MobFrostbite, MobSkeleton, MobStray, MobCreeper, MobSpider, MobCaveSpider, MobEnderman, MobSilverfish, MobSlime:
 			hostileCount++
 		case MobBee:
 			passiveCount++

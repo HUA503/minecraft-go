@@ -48,6 +48,19 @@ func TestFrostbiteThrowsIceBallAtRange(t *testing.T) {
 	}
 }
 
+func TestFrostbiteUsesHostileMobRules(t *testing.T) {
+	if !conduitHostileMob(MobFrostbite) {
+		t.Fatal("conduit does not recognize frostbite as hostile")
+	}
+	engine := NewEngine()
+	engine.mu.Lock()
+	got := engine.mobExperienceRewardLocked(NewMobEntity(1, MobFrostbite, Vec3{Y: 64}))
+	engine.mu.Unlock()
+	if got != 5 {
+		t.Fatalf("frostbite experience reward=%d, want 5", got)
+	}
+}
+
 func TestIceBallHitEventRecordsFrostbiteKill(t *testing.T) {
 	engine := NewEngine()
 	mob := engine.SpawnMob(MobFrostbite, Vec3{Y: 64, Z: 3})
