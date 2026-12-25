@@ -6296,7 +6296,7 @@ func (e *Engine) tickPlayerAirLocked(player *PlayerEntity) {
 	headX := int32(math.Floor(player.Position.X))
 	headZ := int32(math.Floor(player.Position.Z))
 	underwater := inventory.IsWaterBlock(e.getBlockLocked(headX, headY, headZ))
-	if activeEffectIndex(player, inventory.EffectWaterBreathing) >= 0 {
+	if activeEffectIndex(player, inventory.EffectWaterBreathing) >= 0 || activeEffectIndex(player, inventory.EffectConduitPower) >= 0 {
 		player.Air = 300
 		return
 	}

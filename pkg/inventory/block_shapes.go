@@ -198,6 +198,9 @@ func BlockCollisionBoxes(blockID int32) ([]BlockBox, bool) {
 // BlockCollisionBoxesAt resolves neighbor-dependent block outlines (currently
 // stair corners) at a world position. A nil callback gives the straight shape.
 func BlockCollisionBoxesAt(blockID, x, y, z int32, getBlock func(int32, int32, int32) int32) ([]BlockBox, bool) {
+	if blockID == ItemDecoratedPot {
+		return DecoratedPotModelBoxes(), true
+	}
 	if boxes, ok := PistonHeadModelBoxes(blockID); ok {
 		return boxes, true
 	}
@@ -446,6 +449,12 @@ func FlowerPotModelBoxes() []BlockBox {
 		{MinX: min + wall, MinY: 0, MinZ: max - wall, MaxX: max - wall, MaxY: rim, MaxZ: max},
 		{MinX: min + wall, MinY: 0, MinZ: min + wall, MaxX: max - wall, MaxY: 4.0 / 16, MaxZ: max - wall},
 	}
+}
+
+// DecoratedPotModelBoxes returns the compact body used for the placed pot.
+// The 14-pixel footprint leaves the vanilla one-pixel inset on each side.
+func DecoratedPotModelBoxes() []BlockBox {
+	return []BlockBox{{MinX: 1.0 / 16, MinY: 0, MinZ: 1.0 / 16, MaxX: 15.0 / 16, MaxY: 1, MaxZ: 15.0 / 16}}
 }
 
 func shelfMushroomBoxes(facing, age int) []BlockBox {

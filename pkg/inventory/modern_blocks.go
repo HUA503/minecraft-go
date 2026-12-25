@@ -47,6 +47,7 @@ const (
 	ItemLectern                int32 = 14511
 	ItemBarrel                 int32 = 17200
 	ItemBell                   int32 = 17600
+	ItemDecoratedPot           int32 = 17632
 	ItemShulkerBox             int32 = 17400
 	FirstDyedShulkerBox        int32 = 17401
 	LastDyedShulkerBox         int32 = FirstDyedShulkerBox + 15
@@ -181,6 +182,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, []ExtendedBlockDefinition{
 		{RuntimeID: ItemBarrel, Name: "minecraft:barrel", TextureTop: "barrel_top", TextureBottom: "barrel_bottom", TextureSide: "barrel_side", TextureItem: "barrel_side", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemBarrel},
 		{RuntimeID: ItemBell, Name: "minecraft:bell", TextureTop: "bell_top", TextureBottom: "bell_bottom", TextureSide: "bell_side", TextureItem: "bell", Category: CreativeFunctional, Hardness: 5, HarvestTool: ToolPickaxe, DropRuntimeID: ItemBell},
+		{RuntimeID: ItemDecoratedPot, Name: "minecraft:decorated_pot", TextureTop: "decorated_pot_base", TextureBottom: "decorated_pot_base", TextureSide: "decorated_pot_side", TextureItem: "decorated_pot", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemDecoratedPot},
 		{RuntimeID: ItemChiseledBookshelf, Name: "minecraft:chiseled_bookshelf", TextureTop: "chiseled_bookshelf_top", TextureBottom: "chiseled_bookshelf_side", TextureSide: "chiseled_bookshelf_side", TextureItem: "chiseled_bookshelf_empty", Category: CreativeFunctional, Hardness: 2.5, HarvestTool: ToolAxe, DropRuntimeID: ItemChiseledBookshelf},
 		{RuntimeID: ItemFlowerPot, Name: "minecraft:flower_pot", TextureTop: "flower_pot", TextureBottom: "flower_pot", TextureSide: "flower_pot", TextureItem: "flower_pot", Category: CreativeFunctional, Hardness: 0, DropRuntimeID: ItemFlowerPot},
 		{RuntimeID: ItemShulkerBox, Name: "minecraft:shulker_box", TextureTop: "shulker_box", TextureBottom: "shulker_box", TextureSide: "shulker_box", TextureItem: "shulker_box", Category: CreativeFunctional, Hardness: 2, HarvestTool: ToolPickaxe, DropRuntimeID: ItemShulkerBox},
@@ -206,6 +208,7 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	}...)
 	extendedBlockDisplayNames["minecraft:barrel"] = "木桶"
 	extendedBlockDisplayNames["minecraft:bell"] = "铃铛"
+	extendedBlockDisplayNames["minecraft:decorated_pot"] = "饰纹陶罐"
 	extendedBlockDisplayNames["minecraft:grindstone"] = "砂轮"
 	extendedBlockDisplayNames["minecraft:anvil"] = "铁砧"
 	extendedBlockDisplayNames["minecraft:chipped_anvil"] = "开裂的铁砧"

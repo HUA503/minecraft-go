@@ -404,6 +404,11 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					}
 					continue
 				}
+				if blockID == inventory.ItemDecoratedPot {
+					boxes, _ := inventory.BlockCollisionBoxes(blockID)
+					addBlockBoxesMesh(mesh, originX+x, originY+y, originZ+z, blockID, boxes, getBlock, isOpaque)
+					continue
+				}
 				if itemID, facing, lit, _, _, isCampfire := inventory.CampfireStateProperties(blockID); isCampfire {
 					addCampfireMesh(mesh, originX+x, originY+y, originZ+z, itemID, facing, lit, getBlock, isOpaque)
 					continue

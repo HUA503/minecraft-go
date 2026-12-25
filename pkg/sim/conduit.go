@@ -2,6 +2,7 @@ package sim
 
 import (
 	"math"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -99,9 +100,16 @@ func conduitRadius(frameCount int) float64 {
 }
 
 func (e *Engine) conduitWaterEnclosedLocked(center world.BlockPos) bool {
-	for _, offset := range [...]world.BlockPos{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
-		if !inventory.IsWaterBlock(e.getBlockLocked(center.X+offset.X, center.Y+offset.Y, center.Z+offset.Z)) {
-			return false
+	for dy := int32(-1); dy <= 1; dy++ {
+		for dz := int32(-1); dz <= 1; dz++ {
+			for dx := int32(-1); dx <= 1; dx++ {
+				if dx == 0 && dy == 0 && dz == 0 {
+					continue // The conduit occupies the center water cell.
+				}
+				if !inventory.IsWaterBlock(e.getBlockLocked(center.X+dx, center.Y+dy, center.Z+dz)) {
+					return false
+				}
+			}
 		}
 	}
 	return true
@@ -123,6 +131,9 @@ func (e *Engine) tickConduitsLocked() {
 		radius := conduitRadius(frameCount)
 		if radius == 0 || !e.conduitWaterEnclosedLocked(pos) {
 			continue
+		}
+		if frameCount == 42 && e.TickCount%40 == 0 {
+			e.conduitAttackHostilesLocked(pos)
 		}
 		radiusSquared := radius * radius
 		for _, player := range e.Players {
@@ -146,4 +157,60 @@ func (e *Engine) tickConduitsLocked() {
 			e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectConduitPower, DurationTicks: 40})
 		}
 	}
+}
+
+func conduitHostileMob(mobType MobType) bool {
+	switch mobType {
+	case MobZombie, MobSkeleton, MobCreeper, MobEnderman, MobSpider, MobSilverfish,
+		MobStray, MobHusk, MobZombieVillager, MobCaveSpider, MobSlime:
+		return true
+	default:
+		return false
+	}
+}
+
+// conduitAttackHostilesLocked mirrors the full-frame conduit pulse. Tick holds
+// mobMu and mu, so this performs the same state changes as DamageMob without
+// trying to reacquire either lock.
+func (e *Engine) conduitAttackHostilesLocked(center world.BlockPos) {
+	cx, cy, cz := float64(center.X)+0.5, float64(center.Y)+0.5, float64(center.Z)+0.5
+	targets := make([]*MobEntity, 0, 4)
+	for _, mob := range e.Mobs {
+		if !validMobState(mob) || mob.Dimension != e.CurrentDimension || !conduitHostileMob(mob.Type) || mob.HurtTime > 5 {
+			continue
+		}
+		dx, dy, dz := mob.Position.X-cx, mob.Position.Y-cy, mob.Position.Z-cz
+		if dx*dx+dy*dy+dz*dz > 64 {
+			continue
+		}
+		mobBlock := world.BlockPos{
+			X: int32(math.Floor(mob.Position.X)),
+			Y: int32(math.Floor(mob.Position.Y)),
+			Z: int32(math.Floor(mob.Position.Z)),
+		}
+		if !inventory.IsWaterBlock(e.getBlockLocked(mobBlock.X, mobBlock.Y, mobBlock.Z)) {
+			continue
+		}
+		targets = append(targets, mob)
+	}
+	if len(targets) == 0 {
+		return
+	}
+	// A complete conduit picks one eligible wet hostile per pulse.
+	mob := targets[int(e.nextRandomTickValueLocked()%uint64(len(targets)))]
+	mob.Health -= 4
+	mob.HurtTime = 10
+	mob.LastHurtTime = time.Now()
+	e.silverfishCallForHelpLocked(mob)
+	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
+	if mob.Health > 0 {
+		return
+	}
+	mob.Health = 0
+	mob.IsAlive = false
+	drops := e.resolveMobDeathLocked(mob)
+	for _, stack := range drops {
+		e.spawnItemDropStackLocked(stack, mob.Position.Add(Vec3{Y: 0.5}), Vec3{Y: 0.15}, 0.2)
+	}
+	delete(e.Mobs, mob.ID)
 }

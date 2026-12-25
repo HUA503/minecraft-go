@@ -95,6 +95,17 @@ func (cm *CraftingManager) registerDefaults() {
 		Output: ItemStack{ItemID: ItemFlowerPot, Count: 1},
 	})
 
+	// Four bricks form a decorated pot.
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemAir, ItemBrick, ItemAir,
+			ItemBrick, ItemAir, ItemBrick,
+			ItemAir, ItemBrick, ItemAir,
+		},
+		Output: ItemStack{ItemID: ItemDecoratedPot, Count: 1},
+	})
+
 	// Cake consumes its milk buckets into empty buckets in the crafting grid.
 	cm.Recipes = append(cm.Recipes, Recipe{
 		Width: 3, Height: 3,

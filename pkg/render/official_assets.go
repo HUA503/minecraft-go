@@ -266,6 +266,13 @@ func ReadOfficialTextureBytes(category, name string) ([]byte, error) {
 	if !strings.HasSuffix(name, ".png") {
 		name += ".png"
 	}
+	if category == "block" && (name == "decorated_pot_side.png" || name == "decorated_pot_base.png") {
+		category = "entity/decorated_pot"
+	}
+	if category == "item" && name == "decorated_pot.png" {
+		category = "entity/decorated_pot"
+		name = "decorated_pot_side.png"
+	}
 
 	// 1. Check external directories
 	candidates := []string{
