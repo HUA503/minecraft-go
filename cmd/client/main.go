@@ -6770,6 +6770,7 @@ func (c *Client) processLocalWorldEvents() {
 			}
 			if event.Type == "item_pickup" && event.PlayerID == c.player.ID {
 				c.recordObtainedItem(event.BlockID)
+				c.recordEnchantedItemInInventory()
 			}
 		default:
 			return
@@ -6819,6 +6820,45 @@ func (c *Client) recordObtainedItem(itemID int32) {
 			c.UnlockAdvancement("minecraft:story/mine_stone", "石器时代")
 		}
 	}
+}
+
+func (c *Client) recordEnchantedItemInInventory() {
+	if c == nil || c.player == nil || c.player.Inventory == nil {
+		return
+	}
+	inventory := c.player.Inventory
+	for _, stack := range inventory.Slots {
+		if stackHasEnchantmentComponent(stack) {
+			c.UnlockAdvancement("minecraft:story/enchant_item", "附魔师")
+			return
+		}
+	}
+	for _, stack := range inventory.Armor {
+		if stackHasEnchantmentComponent(stack) {
+			c.UnlockAdvancement("minecraft:story/enchant_item", "附魔师")
+			return
+		}
+	}
+	if stackHasEnchantmentComponent(inventory.Offhand) {
+		c.UnlockAdvancement("minecraft:story/enchant_item", "附魔师")
+	}
+}
+
+func stackHasEnchantmentComponent(stack inventory.ItemStack) bool {
+	if stack.IsEmpty() || stack.Components == nil {
+		return false
+	}
+	for _, key := range []string{"minecraft:enchantments", "minecraft:stored_enchantments"} {
+		component, ok := stack.Components.Get(key).(*nbt.CompoundTag)
+		if !ok {
+			continue
+		}
+		levels, ok := component.Get("levels").(*nbt.CompoundTag)
+		if ok && len(levels.Value) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func isStoneToolMaterialItem(itemID int32) bool {

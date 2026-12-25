@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -20,6 +21,31 @@ func TestAdvancementTreeUsesVanillaResourceLocations(t *testing.T) {
 	}
 	if client.advancements["minecraft-go:story/place_crafting_table"] {
 		t.Fatal("legacy custom workbench advancement should not be granted")
+	}
+}
+
+func TestEnchantedItemPickupUnlocksEnchantItemAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("enchantment-advancement", [16]byte{31}, sim.Vec3{X: .5, Y: 64, Z: .5})
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+	levels := nbt.NewCompound()
+	component := nbt.NewCompound()
+	component.Put("levels", levels)
+	components := nbt.NewCompound()
+	components.Put("minecraft:enchantments", component)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDiamondSword, Count: 1, Components: components}
+
+	engine.Events <- sim.WorldEvent{Type: "item_pickup", PlayerID: player.ID, BlockID: inventory.ItemDiamondSword}
+	client.processLocalWorldEvents()
+	if client.advancements["minecraft:story/enchant_item"] {
+		t.Fatal("empty enchantment levels unlocked enchant_item")
+	}
+
+	levels.Put("minecraft:sharpness", &nbt.IntTag{Value: 1})
+	engine.Events <- sim.WorldEvent{Type: "item_pickup", PlayerID: player.ID, BlockID: inventory.ItemDiamondSword}
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:story/enchant_item"] {
+		t.Fatal("picking up an enchanted item did not unlock enchant_item")
 	}
 }
 
