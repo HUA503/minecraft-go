@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -32,7 +33,13 @@ func TestVaultBlockEntityPacketValidatesAndBroadcastsOrderedState(t *testing.T) 
 	entity.Put("x", &nbt.IntTag{Value: pos.X})
 	entity.Put("y", &nbt.IntTag{Value: pos.Y})
 	entity.Put("z", &nbt.IntTag{Value: pos.Z})
-	entity.Put("rewarded_players", &nbt.ListTag{ElementType: nbt.TagIntArray})
+	claim := &nbt.IntArrayTag{Value: []int32{
+		int32(binary.BigEndian.Uint32(player.UUID[0:4])),
+		int32(binary.BigEndian.Uint32(player.UUID[4:8])),
+		int32(binary.BigEndian.Uint32(player.UUID[8:12])),
+		int32(binary.BigEndian.Uint32(player.UUID[12:16])),
+	}}
+	entity.Put("rewarded_players", &nbt.ListTag{ElementType: nbt.TagIntArray, Elements: []nbt.Tag{claim}})
 	item := nbt.NewCompound()
 	item.Put("id", &nbt.StringTag{Value: "minecraft:diamond"})
 	item.Put("count", &nbt.IntTag{Value: 2})
@@ -41,6 +48,29 @@ func TestVaultBlockEntityPacketValidatesAndBroadcastsOrderedState(t *testing.T) 
 	payload, err := nbt.Marshal("", entity)
 	if err != nil {
 		t.Fatal(err)
+	}
+	forged := nbt.NewCompound()
+	for name, tag := range entity.Value {
+		forged.Put(name, tag)
+	}
+	forged.Put("rewarded_players", &nbt.ListTag{ElementType: nbt.TagIntArray})
+	forgedPayload, err := nbt.Marshal("", forged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forgedFrame bytes.Buffer
+	if err := protocol.SendPacket(&forgedFrame, &protocol.VaultBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: forgedPayload}); err != nil {
+		t.Fatal(err)
+	}
+	forgedRaw, err := protocol.ReadRawPacket(&forgedFrame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(forgedRaw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := engine.VaultBlockEntitySnapshot(pos); ok {
+		t.Fatal("server accepted vault state without the session player's claim")
 	}
 	var framed bytes.Buffer
 	request := &protocol.VaultBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload}

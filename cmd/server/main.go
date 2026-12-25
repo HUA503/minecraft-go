@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -428,6 +429,39 @@ func (s *Server) broadcastVaultBlockEntity(packet *protocol.VaultBlockEntityPack
 			log.Printf("[Server] Could not broadcast vault state to session %d: %v", session.ID, err)
 		}
 	}
+}
+
+func vaultSnapshotClaimsUUID(snapshot *nbt.CompoundTag, uuid [16]byte) bool {
+	if snapshot == nil {
+		return false
+	}
+	list, ok := snapshot.Get("rewarded_players").(*nbt.ListTag)
+	if !ok || list.ElementType != nbt.TagIntArray {
+		return false
+	}
+	want := [4]uint32{
+		binary.BigEndian.Uint32(uuid[0:4]),
+		binary.BigEndian.Uint32(uuid[4:8]),
+		binary.BigEndian.Uint32(uuid[8:12]),
+		binary.BigEndian.Uint32(uuid[12:16]),
+	}
+	for _, raw := range list.Elements {
+		entry, ok := raw.(*nbt.IntArrayTag)
+		if !ok || len(entry.Value) != len(want) {
+			continue
+		}
+		matches := true
+		for i, part := range entry.Value {
+			if uint32(part) != want[i] {
+				matches = false
+				break
+			}
+		}
+		if matches {
+			return true
+		}
+	}
+	return false
 }
 
 func validPlayerPosition(pos protocol.PlayerPositionPacket) bool {
@@ -888,6 +922,20 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			}
 			if snapshot == nil {
 				return fmt.Errorf("vault block entity NBT at %v has no root compound", pos)
+			}
+			_, playerID, _, _ := sess.snapshot()
+			playerUUID := [16]byte{}
+			foundPlayer := false
+			for _, player := range sess.server.simEngine.GetPlayerList() {
+				if player.ID == playerID {
+					playerUUID = player.UUID
+					foundPlayer = true
+					break
+				}
+			}
+			if !foundPlayer || !vaultSnapshotClaimsUUID(snapshot, playerUUID) {
+				log.Printf("[Server] Rejected vault state update at %v without a claim for session player", pos)
+				return nil
 			}
 			if err := sess.server.simEngine.ApplyVaultBlockEntitySnapshot(pos, snapshot); err != nil {
 				log.Printf("[Server] Rejected vault state update at %v: %v", pos, err)
