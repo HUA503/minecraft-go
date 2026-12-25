@@ -36,6 +36,7 @@ func TestFrostbiteThrowsIceBallAtRange(t *testing.T) {
 	engine.WorldTime = 14000
 	player := engine.AddPlayer("frostbite ranged target", [16]byte{}, Vec3{X: .5, Y: 64, Z: 8.5})
 	mob := engine.SpawnMob(MobFrostbite, Vec3{X: .5, Y: 64, Z: .5})
+	mob.IceBallAmmo = 1
 	mob.TickMob(engine)
 	projectiles := engine.GetIceBallProjectiles()
 	if len(projectiles) != 1 {
@@ -44,8 +45,26 @@ func TestFrostbiteThrowsIceBallAtRange(t *testing.T) {
 	if projectiles[0].OwnerID != -mob.ID || mob.AttackCooldown != 40 {
 		t.Fatalf("projectile=%+v cooldown=%d, want mob-owned ice ball and 40 tick cooldown", projectiles[0], mob.AttackCooldown)
 	}
+	if mob.IceBallAmmo != 0 {
+		t.Fatalf("frostbite ammo after one throw=%d, want 0", mob.IceBallAmmo)
+	}
 	if player.Health != 20 {
 		t.Fatalf("ranged attack directly changed player health to %.1f", player.Health)
+	}
+}
+
+func TestFrostbiteWithoutIceBallsDoesNotThrowAndApproaches(t *testing.T) {
+	engine := NewEngine()
+	engine.WorldTime = 14000
+	engine.AddPlayer("frostbite empty target", [16]byte{}, Vec3{X: .5, Y: 64, Z: 8.5})
+	mob := engine.SpawnMob(MobFrostbite, Vec3{X: .5, Y: 64, Z: .5})
+	mob.IceBallAmmo = 0
+	mob.TickMob(engine)
+	if got := engine.GetIceBallProjectiles(); len(got) != 0 {
+		t.Fatalf("empty frostbite threw projectiles: %+v", got)
+	}
+	if mob.Velocity.Z <= 0 {
+		t.Fatalf("empty frostbite did not approach its target: velocity=%+v", mob.Velocity)
 	}
 }
 
@@ -98,6 +117,7 @@ func TestFrostbitePersistenceRoundTrip(t *testing.T) {
 	mob.Dimension = 0
 	mob.Health = 13
 	mob.IsBaby = true
+	mob.IceBallAmmo = 2
 	encoded, err := mobEntityNBT(mob)
 	if err != nil {
 		t.Fatalf("encode frostbite: %v", err)
@@ -106,8 +126,8 @@ func TestFrostbitePersistenceRoundTrip(t *testing.T) {
 	if err != nil || !recognized || decoded == nil {
 		t.Fatalf("decode frostbite: mob=%+v recognized=%v err=%v", decoded, recognized, err)
 	}
-	if decoded.Type != MobFrostbite || decoded.Position != mob.Position || decoded.Health != 13 || !decoded.IsBaby {
-		t.Fatalf("round-trip frostbite = %+v, want preserved type, position, health, and baby state", decoded)
+	if decoded.Type != MobFrostbite || decoded.Position != mob.Position || decoded.Health != 13 || !decoded.IsBaby || decoded.IceBallAmmo != 2 {
+		t.Fatalf("round-trip frostbite = %+v, want preserved type, position, health, baby state, and ammo", decoded)
 	}
 }
 

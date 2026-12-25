@@ -661,6 +661,7 @@ func validMobType(mobType MobType) bool {
 func validMobState(mob *MobEntity) bool {
 	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) &&
 		mob.FreezingEffectTicks >= 0 && mob.FreezingEffectTicks <= 9600 && mob.FreezingTicks >= 0 && mob.FreezingTicks <= 140 && mob.FreezingDamageTicks >= 0 && mob.FreezingDamageTicks < 40 &&
+		((mob.Type == MobFrostbite && mob.IceBallAmmo >= 0 && mob.IceBallAmmo <= 3) || (mob.Type != MobFrostbite && mob.IceBallAmmo == 0)) &&
 		(mob.Type != MobRabbit || mob.RabbitVariant < rabbitVariantCount) &&
 		((mob.Type == MobSlime && mob.SlimeSize >= 1 && mob.SlimeSize <= 4) || (mob.Type != MobSlime && mob.SlimeSize == 0)) &&
 		((mob.Type == MobBee && mob.BeeNectarTicks >= 0 && mob.BeeNectarTicks <= 1200 &&
@@ -7299,6 +7300,12 @@ func (e *Engine) spawnMobLocked(mobType MobType, pos Vec3) *MobEntity {
 	id := e.nextMobID
 	e.nextMobID++
 	m := NewMobEntity(id, mobType, pos)
+	if mobType == MobFrostbite {
+		seed := e.nextRandomTickValueLocked()
+		if seed%4 == 0 {
+			m.IceBallAmmo = 1 + int32((seed>>2)%3)
+		}
+	}
 	m.Dimension = e.CurrentDimension
 	e.Mobs[id] = m
 	e.markMobChunkDirtyLocked(m.Dimension, m.Position)

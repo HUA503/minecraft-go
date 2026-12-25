@@ -145,6 +145,7 @@ type MobEntity struct {
 	EggLayTicks         int32 // Ticks until an adult chicken lays its next egg
 	Sheared             bool  // Whether a sheep has been shorn and needs to eat grass
 	SlimeSize           int32 // Slime edge length in vanilla entity size units
+	IceBallAmmo         int32 // Ice balls currently carried by a Frostbite.
 	BeeHasNectar        bool
 	BeeAngry            bool
 	BeeNectarTicks      int32
@@ -973,12 +974,12 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 
 	// Frostbites prefer throwing ice balls at range and switch to melee nearby.
 	speed := 0.12
-	if m.Type == MobFrostbite && dist >= 5 && dist <= 10 {
+	if m.Type == MobFrostbite && m.IceBallAmmo > 0 && dist >= 5 && dist <= 10 {
 		m.Velocity.X = 0
 		m.Velocity.Z = 0
 		m.IsMoving = false
 	} else {
-		if m.Type == MobFrostbite && dist < 5 {
+		if m.Type == MobFrostbite && m.IceBallAmmo > 0 && dist < 5 {
 			speed = -speed
 		}
 		m.Velocity.X = dirX * speed
@@ -997,15 +998,19 @@ func (m *MobEntity) tickZombieAI(engine *Engine, player *PlayerEntity, dist floa
 		m.Velocity.Y = 0.38
 	}
 
-	if m.Type == MobFrostbite && dist > 4.0 && m.AttackCooldown <= 0 {
+	if m.Type == MobFrostbite && m.IceBallAmmo > 0 && dist > 4.0 && m.AttackCooldown <= 0 {
 		mobEye := m.Position.Add(Vec3{Y: 1.45})
 		playerEye := player.Position.Add(Vec3{Y: 1.62})
 		if hasLineOfSight(getBlock, mobEye, playerEye) {
 			aim := playerEye.Add(Vec3{Y: math.Min(dist*0.025, 0.5)}).Sub(mobEye).Normalize()
-			engine.SpawnIceBallProjectile(-m.ID, mobEye, aim.Scale(1.25))
-			m.AttackCooldown = 40
+			if engine.SpawnIceBallProjectile(-m.ID, mobEye, aim.Scale(1.25)) != nil {
+				m.IceBallAmmo--
+				m.AttackCooldown = 40
+			}
 		}
-		return
+		if m.IceBallAmmo > 0 {
+			return
+		}
 	}
 
 	// Melee attack: within 1.5 blocks and line of sight

@@ -111,6 +111,9 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	if mob.Type == MobSlime {
 		entity.Put("MinecraftGoMobSize", &nbt.IntTag{Value: mob.SlimeSize})
 	}
+	if mob.Type == MobFrostbite {
+		entity.Put("MinecraftGoFrostbiteIceBallAmmo", &nbt.IntTag{Value: mob.IceBallAmmo})
+	}
 	if mob.Type == MobBee {
 		nectar, angry := int8(0), int8(0)
 		if mob.BeeHasNectar {
@@ -247,6 +250,13 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 		if mob.Health > mob.MaxHealth {
 			return nil, true, fmt.Errorf("saved slime health exceeds size maximum")
 		}
+	}
+	if rawAmmo := entity.Get("MinecraftGoFrostbiteIceBallAmmo"); rawAmmo != nil {
+		ammoTag, ok := rawAmmo.(*nbt.IntTag)
+		if !ok || ammoTag == nil || kind != MobFrostbite || ammoTag.Value < 0 || ammoTag.Value > 3 {
+			return nil, true, fmt.Errorf("invalid saved frostbite ice ball ammo")
+		}
+		mob.IceBallAmmo = ammoTag.Value
 	}
 	if rawSheared := entity.Get("MinecraftGoMobSheared"); rawSheared != nil {
 		shearedTag, ok := rawSheared.(*nbt.ByteTag)
