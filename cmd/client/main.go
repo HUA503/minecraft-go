@@ -4378,6 +4378,8 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		"minecraft:story/enter_the_end":                     inventory.ItemEnderPearl,
 		"minecraft:story/cure_zombie_villager":              inventory.ItemGoldenApple,
 		"minecraft:nether/root":                             inventory.ItemObsidian,
+		"minecraft:nether/obtain_blaze_rod":                 inventory.ItemBlazeRod,
+		"minecraft:nether/brew_potion":                      inventory.ItemWaterPotion,
 		"minecraft:end/root":                                inventory.ItemEnderPearl,
 		"minecraft:end/kill_dragon":                         122, // dragon egg
 		"minecraft:adventure/root":                          inventory.ItemStoneSword,
@@ -4413,6 +4415,8 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/follow_ender_eye", "追随末影之眼", "minecraft:story/enter_the_nether", "minecraft", "Minecraft", 4, 8},
 		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/follow_ender_eye", "minecraft", "Minecraft", 4, 9},
 		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
+		{"minecraft:nether/obtain_blaze_rod", "与火共舞", "minecraft:nether/root", "nether", "下界", 2, 1},
+		{"minecraft:nether/brew_potion", "本地酿造", "minecraft:nether/obtain_blaze_rod", "nether", "下界", 2, 2},
 		{"minecraft:end/root", "末地？", "", "end", "末地", 2, 0},
 		{"minecraft:end/kill_dragon", "解放末地", "minecraft:end/root", "end", "末地", 2, 1},
 		{"minecraft:adventure/root", "冒险", "", "adventure", "冒险", 2, 0},
@@ -6867,6 +6871,8 @@ func (c *Client) recordObtainedItem(itemID int32) {
 		c.UnlockAdvancement("minecraft:story/lava_bucket", "热腾腾的膏药")
 	case inventory.ItemIronIngot:
 		c.UnlockAdvancement("minecraft:story/smelt_iron", "来硬的")
+	case inventory.ItemBlazeRod:
+		c.UnlockAdvancement("minecraft:nether/obtain_blaze_rod", "与火共舞")
 	default:
 		if isIronArmorItem(itemID) {
 			c.UnlockAdvancement("minecraft:story/obtain_armor", "穿上盔甲")
@@ -10400,19 +10406,12 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			if hit.Type == render.SlotNone {
 				return
 			}
+			if hit.Type == render.SlotBrewingBottle {
+				c.clickBrewingBottleSlot(pos, hit.Index, btn)
+				return
+			}
 			update := func(stand inventory.BrewingStandBlockEntity) inventory.BrewingStandBlockEntity {
 				switch hit.Type {
-				case render.SlotBrewingBottle:
-					oneBottle := c.cursorItem
-					oneBottle.Count = 1
-					if btn != 0 && !c.cursorItem.IsEmpty() && stand.InsertBottle(hit.Index, oneBottle) {
-						c.cursorItem.Count--
-						if c.cursorItem.Count <= 0 {
-							c.cursorItem = inventory.ItemStack{}
-						}
-					} else if btn == 1 && hit.Index >= 0 && hit.Index < len(stand.BottleSlots) {
-						handleSlotLeftClick(&c.cursorItem, &stand.BottleSlots[hit.Index])
-					}
 				case render.SlotBrewingIngredient:
 					if c.cursorItem.IsEmpty() {
 						handleSlotLeftClick(&c.cursorItem, &stand.Ingredient)
