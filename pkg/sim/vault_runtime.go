@@ -626,19 +626,10 @@ func (e *Engine) chooseVaultRewardLocked(entries []vaultRewardEntry) (inventory.
 }
 
 func (e *Engine) vaultRewardsLocked(ominous bool) []inventory.ItemStack {
-	// Rare enchanted entries and component-bearing rewards are omitted until
-	// their exact item components can be represented and rendered. Retry an
-	// all-unsupported roll so an incomplete component implementation never
-	// consumes a key while producing an empty reward queue.
-	for attempt := 0; attempt < 32; attempt++ {
-		if rewards := e.rollVaultRewardsAttemptLocked(ominous); len(rewards) > 0 {
-			return rewards
-		}
-	}
-	return nil
+	return e.rollVaultRewardsLocked(ominous)
 }
 
-func (e *Engine) rollVaultRewardsAttemptLocked(ominous bool) []inventory.ItemStack {
+func (e *Engine) rollVaultRewardsLocked(ominous bool) []inventory.ItemStack {
 	common := vaultCommonRewardEntries[:]
 	rare := vaultRareRewardEntries[:]
 	unique := vaultUniqueRewardEntries[:]
