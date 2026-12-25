@@ -1064,6 +1064,7 @@ func (cm *CraftingManager) registerDefaults() {
 	cm.registerPistonRecipes()
 	cm.registerRespawnAnchorRecipe()
 	cm.registerDispenserRecipe()
+	cm.registerCrafterRecipe()
 	cm.registerConduitRecipe()
 }
 

@@ -10,6 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if facing, triggered, ok := CrafterStateProperties(state); ok {
+		return "minecraft:crafter", map[string]string{"facing": pistonFacingName(facing), "triggered": strconv.FormatBool(triggered)}, true
+	}
+	if state == ItemCrafter {
+		return BlockStateNBT(CrafterBlockState(PistonFacingNorth, false))
+	}
 	if facing, triggered, ok := DispenserStateProperties(state); ok {
 		return "minecraft:dispenser", map[string]string{"facing": pistonFacingName(facing), "triggered": strconv.FormatBool(triggered)}, true
 	}
@@ -471,6 +477,20 @@ func BlockStateNBT(state int32) (string, map[string]string, bool) {
 // state IDs. Unsupported property combinations are rejected instead of
 // silently turning a detailed block state into its default state.
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:crafter" {
+		if !onlyBlockStateProperties(props, "facing", "triggered") {
+			return 0, false
+		}
+		facing, ok := parsePistonFacing(props["facing"])
+		if !ok {
+			return 0, false
+		}
+		triggered := props["triggered"] == "true"
+		if props["triggered"] != "true" && props["triggered"] != "false" {
+			return 0, false
+		}
+		return CrafterBlockState(facing, triggered), true
+	}
 	if name == "minecraft:dispenser" {
 		if !onlyBlockStateProperties(props, "facing", "triggered") {
 			return 0, false

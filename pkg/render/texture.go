@@ -24,6 +24,9 @@ type BlockFaceTextures struct {
 var Textures = make(map[int32]*BlockFaceTextures)
 
 func renderTextureID(blockID int32) int32 {
+	if _, _, ok := inventory.CrafterStateProperties(blockID); ok {
+		return blockID
+	}
 	if _, _, ok := inventory.DispenserStateProperties(blockID); ok {
 		return blockID
 	}
@@ -1660,6 +1663,54 @@ func initOfficialBlockTextures() {
 	initRespawnAnchorTextures()
 	initObserverTextures()
 	initDispenserTextures()
+	initCrafterTextures()
+}
+
+func initCrafterTextures() {
+	front, frontOK := GetOfficialTexture("block", "crafter_north")
+	north, northOK := GetOfficialTexture("block", "crafter_north")
+	east, eastOK := GetOfficialTexture("block", "crafter_east")
+	south, southOK := GetOfficialTexture("block", "crafter_south")
+	west, westOK := GetOfficialTexture("block", "crafter_west")
+	top, topOK := GetOfficialTexture("block", "crafter_top")
+	bottom, bottomOK := GetOfficialTexture("block", "crafter_bottom")
+	if !frontOK || !northOK || !eastOK || !southOK || !westOK || !topOK || !bottomOK {
+		return
+	}
+	frontTexture := BlockTexture(front)
+	baseTop := BlockTexture(top)
+	baseBottom := BlockTexture(bottom)
+	baseSides := [...]BlockTexture{BlockTexture(east), BlockTexture(west), BlockTexture(north), BlockTexture(south), BlockTexture(west), BlockTexture(north)}
+	worldFaces := [...]inventory.CrafterFacing{
+		inventory.PistonFacingEast, inventory.PistonFacingWest, inventory.PistonFacingUp,
+		inventory.PistonFacingDown, inventory.PistonFacingSouth, inventory.PistonFacingNorth,
+	}
+	for facing := inventory.PistonFacingDown; facing <= inventory.PistonFacingEast; facing++ {
+		for _, triggered := range []bool{false, true} {
+			state := inventory.CrafterBlockState(facing, triggered)
+			texture := &BlockFaceTextures{Top: baseTop, Bottom: baseBottom, Side: BlockTexture(west)}
+			for face := 0; face < len(worldFaces); face++ {
+				worldFacing := worldFaces[face]
+				if worldFacing == inventory.PistonFacingUp || worldFacing == inventory.PistonFacingDown {
+					continue
+				}
+				faceTexture := baseSides[face]
+				if worldFacing == facing {
+					faceTexture = frontTexture
+				}
+				texture.SideFaces[face] = &faceTexture
+			}
+			if facing == inventory.PistonFacingUp {
+				texture.Top = frontTexture
+			} else if facing == inventory.PistonFacingDown {
+				texture.Bottom = frontTexture
+			}
+			Textures[state] = texture
+			if facing == inventory.PistonFacingNorth && !triggered {
+				Textures[inventory.ItemCrafter] = texture
+			}
+		}
+	}
 }
 
 func initDispenserTextures() {
