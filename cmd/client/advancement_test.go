@@ -168,6 +168,8 @@ func TestEarlyStoryAdvancementsUseVanillaItemCriteriaAndParents(t *testing.T) {
 		"minecraft:story/time_to_mine":    "minecraft:story/build_workbench",
 		"minecraft:story/mine_stone":      "minecraft:story/time_to_mine",
 		"minecraft:story/lava_bucket":     "minecraft:story/smelt_iron",
+		"minecraft:story/obtain_armor":    "minecraft:story/smelt_iron",
+		"minecraft:story/deflect_arrow":   "minecraft:story/obtain_armor",
 		"minecraft:story/shiny_gear":      "minecraft:story/mine_diamond",
 	}
 	wantUnlocked := map[string]bool{
