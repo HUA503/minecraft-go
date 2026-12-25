@@ -50,6 +50,18 @@ func validScreenVertex(v ScreenVertex) bool {
 		!math.IsNaN(float64(v.LightMult)) && !math.IsInf(float64(v.LightMult), 0) && v.LightMult >= 0 && v.LightMult <= 4
 }
 
+// rasterEdgeIncludesZero implements a top-left fill convention for one
+// directed edge. Reversing the edge reverses the result, so two consistently
+// wound triangles sharing an edge cannot both cover pixels on that edge.
+func rasterEdgeIncludesZero(ax, ay, bx, by float32, positiveArea bool) bool {
+	if !positiveArea {
+		ax, bx = bx, ax
+		ay, by = by, ay
+	}
+	dx, dy := bx-ax, by-ay
+	return dy < 0 || (dy == 0 && dx > 0)
+}
+
 func NewFramebuffer(w, h int) *Framebuffer {
 	w, h = framebufferDimensions(w, h)
 	return &Framebuffer{
@@ -452,7 +464,6 @@ func (fb *Framebuffer) drawFlatTriangleTranslucent(p0, p1, p2 ScreenPoint, col u
 			} else {
 				inside = (w0 <= 0 && w1 <= 0 && w2 <= 0)
 			}
-
 			if inside {
 				nw0 := float32(w0 * invArea)
 				nw1 := float32(w1 * invArea)
@@ -896,6 +907,16 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 				inside = (w0 >= 0 && w1 >= 0 && w2 >= 0)
 			} else {
 				inside = (w0 <= 0 && w1 <= 0 && w2 <= 0)
+			}
+			if inside && !writeDepth {
+				// Transparent faces do not write depth, so inclusive edges make
+				// both triangles of a quad alpha-blend their shared diagonal. Use
+				// a top-left rule for this pass to assign each edge pixel once.
+				if w0 == 0 && !rasterEdgeIncludesZero(v1.X, v1.Y, v2.X, v2.Y, isPositiveArea) ||
+					w1 == 0 && !rasterEdgeIncludesZero(v2.X, v2.Y, v0.X, v0.Y, isPositiveArea) ||
+					w2 == 0 && !rasterEdgeIncludesZero(v0.X, v0.Y, v1.X, v1.Y, isPositiveArea) {
+					inside = false
+				}
 			}
 
 			if inside {

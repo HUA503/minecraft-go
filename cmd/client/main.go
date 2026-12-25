@@ -3917,6 +3917,9 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 	}
 
 	dps := inventory.CalculateBlockDamagePerSecond(heldToolID, blockID)
+	if index := clientEffectIndex(c.player, inventory.EffectConduitPower); index >= 0 {
+		dps *= 1 + 0.2*float64(c.player.ActiveEffects[index].Amplifier+1)
+	}
 	if c.isCreative {
 		c.breakProgress = 1.0 // Instant block destruction in Creative Mode
 	} else {
@@ -4584,6 +4587,9 @@ func (c *Client) PlaceBlockInFront() bool {
 	if selected.ItemID == inventory.ItemFrame || selected.ItemID == inventory.ItemGlowItemFrame {
 		return c.placeItemFrameInFront()
 	}
+	if selected.ItemID == inventory.ItemPainting {
+		return c.placePaintingInFront()
+	}
 	if !inventory.IsPlaceableBlock(selected.ItemID) {
 		return false
 	}
@@ -4919,6 +4925,33 @@ func (c *Client) placeItemFrameInFront() bool {
 		Z: result.BlockZ + result.FaceZ,
 	}
 	if !world.ValidBlockCoordinates(position.X, position.Y, position.Z) || !c.blockNeighborhoodLoaded(position) || !c.engine.PlaceItemFrame(c.player.ID, position, facing) {
+		return false
+	}
+	c.isSwinging = true
+	c.swingProgress = 0
+	return true
+}
+
+func (c *Client) placePaintingInFront() bool {
+	if c == nil || !c.isLocal || c.engine == nil || c.player == nil || c.camera == nil || !c.blockTargetChunkLoaded() {
+		return false
+	}
+	origin := sim.Vec3{X: c.camera.X, Y: c.camera.Y, Z: c.camera.Z}
+	lx, ly, lz := c.camera.GetLookVector()
+	result := sim.RaycastBlocks(origin, sim.Vec3{X: lx, Y: ly, Z: lz}, 5.0, c.engine.GetBlockIfLoaded)
+	if !result.Hit {
+		return false
+	}
+	facing, ok := sim.ItemFrameFacingFromNormal(result.FaceX, result.FaceY, result.FaceZ)
+	if !ok || facing >= 4 {
+		return false
+	}
+	position := world.BlockPos{
+		X: result.BlockX + result.FaceX,
+		Y: result.BlockY + result.FaceY,
+		Z: result.BlockZ + result.FaceZ,
+	}
+	if !world.ValidBlockCoordinates(position.X, position.Y, position.Z) || !c.blockNeighborhoodLoaded(position) || !c.engine.PlacePainting(c.player.ID, position, facing) {
 		return false
 	}
 	c.isSwinging = true
@@ -6112,17 +6145,7 @@ func (c *Client) RenderFrame() {
 			c.framebuf.DrawUnderwaterOverlay()
 		}
 	}
-	if c.player != nil {
-		effectActive := func(id string) bool { return clientEffectIndex(c.player, id) >= 0 }
-		if effectActive(inventory.EffectBlindness) {
-			c.framebuf.DrawBlindnessOverlay()
-		} else if effectActive(inventory.EffectNightVision) {
-			c.framebuf.DrawNightVisionOverlay()
-		}
-		if effectActive(inventory.EffectNausea) {
-			c.framebuf.DrawNauseaOverlay(float64(time.Now().UnixNano()) * 1e-9)
-		}
-	}
+	c.drawStatusEffectOverlays()
 	if c.isUsingSpyglass {
 		c.framebuf.DrawSpyglassScope()
 	}
@@ -7554,6 +7577,21 @@ func playerEffectsForHUD(player *sim.PlayerEntity) []world.PlayerStatusEffect {
 	return player.ActiveEffects[:count]
 }
 
+func (c *Client) drawStatusEffectOverlays() {
+	if c == nil || c.player == nil || c.framebuf == nil {
+		return
+	}
+	effectActive := func(id string) bool { return clientEffectIndex(c.player, id) >= 0 }
+	if effectActive(inventory.EffectBlindness) {
+		c.framebuf.DrawBlindnessOverlay()
+	} else if effectActive(inventory.EffectNightVision) || effectActive(inventory.EffectConduitPower) {
+		c.framebuf.DrawNightVisionOverlay()
+	}
+	if effectActive(inventory.EffectNausea) {
+		c.framebuf.DrawNauseaOverlay(float64(time.Now().UnixNano()) * 1e-9)
+	}
+}
+
 func clientEffectIndex(player *sim.PlayerEntity, effectID string) int {
 	if player == nil || effectID == "" {
 		return -1
@@ -7880,6 +7918,14 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 		return
 	}
 	yaw, pitch := itemFrameFacingAngles(frame.Facing)
+	if frame.Painting {
+		border := uint32(0xFF6F4B2B)
+		c.render3DBox(center.X, center.Y, center.Z, .46, .46, .035, yaw, pitch, 0xFF95653C, border, border)
+		if image, ok := render.GetOfficialItemImage(inventory.ItemPainting); ok {
+			c.renderItemFrameSprite(center.X, center.Y, center.Z, .40, .40, yaw, pitch, 0, image)
+		}
+		return
+	}
 	wood := uint32(0xFF754B2B)
 	highlight := uint32(0xFFA6764E)
 	frameTextureName := "item_frame"

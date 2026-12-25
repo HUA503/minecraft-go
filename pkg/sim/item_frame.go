@@ -18,6 +18,7 @@ type ItemFrameEntity struct {
 	Position world.BlockPos
 	Facing   uint8
 	Glow     bool
+	Painting bool
 	Rotation uint8
 	Item     inventory.ItemStack
 }
@@ -58,6 +59,20 @@ func validItemFrameStack(stack inventory.ItemStack) bool {
 // The entity is stored in the chunk containing its occupied cell, even when the
 // backing block is across a chunk boundary.
 func (e *Engine) PlaceItemFrame(playerID int32, position world.BlockPos, facing uint8) bool {
+	return e.placeHangingDisplay(playerID, position, facing, false)
+}
+
+// PlacePainting attaches the project's single represented painting variant to
+// a wall. The renderer currently uses the catalog sprite as artwork; variants
+// and Java painting motive selection are not modeled yet.
+func (e *Engine) PlacePainting(playerID int32, position world.BlockPos, facing uint8) bool {
+	if facing >= 4 {
+		return false
+	}
+	return e.placeHangingDisplay(playerID, position, facing, true)
+}
+
+func (e *Engine) placeHangingDisplay(playerID int32, position world.BlockPos, facing uint8, painting bool) bool {
 	if e == nil || facing >= uint8(len(itemFrameFacingOffsets)) || !world.ValidBlockCoordinates(position.X, position.Y, position.Z) {
 		return false
 	}
@@ -92,10 +107,14 @@ func (e *Engine) PlaceItemFrame(playerID int32, position world.BlockPos, facing 
 		return false
 	}
 	selected := player.Inventory.GetSelectedItem()
-	if selected.Count <= 0 || (selected.ItemID != inventory.ItemFrame && selected.ItemID != inventory.ItemGlowItemFrame) {
+	validItem := selected.ItemID == inventory.ItemFrame || selected.ItemID == inventory.ItemGlowItemFrame
+	if painting {
+		validItem = selected.ItemID == inventory.ItemPainting
+	}
+	if selected.Count <= 0 || !validItem {
 		return false
 	}
-	frame := ItemFrameEntity{Position: position, Facing: facing, Glow: selected.ItemID == inventory.ItemGlowItemFrame}
+	frame := ItemFrameEntity{Position: position, Facing: facing, Glow: !painting && selected.ItemID == inventory.ItemGlowItemFrame, Painting: painting}
 	key := itemFrameKey(dimension, frame)
 	if e.itemFrames == nil {
 		e.itemFrames = make(map[ItemFrameKey]ItemFrameEntity)
@@ -155,7 +174,7 @@ func (e *Engine) SetItemFrameItem(position world.BlockPos, facing uint8, stack i
 	}
 	key := ItemFrameKey{Dimension: dimension, Position: position, Facing: facing}
 	frame, exists := e.itemFrames[key]
-	if !exists {
+	if !exists || frame.Painting {
 		return false
 	}
 	stack.Count = 1
@@ -185,7 +204,7 @@ func (e *Engine) PutSelectedItemInFrame(playerID int32, position world.BlockPos,
 	key := ItemFrameKey{Dimension: dimension, Position: position, Facing: facing}
 	frame, exists := e.itemFrames[key]
 	player := e.Players[playerID]
-	if !exists || !frame.Item.IsEmpty() || player == nil || player.Inventory == nil {
+	if !exists || frame.Painting || !frame.Item.IsEmpty() || player == nil || player.Inventory == nil {
 		return false
 	}
 	slot := player.Inventory.SelectedHotbar
@@ -221,7 +240,7 @@ func (e *Engine) RotateItemFrame(position world.BlockPos, facing uint8) bool {
 	}
 	key := ItemFrameKey{Dimension: dimension, Position: position, Facing: facing}
 	frame, exists := e.itemFrames[key]
-	if !exists || frame.Item.IsEmpty() {
+	if !exists || frame.Painting || frame.Item.IsEmpty() {
 		return false
 	}
 	frame.Rotation = (frame.Rotation + 1) % 8
@@ -255,7 +274,9 @@ func (e *Engine) BreakItemFrame(playerID int32, position world.BlockPos, facing 
 	}
 	center := Vec3{X: float64(position.X) + .5, Y: float64(position.Y) + .5, Z: float64(position.Z) + .5}
 	frameID := inventory.ItemFrame
-	if frame.Glow {
+	if frame.Painting {
+		frameID = inventory.ItemPainting
+	} else if frame.Glow {
 		frameID = inventory.ItemGlowItemFrame
 	}
 	e.spawnItemDropLocked(frameID, 1, center, Vec3{Y: .15}, .2)
@@ -282,7 +303,12 @@ func itemFrameEntityNBT(frame ItemFrameEntity) (*nbt.CompoundTag, error) {
 		return nil, errors.New("invalid item frame state")
 	}
 	name := "minecraft:item_frame"
-	if frame.Glow {
+	if frame.Painting {
+		if frame.Facing >= 4 || frame.Glow || !frame.Item.IsEmpty() {
+			return nil, errors.New("invalid painting state")
+		}
+		name = "minecraft:painting"
+	} else if frame.Glow {
 		name = "minecraft:glow_item_frame"
 	}
 	entity := nbt.NewCompound()
@@ -297,6 +323,9 @@ func itemFrameEntityNBT(frame ItemFrameEntity) (*nbt.CompoundTag, error) {
 	entity.Put("TileZ", &nbt.IntTag{Value: frame.Position.Z - itemFrameFacingOffsets[frame.Facing].Z})
 	entity.Put("Facing", &nbt.ByteTag{Value: int8(frame.Facing)})
 	entity.Put("ItemRotation", &nbt.ByteTag{Value: int8(frame.Rotation)})
+	if frame.Painting {
+		entity.Put("variant", &nbt.StringTag{Value: "minecraft:kebab"})
+	}
 	if !frame.Item.IsEmpty() {
 		itemName, ok := inventory.ItemRegistryName(frame.Item.ItemID)
 		if !ok || frame.Item.Count != 1 || !validItemFrameStack(frame.Item) {
@@ -337,7 +366,7 @@ func itemFrameEntityNBT(frame ItemFrameEntity) (*nbt.CompoundTag, error) {
 
 func parseItemFrameEntity(entity *nbt.CompoundTag) (ItemFrameEntity, bool, error) {
 	id, _ := entity.Get("id").(*nbt.StringTag)
-	if id == nil || (id.Value != "minecraft:item_frame" && id.Value != "minecraft:glow_item_frame") {
+	if id == nil || (id.Value != "minecraft:item_frame" && id.Value != "minecraft:glow_item_frame" && id.Value != "minecraft:painting") {
 		return ItemFrameEntity{}, false, nil
 	}
 	position, _ := entity.Get("Pos").(*nbt.ListTag)
@@ -360,9 +389,16 @@ func parseItemFrameEntity(entity *nbt.CompoundTag) (ItemFrameEntity, bool, error
 		}
 		coordinates[index] = int32(blockCoordinate)
 	}
+	isPainting := id.Value == "minecraft:painting"
 	frame := ItemFrameEntity{
 		Position: world.BlockPos{X: coordinates[0], Y: coordinates[1], Z: coordinates[2]},
-		Facing:   uint8(facing.Value), Rotation: uint8(rotation.Value), Glow: id.Value == "minecraft:glow_item_frame",
+		Facing:   uint8(facing.Value), Rotation: uint8(rotation.Value), Glow: id.Value == "minecraft:glow_item_frame", Painting: isPainting,
+	}
+	if isPainting {
+		variant, ok := entity.Get("variant").(*nbt.StringTag)
+		if !ok || variant.Value != "minecraft:kebab" || frame.Facing >= 4 {
+			return ItemFrameEntity{}, true, errors.New("unsupported painting variant or orientation")
+		}
 	}
 	if itemTag := entity.Get("Item"); itemTag != nil {
 		item, ok := itemTag.(*nbt.CompoundTag)

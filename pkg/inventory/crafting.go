@@ -147,6 +147,29 @@ func (cm *CraftingManager) registerDefaults() {
 			Output:  ItemStack{ItemID: ItemGlowItemFrame, Count: 1},
 		},
 	)
+	// Paintings accept any of the sixteen wool colors around a stick frame.
+	for _, color := range [...]string{
+		"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+		"light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black",
+	} {
+		woolID := int32(35) // White wool retains the legacy block/item ID.
+		if color != "white" {
+			wool, ok := ExtendedBlockByName("minecraft:" + color + "_wool")
+			if !ok {
+				continue
+			}
+			woolID = wool.RuntimeID
+		}
+		cm.Recipes = append(cm.Recipes, Recipe{
+			Width: 3, Height: 3,
+			Pattern: []int32{
+				ItemStick, ItemStick, ItemStick,
+				ItemStick, woolID, ItemStick,
+				ItemStick, ItemStick, ItemStick,
+			},
+			Output: ItemStack{ItemID: ItemPainting, Count: 1},
+		})
+	}
 
 	// Bone -> bone meal.
 	cm.Recipes = append(cm.Recipes, Recipe{

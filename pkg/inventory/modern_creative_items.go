@@ -17,6 +17,7 @@ const (
 	ItemRedstoneTorch          int32 = 16618
 	ItemFrame                  int32 = 16600
 	ItemGlowItemFrame          int32 = 16601
+	ItemPainting               int32 = 16625
 	ItemAmethystShard          int32 = 16000
 	ItemBlazePowder            int32 = 16001
 	ItemBlazeRod               int32 = 16002
@@ -256,6 +257,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemBamboo, "minecraft:bamboo", "竹子", "bamboo", CreativeNatural, 64},
 	{ItemFrame, "minecraft:item_frame", "物品展示框", "item_frame", CreativeFunctional, 64},
 	{ItemGlowItemFrame, "minecraft:glow_item_frame", "荧光物品展示框", "glow_item_frame", CreativeFunctional, 64},
+	{ItemPainting, "minecraft:painting", "画", "painting", CreativeFunctional, 64},
 	{ItemArmorStand, "minecraft:armor_stand", "盔甲架", "armor_stand", CreativeFunctional, 16},
 	{ItemPumpkinSeeds, "minecraft:pumpkin_seeds", "南瓜种子", "pumpkin_seeds", CreativeNatural, 64},
 	{ItemMelonSeeds, "minecraft:melon_seeds", "西瓜种子", "melon_seeds", CreativeNatural, 64},

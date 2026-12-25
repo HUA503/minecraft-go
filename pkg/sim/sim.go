@@ -1877,7 +1877,9 @@ func (e *Engine) removeUnsupportedItemFramesLocked(dimension int, support world.
 			}
 		}
 		itemID := int32(inventory.ItemFrame)
-		if frame.Glow {
+		if frame.Painting {
+			itemID = inventory.ItemPainting
+		} else if frame.Glow {
 			itemID = inventory.ItemGlowItemFrame
 		}
 		center := Vec3{X: float64(position.X) + .5, Y: float64(position.Y) + .5, Z: float64(position.Z) + .5}
