@@ -59,3 +59,72 @@ func TestBreakingCopperChestSpillsContentsAndRemovesEntity(t *testing.T) {
 		t.Fatalf("broken copper chest retained contents: %+v", got)
 	}
 }
+
+func TestCopperChestOxidationPreservesInventory(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: 4, Y: 64, Z: 6}
+	state := inventory.CopperChestBlockState(inventory.CopperChestItem(1, false), inventory.CopperChestFacingWest, inventory.CopperChestTypeSingle, false, true)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) {
+		t.Fatal("place copper chest")
+	}
+	if !engine.UpdateChest(pos, func(chest inventory.ChestBlockEntity) inventory.ChestBlockEntity {
+		chest.Slots[8] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 7}
+		return chest
+	}) {
+		t.Fatal("fill copper chest")
+	}
+	engine.mu.Lock()
+	for seed := uint64(1); ; seed++ {
+		candidate := seed
+		if nextCopperTestRandom(&candidate)%1125 < 64 {
+			engine.randomTickState = seed
+			break
+		}
+	}
+	got := engine.randomTickCopperChestLocked(pos, state)
+	engine.mu.Unlock()
+	if !got {
+		t.Fatal("isolated unwaxed chest did not pass deterministic oxidation tick")
+	}
+	engine.mu.Lock()
+	newState := engine.getBlockLocked(pos.X, pos.Y, pos.Z)
+	engine.mu.Unlock()
+	itemID, facing, chestType, open, wet, ok := inventory.CopperChestStateProperties(newState)
+	stage, waxed, itemOK := inventory.CopperChestItemProperties(itemID)
+	if !ok || !itemOK || stage != 2 || waxed || facing != inventory.CopperChestFacingWest || chestType != inventory.CopperChestTypeSingle || open || !wet {
+		t.Fatalf("oxidized state lost properties: item=%d facing=%d type=%d open=%t wet=%t ok=%t", itemID, facing, chestType, open, wet, ok)
+	}
+	if got := engine.ChestSnapshot(pos).Slots[8]; got.ItemID != inventory.ItemDiamond || got.Count != 7 {
+		t.Fatalf("oxidation changed stored item: %+v", got)
+	}
+}
+
+func nextCopperTestRandom(state *uint64) uint64 {
+	x := *state
+	if x == 0 {
+		x = 0x9e3779b97f4a7c15
+	}
+	x ^= x << 13
+	x ^= x >> 7
+	x ^= x << 17
+	*state = x
+	return x
+}
+
+func TestCopperChestNearbyLessOxidizedChestBlocksOxidation(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: 4, Y: 64, Z: 6}
+	state := inventory.CopperChestBlockState(inventory.CopperChestItem(2, false), inventory.CopperChestFacingNorth, inventory.CopperChestTypeSingle, false, false)
+	neighbor := inventory.CopperChestBlockState(inventory.CopperChestItem(1, false), inventory.CopperChestFacingNorth, inventory.CopperChestTypeSingle, false, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, state) || !engine.SetBlockChecked(pos.X+1, pos.Y, pos.Z, neighbor) {
+		t.Fatal("place copper chests")
+	}
+	engine.mu.Lock()
+	engine.randomTickState = 1
+	got := engine.randomTickCopperChestLocked(pos, state)
+	newState := engine.getBlockLocked(pos.X, pos.Y, pos.Z)
+	engine.mu.Unlock()
+	if got || newState != state {
+		t.Fatal("less oxidized nearby copper chest did not block oxidation")
+	}
+}

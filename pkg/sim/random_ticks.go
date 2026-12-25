@@ -45,6 +45,10 @@ func (e *Engine) tickRandomBlocksLocked() {
 				y := baseY + int32((random>>4)&15)
 				z := pos.Z*world.ChunkWidth + int32((random>>8)&15)
 				blockID := e.getBlockLocked(x, y, z)
+				if inventory.IsCopperChestBlock(blockID) {
+					e.randomTickCopperChestLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
+					continue
+				}
 				if _, ok := inventory.ChorusFlowerAge(blockID); ok {
 					e.randomTickChorusFlowerLocked(world.BlockPos{X: x, Y: y, Z: z}, blockID)
 					continue
