@@ -10,6 +10,12 @@ import (
 // the local runtime ID can represent. Runtime IDs are project-local; callers
 // must not use them as Java global block-state IDs.
 func BlockStateNBT(state int32) (string, map[string]string, bool) {
+	if facing, waterlogged, ok := EnderChestStateProperties(state); ok {
+		return "minecraft:ender_chest", map[string]string{
+			"facing":      [...]string{"north", "east", "south", "west"}[facing],
+			"waterlogged": strconv.FormatBool(waterlogged),
+		}, true
+	}
 	if itemID, pose, facing, waterlogged, ok := CopperGolemStatueStateProperties(state); ok {
 		name, exists := ItemRegistryName(itemID)
 		if !exists {
@@ -536,6 +542,17 @@ func skullItemForBlockName(name string) (int32, bool) {
 }
 
 func BlockStateFromNBT(name string, props map[string]string) (int32, bool) {
+	if name == "minecraft:ender_chest" {
+		if !onlyBlockStateProperties(props, "facing", "waterlogged") {
+			return 0, false
+		}
+		facing, ok := map[string]int{"north": 0, "east": 1, "south": 2, "west": 3}[props["facing"]]
+		waterlogged, err := strconv.ParseBool(props["waterlogged"])
+		if !ok || err != nil {
+			return 0, false
+		}
+		return EnderChestBlockState(facing, waterlogged), true
+	}
 	if definition, exists := ModernCreativeItemByName(name); exists {
 		if _, statue := CopperGolemStatueDefinitionByItem(definition.RuntimeID); statue {
 			if !onlyBlockStateProperties(props, "facing", "waterlogged", "copper_golem_pose") {

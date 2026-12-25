@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -1445,6 +1446,10 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 					{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Damage: 17, Components: nestedComponents},
 				}, BundleContentCount: 1},
 			},
+			EnderItems: []SavedItemStack{
+				{Slot: 0, ItemID: inventory.ItemDiamond, Count: 12},
+				{Slot: 26, ItemID: inventory.ItemEnderPearl, Count: 3, Damage: 1},
+			},
 			Armor: []SavedItemStack{
 				{Slot: 0, ItemID: 313, Count: 1, Damage: 7},
 				{Slot: 3, ItemID: 310, Count: 1, Damage: 2},
@@ -1469,6 +1474,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if loaded.MobGriefing != original.MobGriefing {
 		t.Errorf("mobGriefing mismatch: got %t, want %t", loaded.MobGriefing, original.MobGriefing)
+	}
+	if !reflect.DeepEqual(loaded.Player.EnderItems, original.Player.EnderItems) {
+		t.Errorf("ender chest inventory mismatch: got %+v, want %+v", loaded.Player.EnderItems, original.Player.EnderItems)
 	}
 	if len(loaded.Furnaces) != 1 || loaded.Furnaces[0] != original.Furnaces[0] {
 		t.Errorf("furnace state mismatch: got %+v, want %+v", loaded.Furnaces, original.Furnaces)

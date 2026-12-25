@@ -159,6 +159,8 @@ type Client struct {
 	isCrafterOpen            bool
 	currentCrafterPos        world.BlockPos
 	isChestOpen              bool
+	isEnderChestOpen         bool
+	enderChestInventory      inventory.ChestBlockEntity
 	currentChestPos          world.BlockPos
 	currentChestTitle        string
 	currentChestPartner      world.BlockPos
@@ -468,10 +470,14 @@ func (c *Client) openChest(pos world.BlockPos) {
 	c.closeChest()
 	c.currentChestPos = pos
 	c.currentChestTitle = "箱子"
+	c.isEnderChestOpen = false
 	c.currentChestPartner, c.hasCurrentChestPartner = world.BlockPos{}, false
 	if c.engine != nil {
 		blockID := c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)
-		if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(blockID); ok {
+		if inventory.BlockItemForState(blockID) == inventory.ItemEnderChest {
+			c.currentChestTitle = "末影箱"
+			c.isEnderChestOpen = true
+		} else if facing, _, waterlogged, ok := inventory.BarrelWaterloggedStateProperties(blockID); ok {
 			c.currentChestTitle = "木桶"
 			c.engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.BarrelBlockState(facing, true, waterlogged))
 		} else if inventory.BlockItemForState(blockID) == inventory.ItemTrappedChest {
@@ -509,7 +515,20 @@ func (c *Client) closeChest() {
 		}
 	}
 	c.isChestOpen = false
+	c.isEnderChestOpen = false
 	c.currentChestTitle = ""
+}
+
+func (c *Client) clickEnderChestSlot(slot, button int) bool {
+	if c == nil || c.player == nil || c.player.Inventory == nil || slot < 0 || slot >= len(c.enderChestInventory.Slots) || (button != 1 && button != 2) {
+		return false
+	}
+	if button == 2 {
+		handleSlotRightClick(&c.cursorItem, &c.enderChestInventory.Slots[slot])
+	} else {
+		handleSlotLeftClick(&c.cursorItem, &c.enderChestInventory.Slots[slot])
+	}
+	return true
 }
 
 func chestSlotCount(double bool) int {
@@ -1073,6 +1092,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 				}
 				return
 			}
+			c.enderChestInventory = restoreSavedEnderChestItems(savedPlayer.EnderItems)
 			restoreSavedArmor(c.player.Inventory, savedPlayer.Armor)
 			c.syncPlayerArmorProtection()
 		}
@@ -1245,6 +1265,10 @@ func (c *Client) SaveAndQuitToTitle() error {
 			if err != nil {
 				return c.retainWorldAfterSaveFailure(fmt.Errorf("snapshot player items: %w", err))
 			}
+			savedEnderItems, _, err := world.ClonePlayerItemStacks(savedEnderChestItems(&c.enderChestInventory), nil)
+			if err != nil {
+				return c.retainWorldAfterSaveFailure(fmt.Errorf("snapshot ender chest items: %w", err))
+			}
 			gm := 0
 			if c.isCreative {
 				gm = 1
@@ -1289,6 +1313,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 					Effects:          append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),
 					GameMode:         gm,
 					Inventory:        savedInv,
+					EnderItems:       savedEnderItems,
 					Armor:            savedArmor,
 					Advancements:     c.advancementIDs(),
 				},
@@ -1493,6 +1518,10 @@ func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 	if err != nil {
 		return nil, err
 	}
+	enderItems, _, err := world.ClonePlayerItemStacks(savedEnderChestItems(&c.enderChestInventory), nil)
+	if err != nil {
+		return nil, err
+	}
 	ticks, dayTime := c.engine.GetWorldClock()
 	position := c.player.Position
 	spawnPos := savedWorldSpawn(c.player)
@@ -1509,7 +1538,8 @@ func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 			ExperienceLevel: c.player.Level, ExperiencePoints: c.player.ExpTotal, ExperienceTotal: c.player.ExperienceTotal,
 			Effects:   append([]world.PlayerStatusEffect(nil), c.player.ActiveEffects[:c.player.EffectCount]...),
 			Inventory: inventory, Advancements: c.advancementIDs(),
-			Armor: armor,
+			EnderItems: enderItems,
+			Armor:      armor,
 		},
 	}, nil
 }
@@ -1529,6 +1559,31 @@ func savedInventoryStacks(inv *inventory.PlayerInventory) []world.SavedItemStack
 		saved = append(saved, world.SavedItemStack{Slot: world.PlayerOffhandInventorySlot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage, Components: stack.Components, BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount})
 	}
 	return saved
+}
+
+func savedEnderChestItems(chest *inventory.ChestBlockEntity) []world.SavedItemStack {
+	if chest == nil {
+		return nil
+	}
+	saved := make([]world.SavedItemStack, 0, len(chest.Slots))
+	for slot, stack := range chest.Slots {
+		if stack.IsEmpty() {
+			continue
+		}
+		saved = append(saved, world.SavedItemStack{Slot: slot, ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage, Components: stack.Components, BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount})
+	}
+	return saved
+}
+
+func restoreSavedEnderChestItems(saved []world.SavedItemStack) inventory.ChestBlockEntity {
+	chest := inventory.ChestBlockEntity{LastInteractedSlot: -1}
+	for _, stack := range saved {
+		if stack.Slot < 0 || stack.Slot >= len(chest.Slots) || stack.Count <= 0 || stack.ItemID <= inventory.ItemAir {
+			continue
+		}
+		chest.Slots[stack.Slot] = inventory.ItemStack{ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage, Components: stack.Components, BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount}
+	}
+	return chest
 }
 
 func (c *Client) recordAutosaveResult(saveErrors []error) {
@@ -4668,6 +4723,9 @@ func (c *Client) PlaceBlockInFront() bool {
 		facing, _, _ := inventory.BarrelStateProperties(placedBlockID)
 		placedBlockID = inventory.BarrelBlockState(facing, false, inventory.IsWaterBlock(hitBlockID))
 	}
+	if selected.ItemID == inventory.ItemEnderChest {
+		placedBlockID = inventory.EnderChestPlacementState(c.camera.Yaw, inventory.IsWaterBlock(hitBlockID))
+	}
 	if selected.ItemID == inventory.ItemBell {
 		placedBlockID = inventory.BellPlacementState(res.FaceX, res.FaceY, res.FaceZ, c.camera.Yaw)
 		if placedBlockID == 0 {
@@ -5824,7 +5882,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.placeCooldown = 0.3
 					return
 				}
-				if inventory.IsContainerBlock(targetID) {
+				if inventory.IsContainerBlock(targetID) || inventory.BlockItemForState(targetID) == inventory.ItemEnderChest {
 					c.openChest(c.targetedPos)
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
@@ -6404,11 +6462,14 @@ func (c *Client) RenderFrame() {
 		if c.wndRef != nil {
 			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		}
-		chest := c.engine.ChestSnapshot(c.currentChestPos)
-		if c.hasCurrentChestPartner {
+		if c.isEnderChestOpen {
+			c.framebuf.DrawContainerGUI(c.currentChestTitle, &c.enderChestInventory, c.player.Inventory, c.cursorItem, mx, my)
+		} else if c.hasCurrentChestPartner {
+			chest := c.engine.ChestSnapshot(c.currentChestPos)
 			partner := c.engine.ChestSnapshot(c.currentChestPartner)
 			c.framebuf.DrawDoubleChestGUI(&chest, &partner, c.player.Inventory, c.cursorItem, mx, my)
 		} else {
+			chest := c.engine.ChestSnapshot(c.currentChestPos)
 			c.framebuf.DrawContainerGUI(c.currentChestTitle, &chest, c.player.Inventory, c.cursorItem, mx, my)
 		}
 	}
@@ -10312,6 +10373,26 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				hit = render.HitTestChestGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
 			}
 			if hit.Type == render.SlotNone {
+				return
+			}
+			if c.isEnderChestOpen {
+				if wnd.IsKeyDown(0x10) {
+					if hit.Type == render.SlotChestItem && hit.Index >= 0 && hit.Index < len(c.enderChestInventory.Slots) {
+						c.enderChestInventory.QuickMoveToPlayer(hit.Index, c.player.Inventory)
+					} else if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+						c.enderChestInventory.QuickMoveToChest(&c.player.Inventory.Slots[hit.Index])
+					}
+					return
+				}
+				if hit.Type == render.SlotChestItem {
+					c.clickEnderChestSlot(hit.Index, btn)
+				} else if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+					if btn == 2 {
+						handleSlotRightClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
+					} else {
+						handleSlotLeftClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
+					}
+				}
 				return
 			}
 			if wnd.IsKeyDown(0x10) { // Shift-click quick-move, as in vanilla containers.

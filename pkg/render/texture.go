@@ -24,6 +24,9 @@ type BlockFaceTextures struct {
 var Textures = make(map[int32]*BlockFaceTextures)
 
 func renderTextureID(blockID int32) int32 {
+	if _, _, ok := inventory.EnderChestStateProperties(blockID); ok {
+		return inventory.ItemEnderChest
+	}
 	if inventory.IsVaultBlock(blockID) {
 		return blockID
 	}

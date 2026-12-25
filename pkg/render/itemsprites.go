@@ -765,6 +765,9 @@ func GetItemSprite16x16(itemID int32) [16][16]uint32 {
 	if itemID == inventory.ItemChest || itemID == inventory.ItemTrappedChest {
 		return generateChestItemSprite(itemID == inventory.ItemTrappedChest)
 	}
+	if itemID == inventory.ItemEnderChest {
+		return generateChestItemSpriteWithTexture("entity/chest/ender.png", itemID)
+	}
 	if skull, ok := inventory.SkullDefinitionByItem(itemID); ok {
 		if sprite, ok := generateSkullItemSprite(skull.Texture); ok {
 			return sprite
@@ -912,13 +915,17 @@ type chestScreenPoint struct {
 // same 16x16 isometric item-icon space used for block items. Its UV rectangles
 // follow ChestModel.createSingleBodyLayer in the 26.3 client model.
 func generateChestItemSprite(trapped bool) [16][16]uint32 {
-	var out [16][16]uint32
 	texturePath := "entity/chest/normal.png"
 	itemID := inventory.ItemChest
 	if trapped {
 		texturePath = "entity/chest/trapped.png"
 		itemID = inventory.ItemTrappedChest
 	}
+	return generateChestItemSpriteWithTexture(texturePath, itemID)
+}
+
+func generateChestItemSpriteWithTexture(texturePath string, itemID int32) [16][16]uint32 {
+	var out [16][16]uint32
 	texture, ok := GetOfficialImage(texturePath)
 	if !ok || texture.Width != 64 || texture.Height != 64 {
 		return RenderIsometricBlock16x16(itemID)

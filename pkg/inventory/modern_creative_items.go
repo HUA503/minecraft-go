@@ -213,6 +213,7 @@ const (
 const FirstSignItem int32 = 16700
 
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
+	{ItemEnderChest, "minecraft:ender_chest", "末影箱", "ender_chest", CreativeFunctional, 64},
 	{ItemSkeletonSkull, "minecraft:skeleton_skull", "骷髅头颅", "skeleton_skull", CreativeDecoration, 64},
 	{ItemWitherSkeletonSkull, "minecraft:wither_skeleton_skull", "凋灵骷髅头颅", "wither_skeleton_skull", CreativeDecoration, 64},
 	{ItemPlayerHead, "minecraft:player_head", "玩家头颅", "player_head", CreativeDecoration, 64},

@@ -82,6 +82,7 @@ type PlayerSaveData struct {
 	Effects          []PlayerStatusEffect
 	GameMode         int // 0: Survival, 1: Creative
 	Inventory        []SavedItemStack
+	EnderItems       []SavedItemStack // Player-owned 27-slot Ender Chest inventory.
 	Armor            []SavedItemStack
 	Advancements     []string
 }
@@ -509,6 +510,37 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 			}
 		}
 		pTag.Put("Inventory", invList)
+		enderList := &nbt.ListTag{ElementType: nbt.TagCompound}
+		for _, it := range data.Player.EnderItems {
+			if it.Count <= 0 || it.ItemID <= 0 {
+				continue
+			}
+			itemTag := nbt.NewCompound()
+			itemTag.Put("Slot", &nbt.ByteTag{Value: int8(it.Slot)})
+			itemTag.Put("id", &nbt.IntTag{Value: it.ItemID})
+			itemTag.Put("Count", &nbt.ByteTag{Value: int8(it.Count)})
+			itemTag.Put("Damage", &nbt.ShortTag{Value: int16(it.Damage)})
+			if it.Components != nil {
+				itemTag.Put("components", cloneWorldNBTCompound(it.Components))
+			}
+			if it.BundleContentCount > 0 {
+				bundleList := &nbt.ListTag{ElementType: nbt.TagCompound}
+				for index := 0; index < int(it.BundleContentCount); index++ {
+					content := it.BundleContents[index]
+					contentTag := nbt.NewCompound()
+					contentTag.Put("id", &nbt.IntTag{Value: content.ItemID})
+					contentTag.Put("Count", &nbt.ByteTag{Value: int8(content.Count)})
+					contentTag.Put("Damage", &nbt.ShortTag{Value: int16(content.Damage)})
+					if content.Components != nil {
+						contentTag.Put("components", cloneWorldNBTCompound(content.Components))
+					}
+					bundleList.Elements = append(bundleList.Elements, contentTag)
+				}
+				itemTag.Put("BundleItems", bundleList)
+			}
+			enderList.Elements = append(enderList.Elements, itemTag)
+		}
+		pTag.Put("EnderItems", enderList)
 		armorList := &nbt.ListTag{ElementType: nbt.TagCompound}
 		for _, it := range data.Player.Armor {
 			if it.Count > 0 && it.ItemID > 0 && it.Slot >= 0 && it.Slot < 4 {
@@ -657,6 +689,14 @@ func validateLevelDataForSave(data *LevelData) error {
 	}
 	if err := validateStacks("inventory", p.Inventory, false); err != nil {
 		return err
+	}
+	if err := validateStacks("ender chest", p.EnderItems, false); err != nil {
+		return err
+	}
+	for _, stack := range p.EnderItems {
+		if stack.Slot < 0 || stack.Slot >= 27 {
+			return fmt.Errorf("ender chest item slot %d is outside 0..26", stack.Slot)
+		}
 	}
 	if err := validateStacks("armor", p.Armor, true); err != nil {
 		return err
@@ -1016,19 +1056,27 @@ func validateOptionalPlayerList(tag *nbt.CompoundTag, key string, elementType nb
 }
 
 func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
-	raw := tag.Get("Inventory")
+	stacks, err := loadSavedInventoryField(tag, "Inventory")
+	if err != nil {
+		return nil, fmt.Errorf("invalid level.dat player inventory: %w", err)
+	}
+	return stacks, nil
+}
+
+func loadSavedInventoryField(tag *nbt.CompoundTag, field string) ([]SavedItemStack, error) {
+	raw := tag.Get(field)
 	if raw == nil {
 		return nil, nil
 	}
 	list, ok := raw.(*nbt.ListTag)
 	if !ok {
-		return nil, fmt.Errorf("invalid level.dat player inventory: expected TAG_List, got %s", raw.Type())
+		return nil, fmt.Errorf("expected TAG_List, got %s", raw.Type())
 	}
 	if len(list.Elements) == 0 {
 		return nil, nil
 	}
 	if list.ElementType != nbt.TagCompound {
-		return nil, fmt.Errorf("invalid level.dat player inventory: expected compound elements, got %s", list.ElementType)
+		return nil, fmt.Errorf("expected compound elements, got %s", list.ElementType)
 	}
 
 	stacks := make([]SavedItemStack, 0, len(list.Elements))
@@ -1036,7 +1084,7 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 	for index, element := range list.Elements {
 		item, ok := element.(*nbt.CompoundTag)
 		if !ok || item == nil {
-			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: expected TAG_Compound", index)
+			return nil, fmt.Errorf("entry %d: expected TAG_Compound", index)
 		}
 		slotTag, hasSlot := item.Get("Slot").(*nbt.ByteTag)
 		countTag, hasCount := item.Get("Count").(*nbt.ByteTag)
@@ -1052,7 +1100,7 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 		if damageRaw := item.Get("Damage"); damageRaw != nil {
 			damageTag, valid := damageRaw.(*nbt.ShortTag)
 			if !valid || damageTag.Value < 0 {
-				return nil, fmt.Errorf("invalid level.dat player inventory entry %d: malformed Damage tag", index)
+				return nil, fmt.Errorf("entry %d: malformed Damage tag", index)
 			}
 			damage = int32(damageTag.Value)
 		}
@@ -1064,19 +1112,19 @@ func loadSavedInventory(tag *nbt.CompoundTag) ([]SavedItemStack, error) {
 			continue
 		}
 		if !hasSlot || !hasCount || !hasID {
-			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: incomplete stack", index)
+			return nil, fmt.Errorf("entry %d: incomplete stack", index)
 		}
 		if itemID <= 0 || countTag.Value <= 0 || int(countTag.Value) > inventory.GetMaxStackSize(itemID) {
-			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: item id %d or count %d is invalid", index, itemID, countTag.Value)
+			return nil, fmt.Errorf("entry %d: item id %d or count %d is invalid", index, itemID, countTag.Value)
 		}
 		slot := int(slotTag.Value)
 		if _, duplicate := seenSlots[slot]; duplicate {
-			return nil, fmt.Errorf("invalid level.dat player inventory: duplicate slot %d", slot)
+			return nil, fmt.Errorf("duplicate slot %d", slot)
 		}
 		seenSlots[slot] = struct{}{}
 		components, componentsOK := item.Get("components").(*nbt.CompoundTag)
 		if item.Get("components") != nil && !componentsOK {
-			return nil, fmt.Errorf("invalid level.dat player inventory entry %d: malformed components", index)
+			return nil, fmt.Errorf("entry %d: malformed components", index)
 		}
 		extraComponents := cloneWorldNBTCompound(components)
 		if extraComponents != nil {
@@ -1499,6 +1547,38 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 		pd.Inventory, err = loadSavedInventory(pTag)
 		if err != nil {
 			return nil, err
+		}
+		pd.EnderItems, err = loadSavedInventoryField(pTag, "EnderItems")
+		if err != nil {
+			return nil, fmt.Errorf("invalid level.dat player EnderItems: %w", err)
+		}
+		for i := range pd.EnderItems {
+			entry := nbt.NewCompound()
+			entry.Put("id", &nbt.IntTag{Value: pd.EnderItems[i].ItemID})
+			entry.Put("Count", &nbt.ByteTag{Value: int8(pd.EnderItems[i].Count)})
+			if pd.EnderItems[i].BundleContentCount > 0 {
+				bundleList := &nbt.ListTag{ElementType: nbt.TagCompound}
+				for j := 0; j < int(pd.EnderItems[i].BundleContentCount); j++ {
+					content := pd.EnderItems[i].BundleContents[j]
+					contentTag := nbt.NewCompound()
+					contentTag.Put("id", &nbt.IntTag{Value: content.ItemID})
+					contentTag.Put("Count", &nbt.ByteTag{Value: int8(content.Count)})
+					contentTag.Put("Damage", &nbt.ShortTag{Value: int16(content.Damage)})
+					if content.Components != nil {
+						contentTag.Put("components", cloneWorldNBTCompound(content.Components))
+					}
+					bundleList.Elements = append(bundleList.Elements, contentTag)
+				}
+				entry.Put("BundleItems", bundleList)
+			}
+			if err := loadBundleContents(entry, i, &pd.EnderItems[i]); err != nil {
+				return nil, fmt.Errorf("invalid level.dat player EnderItems: %w", err)
+			}
+		}
+		for _, stack := range pd.EnderItems {
+			if stack.Slot < 0 || stack.Slot >= 27 {
+				return nil, fmt.Errorf("invalid level.dat player EnderItems slot %d: outside 0..26", stack.Slot)
+			}
 		}
 		pd.Armor, err = loadSavedArmor(pTag)
 		if err != nil {
