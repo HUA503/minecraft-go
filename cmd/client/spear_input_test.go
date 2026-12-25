@@ -167,6 +167,29 @@ func TestCreativeWindChargeDoesNotConsumeItem(t *testing.T) {
 	}
 }
 
+func TestIceBallUseLaunchesAndConsumesWithCooldown(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemIceBall, Count: 2}
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true}
+	if !client.updateIceBallUse(true) || inv.Slots[inv.SelectedHotbar].Count != 1 || len(engine.GetIceBallProjectiles()) != 1 {
+		t.Fatalf("survival launch stack=%+v projectiles=%+v", inv.Slots[inv.SelectedHotbar], engine.GetIceBallProjectiles())
+	}
+	if !client.updateIceBallUse(true) || len(engine.GetIceBallProjectiles()) != 1 || inv.Slots[inv.SelectedHotbar].Count != 1 {
+		t.Fatal("ice ball cooldown allowed another throw")
+	}
+}
+
+func TestCreativeIceBallUseKeepsStack(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemIceBall, Count: 1}
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, isCreative: true}
+	if !client.updateIceBallUse(true) || inv.Slots[inv.SelectedHotbar].Count != 1 || len(engine.GetIceBallProjectiles()) != 1 {
+		t.Fatalf("creative launch stack=%+v projectiles=%+v", inv.Slots[inv.SelectedHotbar], engine.GetIceBallProjectiles())
+	}
+}
+
 func TestSplashPotionUseLaunchesBottleAndConsumesOne(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemSplashPotion, Count: 2, Components: inventory.PotionStack(inventory.ItemSplashPotion, "minecraft:water").Components}

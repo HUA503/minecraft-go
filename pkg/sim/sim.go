@@ -215,6 +215,8 @@ type Engine struct {
 	nextTridentID           int32
 	WindChargeProjectiles   map[int32]*WindChargeProjectile
 	nextWindChargeID        int32
+	IceBallProjectiles      map[int32]*IceBallProjectile
+	nextIceBallID           int32
 	SplashPotionProjectiles map[int32]*SplashPotionProjectile
 	nextSplashPotionID      int32
 	LingeringPotionClouds   map[int32]*LingeringPotionCloud
@@ -6149,6 +6151,7 @@ func (e *Engine) Tick() {
 	e.tickHoppersLocked()
 	e.tickTridentProjectilesLocked(getBlock)
 	e.tickWindChargeProjectilesLocked(getBlock)
+	e.tickIceBallProjectilesLocked(getBlock)
 	e.tickSplashPotionProjectilesLocked(getBlock)
 	e.tickLingeringPotionCloudsLocked()
 

@@ -262,6 +262,7 @@ type Client struct {
 	tridentUseStarted      time.Time
 	tridentUseItem         int32
 	windChargeCooldown     float64
+	iceBallCooldown        float64
 	lastHitSoundTime       time.Time
 	placeCooldown          float64
 	campfireSmokeTimer     float64
@@ -3882,6 +3883,9 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 	if c.windChargeCooldown > 0 {
 		c.windChargeCooldown = max(0, c.windChargeCooldown-dt)
 	}
+	if c.iceBallCooldown > 0 {
+		c.iceBallCooldown = max(0, c.iceBallCooldown-dt)
+	}
 
 	// Update active debris particles
 	var activeParticles []render.Particle
@@ -5111,6 +5115,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.updateWindChargeUse(isRightDown) {
 		return
 	}
+	if c.updateIceBallUse(isRightDown) {
+		return
+	}
 	if c.updateThrownPotionUse(isRightDown) {
 		return
 	}
@@ -6251,6 +6258,9 @@ func (c *Client) RenderFrame() {
 		}
 		for _, projectile := range c.engine.GetWindChargeProjectiles() {
 			c.drawWindChargeProjectile(projectile)
+		}
+		for _, projectile := range c.engine.GetIceBallProjectiles() {
+			c.drawIceBallProjectile(projectile)
 		}
 		for _, projectile := range c.engine.GetSplashPotionProjectiles() {
 			c.drawSplashPotionProjectile(projectile)
@@ -8309,6 +8319,12 @@ func (c *Client) drawWindChargeProjectile(projectile sim.WindChargeProjectile) {
 	// The renderer currently has no emissive sprite pipeline for projectiles.
 	c.render3DBox(position.X, position.Y, position.Z, 0.11, 0.11, 0.11, 0, 0,
 		0xFFB9F7FF, 0xFF397DA8, 0xFF69C8EB)
+}
+
+func (c *Client) drawIceBallProjectile(projectile sim.IceBallProjectile) {
+	position := projectile.Position
+	c.render3DBox(position.X, position.Y, position.Z, .075, .075, .075, 0, 0,
+		0xFFEAFBFF, 0xFF8BC7E8, 0xFFC2E9FA)
 }
 
 func (c *Client) drawSplashPotionProjectile(projectile sim.SplashPotionProjectile) {

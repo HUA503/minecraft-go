@@ -220,6 +220,36 @@ func (c *Client) updateWindChargeUse(isRightDown bool) bool {
 	return true
 }
 
+// updateIceBallUse launches the held ice ball and consumes one in Survival.
+func (c *Client) updateIceBallUse(isRightDown bool) bool {
+	selected := c.player.Inventory.GetSelectedItem()
+	if selected.ItemID != inventory.ItemIceBall {
+		return false
+	}
+	if !c.isLocal || !isRightDown || c.iceBallCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.isCrafterOpen || c.showPauseMenu || c.showAdvancementsGUI {
+		return true
+	}
+	lx, ly, lz := c.camera.GetLookVector()
+	velocity := sim.Vec3{X: lx * 1.5, Y: ly * 1.5, Z: lz * 1.5}
+	velocity = velocity.Add(sim.Vec3{
+		X: float64(c.player.Velocity.X) * 0.025,
+		Y: float64(c.player.Velocity.Y) * 0.025,
+		Z: float64(c.player.Velocity.Z) * 0.025,
+	})
+	origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
+	if c.engine.SpawnIceBallProjectile(c.player.ID, origin, velocity) == nil {
+		return true
+	}
+	if !c.isCreative {
+		_ = c.player.Inventory.RemoveItem(c.player.Inventory.SelectedHotbar, 1)
+	}
+	c.iceBallCooldown = .5
+	c.isSwinging = true
+	c.swingProgress = 0
+	sound.PlayHardwareFeedback("minecraft:entity.snowball.throw")
+	return true
+}
+
 // updateThrownPotionUse throws the currently held bottle potion and consumes
 // one bottle in Survival. The potion payload is copied into the projectile so
 // the inventory slot can safely be replaced immediately.
