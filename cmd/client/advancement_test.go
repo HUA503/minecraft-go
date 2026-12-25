@@ -167,6 +167,8 @@ func TestEarlyStoryAdvancementsUseVanillaItemCriteriaAndParents(t *testing.T) {
 		"minecraft:story/build_workbench": "minecraft:story/craft_planks",
 		"minecraft:story/time_to_mine":    "minecraft:story/build_workbench",
 		"minecraft:story/mine_stone":      "minecraft:story/time_to_mine",
+		"minecraft:story/lava_bucket":     "minecraft:story/smelt_iron",
+		"minecraft:story/shiny_gear":      "minecraft:story/mine_diamond",
 	}
 	wantUnlocked := map[string]bool{
 		"minecraft:story/craft_planks": true, "minecraft:story/build_workbench": true,
@@ -572,26 +574,32 @@ func TestHusbandryRootTracksConsumablesButBalancedDietIgnoresNonFoods(t *testing
 	}
 }
 
-func TestObtainArmorAdvancementCoversRegisteredArmor(t *testing.T) {
+func TestObtainArmorAdvancementRequiresIronArmor(t *testing.T) {
 	for _, itemID := range []int32{
-		inventory.ItemLeatherHelmet,
-		302, // chainmail armor
+		inventory.ItemIronHelmet,
+		inventory.ItemIronChestplate,
+		inventory.ItemIronLeggings,
 		inventory.ItemIronBoots,
-		inventory.ItemCopperChestplate,
-		inventory.ItemNetheriteHelmet,
-		inventory.ItemTurtleHelmet,
 	} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordObtainedItem(itemID)
 		if !client.advancements["minecraft:story/obtain_armor"] {
-			t.Errorf("armor item %d did not unlock obtain_armor", itemID)
+			t.Errorf("iron armor item %d did not unlock obtain_armor", itemID)
 		}
 	}
-
-	client := &Client{advancements: make(map[string]bool)}
-	client.recordObtainedItem(inventory.ItemDiamond)
-	if client.advancements["minecraft:story/obtain_armor"] {
-		t.Fatal("diamond did not count as armor")
+	for _, itemID := range []int32{
+		inventory.ItemLeatherHelmet,
+		302, // chainmail armor
+		inventory.ItemCopperChestplate,
+		inventory.ItemNetheriteHelmet,
+		inventory.ItemTurtleHelmet,
+		inventory.ItemDiamondHelmet,
+	} {
+		client := &Client{advancements: make(map[string]bool)}
+		client.recordObtainedItem(itemID)
+		if client.advancements["minecraft:story/obtain_armor"] {
+			t.Errorf("non-iron armor item %d incorrectly unlocked obtain_armor", itemID)
+		}
 	}
 }
 
@@ -604,8 +612,8 @@ func TestDiamondArmorUnlocksShinyGearButOtherArmorDoesNot(t *testing.T) {
 	} {
 		client := &Client{advancements: make(map[string]bool)}
 		client.recordObtainedItem(itemID)
-		if !client.advancements["minecraft:story/obtain_armor"] || !client.advancements["minecraft:story/shiny_gear"] {
-			t.Errorf("diamond armor item %d did not unlock both armor advancements", itemID)
+		if client.advancements["minecraft:story/obtain_armor"] || !client.advancements["minecraft:story/shiny_gear"] {
+			t.Errorf("diamond armor item %d advancement state=%v, want shiny_gear only", itemID, client.advancements)
 		}
 	}
 	client := &Client{advancements: make(map[string]bool)}

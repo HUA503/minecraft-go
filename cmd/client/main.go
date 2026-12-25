@@ -4279,12 +4279,12 @@ func (c *Client) advancementNodes() []render.AdvancementNode {
 		{"minecraft:story/upgrade_tools", "装配升级", "minecraft:story/mine_stone", "minecraft", "Minecraft", 2, 6},
 		{"minecraft:story/mine_diamond", "钻石！", "minecraft:story/mine_stone", "minecraft", "Minecraft", 1, 6},
 		{"minecraft:story/form_obsidian", "冰桶挑战", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 1, 7},
-		{"minecraft:story/lava_bucket", "热腾腾的膏药", "minecraft:story/root", "minecraft", "Minecraft", 4, 2},
+		{"minecraft:story/lava_bucket", "热腾腾的膏药", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 4, 2},
 		{"minecraft:story/deflect_arrow", "今天不行，谢谢", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 4, 7},
 		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/mine_stone", "minecraft", "Minecraft", 3, 6},
 		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 7},
 		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 3, 7},
-		{"minecraft:story/shiny_gear", "钻石护体", "minecraft:story/obtain_armor", "minecraft", "Minecraft", 3, 8},
+		{"minecraft:story/shiny_gear", "钻石护体", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 3, 8},
 		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 8},
 		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 4, 7},
 		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
@@ -6621,14 +6621,22 @@ func (c *Client) recordObtainedItem(itemID int32) {
 	case inventory.ItemIronIngot:
 		c.UnlockAdvancement("minecraft:story/smelt_iron", "来硬的")
 	default:
-		if _, isArmor := inventory.ArmorSlotForItem(itemID); isArmor {
+		if isIronArmorItem(itemID) {
 			c.UnlockAdvancement("minecraft:story/obtain_armor", "穿上盔甲")
-			if isDiamondArmorItem(itemID) {
-				c.UnlockAdvancement("minecraft:story/shiny_gear", "钻石护体")
-			}
+		} else if isDiamondArmorItem(itemID) {
+			c.UnlockAdvancement("minecraft:story/shiny_gear", "钻石护体")
 		} else if isLogItem(itemID) {
 			c.UnlockAdvancement("minecraft:story/mine_wood", "获取木头")
 		}
+	}
+}
+
+func isIronArmorItem(itemID int32) bool {
+	switch itemID {
+	case inventory.ItemIronHelmet, inventory.ItemIronChestplate, inventory.ItemIronLeggings, inventory.ItemIronBoots:
+		return true
+	default:
+		return false
 	}
 }
 
