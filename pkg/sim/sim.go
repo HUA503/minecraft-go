@@ -75,6 +75,12 @@ type CrafterKey struct {
 	Position  world.BlockPos
 }
 
+// VaultKey identifies a ticking vault across dimensions.
+type VaultKey struct {
+	Dimension int
+	Position  world.BlockPos
+}
+
 // ChestKey distinguishes chest inventories at matching coordinates across dimensions.
 type ChestKey struct {
 	Dimension int
@@ -233,6 +239,7 @@ type Engine struct {
 	campfires               map[FurnaceKey]*inventory.CampfireBlockEntity
 	hoppers                 map[HopperKey]*inventory.HopperBlockEntity
 	crafters                map[CrafterKey]*inventory.CrafterBlockEntity
+	vaultStateTicks         map[VaultKey]struct{}
 	chests                  map[ChestKey]*inventory.ChestBlockEntity
 	chestViewers            map[ChestKey]map[int32]struct{}
 	itemFrames              map[ItemFrameKey]ItemFrameEntity
@@ -316,6 +323,7 @@ func NewEngine() *Engine {
 		campfires:               make(map[FurnaceKey]*inventory.CampfireBlockEntity),
 		hoppers:                 make(map[HopperKey]*inventory.HopperBlockEntity),
 		crafters:                make(map[CrafterKey]*inventory.CrafterBlockEntity),
+		vaultStateTicks:         make(map[VaultKey]struct{}),
 		chests:                  make(map[ChestKey]*inventory.ChestBlockEntity),
 		chestViewers:            make(map[ChestKey]map[int32]struct{}),
 		itemFrames:              make(map[ItemFrameKey]ItemFrameEntity),
@@ -1395,6 +1403,10 @@ func (e *Engine) LoadChunkInDimension(dim int, cp world.ChunkPos, c *world.Chunk
 			log.Printf("[World] Refusing to install chunk %v with invalid composter tick data: %v", cp, err)
 			return
 		}
+		if err := e.restoreVaultStateTicksFromChunkLocked(dim, c); err != nil {
+			log.Printf("[World] Refusing to install chunk %v with invalid vault tick data: %v", cp, err)
+			return
+		}
 		chunks[cp] = c
 		e.indexRedstoneWiresChunkLocked(dim, c)
 		e.indexConduitsChunkLocked(dim, c)
@@ -1438,6 +1450,10 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 			log.Printf("[World] Refusing to install generated chunk %v with invalid composter tick data: %v", cp, err)
 			return
 		}
+		if err := e.restoreVaultStateTicksFromChunkLocked(dim, c); err != nil {
+			log.Printf("[World] Refusing to install generated chunk %v with invalid vault tick data: %v", cp, err)
+			return
+		}
 		chunks[cp] = c
 	} else if existing != c {
 		if existing.LoadedFromStorage || (!existing.IsDirty && existing.HasPersistedContent()) {
@@ -1460,6 +1476,10 @@ func (e *Engine) LoadGeneratedChunkInDimension(dim int, cp world.ChunkPos, c *wo
 		}
 		if err := e.restoreComposterTicksFromChunkLocked(dim, c); err != nil {
 			log.Printf("[World] Refusing to replace chunk %v with invalid composter tick data: %v", cp, err)
+			return
+		}
+		if err := e.restoreVaultStateTicksFromChunkLocked(dim, c); err != nil {
+			log.Printf("[World] Refusing to replace chunk %v with invalid vault tick data: %v", cp, err)
 			return
 		}
 		chunks[cp] = c
@@ -1610,6 +1630,9 @@ func (e *Engine) restoreChunkRuntimeEntitiesLocked(dim int, cp world.ChunkPos, c
 	}
 	if err := e.restoreComposterTicksFromChunkLocked(dim, chunk); err != nil {
 		return fmt.Errorf("load composter ticks for chunk %v: %w", cp, err)
+	}
+	if err := e.restoreVaultStateTicksFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load vault state ticks for chunk %v: %w", cp, err)
 	}
 	return nil
 }
@@ -2147,6 +2170,11 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 		for key := range e.chests {
 			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
 				delete(e.chests, key)
+			}
+		}
+		for key := range e.vaultStateTicks {
+			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
+				delete(e.vaultStateTicks, key)
 			}
 		}
 	}
@@ -5952,6 +5980,7 @@ func (e *Engine) Tick() {
 	e.tickRedstoneRepeatersLocked()
 	e.tickRedstoneWiresLocked()
 	e.tickCraftersLocked()
+	e.tickVaultsLocked()
 	e.tickPistonsLocked()
 	e.tickObserversLocked()
 	if e.TickCount%20 == 0 {

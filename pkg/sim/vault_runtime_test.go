@@ -40,11 +40,11 @@ func TestUseVaultConsumesMatchingKeyAndRecordsPlayerOnce(t *testing.T) {
 	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: key, Count: 1}) {
 		t.Fatalf("key after use = %+v, want one remaining key", got)
 	}
-	if len(engine.GetItemDrops()) == 0 {
-		t.Fatal("successful vault use did not eject any item drops")
+	if len(engine.GetItemDrops()) != 0 {
+		t.Fatal("vault ejected items before the unlocking delay elapsed")
 	}
-	if _, _, state, ok := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateEjecting {
-		t.Fatalf("vault state after use = %d, valid=%t; want ejecting", state, ok)
+	if _, _, state, ok := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateUnlocking {
+		t.Fatalf("vault state after use = %d, valid=%t; want unlocking", state, ok)
 	}
 
 	entities, err := chunk.BlockEntities()
@@ -62,8 +62,12 @@ func TestUseVaultConsumesMatchingKeyAndRecordsPlayerOnce(t *testing.T) {
 	if _, ok := claimed[player.UUID]; !ok || len(claimed) != 1 {
 		t.Fatalf("saved rewarded player set = %v, want only player UUID", claimed)
 	}
-	if entities[index].Get("items_to_eject") != nil {
-		t.Fatal("completed vault kept transient items_to_eject queue")
+	queued, err := vaultEjectQueue(entities[index])
+	if err != nil || len(queued) == 0 {
+		t.Fatalf("saved reward queue=%v err=%v; want pending reward stacks", queued, err)
+	}
+	if resumeAt, ok := vaultStateResumeTick(entities[index]); !ok || resumeAt != 14 {
+		t.Fatalf("saved unlock deadline=%d valid=%t; want tick 14", resumeAt, ok)
 	}
 
 	dropsBefore := len(engine.GetItemDrops())
@@ -73,11 +77,110 @@ func TestUseVaultConsumesMatchingKeyAndRecordsPlayerOnce(t *testing.T) {
 	if len(engine.GetItemDrops()) != dropsBefore || player.Inventory.Slots[0].Count != 1 {
 		t.Fatal("repeat claim duplicated rewards or consumed another key")
 	}
+	var otherUUID [16]byte
+	otherUUID[15] = 1
+	other := engine.AddPlayer("other-player", otherUUID, player.Position)
+	other.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 1}
+	if handled, err := engine.UseVault(other.ID, pos); handled || err != nil {
+		t.Fatalf("second player used vault during unlocking: handled=%t err=%v", handled, err)
+	}
+	if other.Inventory.Slots[0].Count != 1 {
+		t.Fatal("vault consumed a second player's key while already unlocking")
+	}
+	engine.RemovePlayer(other.ID)
 	engine.RemovePlayer(player.ID)
 	rejoined := engine.AddPlayer("vault-test", player.UUID, player.Position)
 	rejoined.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 1}
 	if handled, err := engine.UseVault(rejoined.ID, pos); handled || err != nil {
 		t.Fatalf("rejoined same UUID claim handled=%t err=%v, want rejected", handled, err)
+	}
+	engine.RemovePlayer(rejoined.ID)
+
+	for i := 0; i < 13; i++ {
+		engine.Tick()
+	}
+	if _, _, state, ok := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateUnlocking || len(engine.GetItemDrops()) != 0 {
+		t.Fatalf("vault before tick 14: state=%d valid=%t drops=%d", state, ok, len(engine.GetItemDrops()))
+	}
+	engine.Tick()
+	if _, _, state, ok := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateEjecting || len(engine.GetItemDrops()) != 0 {
+		t.Fatalf("vault at tick 14: state=%d valid=%t drops=%d", state, ok, len(engine.GetItemDrops()))
+	}
+	engine.Tick()
+	if drops := len(engine.GetItemDrops()); drops != 1 {
+		t.Fatalf("vault at tick 15 ejected %d stacks, want exactly one", drops)
+	}
+	for ejected := 1; ejected < len(queued); ejected++ {
+		for tick := 0; tick < 19; tick++ {
+			engine.Tick()
+		}
+		if drops := len(engine.GetItemDrops()); drops != ejected {
+			t.Fatalf("vault ejected early: after %d stacks expected %d, got %d", ejected, ejected, drops)
+		}
+		engine.Tick()
+		if drops := len(engine.GetItemDrops()); drops != ejected+1 {
+			t.Fatalf("vault at scheduled ejection %d produced %d stacks, want %d", ejected+1, drops, ejected+1)
+		}
+	}
+	for tick := 0; tick < 19; tick++ {
+		engine.Tick()
+	}
+	if _, _, state, ok := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateEjecting {
+		t.Fatalf("vault reset before final cooldown: state=%d valid=%t", state, ok)
+	}
+	engine.Tick()
+	if _, _, state, ok := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateInactive {
+		t.Fatalf("vault after final cooldown: state=%d valid=%t; want inactive", state, ok)
+	}
+}
+
+func TestVaultEjectionQueueResumesAfterChunkReload(t *testing.T) {
+	engine, chunk, player, pos := setupVaultUseTest(t, false)
+	key, _ := inventory.ItemIDByRegistryName("minecraft:trial_key")
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 1}
+	if handled, err := engine.UseVault(player.ID, pos); !handled || err != nil {
+		t.Fatalf("UseVault handled=%t err=%v", handled, err)
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, err := findVaultBlockEntity(entities, pos)
+	if err != nil || index < 0 {
+		t.Fatalf("vault entity before simulated restart: index=%d err=%v", index, err)
+	}
+	queued, err := vaultEjectQueue(entities[index])
+	if err != nil || len(queued) == 0 {
+		t.Fatalf("saved queue before restart=%v err=%v", queued, err)
+	}
+
+	loadedChunk := world.NewChunk(chunk.Pos)
+	loadedChunk.SetBlock(pos.X, pos.Y, pos.Z, engine.GetBlock(pos.X, pos.Y, pos.Z))
+	if err := loadedChunk.SetBlockEntities(entities); err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewEngine()
+	restarted.LoadGeneratedChunk(loadedChunk.Pos, loadedChunk)
+	restarted.TickCount = 13
+	restarted.Tick()
+	if _, _, state, ok := inventory.VaultStateProperties(restarted.GetBlock(pos.X, pos.Y, pos.Z)); !ok || state != inventory.VaultStateEjecting || len(restarted.GetItemDrops()) != 0 {
+		t.Fatalf("reloaded vault at unlock deadline: state=%d valid=%t drops=%d", state, ok, len(restarted.GetItemDrops()))
+	}
+	restarted.Tick()
+	if drops := len(restarted.GetItemDrops()); drops != 1 {
+		t.Fatalf("reloaded vault at first ejection tick produced %d drops, want one", drops)
+	}
+	reloadedEntities, err := loadedChunk.BlockEntities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloadedIndex, err := findVaultBlockEntity(reloadedEntities, pos)
+	if err != nil || reloadedIndex < 0 {
+		t.Fatalf("vault entity after resumed ejection: index=%d err=%v", reloadedIndex, err)
+	}
+	remaining, err := vaultEjectQueue(reloadedEntities[reloadedIndex])
+	if err != nil || len(remaining) != len(queued)-1 {
+		t.Fatalf("queue after resumed ejection=%v err=%v; want %d stacks", remaining, err, len(queued)-1)
 	}
 }
 

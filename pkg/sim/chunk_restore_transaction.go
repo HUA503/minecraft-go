@@ -19,6 +19,7 @@ type chunkRestoreRuntimeSnapshot struct {
 	itemDrops      map[int32]*ItemDrop
 	mobs           map[int32]*MobEntity
 	composterTicks map[composterRuntimeKey]int64
+	vaultTicks     map[VaultKey]struct{}
 	nextItemDropID int32
 	nextMobID      int32
 }
@@ -36,6 +37,7 @@ func snapshotChunkRestoreStateLocked(e *Engine, dimension int, position world.Ch
 		itemDrops:      make(map[int32]*ItemDrop),
 		mobs:           make(map[int32]*MobEntity),
 		composterTicks: make(map[composterRuntimeKey]int64),
+		vaultTicks:     make(map[VaultKey]struct{}),
 		nextItemDropID: e.nextItemDropID,
 		nextMobID:      e.nextMobID,
 	}
@@ -82,6 +84,11 @@ func snapshotChunkRestoreStateLocked(e *Engine, dimension int, position world.Ch
 	for key, value := range e.composterReadyAt {
 		if key.Dimension == dimension && key.Position.ToChunkPos() == position {
 			snapshot.composterTicks[key] = value
+		}
+	}
+	for key := range e.vaultStateTicks {
+		if key.Dimension == dimension && key.Position.ToChunkPos() == position {
+			snapshot.vaultTicks[key] = struct{}{}
 		}
 	}
 	return snapshot
@@ -160,6 +167,17 @@ func (s chunkRestoreRuntimeSnapshot) rollbackLocked(e *Engine) {
 	}
 	for key, value := range s.composterTicks {
 		e.composterReadyAt[key] = value
+	}
+	if e.vaultStateTicks == nil {
+		e.vaultStateTicks = make(map[VaultKey]struct{})
+	}
+	for key := range e.vaultStateTicks {
+		if key.Dimension == s.dimension && key.Position.ToChunkPos() == s.position {
+			delete(e.vaultStateTicks, key)
+		}
+	}
+	for key := range s.vaultTicks {
+		e.vaultStateTicks[key] = struct{}{}
 	}
 	e.nextItemDropID = s.nextItemDropID
 	e.nextMobID = s.nextMobID

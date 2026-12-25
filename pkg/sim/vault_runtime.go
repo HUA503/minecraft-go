@@ -116,17 +116,120 @@ func vaultRewardedPlayers(entity *nbt.CompoundTag) (map[[16]byte]struct{}, error
 	return claimed, nil
 }
 
-func validateVaultEjectQueue(entity *nbt.CompoundTag) error {
+func vaultEjectQueue(entity *nbt.CompoundTag) ([]inventory.ItemStack, error) {
 	raw := entity.Get("items_to_eject")
 	if raw == nil {
-		return nil
+		return nil, nil
 	}
 	list, ok := raw.(*nbt.ListTag)
 	if !ok || list.ElementType != nbt.TagCompound {
-		return fmt.Errorf("invalid vault items_to_eject list")
+		return nil, fmt.Errorf("invalid vault items_to_eject list")
 	}
-	if len(list.Elements) != 0 {
-		return fmt.Errorf("vault has %d pending ejection items", len(list.Elements))
+	queued := make([]inventory.ItemStack, 0, len(list.Elements))
+	for i, rawItem := range list.Elements {
+		item, ok := rawItem.(*nbt.CompoundTag)
+		if !ok {
+			return nil, fmt.Errorf("invalid vault ejection item %d", i)
+		}
+		nameTag, ok := item.Get("id").(*nbt.StringTag)
+		if !ok || nameTag.Value == "" {
+			return nil, fmt.Errorf("invalid vault ejection item ID at index %d", i)
+		}
+		itemID, ok := inventory.ItemIDByRegistryName(nameTag.Value)
+		if !ok {
+			return nil, fmt.Errorf("unsupported vault ejection item %q", nameTag.Value)
+		}
+		countTag, ok := item.Get("count").(*nbt.IntTag)
+		if !ok || countTag.Value <= 0 || int(countTag.Value) > inventory.GetMaxStackSize(itemID) {
+			return nil, fmt.Errorf("invalid vault ejection count at index %d", i)
+		}
+		stack := inventory.ItemStack{ItemID: itemID, Count: int(countTag.Value)}
+		if item.Get("components") != nil {
+			return nil, fmt.Errorf("unsupported vault ejection item components at index %d", i)
+		}
+		queued = append(queued, stack)
+	}
+	return queued, nil
+}
+
+func setVaultEjectQueue(entity *nbt.CompoundTag, items []inventory.ItemStack) error {
+	list := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, len(items))}
+	for _, stack := range items {
+		name, ok := inventory.ItemRegistryName(stack.ItemID)
+		if !ok || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) {
+			return fmt.Errorf("invalid vault ejection stack %+v", stack)
+		}
+		item := nbt.NewCompound()
+		item.Put("id", &nbt.StringTag{Value: name})
+		item.Put("count", &nbt.IntTag{Value: int32(stack.Count)})
+		list.Elements = append(list.Elements, item)
+	}
+	entity.Put("items_to_eject", list)
+	return nil
+}
+
+func vaultStateResumeTick(entity *nbt.CompoundTag) (int64, bool) {
+	tag, ok := entity.Get("state_updating_resumes_at").(*nbt.LongTag)
+	if !ok || tag.Value < 0 {
+		return 0, false
+	}
+	return tag.Value, true
+}
+
+func setVaultStateResumeTick(entity *nbt.CompoundTag, tick int64) {
+	if tick < 0 {
+		tick = 0
+	}
+	entity.Put("state_updating_resumes_at", &nbt.LongTag{Value: tick})
+}
+
+// restoreVaultStateTicksFromChunkLocked indexes only vaults that have a
+// persisted state deadline or unfinished reward queue. Callers hold Engine.mu.
+func (e *Engine) restoreVaultStateTicksFromChunkLocked(dimension int, chunk *world.Chunk) error {
+	if chunk == nil || dimension < 0 || dimension >= len(e.DimensionWorlds) {
+		return nil
+	}
+	if e.vaultStateTicks == nil {
+		e.vaultStateTicks = make(map[VaultKey]struct{})
+	}
+	for key := range e.vaultStateTicks {
+		if key.Dimension == dimension && key.Position.ToChunkPos() == chunk.Pos {
+			delete(e.vaultStateTicks, key)
+		}
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return fmt.Errorf("read vault block entities for chunk %v: %w", chunk.Pos, err)
+	}
+	for index, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if id == nil || id.Value != vaultBlockEntityID {
+			continue
+		}
+		x, xOK := entity.Get("x").(*nbt.IntTag)
+		y, yOK := entity.Get("y").(*nbt.IntTag)
+		z, zOK := entity.Get("z").(*nbt.IntTag)
+		if !xOK || x == nil || !yOK || y == nil || !zOK || z == nil {
+			return fmt.Errorf("invalid vault position in block entity %d at chunk %v", index, chunk.Pos)
+		}
+		pos := world.BlockPos{X: x.Value, Y: y.Value, Z: z.Value}
+		if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || pos.ToChunkPos() != chunk.Pos {
+			return fmt.Errorf("vault block entity %d is outside chunk %v", index, chunk.Pos)
+		}
+		if !inventory.IsVaultBlock(chunk.GetBlock(pos.X, pos.Y, pos.Z)) {
+			continue
+		}
+		queue, err := vaultEjectQueue(entity)
+		if err != nil {
+			return fmt.Errorf("invalid vault ejection queue at %v: %w", pos, err)
+		}
+		_, _, state, ok := inventory.VaultStateProperties(chunk.GetBlock(pos.X, pos.Y, pos.Z))
+		if !ok {
+			continue
+		}
+		if state == inventory.VaultStateUnlocking || state == inventory.VaultStateEjecting || len(queue) > 0 {
+			e.vaultStateTicks[VaultKey{Dimension: dimension, Position: pos}] = struct{}{}
+		}
 	}
 	return nil
 }
@@ -189,6 +292,83 @@ func (e *Engine) vaultRewardsLocked(ominous bool) []inventory.ItemStack {
 		}
 	}
 	return rewards
+}
+
+// tickVaultsLocked advances persisted vault states and emits one queued stack
+// at a time. All data lives in the chunk block entity so unloading a chunk or
+// restarting the world preserves both the phase deadline and remaining loot.
+func (e *Engine) tickVaultsLocked() {
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) {
+		return
+	}
+	chunks := e.DimensionWorlds[e.CurrentDimension]
+	for key := range e.vaultStateTicks {
+		if key.Dimension != e.CurrentDimension {
+			continue
+		}
+		chunk := chunks[key.Position.ToChunkPos()]
+		if chunk == nil {
+			delete(e.vaultStateTicks, key)
+			continue
+		}
+		entities, err := chunk.BlockEntities()
+		if err != nil {
+			continue
+		}
+		index, err := findVaultBlockEntity(entities, key.Position)
+		if err != nil || index < 0 {
+			delete(e.vaultStateTicks, key)
+			continue
+		}
+		entity := entities[index]
+		stateID := chunk.GetBlock(key.Position.X, key.Position.Y, key.Position.Z)
+		facing, ominous, state, ok := inventory.VaultStateProperties(stateID)
+		if !ok {
+			delete(e.vaultStateTicks, key)
+			continue
+		}
+		resumeAt, hasDeadline := vaultStateResumeTick(entity)
+		if !hasDeadline || e.TickCount < resumeAt {
+			continue
+		}
+		changed := false
+		switch state {
+		case inventory.VaultStateUnlocking:
+			e.setBlockLocked(key.Position.X, key.Position.Y, key.Position.Z, inventory.VaultBlockState(facing, ominous, inventory.VaultStateEjecting))
+			setVaultStateResumeTick(entity, e.TickCount+1)
+			changed = true
+		case inventory.VaultStateEjecting:
+			queued, queueErr := vaultEjectQueue(entity)
+			if queueErr != nil {
+				continue
+			}
+			if len(queued) > 0 {
+				spawnOffset := vaultFacingOffset(facing)
+				spawn := Vec3{X: float64(key.Position.X+spawnOffset.X) + .5, Y: float64(key.Position.Y+spawnOffset.Y) + .5, Z: float64(key.Position.Z+spawnOffset.Z) + .5}
+				velocity := Vec3{X: float64(spawnOffset.X) * .2, Y: .15, Z: float64(spawnOffset.Z) * .2}
+				reward := queued[0]
+				if !validItemDropInput(reward.ItemID, reward.Count, spawn, velocity, .2) || e.spawnItemDropStackLocked(reward, spawn, velocity, .2) == nil {
+					continue
+				}
+				queued = queued[1:]
+				if len(queued) == 0 {
+					delete(entity.Value, "items_to_eject")
+				} else if setVaultEjectQueue(entity, queued) != nil {
+					continue
+				}
+				setVaultStateResumeTick(entity, e.TickCount+20)
+				changed = true
+			} else {
+				e.setBlockLocked(key.Position.X, key.Position.Y, key.Position.Z, inventory.VaultBlockState(facing, ominous, inventory.VaultStateInactive))
+				setVaultStateResumeTick(entity, 0)
+				changed = true
+				delete(e.vaultStateTicks, key)
+			}
+		}
+		if changed {
+			_ = chunk.SetBlockEntities(entities)
+		}
+	}
 }
 
 func vaultFacingOffset(facing inventory.VaultFacing) world.BlockPos {
@@ -259,8 +439,13 @@ func (e *Engine) UseVault(playerID int32, pos world.BlockPos) (handled bool, err
 	if _, alreadyClaimed := claimed[player.UUID]; alreadyClaimed {
 		return false, nil
 	}
-	if err := validateVaultEjectQueue(entity); err != nil {
-		return false, fmt.Errorf("read vault ejection queue at %v: %w", pos, err)
+	if _, _, currentVaultState, stateOK := inventory.VaultStateProperties(state); !stateOK || currentVaultState != inventory.VaultStateInactive && currentVaultState != inventory.VaultStateActive {
+		return false, nil
+	}
+	if queued, queueErr := vaultEjectQueue(entity); queueErr != nil {
+		return false, fmt.Errorf("read vault ejection queue at %v: %w", pos, queueErr)
+	} else if len(queued) > 0 {
+		return false, fmt.Errorf("vault at %v already has a pending ejection queue", pos)
 	}
 	rewards := e.vaultRewardsLocked(ominous)
 	if len(rewards) == 0 {
@@ -276,18 +461,16 @@ func (e *Engine) UseVault(playerID int32, pos world.BlockPos) (handled bool, err
 	}
 	claimed[player.UUID] = struct{}{}
 	setVaultRewardedPlayers(entity, claimed)
-	queued := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, len(rewards))}
-	for _, reward := range rewards {
-		name, ok := inventory.ItemRegistryName(reward.ItemID)
-		if !ok {
-			return false, fmt.Errorf("vault reward item %d has no registry name", reward.ItemID)
-		}
-		item := nbt.NewCompound()
-		item.Put("id", &nbt.StringTag{Value: name})
-		item.Put("count", &nbt.IntTag{Value: int32(reward.Count)})
-		queued.Elements = append(queued.Elements, item)
+	if err := setVaultEjectQueue(entity, rewards); err != nil {
+		return false, fmt.Errorf("build vault ejection queue at %v: %w", pos, err)
 	}
-	entity.Put("items_to_eject", queued)
+	setVaultStateResumeTick(entity, e.TickCount+14)
+	updatedInventory := *player.Inventory
+	if player.GameMode != 1 {
+		if err := updatedInventory.RemoveItem(selectedSlot, 1); err != nil {
+			return false, fmt.Errorf("consume vault key at %v: %w", pos, err)
+		}
+	}
 	updatedEntities := append([]*nbt.CompoundTag(nil), entities...)
 	if index >= 0 {
 		updatedEntities[index] = entity
@@ -297,20 +480,11 @@ func (e *Engine) UseVault(playerID int32, pos world.BlockPos) (handled bool, err
 	if err := chunk.SetBlockEntities(updatedEntities); err != nil {
 		return false, fmt.Errorf("save vault reward queue at %v: %w", pos, err)
 	}
-	if player.GameMode != 1 {
-		if err := player.Inventory.RemoveItem(selectedSlot, 1); err != nil {
-			return false, fmt.Errorf("consume vault key at %v: %w", pos, err)
-		}
+	*player.Inventory = updatedInventory
+	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.VaultBlockState(facing, ominous, inventory.VaultStateUnlocking))
+	if e.vaultStateTicks == nil {
+		e.vaultStateTicks = make(map[VaultKey]struct{})
 	}
-	e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.VaultBlockState(facing, ominous, inventory.VaultStateEjecting))
-	for _, reward := range rewards {
-		if e.spawnItemDropStackLocked(reward, spawn, velocity, .2) == nil {
-			return false, fmt.Errorf("failed to eject vault reward at %v", pos)
-		}
-	}
-	delete(entity.Value, "items_to_eject")
-	if err := chunk.SetBlockEntities(updatedEntities); err != nil {
-		return false, fmt.Errorf("clear completed vault reward queue at %v: %w", pos, err)
-	}
+	e.vaultStateTicks[VaultKey{Dimension: e.CurrentDimension, Position: pos}] = struct{}{}
 	return true, nil
 }
