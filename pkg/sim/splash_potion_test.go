@@ -52,6 +52,21 @@ func TestSplashFreezingPotionAffectsCowAndZombieIsImmune(t *testing.T) {
 	}
 }
 
+func TestLavaContactClearsMobFreezingAndPausesDamage(t *testing.T) {
+	engine := NewEngine()
+	cow := engine.SpawnMob(MobCow, Vec3{X: .5, Y: 64, Z: .5})
+	engine.SetBlock(0, 64, 0, inventory.FluidBlockState(true, 0))
+	cow.FreezingEffectTicks = 100
+	cow.FreezingTicks = 140
+	cow.FreezingDamageTicks = 39
+	if cow.tickFreezingEffect(engine, engine.GetBlock) {
+		t.Fatal("cow unexpectedly died from freezing while touching lava")
+	}
+	if cow.Health != cow.MaxHealth || cow.FreezingTicks != 138 || cow.FreezingDamageTicks != 0 {
+		t.Fatalf("lava contact mob health=%v freeze=%d damageTicks=%d, want unchanged health, 138, and reset", cow.Health, cow.FreezingTicks, cow.FreezingDamageTicks)
+	}
+}
+
 func TestSplashPotionProjectileAppliesScaledTimedEffectAndExpiresAtImpact(t *testing.T) {
 	engine := NewEngine()
 	owner := engine.AddPlayer("splash-poison-owner", [16]byte{}, Vec3{Y: 64})

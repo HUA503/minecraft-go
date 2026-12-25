@@ -157,6 +157,19 @@ func TestLeatherArmorPreventsFreezingProgressAndDamage(t *testing.T) {
 	}
 }
 
+func TestLavaContactClearsPlayerFreezingAndPausesDamage(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("lava-freezing", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})
+	engine.SetBlock(0, 64, 0, inventory.FluidBlockState(true, 0))
+	engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectFreezing, DurationTicks: 100})
+	player.FreezingTicks = 140
+	player.FreezingDamageTicks = 39
+	engine.tickPlayerStatusEffectsLocked(player)
+	if player.Health != 20 || player.FreezingTicks != 138 || player.FreezingDamageTicks != 0 {
+		t.Fatalf("lava contact health=%v freeze=%d damageTicks=%d, want 20, 138, and reset", player.Health, player.FreezingTicks, player.FreezingDamageTicks)
+	}
+}
+
 func TestSlowFallingPotionReducesGravityAndPreventsFallDamage(t *testing.T) {
 	engine := NewEngine()
 	player := engine.AddPlayer("slow-falling", [16]byte{}, Vec3{X: .5, Y: 80, Z: .5})

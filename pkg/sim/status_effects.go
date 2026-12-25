@@ -187,7 +187,7 @@ func (e *Engine) tickPlayerStatusEffectsLocked(player *PlayerEntity) {
 			}
 		case inventory.EffectFreezing:
 			freezingActive = true
-			if playerWearsLeatherArmor(player) {
+			if playerWearsLeatherArmor(player) || entityTouchesLava(player.Position, 0.6, 1.8, e.getBlockLocked) {
 				player.FreezingTicks = max(0, player.FreezingTicks-2)
 				player.FreezingDamageTicks = 0
 			} else if player.FreezingTicks < 140 {

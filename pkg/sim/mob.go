@@ -284,7 +284,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		m.IsMoving = false
 		return
 	}
-	if m.tickFreezingEffect(engine) {
+	if m.tickFreezingEffect(engine, getBlock) {
 		return
 	}
 	if m.IsBaby && mobCanAge(m.Type) && !m.AgeLocked {
@@ -532,13 +532,16 @@ func mobImmuneToFreezing(mobType MobType) bool {
 
 // tickFreezingEffect advances the mob freeze meter and periodic damage. It
 // returns true when the mob dies and should stop its normal AI update.
-func (m *MobEntity) tickFreezingEffect(engine *Engine) bool {
+func (m *MobEntity) tickFreezingEffect(engine *Engine, getBlock func(int32, int32, int32) int32) bool {
 	if m == nil || engine == nil || mobImmuneToFreezing(m.Type) {
 		return false
 	}
 	if m.FreezingEffectTicks > 0 {
 		m.FreezingEffectTicks--
-		if m.FreezingTicks < 140 {
+		if entityTouchesLava(m.Position, 0.6, 1.8, getBlock) {
+			m.FreezingTicks = max(0, m.FreezingTicks-2)
+			m.FreezingDamageTicks = 0
+		} else if m.FreezingTicks < 140 {
 			m.FreezingTicks++
 			m.FreezingDamageTicks = 0
 		} else {
