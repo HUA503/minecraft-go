@@ -26,6 +26,8 @@ func containerBlockEntityID(blockID int32) string {
 		return "minecraft:chiseled_bookshelf"
 	case inventory.ItemLectern:
 		return "minecraft:lectern"
+	case inventory.ItemCrafter:
+		return "minecraft:crafter"
 	default:
 		if inventory.IsWoodShelfItem(inventory.BlockItemForState(blockID)) {
 			return "minecraft:shelf"

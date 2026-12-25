@@ -69,6 +69,12 @@ type HopperKey struct {
 	Position  world.BlockPos
 }
 
+// CrafterKey distinguishes crafting inventories across dimensions.
+type CrafterKey struct {
+	Dimension int
+	Position  world.BlockPos
+}
+
 // ChestKey distinguishes chest inventories at matching coordinates across dimensions.
 type ChestKey struct {
 	Dimension int
@@ -226,6 +232,7 @@ type Engine struct {
 	brewingStands           map[FurnaceKey]*inventory.BrewingStandBlockEntity
 	campfires               map[FurnaceKey]*inventory.CampfireBlockEntity
 	hoppers                 map[HopperKey]*inventory.HopperBlockEntity
+	crafters                map[CrafterKey]*inventory.CrafterBlockEntity
 	chests                  map[ChestKey]*inventory.ChestBlockEntity
 	chestViewers            map[ChestKey]map[int32]struct{}
 	itemFrames              map[ItemFrameKey]ItemFrameEntity
@@ -308,6 +315,7 @@ func NewEngine() *Engine {
 		brewingStands:           make(map[FurnaceKey]*inventory.BrewingStandBlockEntity),
 		campfires:               make(map[FurnaceKey]*inventory.CampfireBlockEntity),
 		hoppers:                 make(map[HopperKey]*inventory.HopperBlockEntity),
+		crafters:                make(map[CrafterKey]*inventory.CrafterBlockEntity),
 		chests:                  make(map[ChestKey]*inventory.ChestBlockEntity),
 		chestViewers:            make(map[ChestKey]map[int32]struct{}),
 		itemFrames:              make(map[ItemFrameKey]ItemFrameEntity),
@@ -1233,6 +1241,14 @@ func (e *Engine) saveAllWithChunkWriter(writeChunk func(*world.SaveManager, *wor
 			}
 			continue
 		}
+		if err := e.syncCrafterBlockEntitiesLocked(item.dimension, snapshot); err != nil {
+			e.mu.RUnlock()
+			e.mobMu.Unlock()
+			if firstErr == nil {
+				firstErr = fmt.Errorf("snapshot crafter block entities for chunk %v: %w", item.position, err)
+			}
+			continue
+		}
 		if err := e.syncChestBlockEntitiesLocked(item.dimension, snapshot); err != nil {
 			e.mu.RUnlock()
 			e.mobMu.Unlock()
@@ -1574,6 +1590,9 @@ func (e *Engine) restoreChunkRuntimeEntitiesLocked(dim int, cp world.ChunkPos, c
 	if err := e.restoreHoppersFromChunkLocked(dim, chunk); err != nil {
 		return fmt.Errorf("load hopper block entities for chunk %v: %w", cp, err)
 	}
+	if err := e.restoreCraftersFromChunkLocked(dim, chunk); err != nil {
+		return fmt.Errorf("load crafter block entities for chunk %v: %w", cp, err)
+	}
 	if err := e.restoreChestsFromChunkLocked(dim, chunk); err != nil {
 		return fmt.Errorf("load chest block entities for chunk %v: %w", cp, err)
 	}
@@ -1784,6 +1803,7 @@ func (e *Engine) setBlockLocked(x, y, z int32, state int32) {
 	oldState := chunk.GetBlock(x, y, z)
 	chunk.SetBlock(x, y, z, state)
 	pos := world.BlockPos{X: x, Y: y, Z: z}
+	e.onCrafterBlockStateChangeLocked(e.CurrentDimension, pos, oldState, state)
 	if oldState != state {
 		e.notifyObserversOfBlockChangeLocked(pos)
 	}
@@ -2029,6 +2049,10 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 				e.mu.Unlock()
 				return fmt.Errorf("snapshot hopper block entities for chunk %v: %w", pos, err)
 			}
+			if err := e.syncCrafterBlockEntitiesLocked(dim, snapshot); err != nil {
+				e.mu.Unlock()
+				return fmt.Errorf("snapshot crafter block entities for chunk %v: %w", pos, err)
+			}
 			if err := e.syncChestBlockEntitiesLocked(dim, snapshot); err != nil {
 				e.mu.Unlock()
 				return fmt.Errorf("snapshot chest block entities for chunk %v: %w", pos, err)
@@ -2108,6 +2132,11 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 		for key := range e.hoppers {
 			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
 				delete(e.hoppers, key)
+			}
+		}
+		for key := range e.crafters {
+			if key.Dimension == dim && key.Position.ToChunkPos() == pos {
+				delete(e.crafters, key)
 			}
 		}
 		for key := range e.itemFrames {
@@ -5922,6 +5951,7 @@ func (e *Engine) Tick() {
 	e.tickRedstoneComparatorsLocked()
 	e.tickRedstoneRepeatersLocked()
 	e.tickRedstoneWiresLocked()
+	e.tickCraftersLocked()
 	e.tickPistonsLocked()
 	e.tickObserversLocked()
 	if e.TickCount%20 == 0 {

@@ -17,7 +17,7 @@ func (c *Client) updateShieldUse(isRightDown bool) bool {
 		c.engine.SetPlayerShieldBlocking(c.player.ID, false)
 		return false
 	}
-	usingGameplayUI := c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen ||
+	usingGameplayUI := c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.isCrafterOpen ||
 		c.showPauseMenu || c.showAdvancementsGUI
 	c.engine.SetPlayerShieldBlocking(c.player.ID, isRightDown && c.isLocal && !usingGameplayUI)
 	return true
@@ -126,7 +126,7 @@ func (c *Client) updateSpyglass(isRightDown bool) bool {
 		return false
 	}
 	c.isUsingSpyglass = isRightDown && c.isLocal &&
-		!c.showInventoryGUI && !c.isCraftingTableOpen && !c.isFurnaceOpen && !c.isHopperOpen &&
+		!c.showInventoryGUI && !c.isCraftingTableOpen && !c.isFurnaceOpen && !c.isHopperOpen && !c.isCrafterOpen &&
 		!c.showPauseMenu && !c.showAdvancementsGUI
 	return true
 }
@@ -201,7 +201,7 @@ func (c *Client) updateWindChargeUse(isRightDown bool) bool {
 	if selected.ItemID != inventory.ItemWindCharge {
 		return false
 	}
-	if !c.isLocal || !isRightDown || c.windChargeCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.showPauseMenu || c.showAdvancementsGUI {
+	if !c.isLocal || !isRightDown || c.windChargeCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.isCrafterOpen || c.showPauseMenu || c.showAdvancementsGUI {
 		return true
 	}
 	lx, ly, lz := c.camera.GetLookVector()
@@ -228,7 +228,7 @@ func (c *Client) updateThrownPotionUse(isRightDown bool) bool {
 	if selected.ItemID != inventory.ItemSplashPotion && selected.ItemID != inventory.ItemLingeringPotion {
 		return false
 	}
-	if !c.isLocal || !isRightDown || c.placeCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.showPauseMenu || c.showAdvancementsGUI {
+	if !c.isLocal || !isRightDown || c.placeCooldown > 0 || c.camera == nil || c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.isCrafterOpen || c.showPauseMenu || c.showAdvancementsGUI {
 		return true
 	}
 	lx, ly, lz := c.camera.GetLookVector()

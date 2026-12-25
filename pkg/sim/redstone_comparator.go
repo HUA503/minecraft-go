@@ -78,6 +78,10 @@ func (e *Engine) comparatorInputPowerLocked(pos, toward world.BlockPos, rear boo
 		if hopper := e.hoppers[HopperKey{Dimension: e.CurrentDimension, Position: pos}]; hopper != nil {
 			return comparatorContainerSignal(len(hopper.Slots), hopper.Slots[:])
 		}
+	case crafterEntityMatchesBlock(state):
+		if crafter := e.crafters[CrafterKey{Dimension: e.CurrentDimension, Position: pos}]; crafter != nil {
+			return comparatorContainerSignal(len(crafter.Slots), crafter.Slots[:])
+		}
 	case inventory.IsWoodShelfBlock(state):
 		frontX, frontZ, ok := inventory.WoodShelfFrontFace(state)
 		if !ok || toward.X-pos.X != -frontX || toward.Z-pos.Z != -frontZ {

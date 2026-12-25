@@ -155,6 +155,8 @@ type Client struct {
 	currentBrewingStandPos   world.BlockPos
 	isHopperOpen             bool
 	currentHopperPos         world.BlockPos
+	isCrafterOpen            bool
+	currentCrafterPos        world.BlockPos
 	isChestOpen              bool
 	currentChestPos          world.BlockPos
 	currentChestTitle        string
@@ -488,6 +490,7 @@ func (c *Client) openChest(pos world.BlockPos) {
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
+	c.isCrafterOpen = false
 	c.isChestOpen = true
 }
 
@@ -595,6 +598,7 @@ func (c *Client) CloseCurrentGUI() {
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
+	c.isCrafterOpen = false
 	c.closeChest()
 	if c.wndRef != nil {
 		c.wndRef.SetMouseCaptured(true)
@@ -1162,6 +1166,7 @@ func (c *Client) discardFailedWorldStart() error {
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
+	c.isCrafterOpen = false
 	c.closeChest()
 	c.screenState = ScreenTitle
 	if len(closeErrors) > 0 {
@@ -1320,6 +1325,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
+	c.isCrafterOpen = false
 	c.closeChest()
 	c.screenState = ScreenTitle
 	if len(closeErrors) > 0 {
@@ -1441,6 +1447,7 @@ func (c *Client) discardFailedWorldToTitle() error {
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
+	c.isCrafterOpen = false
 	c.closeChest()
 	c.screenState = ScreenTitle
 	c.simulationTickFailed.Store(false)
@@ -5599,6 +5606,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = false
+					c.isCrafterOpen = false
 					c.closeChest()
 					c.updateGrindstoneResult()
 					if c.wndRef != nil {
@@ -5614,6 +5622,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = false
+					c.isCrafterOpen = false
 					c.closeChest()
 					c.updateLoomResult()
 					if c.wndRef != nil {
@@ -5636,6 +5645,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = false
+					c.isCrafterOpen = false
 					c.closeChest()
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
@@ -5647,6 +5657,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.showInventoryGUI = false
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true
+					c.isCrafterOpen = false
 					c.isHopperOpen = false
 					c.closeChest()
 					c.currentFurnacePos = c.targetedPos
@@ -5661,6 +5672,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = true
+					c.isCrafterOpen = false
 					c.isHopperOpen = false
 					c.closeChest()
 					c.currentBrewingStandPos = c.targetedPos
@@ -5676,8 +5688,26 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = true
+					c.isCrafterOpen = false
 					c.closeChest()
 					c.currentHopperPos = c.targetedPos
+					if c.wndRef != nil {
+						c.wndRef.SetMouseCaptured(false)
+					}
+					c.placeCooldown = 0.3
+					return
+				}
+				if _, _, isCrafter := inventory.CrafterStateProperties(targetID); isCrafter {
+					c.showInventoryGUI = false
+					c.isCraftingTableOpen = false
+					c.isLoomOpen = false
+					c.isGrindstoneOpen = false
+					c.isFurnaceOpen = false
+					c.isBrewingStandOpen = false
+					c.isHopperOpen = false
+					c.isCrafterOpen = true
+					c.closeChest()
+					c.currentCrafterPos = c.targetedPos
 					if c.wndRef != nil {
 						c.wndRef.SetMouseCaptured(false)
 					}
@@ -6252,6 +6282,13 @@ func (c *Client) RenderFrame() {
 		}
 		hopper := c.engine.HopperSnapshot(c.currentHopperPos)
 		c.framebuf.DrawHopperGUI(&hopper, c.player.Inventory, c.cursorItem, mx, my)
+	} else if c.isCrafterOpen && c.player != nil && c.player.Inventory != nil && c.engine != nil {
+		mx, my := -1, -1
+		if c.wndRef != nil {
+			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+		}
+		crafter := c.engine.CrafterSnapshot(c.currentCrafterPos)
+		c.framebuf.DrawCrafterGUI(&crafter, c.player.Inventory, c.cursorItem, mx, my)
 	} else if c.isChestOpen && c.player != nil && c.player.Inventory != nil && c.engine != nil {
 		mx, my := -1, -1
 		if c.wndRef != nil {
@@ -9148,14 +9185,14 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 		switch vkCode {
 		case 0x46: // F: Swap main hand and offhand
-			if c.screenState == ScreenPlaying && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isChestOpen && c.player != nil && c.player.Inventory != nil {
+			if c.screenState == ScreenPlaying && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isCrafterOpen && !c.isChestOpen && c.player != nil && c.player.Inventory != nil {
 				c.player.Inventory.SwapSelectedWithOffhand()
 			}
 		case 0x52: // R: Place
 			c.PlaceBlockInFront()
 		case 0x45: // E: Toggle Inventory & Crafting GUI
 			if !c.showPauseMenu {
-				if c.showInventoryGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isChestOpen {
+				if c.showInventoryGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isCrafterOpen || c.isChestOpen {
 					c.CloseCurrentGUI()
 				} else {
 					c.showInventoryGUI = true
@@ -9163,6 +9200,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = false
+					c.isCrafterOpen = false
 					c.closeChest()
 					c.creativeSearch = ""
 					c.creativeSearchCursor = 0
@@ -9180,18 +9218,18 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				}
 			}
 		case 0x4C: // L: Advancements
-			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isChestOpen && !c.isChatOpen {
+			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isCrafterOpen && !c.isChestOpen && !c.isChatOpen {
 				c.showAdvancementsGUI = !c.showAdvancementsGUI
 				wnd.SetMouseCaptured(!c.showAdvancementsGUI)
 			}
 		case 0x54: // T: Open Chat
-			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isChestOpen {
+			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isCrafterOpen && !c.isChestOpen {
 				c.isChatOpen = true
 				c.chatInput = ""
 				wnd.SetMouseCaptured(false)
 			}
 		case 0xBF: // / (Slash): Open Command Line
-			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isChestOpen {
+			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isCrafterOpen && !c.isChestOpen {
 				c.isChatOpen = true
 				c.chatInput = "/"
 				wnd.SetMouseCaptured(false)
@@ -9199,7 +9237,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		case 0x1B: // Escape: Close GUI or toggle Pause Menu
 			if c.simulationTickFailed.Load() {
 				return
-			} else if c.showInventoryGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isChestOpen {
+			} else if c.showInventoryGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isCrafterOpen || c.isChestOpen {
 				c.CloseCurrentGUI()
 			} else if c.showAdvancementsGUI {
 				c.showAdvancementsGUI = false
@@ -9228,12 +9266,12 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				} else {
 					c.beginSaveAndQuitToTitle(wnd)
 				}
-			} else if !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isChestOpen && !c.isChatOpen {
+			} else if !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isCrafterOpen && !c.isChestOpen && !c.isChatOpen {
 				c.DropHeldItem(wnd.IsKeyDown(0x11)) // Ctrl+Q drops full stack
 			}
 		case 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39: // 1-9
 			idx := vkCode - 0x31 + 1
-			if c.player != nil && c.player.Inventory != nil && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isChestOpen {
+			if c.player != nil && c.player.Inventory != nil && !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isCrafterOpen && !c.isChestOpen {
 				c.player.Inventory.SelectedHotbar = idx - 1
 			}
 		}
@@ -9249,7 +9287,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			c.creativeScrollRow, c.creativeWheelRemainder = scrollCreativeCatalog(c.creativeScrollRow, delta, maxScroll, c.creativeWheelRemainder)
 			return
 		}
-		if c.screenState != ScreenPlaying || c.showPauseMenu || c.showInventoryGUI || c.showAdvancementsGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isChestOpen || c.isChatOpen || c.player == nil || c.player.Inventory == nil {
+		if c.screenState != ScreenPlaying || c.showPauseMenu || c.showInventoryGUI || c.showAdvancementsGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isCrafterOpen || c.isChestOpen || c.isChatOpen || c.player == nil || c.player.Inventory == nil {
 			return
 		}
 		if delta > 0 {
@@ -10100,6 +10138,31 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			return
 		}
 
+		if c.isCrafterOpen && c.engine != nil && c.player != nil && c.player.Inventory != nil {
+			crafterPos := c.currentCrafterPos
+			hit := render.HitTestCrafterGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
+			if hit.Type == render.SlotNone {
+				return
+			}
+			if wnd.IsKeyDown(0x10) {
+				c.quickMoveCrafterSlot(crafterPos, hit.Type, hit.Index)
+				return
+			}
+			if hit.Type == render.SlotCrafterItem {
+				c.clickCrafterSlot(crafterPos, hit.Index, btn)
+				return
+			}
+			if hit.Type == render.SlotInventory && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+				if btn == 2 {
+					handleSlotRightClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
+				} else {
+					handleSlotLeftClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
+				}
+				return
+			}
+			return
+		}
+
 		if c.isHopperOpen && c.engine != nil && c.player != nil && c.player.Inventory != nil {
 			hopperPos := c.currentHopperPos
 			hit := render.HitTestHopperGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
@@ -10232,6 +10295,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = false
+					c.isCrafterOpen = false
 					c.closeChest()
 					wnd.SetMouseCaptured(false)
 					return
@@ -10240,6 +10304,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.showInventoryGUI = false
 					c.isCraftingTableOpen = false
 					c.isFurnaceOpen = true
+					c.isCrafterOpen = false
 					c.isHopperOpen = false
 					c.closeChest()
 					c.currentFurnacePos = c.targetedPos
@@ -10252,8 +10317,23 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = true
+					c.isCrafterOpen = false
 					c.closeChest()
 					c.currentHopperPos = c.targetedPos
+					wnd.SetMouseCaptured(false)
+					return
+				}
+				if _, _, isCrafter := inventory.CrafterStateProperties(targetID); isCrafter {
+					c.showInventoryGUI = false
+					c.isCraftingTableOpen = false
+					c.isLoomOpen = false
+					c.isGrindstoneOpen = false
+					c.isFurnaceOpen = false
+					c.isBrewingStandOpen = false
+					c.isHopperOpen = false
+					c.isCrafterOpen = true
+					c.closeChest()
+					c.currentCrafterPos = c.targetedPos
 					wnd.SetMouseCaptured(false)
 					return
 				}
@@ -10650,7 +10730,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 
 		// If an inventory or container GUI is open
-		if c.showInventoryGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isChestOpen {
+		if c.showInventoryGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isCrafterOpen || c.isChestOpen {
 			time.Sleep(16 * time.Millisecond)
 			if !renderFrame() {
 				if c.renderPanicCount >= 3 {

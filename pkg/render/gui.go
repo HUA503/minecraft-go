@@ -37,6 +37,7 @@ const (
 	SlotBrewingBottle
 	SlotBrewingIngredient
 	SlotBrewingFuel
+	SlotCrafterItem
 )
 
 // GUISlotHit records the detected slot hit during mouse interactions.
@@ -433,6 +434,40 @@ func HitTestHopperGUI(w, h, mouseX, mouseY int) GUISlotHit {
 	}
 	for col := 0; col < 9; col++ {
 		sx, sy := invStartX+col*slotSize, gy+109*scale
+		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+			return GUISlotHit{Type: SlotInventory, Index: col}
+		}
+	}
+	return GUISlotHit{Type: SlotNone, Index: -1}
+}
+
+// HitTestCrafterGUI maps coordinates to the crafter's 3x3 input grid and the
+// player inventory. Disabled inputs still hit their crafter slot so the client
+// can toggle them when the cursor is empty.
+func HitTestCrafterGUI(w, h, mouseX, mouseY int) GUISlotHit {
+	scale := CalculateGUIScaleFromDimensions(w, h)
+	gx, gy := w/2-(176*scale)/2, h/2-(133*scale)/2
+	slotSize := 18 * scale
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 3; col++ {
+			sx := gx + (30+col*18)*scale
+			sy := gy + (17+row*18)*scale
+			if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+				return GUISlotHit{Type: SlotCrafterItem, Index: row*3 + col}
+			}
+		}
+	}
+	inventoryX, inventoryY := gx+8*scale, gy+51*scale
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 9; col++ {
+			sx, sy := inventoryX+col*slotSize, inventoryY+row*slotSize
+			if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
+				return GUISlotHit{Type: SlotInventory, Index: 9 + row*9 + col}
+			}
+		}
+	}
+	for col := 0; col < 9; col++ {
+		sx, sy := inventoryX+col*slotSize, gy+109*scale
 		if mouseX >= sx && mouseX < sx+slotSize && mouseY >= sy && mouseY < sy+slotSize {
 			return GUISlotHit{Type: SlotInventory, Index: col}
 		}
