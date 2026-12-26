@@ -285,11 +285,31 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1571 || missing != 0 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1571 selectors and no unmapped direct items", total, missing)
+	if total != 1572 || missing != 0 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1572 selectors and no unmapped direct items", total, missing)
 	}
 	if familySelectors != 16 {
 		t.Errorf("expanded family selectors=%d, want 16; their concrete variants must be present in each tab", familySelectors)
+	}
+}
+
+func TestJava264CombatIncrementHasCanonicalTabOrder(t *testing.T) {
+	const name = "minecraft:ice_ball"
+	order := vanillaCreativeTabOrder[CreativeCombat]
+	index := func(want string) int {
+		for i, got := range order {
+			if got == want {
+				return i
+			}
+		}
+		return -1
+	}
+	iceBall, windCharge, bow := index(name), index("minecraft:wind_charge"), index("minecraft:bow")
+	if iceBall < 0 || windCharge < 0 || bow < 0 || !(windCharge < iceBall && iceBall < bow) {
+		t.Fatalf("Combat order wind_charge=%d ice_ball=%d bow=%d; want wind_charge < ice_ball < bow", windCharge, iceBall, bow)
+	}
+	if matches := SearchCreativeCatalog(CreativeCombat, name); len(matches) != 1 || matches[0].ID != ItemIceBall {
+		t.Fatalf("Java 26.4 direct Combat item %q not mapped: %+v", name, matches)
 	}
 }
 

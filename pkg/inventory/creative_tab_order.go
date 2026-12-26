@@ -1295,6 +1295,7 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:brown_egg",
 		"minecraft:blue_egg",
 		"minecraft:wind_charge",
+		"minecraft:ice_ball",
 		"minecraft:bow",
 		"minecraft:crossbow",
 		"minecraft:arrow",
