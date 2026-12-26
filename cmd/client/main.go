@@ -3181,6 +3181,7 @@ func (c *Client) Connect() error {
 	c.networkSendQueue = make(chan protocol.Packet, 256)
 	c.networkSendDone = make(chan struct{})
 	c.networkSendStop = make(chan struct{})
+	c.lastSelectedSlot = -1 // Send the initial authoritative held slot on the first rendered frame.
 	go c.networkSendLoop()
 	go c.networkReceiveLoop()
 	connected = true
@@ -6218,6 +6219,11 @@ func (c *Client) RenderFrame() {
 		if c.player.Inventory.SelectedHotbar != c.lastSelectedSlot {
 			c.lastSelectedSlot = c.player.Inventory.SelectedHotbar
 			c.equipProgress = 0.0
+			if c.conn != nil {
+				if err := c.sendPacket(&protocol.HeldItemChangePacket{Slot: int32(c.lastSelectedSlot)}); err != nil {
+					log.Printf("[Client] Failed to send selected hotbar slot: %v", err)
+				}
+			}
 		}
 	}
 

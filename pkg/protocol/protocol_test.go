@@ -220,6 +220,33 @@ func TestPlayerPositionRoundTrip(t *testing.T) {
 	}
 }
 
+func TestHeldItemChangePacketRoundTripAndBounds(t *testing.T) {
+	orig := &HeldItemChangePacket{Slot: 7}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, orig); err != nil {
+		t.Fatalf("SendPacket failed: %v", err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded HeldItemChangePacket
+	if err := decoded.Decode(bytes.NewReader(raw.Data)); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if decoded.Slot != orig.Slot {
+		t.Fatalf("held slot = %d, want %d", decoded.Slot, orig.Slot)
+	}
+	for _, slot := range []int32{-1, 9} {
+		if err := (&HeldItemChangePacket{Slot: slot}).Encode(&bytes.Buffer{}); err == nil {
+			t.Fatalf("encoded invalid slot %d", slot)
+		}
+		if err := (&HeldItemChangePacket{}).Decode(bytes.NewReader([]byte{byte(int8(slot))})); err == nil {
+			t.Fatalf("decoded invalid slot %d", slot)
+		}
+	}
+}
+
 func TestBlockUpdateRoundTrip(t *testing.T) {
 	orig := &BlockUpdatePacket{
 		X:       -15,

@@ -142,6 +142,22 @@ func (e *Engine) RestorePlayerSaveData(playerID int32, saved *world.PlayerSaveDa
 	return nil
 }
 
+// SetPlayerSelectedHotbar applies a validated client hotbar selection to the
+// authoritative player state.
+func (e *Engine) SetPlayerSelectedHotbar(playerID int32, slot int) bool {
+	if e == nil || slot < 0 || slot > 8 {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	p := e.Players[playerID]
+	if p == nil || p.Inventory == nil {
+		return false
+	}
+	p.Inventory.SelectedHotbar = slot
+	return true
+}
+
 func validateSavedStack(stack world.SavedItemStack) error {
 	if stack.ItemID <= 0 || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) || stack.Damage < 0 {
 		return fmt.Errorf("invalid saved item stack in slot %d", stack.Slot)

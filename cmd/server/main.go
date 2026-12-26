@@ -856,6 +856,16 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 
 	case protocol.StatePlay:
 		switch raw.ID {
+		case 0x2D: // HeldItemChangePacket
+			var held protocol.HeldItemChangePacket
+			if err := held.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid held item change: %w", err)
+			}
+			_, playerID, _, _ := sess.snapshot()
+			if !sess.server.simEngine.SetPlayerSelectedHotbar(playerID, int(held.Slot)) {
+				return fmt.Errorf("held item change for inactive player %d", playerID)
+			}
+
 		case 0x1A: // PlayerPosition
 			var pos protocol.PlayerPositionPacket
 			if err := pos.Decode(raw.Reader()); err != nil {

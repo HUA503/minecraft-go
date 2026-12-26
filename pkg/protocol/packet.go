@@ -298,6 +298,32 @@ type PlayerPositionPacket struct {
 	OnGround bool
 }
 
+// HeldItemChangePacket reports the player's selected hotbar slot to the
+// authoritative simulation. The project uses a custom packet ID in its
+// minimal multiplayer protocol.
+type HeldItemChangePacket struct {
+	Slot int32
+}
+
+func (p *HeldItemChangePacket) PacketID() int32 { return 0x2D }
+func (p *HeldItemChangePacket) Encode(w io.Writer) error {
+	if p.Slot < 0 || p.Slot > 8 {
+		return fmt.Errorf("selected hotbar slot %d is outside 0..8", p.Slot)
+	}
+	return binary.Write(w, binary.BigEndian, int8(p.Slot))
+}
+func (p *HeldItemChangePacket) Decode(r io.Reader) error {
+	var slot int8
+	if err := binary.Read(r, binary.BigEndian, &slot); err != nil {
+		return err
+	}
+	if slot < 0 || slot > 8 {
+		return fmt.Errorf("selected hotbar slot %d is outside 0..8", slot)
+	}
+	p.Slot = int32(slot)
+	return nil
+}
+
 func (p *PlayerPositionPacket) PacketID() int32 { return 0x1A }
 func (p *PlayerPositionPacket) Encode(w io.Writer) error {
 	if err := binary.Write(w, binary.BigEndian, p.X); err != nil {
