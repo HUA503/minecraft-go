@@ -6233,6 +6233,8 @@ func (c *Client) RenderFrame() {
 		worldTime = c.engine.GetWorldTime()
 	}
 	terrainSkyLight := render.TerrainSkyLightMultiplier(worldTime)
+	fogStart, fogEnd := render.TerrainFogRangeForChunkRadius(c.streamRadius.Load())
+	c.framebuf.SetTerrainFogRange(fogStart, fogEnd)
 	c.framebuf.ClearSkyWithCamera(worldTime, c.camera)
 	c.framebuf.DrawCelestialBodies(c.camera, worldTime)
 	c.framebuf.DrawClouds(c.camera, worldTime)

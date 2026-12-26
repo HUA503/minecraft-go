@@ -11,14 +11,16 @@ import (
 
 // Framebuffer holds 2D pixel color and depth buffers.
 type Framebuffer struct {
-	Width           int
-	Height          int
-	Color           []uint32  // RGBA packed 0xAABBGGRR
-	Depth           []float32 // Z buffer: 0.0 (near) to 1.0 (far)
-	HorizonFogColor uint32    // Current celestial horizon color for distance fog
-	effectScratch   []uint32
-	nauseaXOffsets  []int
-	nauseaYOffsets  []int
+	Width            int
+	Height           int
+	Color            []uint32  // RGBA packed 0xAABBGGRR
+	Depth            []float32 // Z buffer: 0.0 (near) to 1.0 (far)
+	HorizonFogColor  uint32    // Current celestial horizon color for distance fog
+	fogStartDistance float32
+	fogEndDistance   float32
+	effectScratch    []uint32
+	nauseaXOffsets   []int
+	nauseaYOffsets   []int
 }
 
 // framebufferHasPixels ensures the dimensions and both backing buffers agree
@@ -65,12 +67,41 @@ func rasterEdgeIncludesZero(ax, ay, bx, by float32, positiveArea bool) bool {
 func NewFramebuffer(w, h int) *Framebuffer {
 	w, h = framebufferDimensions(w, h)
 	return &Framebuffer{
-		Width:           w,
-		Height:          h,
-		Color:           make([]uint32, w*h),
-		Depth:           make([]float32, w*h),
-		HorizonFogColor: 0xFFC3DEFF,
+		Width:            w,
+		Height:           h,
+		Color:            make([]uint32, w*h),
+		Depth:            make([]float32, w*h),
+		HorizonFogColor:  0xFFC3DEFF,
+		fogStartDistance: 20,
+		fogEndDistance:   33,
 	}
+}
+
+// SetTerrainFogRange configures where terrain begins fading into the horizon
+// and where it reaches the horizon color. Invalid ranges leave the current
+// values untouched.
+func (fb *Framebuffer) SetTerrainFogRange(start, end float32) {
+	if fb == nil || math.IsNaN(float64(start)) || math.IsInf(float64(start), 0) ||
+		math.IsNaN(float64(end)) || math.IsInf(float64(end), 0) || start < 0 || end <= start {
+		return
+	}
+	fb.fogStartDistance = start
+	fb.fogEndDistance = end
+}
+
+// TerrainFogRangeForChunkRadius keeps the horizon fade aligned with the
+// streamed square of chunk columns. The one-chunk margin lets the nearest
+// terrain stay clear while the outer streamed columns fade into the sky.
+func TerrainFogRangeForChunkRadius(radius int32) (start, end float32) {
+	if radius < 1 {
+		return 20, 33
+	}
+	start = max(float32(20), float32(radius-1)*16)
+	end = float32((radius + 1) * 16)
+	if end <= start {
+		end = start + 16
+	}
+	return start, end
 }
 
 func framebufferDimensions(w, h int) (int, int) {
@@ -864,8 +895,11 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 	}
 	invArea := 1.0 / area
 
-	const fogStart = 20.0 // Distance fog start (in meters, tailored for 2-chunk radius horizon)
-	const fogEnd = 33.0   // Distance fog end (full horizon haze)
+	fogStart := fb.fogStartDistance
+	fogEnd := fb.fogEndDistance
+	if fogEnd <= fogStart {
+		fogStart, fogEnd = 20, 33
+	}
 	hCol := fb.HorizonFogColor
 	if hCol == 0 {
 		hCol = 0xFFC3DEFF
