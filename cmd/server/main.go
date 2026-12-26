@@ -433,6 +433,7 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		return
 	}
 	engine := sess.server.simEngine
+	_, playerID, _, _ := sess.snapshot()
 	state := engine.GetBlock(pos.X, pos.Y, pos.Z)
 	used := false
 	switch action {
@@ -459,6 +460,22 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 	case protocol.BlockUseCycleRepeater:
 		if inventory.IsRepeaterBlock(state) {
 			used = engine.CycleRepeaterDelay(pos)
+		}
+	case protocol.BlockUseFlowerPot:
+		if state == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(state) {
+			_, used = engine.UseFlowerPot(playerID, pos)
+		}
+	case protocol.BlockUseComposter:
+		if _, ok := inventory.ComposterStateProperties(state); ok {
+			_, used = engine.UseComposter(playerID, pos)
+		}
+	case protocol.BlockUseCauldron:
+		if state == inventory.ItemCauldron || inventory.IsCauldronBlockState(state) {
+			_, used = engine.UseCauldronBucket(playerID, pos)
+		}
+	case protocol.BlockUseRespawnAnchor:
+		if _, ok := inventory.RespawnAnchorStateProperties(state); ok {
+			_, used = engine.ChargeRespawnAnchor(playerID, pos)
 		}
 	default:
 		return

@@ -247,3 +247,79 @@ func TestSessionBlockUseIntentComputesButtonAndLeverState(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionBlockUseIntentAppliesInventoryInteractions(t *testing.T) {
+	tests := []struct {
+		name          string
+		block         int32
+		held          inventory.ItemStack
+		action        protocol.BlockUseAction
+		wantBlock     int32
+		wantHeldItem  int32
+		wantHeldCount int
+	}{
+		{
+			name:          "flower pot consumes plant",
+			block:         inventory.ItemFlowerPot,
+			held:          inventory.ItemStack{ItemID: inventory.ItemDandelion, Count: 2},
+			action:        protocol.BlockUseFlowerPot,
+			wantBlock:     func() int32 { state, _ := inventory.PottedPlantBlockState(inventory.ItemDandelion); return state }(),
+			wantHeldItem:  inventory.ItemDandelion,
+			wantHeldCount: 1,
+		},
+		{
+			name:          "composter consumes seed",
+			block:         inventory.ComposterBlockState(0),
+			held:          inventory.ItemStack{ItemID: inventory.ItemWheatSeeds, Count: 2},
+			action:        protocol.BlockUseComposter,
+			wantBlock:     inventory.ComposterBlockState(1),
+			wantHeldItem:  inventory.ItemWheatSeeds,
+			wantHeldCount: 1,
+		},
+		{
+			name:          "cauldron fills from selected bucket",
+			block:         inventory.ItemCauldron,
+			held:          inventory.ItemStack{ItemID: inventory.ItemWaterBucket, Count: 1},
+			action:        protocol.BlockUseCauldron,
+			wantBlock:     inventory.CauldronBlockState(inventory.CauldronWater, 3),
+			wantHeldItem:  inventory.ItemBucket,
+			wantHeldCount: 1,
+		},
+		{
+			name:          "respawn anchor consumes glowstone",
+			block:         inventory.RespawnAnchorBlockState(0),
+			held:          inventory.ItemStack{ItemID: inventory.ItemGlowstoneBlock, Count: 2},
+			action:        protocol.BlockUseRespawnAnchor,
+			wantBlock:     inventory.RespawnAnchorBlockState(1),
+			wantHeldItem:  inventory.ItemGlowstoneBlock,
+			wantHeldCount: 1,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			engine := sim.NewEngine()
+			player := engine.AddPlayer("block-user", [16]byte{9}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+			player.Inventory.Slots[0] = test.held
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, test.block) {
+				t.Fatal("place test block failed")
+			}
+			server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+			session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+			var payload bytes.Buffer
+			intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: test.action}
+			if err := intent.Encode(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+				t.Fatalf("handle block use intent: %v", err)
+			}
+			if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != test.wantBlock {
+				t.Fatalf("block state = %d, want %d", got, test.wantBlock)
+			}
+			if got := player.Inventory.Slots[0]; got.ItemID != test.wantHeldItem || got.Count != test.wantHeldCount {
+				t.Fatalf("selected stack = %+v, want item %d count %d", got, test.wantHeldItem, test.wantHeldCount)
+			}
+		})
+	}
+}

@@ -5371,11 +5371,11 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if oldState == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(oldState) {
 			_, plantCanBePotted := inventory.PottedPlantBlockState(sel.ItemID)
 			if inventory.IsPottedPlantBlock(oldState) || plantCanBePotted {
-				newState, used := c.engine.UseFlowerPot(c.player.ID, c.targetedPos)
+				_, used := c.engine.UseFlowerPot(c.player.ID, c.targetedPos)
 				if used {
 					c.RebuildAffectedMeshes(c.targetedPos)
 					if c.conn != nil {
-						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+						_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseFlowerPot})
 					}
 					c.placeCooldown = 0.3
 					c.isSwinging = true
@@ -5389,9 +5389,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			if used {
 				if oldState != newState {
 					c.RebuildAffectedMeshes(c.targetedPos)
-					if c.conn != nil {
-						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
-					}
+				}
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseComposter})
 				}
 				if level, valid := inventory.ComposterStateProperties(newState); oldState != inventory.ComposterBlockState(8) && valid && level > 0 {
 					sound.PlayHardwareFeedback("minecraft:block.composter.fill")
@@ -5428,10 +5428,10 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			return
 		}
 		if inventory.IsCauldronBlockState(oldState) || oldState == inventory.ItemCauldron {
-			if newState, used := c.engine.UseCauldronBucket(c.player.ID, c.targetedPos); used {
+			if _, used := c.engine.UseCauldronBucket(c.player.ID, c.targetedPos); used {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCauldron})
 				}
 				sound.PlayHardwareFeedback("minecraft:item.bucket.fill")
 				c.placeCooldown = 0.3
@@ -5454,10 +5454,10 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 		}
 		if _, isRespawnAnchor := inventory.RespawnAnchorStateProperties(oldState); isRespawnAnchor && sel.ItemID == inventory.ItemGlowstoneBlock {
-			if newState, used := c.engine.ChargeRespawnAnchor(c.player.ID, c.targetedPos); used {
+			if _, used := c.engine.ChargeRespawnAnchor(c.player.ID, c.targetedPos); used {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseRespawnAnchor})
 				}
 				sound.PlayHardwareFeedback("minecraft:block.respawn_anchor.charge")
 				c.placeCooldown = 0.3
