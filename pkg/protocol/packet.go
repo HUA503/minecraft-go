@@ -833,6 +833,47 @@ func (p *PlayerInventorySnapshotPacket) Decode(r io.Reader) error {
 	return err
 }
 
+// CreativeCatalogPickIntentPacket asks the server to create one item stack
+// from the creative catalog for the session cursor. The server validates the
+// authoritative game mode and catalog membership before granting the stack.
+type CreativeCatalogPickIntentPacket struct {
+	Sequence uint32
+	ItemID   int32
+	Button   uint8 // 1 full stack, 2 single item
+}
+
+func (p *CreativeCatalogPickIntentPacket) PacketID() int32 { return 0x36 }
+func (p *CreativeCatalogPickIntentPacket) valid() bool {
+	return p != nil && p.Sequence > 0 && p.ItemID > 0 && (p.Button == 1 || p.Button == 2)
+}
+func (p *CreativeCatalogPickIntentPacket) Encode(w io.Writer) error {
+	if !p.valid() {
+		return fmt.Errorf("invalid creative catalog pick sequence=%d item=%d button=%d", p.Sequence, p.ItemID, p.Button)
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Sequence); err != nil {
+		return err
+	}
+	if err := binary.Write(w, binary.BigEndian, p.ItemID); err != nil {
+		return err
+	}
+	return binary.Write(w, binary.BigEndian, p.Button)
+}
+func (p *CreativeCatalogPickIntentPacket) Decode(r io.Reader) error {
+	if err := binary.Read(r, binary.BigEndian, &p.Sequence); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.ItemID); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.Button); err != nil {
+		return err
+	}
+	if !p.valid() {
+		return fmt.Errorf("invalid creative catalog pick sequence=%d item=%d button=%d", p.Sequence, p.ItemID, p.Button)
+	}
+	return nil
+}
+
 func (p *BellRingPacket) PacketID() int32 { return 0x2B }
 func (p *BellRingPacket) Encode(w io.Writer) error {
 	return WritePosition(w, p.X, p.Y, p.Z)

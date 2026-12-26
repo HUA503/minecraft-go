@@ -585,3 +585,9 @@
 
 - Water and lava now retain all square frames from the official still/flow texture strips and read their vanilla `.mcmeta` frame durations/order, including lava's ping-pong still sequence. Renderer sampling selects the still frame for top/bottom and the flowing frame for sides, using the world game tick; fluid meshes do not need to be rebuilt to animate.
 - Added regression checks that still and flowing water/lava move to distinct official frames at their configured frame intervals. `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check` passed. This covers texture animation only; fluid movement, tint, lighting and original-client screenshot matching remain separate work.
+
+# 2026-12-26 Multiplayer creative catalog and player slots
+
+- Creative catalog picks now send an item ID and left/right-button intent. The server checks the authoritative game mode and that the item is in its creative catalog before creating the cursor stack, then returns the authoritative cursor snapshot.
+- Creative player slots 0–35 now synchronize left/right clicks through the existing inventory intent and snapshot flow. An end-to-end regression picks a powder snow bucket, puts it in hotbar slot 0, and verifies the server can use it to place powder snow. Creative shift-click, armor/offhand, multi-slot drag, containers and workstation screens remain unsynchronized.
+- Added client prediction/packet tests, protocol bounds tests, and server authority/rejection tests. Full `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check` passed. No GUI was opened.

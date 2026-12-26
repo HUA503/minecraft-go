@@ -167,8 +167,16 @@ func TestApplyPlayerInventoryClickAndShiftTransfer(t *testing.T) {
 		t.Fatalf("shift equip helmet: armor=%+v slot12=%+v", player.Inventory.Armor[3], player.Inventory.Slots[12])
 	}
 	player.GameMode = 1
-	before := player.Inventory.Slots[0]
-	if engine.ApplyPlayerInventoryClick(player.ID, &cursor, 0, 1, false) || player.Inventory.Slots[0] != before {
-		t.Fatal("creative inventory click was not rejected without mutation")
+	cursor = inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}
+	if !engine.ApplyPlayerInventoryClick(player.ID, &cursor, 8, 1, false) || player.Inventory.Slots[8] != (inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}) || !cursor.IsEmpty() {
+		t.Fatalf("creative catalog stack to hotbar: slot8=%+v cursor=%+v", player.Inventory.Slots[8], cursor)
+	}
+	cursor = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 64}
+	if !engine.ApplyPlayerInventoryClick(player.ID, &cursor, 9, 2, false) || player.Inventory.Slots[9] != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 1}) || cursor.Count != 63 {
+		t.Fatalf("creative right click placement: slot9=%+v cursor=%+v", player.Inventory.Slots[9], cursor)
+	}
+	before := player.Inventory.Slots[9]
+	if engine.ApplyPlayerInventoryClick(player.ID, &cursor, 9, 1, true) || player.Inventory.Slots[9] != before {
+		t.Fatal("creative shift-click was accepted outside the supported protocol scope")
 	}
 }

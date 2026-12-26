@@ -137,7 +137,7 @@ func TestSessionRejectedInventoryClickReturnsCurrentInventoryAndCursor(t *testin
 		cursorItem: inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2},
 		outbound:   make(chan protocol.Packet, 1), done: make(chan struct{}),
 	}
-	intent := &protocol.InventoryClickIntentPacket{Sequence: 1, Slot: 4, Button: 1}
+	intent := &protocol.InventoryClickIntentPacket{Sequence: 1, Slot: 4, Button: 1, Shift: true}
 	if err := session.handleInventoryClick(intent); err != nil {
 		t.Fatalf("handle rejected click: %v", err)
 	}
@@ -218,6 +218,133 @@ func TestSessionInventoryMoveEnablesAuthoritativeBlockPlacement(t *testing.T) {
 	}
 	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 2}) {
 		t.Fatalf("selected stack after placement = %+v, want 2 dirt", got)
+	}
+}
+
+func TestSessionCreativeCatalogPickUsesAuthoritativeGameModeAndReturnsCursor(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("creative-catalog-pick", [16]byte{63}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.GameMode = 1
+	session := &ClientSession{
+		server: &Server{simEngine: engine}, state: protocol.StatePlay, playerID: player.ID,
+		outbound: make(chan protocol.Packet, 2), done: make(chan struct{}),
+	}
+	intent := &protocol.CreativeCatalogPickIntentPacket{Sequence: 1, ItemID: inventory.ItemDirt, Button: 1}
+	var payload bytes.Buffer
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: intent.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle creative catalog pick: %v", err)
+	}
+	response := <-session.outbound
+	snapshot := response.(*protocol.PlayerInventorySnapshotPacket)
+	if snapshot.Sequence != 1 {
+		t.Fatalf("snapshot sequence = %d, want 1", snapshot.Sequence)
+	}
+	if got := findSavedSlot(inventorySnapshotFromPacket(t, response).Inventory, -107); got.ItemID != inventory.ItemDirt || got.Count != inventory.GetMaxStackSize(inventory.ItemDirt) {
+		t.Fatalf("left-click creative cursor = %+v, want full dirt stack", got)
+	}
+	if session.cursorItem.ItemID != inventory.ItemDirt || session.cursorItem.Count != 64 {
+		t.Fatalf("authoritative session cursor = %+v, want dirt x64", session.cursorItem)
+	}
+
+	// A right-click pick uses the same registered catalog item but yields one.
+	intent = &protocol.CreativeCatalogPickIntentPacket{Sequence: 2, ItemID: inventory.ItemDirt, Button: 2}
+	payload.Reset()
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: intent.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle single-item creative pick: %v", err)
+	}
+	if got := findSavedSlot(inventorySnapshotFromPacket(t, <-session.outbound).Inventory, -107); got.ItemID != inventory.ItemDirt || got.Count != 1 {
+		t.Fatalf("right-click creative cursor = %+v, want dirt x1", got)
+	}
+}
+
+func TestSessionCreativeCatalogPickRejectsNonCreativeAndUnknownItems(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("creative-catalog-pick-reject", [16]byte{64}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.GameMode = 0
+	session := &ClientSession{
+		server: &Server{simEngine: engine}, state: protocol.StatePlay, playerID: player.ID,
+		cursorItem: inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2},
+		outbound:   make(chan protocol.Packet, 2), done: make(chan struct{}),
+	}
+	for index, intent := range []*protocol.CreativeCatalogPickIntentPacket{
+		{Sequence: 1, ItemID: inventory.ItemDirt, Button: 1},
+		{Sequence: 2, ItemID: 2_000_000_000, Button: 1},
+	} {
+		var payload bytes.Buffer
+		if err := intent.Encode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := session.handlePacket(&protocol.RawPacket{ID: intent.PacketID(), Data: payload.Bytes()}); err != nil {
+			t.Fatalf("handle rejected creative pick %d: %v", index, err)
+		}
+		snapshot := inventorySnapshotFromPacket(t, <-session.outbound)
+		if got := findSavedSlot(snapshot.Inventory, -107); got.ItemID != inventory.ItemApple || got.Count != 2 {
+			t.Fatalf("rejected creative pick %d changed cursor to %+v", index, got)
+		}
+	}
+	if session.cursorItem.ItemID != inventory.ItemApple || session.cursorItem.Count != 2 {
+		t.Fatalf("rejected picks changed authoritative cursor: %+v", session.cursorItem)
+	}
+}
+
+func TestSessionCreativePowderSnowCatalogPickToHotbarEnablesBucketUse(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	player := engine.AddPlayer("creative-powder-snow", [16]byte{65}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.GameMode = 1
+	clicked := world.BlockPos{X: 9, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(clicked.X, clicked.Y, clicked.Z, inventory.ItemStone) {
+		t.Fatal("place clicked stone failed")
+	}
+	session := &ClientSession{
+		server: &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)},
+		state:  protocol.StatePlay, playerID: player.ID,
+		outbound: make(chan protocol.Packet, 4), done: make(chan struct{}),
+	}
+	var payload bytes.Buffer
+	pick := &protocol.CreativeCatalogPickIntentPacket{Sequence: 1, ItemID: inventory.ItemPowderSnowBucket, Button: 1}
+	if err := pick.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: pick.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("pick powder snow bucket from creative catalog: %v", err)
+	}
+	if got := findSavedSlot(inventorySnapshotFromPacket(t, <-session.outbound).Inventory, -107); got.ItemID != inventory.ItemPowderSnowBucket || got.Count != 1 {
+		t.Fatalf("creative pick cursor = %+v, want powder snow bucket", got)
+	}
+
+	put := &protocol.InventoryClickIntentPacket{Sequence: 2, Slot: 0, Button: 1}
+	payload.Reset()
+	if err := put.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: put.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("put powder snow bucket in hotbar: %v", err)
+	}
+	_ = <-session.outbound
+	if got := engine.PlayerSelectedItemID(player.ID); got != inventory.ItemPowderSnowBucket {
+		t.Fatalf("authoritative selected item after creative hotbar click = %d, want powder snow bucket", got)
+	}
+
+	use := &protocol.BlockUseIntentPacket{
+		X: clicked.X, Y: clicked.Y, Z: clicked.Z, Action: protocol.BlockUsePowderSnowBucket, FaceY: 1,
+	}
+	payload.Reset()
+	if err := use.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: use.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("use authoritative powder snow bucket: %v", err)
+	}
+	if got := engine.GetBlock(clicked.X, clicked.Y+1, clicked.Z); got != inventory.ItemPowderSnow {
+		t.Fatalf("server placed block = %d, want powder snow", got)
 	}
 }
 

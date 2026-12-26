@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -173,6 +174,8 @@ type Client struct {
 	networkSendStopOnce      sync.Once
 	networkInventoryUpdates  chan protocol.PlayerInventorySnapshotPacket
 	networkInventorySequence atomic.Uint32
+	creativePickSeq          uint32
+	creativePickCursor       inventory.ItemStack
 	networkDisconnected      atomic.Bool
 	lastNetworkPositionSend  time.Time
 	state                    protocol.ConnectionState
@@ -3415,6 +3418,50 @@ func (c *Client) sendPlayerInventoryClick(slot int, button uint8, shift bool) {
 	})
 }
 
+func (c *Client) clickPlayerInventorySlot(slot int, button uint8, shift bool) bool {
+	if c == nil || c.engine == nil || c.player == nil || c.player.Inventory == nil || slot < 0 || slot >= len(c.player.Inventory.Slots) || (button != 1 && button != 2) {
+		return false
+	}
+	if c.conn != nil {
+		applied := c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, uint8(slot), button, shift)
+		c.sendPlayerInventoryClick(slot, button, shift)
+		return applied
+	}
+	if shift {
+		return c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, uint8(slot), button, true)
+	}
+	if button == 1 {
+		handleSlotLeftClick(&c.cursorItem, &c.player.Inventory.Slots[slot])
+	} else {
+		handleSlotRightClick(&c.cursorItem, &c.player.Inventory.Slots[slot])
+	}
+	return true
+}
+
+func (c *Client) pickCreativeCatalogItem(item inventory.CreativeItem, button int) bool {
+	if c == nil || (button != 1 && button != 2) {
+		return false
+	}
+	stack := inventory.CreativeStackFromItem(item, button)
+	if stack.IsEmpty() {
+		return false
+	}
+	if c.conn != nil {
+		sequence := c.networkInventorySequence.Add(1)
+		if err := c.sendPacket(&protocol.CreativeCatalogPickIntentPacket{
+			Sequence: sequence,
+			ItemID:   item.ID,
+			Button:   uint8(button),
+		}); err != nil {
+			return false
+		}
+		c.creativePickSeq = sequence
+		c.creativePickCursor = stack
+	}
+	c.cursorItem = stack
+	return true
+}
+
 // applyNetworkInventorySnapshots runs on the UI thread so the cursor stack
 // stays main-thread owned. If several replies accumulated, only the newest
 // authoritative state is needed because the server sends them in TCP order.
@@ -3433,6 +3480,37 @@ func (c *Client) applyNetworkInventorySnapshots() {
 			}
 		default:
 			if !haveSnapshot {
+				return
+			}
+			if c.creativePickSeq != 0 {
+				if latest.Sequence < c.creativePickSeq {
+					return
+				}
+				saved, err := world.DecodePlayerSaveData(latest.Data)
+				if err != nil {
+					log.Printf("[Client] Could not decode creative catalog pick snapshot: %v", err)
+					c.networkDisconnected.Store(true)
+					return
+				}
+				var authoritativeCursor inventory.ItemStack
+				for _, stack := range saved.Inventory {
+					if stack.Slot == -107 {
+						authoritativeCursor = inventory.ItemStack{
+							ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage,
+							Components: stack.Components, BundleContents: stack.BundleContents,
+							BundleContentCount: stack.BundleContentCount,
+						}
+						break
+					}
+				}
+				// Only reconcile the cursor if it still matches our prediction.
+				// Creative slot edits made while the packet was in flight remain
+				// local until their own protocol support is added.
+				if reflect.DeepEqual(c.cursorItem, c.creativePickCursor) {
+					c.cursorItem = authoritativeCursor
+				}
+				c.creativePickSeq = 0
+				c.creativePickCursor = inventory.ItemStack{}
 				return
 			}
 			saved, err := world.DecodePlayerSaveData(latest.Data)
@@ -10250,8 +10328,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					}
 					if hit.Index >= 0 && hit.Index < len(items) {
 						item := items[hit.Index]
-						c.cursorItem = inventory.CreativeStackFromItem(item, btn)
-						if btn == 1 || btn == 2 {
+						if c.pickCreativeCatalogItem(item, btn) {
 							c.creativeDrag = creativeInventoryDrag{Active: true, Button: btn, StartIndex: -1}
 						}
 					}
@@ -10275,9 +10352,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 								}
 							}
 						} else if btn == 1 {
-							handleSlotLeftClick(&c.cursorItem, slot)
+							c.clickPlayerInventorySlot(hit.Index, 1, false)
 						} else if btn == 2 {
-							handleSlotRightClick(&c.cursorItem, slot)
+							c.clickPlayerInventorySlot(hit.Index, 2, false)
 						} else if btn == 3 && !slot.IsEmpty() {
 							c.cursorItem = inventory.CreativeItemStack(slot.ItemID, 3)
 						}
@@ -10874,11 +10951,10 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if index < 0 || index >= len(c.player.Inventory.Slots) {
 			return
 		}
-		slot := &c.player.Inventory.Slots[index]
 		if btn == 1 {
-			handleSlotLeftClick(&c.cursorItem, slot)
+			c.clickPlayerInventorySlot(index, 1, false)
 		} else if btn == 2 {
-			handleSlotRightClick(&c.cursorItem, slot)
+			c.clickPlayerInventorySlot(index, 2, false)
 		}
 	}
 

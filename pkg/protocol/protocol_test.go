@@ -507,6 +507,36 @@ func TestPlayerInventorySnapshotPacketRoundTripAndBounds(t *testing.T) {
 	}
 }
 
+func TestCreativeCatalogPickIntentPacketRoundTripAndBounds(t *testing.T) {
+	want := &CreativeCatalogPickIntentPacket{Sequence: 12, ItemID: 1, Button: 2}
+	var wire bytes.Buffer
+	if err := SendPacket(&wire, want); err != nil {
+		t.Fatalf("encode creative catalog pick: %v", err)
+	}
+	raw, err := ReadRawPacket(&wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != 0x36 {
+		t.Fatalf("packet id = %#x, want 0x36", raw.ID)
+	}
+	var got CreativeCatalogPickIntentPacket
+	if err := got.Decode(raw.Reader()); err != nil {
+		t.Fatalf("decode creative catalog pick: %v", err)
+	}
+	if got != *want {
+		t.Fatalf("round trip = %+v, want %+v", got, *want)
+	}
+	for _, invalid := range []*CreativeCatalogPickIntentPacket{
+		{}, {Sequence: 1, ItemID: 0, Button: 1}, {Sequence: 1, ItemID: 1, Button: 0},
+		{Sequence: 1, ItemID: 1, Button: 3},
+	} {
+		if err := invalid.Encode(&bytes.Buffer{}); err == nil {
+			t.Errorf("encoded invalid creative catalog pick %+v", invalid)
+		}
+	}
+}
+
 func TestSignTextUpdateRoundTripAndBounds(t *testing.T) {
 	orig := &SignTextUpdatePacket{X: -1024, Y: 319, Z: 17, Back: true, Lines: [4]string{"Hello", "世界", "", "line 4"}}
 	var buf bytes.Buffer

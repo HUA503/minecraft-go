@@ -329,7 +329,7 @@ func (e *Engine) ApplyPlayerInventorySnapshot(playerID int32, saved *world.Playe
 }
 
 // ApplyPlayerInventoryClick applies a bounded left/right click to an active
-// survival player's personal inventory. Slot mapping is 0..35 inventory,
+// survival or creative player's personal inventory. Slot mapping is 0..35 inventory,
 // 36..39 armor and 40 offhand. Shift-click moves between hotbar and main
 // inventory, or equips a matching item into an empty armor slot.
 func (e *Engine) ApplyPlayerInventoryClick(playerID int32, cursor *inventory.ItemStack, slot, button uint8, shift bool) bool {
@@ -339,7 +339,7 @@ func (e *Engine) ApplyPlayerInventoryClick(playerID int32, cursor *inventory.Ite
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	player := e.Players[playerID]
-	if player == nil || player.Inventory == nil || player.GameMode != 0 {
+	if player == nil || player.Inventory == nil || (player.GameMode != 0 && player.GameMode != 1) || (player.GameMode == 1 && shift) {
 		return false
 	}
 	inv := player.Inventory

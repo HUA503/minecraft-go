@@ -631,6 +631,64 @@ func (sess *ClientSession) handleInventoryClick(intent *protocol.InventoryClickI
 	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: intent.Sequence, Data: data})
 }
 
+func (sess *ClientSession) handleCreativeCatalogPick(intent *protocol.CreativeCatalogPickIntentPacket) error {
+	if sess == nil || sess.server == nil || sess.server.simEngine == nil || intent == nil {
+		return nil
+	}
+	_, playerID, _, _ := sess.snapshot()
+	sess.inventoryMu.Lock()
+	if intent.Sequence == sess.inventorySequence+1 {
+		sess.inventorySequence = intent.Sequence
+		saved, exists, err := sess.server.simEngine.SnapshotPlayerSaveData(playerID)
+		if err != nil {
+			sess.inventoryMu.Unlock()
+			return fmt.Errorf("snapshot player before creative catalog pick: %w", err)
+		}
+		if !exists {
+			sess.inventoryMu.Unlock()
+			return fmt.Errorf("player %d is not active", playerID)
+		}
+		if saved.GameMode == 1 {
+			if _, registered := inventory.ItemRegistryName(intent.ItemID); registered {
+				for _, item := range inventory.CreativeCatalogView(inventory.CreativeAll) {
+					if item.ID != intent.ItemID {
+						continue
+					}
+					stack := inventory.CreativeStackFromItem(item, int(intent.Button))
+					if !stack.IsEmpty() {
+						sess.cursorItem = stack
+					}
+					break
+				}
+			}
+		}
+	}
+	saved, exists, err := sess.server.simEngine.SnapshotPlayerSaveData(playerID)
+	if err != nil {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("snapshot player inventory after creative catalog pick: %w", err)
+	}
+	if !exists {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("player %d is not active", playerID)
+	}
+	if !sess.cursorItem.IsEmpty() {
+		cursor := sess.cursorItem
+		saved.Inventory = append(saved.Inventory, world.SavedItemStack{
+			Slot: -107, ItemID: cursor.ItemID, Count: cursor.Count, Damage: cursor.Damage,
+			Components: cursor.Components, BundleContents: cursor.BundleContents,
+			BundleContentCount: cursor.BundleContentCount,
+		})
+	}
+	data, err := world.EncodePlayerSaveData(saved)
+	if err != nil {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("encode player inventory after creative catalog pick: %w", err)
+	}
+	sess.inventoryMu.Unlock()
+	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: intent.Sequence, Data: data})
+}
+
 func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) {
 	if s == nil || packet == nil {
 		return
@@ -1186,6 +1244,15 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			}
 			if err := sess.handleInventoryClick(&intent); err != nil {
 				return fmt.Errorf("process inventory click intent: %w", err)
+			}
+
+		case 0x36: // CreativeCatalogPickIntent
+			var intent protocol.CreativeCatalogPickIntentPacket
+			if err := intent.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid creative catalog pick intent: %w", err)
+			}
+			if err := sess.handleCreativeCatalogPick(&intent); err != nil {
+				return fmt.Errorf("process creative catalog pick intent: %w", err)
 			}
 
 		case 0x09: // Legacy BlockUpdate (break compatibility only)

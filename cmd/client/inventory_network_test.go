@@ -68,3 +68,105 @@ func TestApplyNetworkInventorySnapshotUpdatesInventoryAndCursorOnly(t *testing.T
 		t.Fatalf("inventory correction changed player position: %+v", player.Position)
 	}
 }
+
+func TestPickCreativeCatalogItemQueuesServerIntent(t *testing.T) {
+	client := &Client{
+		conn:             &net.TCPConn{},
+		networkSendQueue: make(chan protocol.Packet, 1),
+		networkSendStop:  make(chan struct{}),
+	}
+	item := inventory.CreativeItem{ID: inventory.ItemPowderSnowBucket}
+	if !client.pickCreativeCatalogItem(item, 1) {
+		t.Fatal("creative catalog pick was not accepted locally")
+	}
+	if client.cursorItem != (inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}) {
+		t.Fatalf("predicted cursor = %+v, want powder snow bucket", client.cursorItem)
+	}
+	if client.creativePickSeq != 1 {
+		t.Fatalf("pending creative pick sequence = %d, want 1", client.creativePickSeq)
+	}
+	select {
+	case packet := <-client.networkSendQueue:
+		intent, ok := packet.(*protocol.CreativeCatalogPickIntentPacket)
+		if !ok || intent.Sequence != 1 || intent.ItemID != inventory.ItemPowderSnowBucket || intent.Button != 1 {
+			t.Fatalf("queued packet = %#v, want creative powder snow bucket pick", packet)
+		}
+	default:
+		t.Fatal("creative catalog pick did not queue a server intent")
+	}
+}
+
+func TestCreativeInventorySlotClicksQueueServerActionsAndPredict(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("creative-slot-click", [16]byte{67}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.GameMode = 1
+	client := &Client{
+		showInventoryGUI: true,
+		engine:           engine,
+		player:           player,
+		cursorItem:       inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1},
+		conn:             &net.TCPConn{},
+		networkSendQueue: make(chan protocol.Packet, 2),
+		networkSendStop:  make(chan struct{}),
+	}
+	if !client.clickPlayerInventorySlot(0, 1, false) {
+		t.Fatal("left click into empty creative hotbar slot failed")
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}) || !client.cursorItem.IsEmpty() {
+		t.Fatalf("creative left click result: slot0=%+v cursor=%+v", got, client.cursorItem)
+	}
+	packet := <-client.networkSendQueue
+	intent, ok := packet.(*protocol.InventoryClickIntentPacket)
+	if !ok || intent.Sequence != 1 || intent.Slot != 0 || intent.Button != 1 || intent.Shift {
+		t.Fatalf("queued creative inventory click = %#v", packet)
+	}
+
+	client.cursorItem = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 64}
+	if !client.clickPlayerInventorySlot(1, 2, false) {
+		t.Fatal("right click to split creative stack failed")
+	}
+	if got := player.Inventory.Slots[1]; got != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 1}) || client.cursorItem.Count != 63 {
+		t.Fatalf("creative right click result: slot1=%+v cursor=%+v", got, client.cursorItem)
+	}
+	packet = <-client.networkSendQueue
+	intent, ok = packet.(*protocol.InventoryClickIntentPacket)
+	if !ok || intent.Sequence != 2 || intent.Slot != 1 || intent.Button != 2 || intent.Shift {
+		t.Fatalf("queued creative split click = %#v", packet)
+	}
+}
+
+func TestCreativePickSnapshotDoesNotOverwriteLaterLocalInventoryChanges(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("creative-pick-snapshot", [16]byte{66}, sim.Vec3{X: 12.5, Y: 72, Z: -4.5})
+	player.GameMode = 1
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 3}
+	predicted := inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}
+	client := &Client{
+		engine: engine, player: player,
+		cursorItem:      inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2},
+		creativePickSeq: 1, creativePickCursor: predicted,
+		networkInventoryUpdates: make(chan protocol.PlayerInventorySnapshotPacket, 1),
+	}
+	saved := &world.PlayerSaveData{
+		Health: 20, Air: 300, Hunger: 20, Saturation: 5, GameMode: 1,
+		Inventory: []world.SavedItemStack{
+			{Slot: 0, ItemID: inventory.ItemStone, Count: 12},
+			{Slot: -107, ItemID: inventory.ItemPowderSnowBucket, Count: 1},
+		},
+	}
+	data, err := world.EncodePlayerSaveData(saved)
+	if err != nil {
+		t.Fatalf("encode creative pick snapshot: %v", err)
+	}
+	client.networkInventoryUpdates <- protocol.PlayerInventorySnapshotPacket{Sequence: 1, Data: data}
+	client.applyNetworkInventorySnapshots()
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 3}) {
+		t.Fatalf("server pick snapshot overwrote later local slot change: %+v", got)
+	}
+	if got := client.cursorItem; got != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2}) {
+		t.Fatalf("server pick snapshot overwrote later local cursor change: %+v", got)
+	}
+	if client.creativePickSeq != 0 {
+		t.Fatalf("pending creative pick was not cleared: %d", client.creativePickSeq)
+	}
+}
