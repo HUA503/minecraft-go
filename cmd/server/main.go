@@ -694,6 +694,7 @@ func (sess *ClientSession) handleDropHeldItem(intent *protocol.DropHeldItemInten
 		return nil
 	}
 	_, playerID, _, _ := sess.snapshot()
+	var dropUpdate *protocol.ItemDropUpdatePacket
 	sess.inventoryMu.Lock()
 	if intent.Sequence == sess.inventorySequence+1 {
 		sess.inventorySequence = intent.Sequence
@@ -715,10 +716,7 @@ func (sess *ClientSession) handleDropHeldItem(intent *protocol.DropHeldItemInten
 					sess.inventoryMu.Unlock()
 					return fmt.Errorf("encode dropped item: %w", err)
 				}
-				if err := sess.server.broadcastItemDropUpdate(&protocol.ItemDropUpdatePacket{ID: drop.ID, Data: data}); err != nil {
-					sess.inventoryMu.Unlock()
-					return err
-				}
+				dropUpdate = &protocol.ItemDropUpdatePacket{ID: drop.ID, Data: data}
 			}
 		}
 	}
@@ -739,6 +737,13 @@ func (sess *ClientSession) handleDropHeldItem(intent *protocol.DropHeldItemInten
 	sess.inventoryMu.Unlock()
 	if err != nil {
 		return fmt.Errorf("encode inventory after drop: %w", err)
+	}
+	// Send may synchronously close a slow session, and Close reacquires
+	// inventoryMu to return its cursor stack. Never broadcast while holding it.
+	if dropUpdate != nil {
+		if err := sess.server.broadcastItemDropUpdate(dropUpdate); err != nil {
+			log.Printf("[Server] Could not broadcast item drop %d: %v", dropUpdate.ID, err)
+		}
 	}
 	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: intent.Sequence, Data: data})
 }

@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"net"
 	"testing"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/protocol"
@@ -47,6 +49,30 @@ func TestDropIntentUsesAuthoritativeStackBroadcastsOnceAndSnapshotsInventory(t *
 	if _, ok := (<-session.outbound).(*protocol.PlayerInventorySnapshotPacket); !ok {
 		t.Fatal("duplicate sequence should only return inventory snapshot")
 	}
+}
+
+func TestDropRequestDoesNotDeadlockWhenOutboundQueueIsFull(t *testing.T) {
+	engine := sim.NewEngine()
+	p := engine.AddPlayer("drop-slow-client", [16]byte{10}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	p.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 2}
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+	server := &Server{simEngine: engine, sessions: make(map[int32]*ClientSession)}
+	session := &ClientSession{
+		ID: 2, conn: serverConn, server: server, state: protocol.StatePlay, playerID: p.ID,
+		outbound: make(chan protocol.Packet, 1), done: make(chan struct{}),
+	}
+	session.outbound <- &protocol.PlayerInventorySnapshotPacket{}
+	server.sessions[session.ID] = session
+	intent := &protocol.DropHeldItemIntentPacket{Sequence: 1, Count: 1}
+	done := make(chan error, 1)
+	go func() { done <- session.handleDropHeldItem(intent) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("drop request deadlocked while disconnecting a full-queue client")
+	}
+	session.Close()
 }
 
 func TestDropIntentRejectsMalformedCountWithoutMutation(t *testing.T) {
