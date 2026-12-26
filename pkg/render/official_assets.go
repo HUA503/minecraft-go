@@ -392,6 +392,9 @@ func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
 // items use official textures; modeled items may use a local 2D fallback.
 func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
+	if itemID == inventory.ItemIceBall {
+		return renderIceBallInventoryIcon()
+	}
 	if variant, ok := inventory.CreativePotionVariant(itemID); ok {
 		bottleID, _ := inventory.CreativePotionItemID(itemID)
 		return renderPotionIcon(bottleID, variant)
@@ -450,6 +453,31 @@ func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
 		}
 	}
 	return [16][16]uint32{}, false
+}
+
+// renderIceBallInventoryIcon keeps the new ice ball visually distinct when its
+// standalone texture is not present in the embedded asset set. It preserves
+// the snowball silhouette and recolors its shading to icy blue.
+func renderIceBallInventoryIcon() ([16][16]uint32, bool) {
+	snowball, ok := GetOfficialTexture("item", "snowball")
+	if !ok {
+		return [16][16]uint32{}, false
+	}
+	var icon [16][16]uint32
+	for y := range snowball {
+		for x, pixel := range snowball[y] {
+			alpha := (pixel >> 24) & 0xFF
+			if alpha == 0 {
+				continue
+			}
+			red := (pixel >> 16) & 0xFF
+			green := (pixel >> 8) & 0xFF
+			blue := pixel & 0xFF
+			light := (red*3 + green*6 + blue) / 10
+			icon[y][x] = alpha<<24 | (32+light*150/255)<<16 | (92+light*150/255)<<8 | (154 + light*101/255)
+		}
+	}
+	return icon, true
 }
 
 func renderWaterPotionIcon(itemID int32) ([16][16]uint32, bool) {

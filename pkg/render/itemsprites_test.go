@@ -270,6 +270,19 @@ func TestModernCreativeMaterialItemsUseOfficialIcons(t *testing.T) {
 	}
 }
 
+func TestIceBallHasDistinctIcyCreativeIcon(t *testing.T) {
+	if got := GetOfficialItemTextureName(inventory.ItemIceBall); got != "ice_ball" {
+		t.Fatalf("ice ball texture name = %q, want ice_ball", got)
+	}
+	iceBall, ok := GetOfficialItemSprite(inventory.ItemIceBall)
+	if !ok {
+		t.Fatal("ice ball has no creative icon")
+	}
+	if iceBall == GetItemSprite16x16(inventory.ItemSnowball) {
+		t.Fatal("ice ball still looks identical to a regular snowball")
+	}
+}
+
 func TestJava263CatalogItemsHaveRealIcons(t *testing.T) {
 	for _, item := range inventory.CreativeCatalog(inventory.CreativeAll) {
 		if inventory.IsPlaceableBlock(item.ID) {

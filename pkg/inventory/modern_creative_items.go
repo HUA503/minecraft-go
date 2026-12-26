@@ -419,7 +419,7 @@ var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
 	{ItemShield, "minecraft:shield", "\u76fe\u724c", "shield", CreativeCombat, 1},
 	{ItemEndCrystal, "minecraft:end_crystal", "\u672b\u5f71\u6c34\u6676", "end_crystal", CreativeCombat, 64},
 	{ItemWindCharge, "minecraft:wind_charge", "\u98ce\u5f39", "wind_charge", CreativeCombat, 64},
-	{ItemIceBall, "minecraft:ice_ball", "\u51b0\u7403", "snowball", CreativeCombat, 16},
+	{ItemIceBall, "minecraft:ice_ball", "\u51b0\u7403", "ice_ball", CreativeCombat, 16},
 	{ItemCrossbow, "minecraft:crossbow", "\u5f29", "crossbow_standby", CreativeCombat, 1},
 	{ItemSpectralArrow, "minecraft:spectral_arrow", "\u5149\u7075\u7bad", "spectral_arrow", CreativeCombat, 64},
 	{ItemTippedArrow, "minecraft:tipped_arrow", "\u836f\u7bad", "tipped_arrow_base", CreativeCombat, 64},
