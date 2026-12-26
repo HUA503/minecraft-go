@@ -113,6 +113,7 @@ type SaveManager struct {
 	lockRef   *worldLockRef
 	closed    bool
 	mu        sync.Mutex
+	playerMu  sync.Mutex
 }
 
 func NewSaveManager(worldDir string) (*SaveManager, error) {
@@ -1383,6 +1384,79 @@ func (sm *SaveManager) LoadLevel() (*LevelData, error) {
 		return sm.recoverLevelFromBackup(datPath, err)
 	}
 	return data, nil
+}
+
+// SavePlayer writes one player's data to a UUID-scoped playerdata directory.
+// It reuses the level.dat player NBT codec without changing this world's
+// level.dat, so multiplayer players can be persisted independently.
+func (sm *SaveManager) SavePlayer(uuid [16]byte, player *PlayerSaveData) error {
+	if player == nil {
+		return fmt.Errorf("cannot save nil player data")
+	}
+	sm.playerMu.Lock()
+	defer sm.playerMu.Unlock()
+	sm.mu.Lock()
+	if sm.closed {
+		sm.mu.Unlock()
+		return os.ErrClosed
+	}
+	worldDir := sm.worldDir
+	sm.mu.Unlock()
+
+	playerDir := filepath.Join(worldDir, "players", fmt.Sprintf("%x", uuid[:]))
+	playerManager, err := NewSaveManager(playerDir)
+	if err != nil {
+		return fmt.Errorf("open player data storage: %w", err)
+	}
+	saveErr := playerManager.SaveLevel(&LevelData{LevelName: "Player Data", GameMode: player.GameMode, Player: player})
+	closeErr := playerManager.Close()
+	if saveErr != nil {
+		return fmt.Errorf("save player data: %w", saveErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close player data storage: %w", closeErr)
+	}
+	return nil
+}
+
+// LoadPlayer reads data for a UUID-scoped player. A missing file returns
+// (nil, nil), which lets servers initialize a new player's defaults.
+func (sm *SaveManager) LoadPlayer(uuid [16]byte) (*PlayerSaveData, error) {
+	sm.playerMu.Lock()
+	defer sm.playerMu.Unlock()
+	sm.mu.Lock()
+	if sm.closed {
+		sm.mu.Unlock()
+		return nil, os.ErrClosed
+	}
+	worldDir := sm.worldDir
+	sm.mu.Unlock()
+
+	playerDir := filepath.Join(worldDir, "players", fmt.Sprintf("%x", uuid[:]))
+	if _, err := os.Stat(filepath.Join(playerDir, "level.dat")); err != nil && os.IsNotExist(err) {
+		if _, backupErr := os.Stat(filepath.Join(playerDir, "level.dat_old")); os.IsNotExist(backupErr) {
+			return nil, nil
+		}
+	}
+	playerManager, err := NewSaveManager(playerDir)
+	if err != nil {
+		return nil, fmt.Errorf("open player data storage: %w", err)
+	}
+	data, loadErr := playerManager.LoadLevel()
+	closeErr := playerManager.Close()
+	if loadErr != nil {
+		if os.IsNotExist(loadErr) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load player data: %w", loadErr)
+	}
+	if closeErr != nil {
+		return nil, fmt.Errorf("close player data storage: %w", closeErr)
+	}
+	if data == nil || data.Player == nil {
+		return nil, nil
+	}
+	return data.Player, nil
 }
 
 func (sm *SaveManager) recoverLevelFromBackup(datPath string, currentErr error) (*LevelData, error) {

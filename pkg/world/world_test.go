@@ -1544,6 +1544,61 @@ func TestMobGriefingMissingRuleUsesVanillaDefault(t *testing.T) {
 	}
 }
 
+func TestSaveManagerStoresPlayersIndependently(t *testing.T) {
+	dir := t.TempDir()
+	manager, err := NewSaveManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if err := manager.SaveLevel(&LevelData{Seed: 1234, Time: 500, DayTime: 1200, LevelName: "shared world"}); err != nil {
+		t.Fatal(err)
+	}
+
+	firstUUID := [16]byte{1, 2, 3}
+	secondUUID := [16]byte{4, 5, 6}
+	first := &PlayerSaveData{
+		X: 12.5, Y: 70, Z: -3.25, Yaw: 90, Health: 17, Air: 240, Hunger: 15,
+		Saturation: 4.5, GameMode: 1,
+		Inventory: []SavedItemStack{{Slot: 0, ItemID: inventory.ItemDiamond, Count: 12}},
+	}
+	second := &PlayerSaveData{
+		X: -20, Y: 64, Z: 8, Health: 20, Air: 300, Hunger: 20,
+		Saturation: 5, GameMode: 0,
+		Inventory: []SavedItemStack{{Slot: 1, ItemID: inventory.ItemIronIngot, Count: 32}},
+	}
+	if err := manager.SavePlayer(firstUUID, first); err != nil {
+		t.Fatalf("save first player: %v", err)
+	}
+	if err := manager.SavePlayer(secondUUID, second); err != nil {
+		t.Fatalf("save second player: %v", err)
+	}
+
+	gotFirst, err := manager.LoadPlayer(firstUUID)
+	if err != nil {
+		t.Fatalf("load first player: %v", err)
+	}
+	gotSecond, err := manager.LoadPlayer(secondUUID)
+	if err != nil {
+		t.Fatalf("load second player: %v", err)
+	}
+	if !reflect.DeepEqual(gotFirst, first) || !reflect.DeepEqual(gotSecond, second) {
+		t.Fatalf("player data was not preserved independently:\nfirst:  got %#v\nwant:   %#v\nsecond: got %#v\nwant:   %#v", gotFirst, first, gotSecond, second)
+	}
+	missing, err := manager.LoadPlayer([16]byte{7, 8, 9})
+	if err != nil || missing != nil {
+		t.Fatalf("missing player should load as nil without error, got %#v, %v", missing, err)
+	}
+
+	level, err := manager.LoadLevel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if level.Seed != 1234 || level.Time != 500 || level.LevelName != "shared world" || level.Player != nil {
+		t.Fatalf("per-player saves changed global level metadata: %#v", level)
+	}
+}
+
 func TestSaveLevelRejectsInvalidBundleWithoutReplacingSave(t *testing.T) {
 	tmpDir := t.TempDir()
 	sm, err := NewSaveManager(tmpDir)
