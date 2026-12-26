@@ -498,6 +498,28 @@ func (g *Generator) generateOverworld(c *world.Chunk, cp world.ChunkPos) {
 		}
 	}
 
+	// 5. Cold mountain surface cover. Powder snow is sparse and only appears
+	// on exposed high-altitude mountain columns; lower mountains receive thin
+	// snow layers so the block is part of generated terrain, not just inventory.
+	for lx := int32(0); lx < 16; lx++ {
+		for lz := int32(0); lz < 16; lz++ {
+			column := cols[lx][lz]
+			if column.Biome != BiomeMountains || column.Height < 90 || column.Height+1 > world.MaxWorldY {
+				continue
+			}
+			wx, wz := worldStartX+lx, worldStartZ+lz
+			if c.GetBlock(wx, column.Height+1, wz) != BlockAir {
+				continue
+			}
+			cover := g.noise.Noise2D(float64(wx)*0.17+811.0, float64(wz)*0.17-307.0)
+			if cover > 0.58 {
+				c.SetBlock(wx, column.Height+1, wz, inventory.ItemPowderSnow)
+			} else if cover > 0.05 {
+				c.SetBlock(wx, column.Height+1, wz, inventory.SnowLayerBlockState(1))
+			}
+		}
+	}
+
 	// 5. Procedural Structures
 	g.generateStructures(c, cp, cols)
 }

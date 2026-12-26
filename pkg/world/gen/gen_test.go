@@ -3,6 +3,7 @@ package gen
 import (
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -43,6 +44,29 @@ func TestOverworldGeneration(t *testing.T) {
 	}
 	if !surfaceFound {
 		t.Fatalf("no surface grass or water found in spawn chunk")
+	}
+}
+
+func TestHighMountainGeneratesSnowAndPowderSnow(t *testing.T) {
+	generator := NewGenerator(42, DimensionOverworld)
+	const chunkX, chunkZ int32 = 18, -12
+	chunk := generator.GenerateChunk(world.ChunkPos{X: chunkX, Z: chunkZ})
+	powderSnow, snowLayer := 0, 0
+	for x := int32(0); x < 16; x++ {
+		for z := int32(0); z < 16; z++ {
+			for y := int32(90); y <= 130; y++ {
+				state := chunk.GetBlock(chunkX*16+x, y, chunkZ*16+z)
+				if state == inventory.ItemPowderSnow {
+					powderSnow++
+				}
+				if _, ok := inventory.SnowLayerStateProperties(state); ok {
+					snowLayer++
+				}
+			}
+		}
+	}
+	if powderSnow == 0 || snowLayer == 0 {
+		t.Fatalf("mountain chunk (%d,%d) generated powder snow=%d snow layers=%d, want both", chunkX, chunkZ, powderSnow, snowLayer)
 	}
 }
 
@@ -95,8 +119,8 @@ func TestStrongholdPortalRoomGeneration(t *testing.T) {
 
 	foundFrame := false
 	foundPortal := false
-	for x := int32(4 * 16); x < int32(5 * 16); x++ {
-		for z := int32(4 * 16); z < int32(5 * 16); z++ {
+	for x := int32(4 * 16); x < int32(5*16); x++ {
+		for z := int32(4 * 16); z < int32(5*16); z++ {
 			for y := int32(-20); y <= int32(-10); y++ {
 				b := c.GetBlock(x, y, z)
 				if b == BlockEndPortalFrame {
