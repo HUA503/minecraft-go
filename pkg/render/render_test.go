@@ -1140,6 +1140,35 @@ func TestTranslucentPassBoundsOverdrawAndPreservesFarTail(t *testing.T) {
 	}
 }
 
+func TestTranslucentPassKeepsThreeNearestLayersExact(t *testing.T) {
+	fb := NewFramebuffer(1, 1)
+	fb.Clear(0xFF102030)
+	fb.BeginTranslucentPass()
+	fragments := []translucentFragment{
+		{depth: 8, color: 0x70FF3000},
+		{depth: 2, color: 0xA000D0FF},
+		{depth: 6, color: 0x60E0FF00},
+		{depth: 4, color: 0x900000FF},
+	}
+	for _, fragment := range fragments {
+		fb.addTranslucentFragment(0, fragment.depth, fragment.color)
+	}
+	if got, want := len(fb.translucentParts), maxTranslucentLayersPerPixel; got != want {
+		t.Fatalf("stored transparent fragment count = %d, want %d", got, want)
+	}
+	fb.ResolveTranslucentPass()
+
+	// Four layers fit in the buffer without tail compression, so depth order
+	// must match exact back-to-front alpha compositing regardless of insertion.
+	want := uint32(0xFF102030)
+	for _, index := range []int{0, 2, 3, 1} {
+		want = blendTranslucentPixel(want, fragments[index].color)
+	}
+	if got := fb.Color[0]; got != want {
+		t.Fatalf("four-layer compositing = %#08x, want exact depth order %#08x", got, want)
+	}
+}
+
 func TestRasterizedCrossingTranslucentTrianglesResolvePerPixel(t *testing.T) {
 	const redID int32 = 900000001
 	const blueID int32 = 900000002
