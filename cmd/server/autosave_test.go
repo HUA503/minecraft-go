@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/protocol"
+	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -71,6 +74,56 @@ func TestServerRestartRestoresPersistedWorldClock(t *testing.T) {
 	ticks, dayTime := restarted.simEngine.GetWorldClock()
 	if ticks != 98765 || dayTime != 18000 {
 		t.Fatalf("restored world clock = (%d, %d), want (98765, 18000)", ticks, dayTime)
+	}
+}
+
+func TestServerAutosaveRestoresPlayerByUUID(t *testing.T) {
+	worldDir := t.TempDir()
+	server := NewServer("127.0.0.1:0", worldDir)
+	if server.saveManager == nil {
+		t.Fatal("server did not initialize world storage")
+	}
+	playerUUID := [16]byte{0x11, 0x22, 0x33}
+	player := server.simEngine.AddPlayer("persistent-player", playerUUID, sim.Vec3{X: 3.5, Y: 70, Z: -9.5})
+	player.Yaw, player.Pitch = 80, -5
+	player.Health, player.Hunger, player.Saturation = 14, 13, 4
+	player.Inventory.SelectedHotbar = 7
+	player.Inventory.Slots[7] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 23}
+	if err := server.saveWorldState(); err != nil {
+		t.Fatalf("save world and player state: %v", err)
+	}
+	if err := server.Stop(); err != nil {
+		t.Fatalf("stop first server: %v", err)
+	}
+
+	restarted := NewServer("127.0.0.1:0", worldDir)
+	defer restarted.Stop()
+	login := &protocol.LoginStartPacket{Username: "persist_player", PlayerUUID: playerUUID}
+	var loginBytes bytes.Buffer
+	if err := login.Encode(&loginBytes); err != nil {
+		t.Fatal(err)
+	}
+	session := &ClientSession{
+		ID: 1, server: restarted, state: protocol.StateLogin,
+		outbound: make(chan protocol.Packet, 128), done: make(chan struct{}),
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x00, Data: loginBytes.Bytes()}); err != nil {
+		t.Fatalf("login with saved player data: %v", err)
+	}
+	var restored *sim.PlayerEntity
+	for _, active := range restarted.simEngine.GetPlayerList() {
+		if active.UUID == playerUUID {
+			copy := active
+			restored = &copy
+			break
+		}
+	}
+	if restored == nil {
+		t.Fatal("login did not create the saved player")
+	}
+	if restored.Position != player.Position || restored.Yaw != 80 || restored.Pitch != -5 || restored.Health != 14 || restored.Hunger != 13 ||
+		restored.Inventory.SelectedHotbar != 7 || restored.Inventory.Slots[7].ItemID != inventory.ItemDiamond || restored.Inventory.Slots[7].Count != 23 {
+		t.Fatalf("login did not restore player state: %+v", restored)
 	}
 }
 

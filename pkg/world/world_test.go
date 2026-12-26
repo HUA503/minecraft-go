@@ -1437,8 +1437,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 			FreezingTicks:       73,
 			FreezingDamageTicks: 17,
 			ExperienceLevel:     24, ExperiencePoints: 37, ExperienceTotal: 865,
-			Effects:  []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 200}},
-			GameMode: 0,
+			SelectedHotbar: 5,
+			Effects:        []PlayerStatusEffect{{ID: "minecraft:regeneration", DurationTicks: 80, Amplifier: 200}},
+			GameMode:       0,
 			Inventory: []SavedItemStack{
 				{Slot: 0, ItemID: 270, Count: 1, Damage: 5},
 				{Slot: 1, ItemID: 4, Count: 64, Damage: 0},
@@ -1503,6 +1504,9 @@ func TestSaveAndLoadLevelWithPlayer(t *testing.T) {
 	}
 	if loaded.Player.ExperienceLevel != original.Player.ExperienceLevel || loaded.Player.ExperiencePoints != original.Player.ExperiencePoints || loaded.Player.ExperienceTotal != original.Player.ExperienceTotal {
 		t.Errorf("Player experience round trip mismatch: level=%d points=%d total=%d, want level=%d points=%d total=%d", loaded.Player.ExperienceLevel, loaded.Player.ExperiencePoints, loaded.Player.ExperienceTotal, original.Player.ExperienceLevel, original.Player.ExperiencePoints, original.Player.ExperienceTotal)
+	}
+	if loaded.Player.SelectedHotbar != original.Player.SelectedHotbar {
+		t.Errorf("selected hotbar round trip mismatch: got %d, want %d", loaded.Player.SelectedHotbar, original.Player.SelectedHotbar)
 	}
 	if len(loaded.Player.Effects) != 1 || loaded.Player.Effects[0] != original.Player.Effects[0] {
 		t.Errorf("Player active effects round trip mismatch: %+v", loaded.Player.Effects)

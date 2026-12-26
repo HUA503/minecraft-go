@@ -43,6 +43,7 @@ type Server struct {
 	autosaveStarted bool
 	stopReady       chan struct{}
 	stopSaveMu      sync.Mutex
+	playerSaveMu    sync.Mutex
 	sessions        map[int32]*ClientSession
 	nextSessID      int32
 	modifiedBlocks  map[world.BlockPos]int32
@@ -340,6 +341,11 @@ func (s *Server) saveWorldState() error {
 	if err := s.simEngine.SaveAll(); err != nil {
 		saveErrors = append(saveErrors, fmt.Errorf("save chunks: %w", err))
 	}
+	for _, player := range s.simEngine.GetPlayerList() {
+		if err := s.savePlayerState(player.ID, player.UUID); err != nil {
+			saveErrors = append(saveErrors, fmt.Errorf("save player %q: %w", player.Username, err))
+		}
+	}
 	if s.saveManager != nil && s.levelData != nil {
 		ticks, dayTime := s.simEngine.GetWorldClock()
 		level := *s.levelData
@@ -351,6 +357,19 @@ func (s *Server) saveWorldState() error {
 		}
 	}
 	return errors.Join(saveErrors...)
+}
+
+func (s *Server) savePlayerState(playerID int32, uuid [16]byte) error {
+	if s == nil || s.simEngine == nil || s.saveManager == nil || playerID <= 0 {
+		return nil
+	}
+	s.playerSaveMu.Lock()
+	defer s.playerSaveMu.Unlock()
+	player, ok, err := s.simEngine.SnapshotPlayerSaveData(playerID)
+	if err != nil || !ok {
+		return err
+	}
+	return s.saveManager.SavePlayer(uuid, player)
 }
 
 func (sess *ClientSession) canModifyBlock(bu protocol.BlockUpdatePacket) bool {
@@ -643,6 +662,10 @@ func (sess *ClientSession) Close() {
 	sess.doneOnce.Do(func() { close(sess.done) })
 	_ = conn.Close()
 	if playerID > 0 {
+		_, _, _, uuid := sess.snapshot()
+		if err := sess.server.savePlayerState(playerID, uuid); err != nil {
+			log.Printf("[Session %d] Failed to save player before disconnect: %v", sess.ID, err)
+		}
 		sess.server.simEngine.RemovePlayer(playerID)
 	}
 }
@@ -747,6 +770,14 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 				return err
 			}
 			sess.setIdentity(ls.Username, ls.PlayerUUID)
+			var savedPlayer *world.PlayerSaveData
+			if sess.server.saveManager != nil {
+				var loadErr error
+				savedPlayer, loadErr = sess.server.saveManager.LoadPlayer(ls.PlayerUUID)
+				if loadErr != nil {
+					return fmt.Errorf("load player data for %q: %w", ls.Username, loadErr)
+				}
+			}
 
 			// Send LoginSuccess
 			if err := sess.Send(&protocol.LoginSuccessPacket{
@@ -758,6 +789,12 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 
 			// Add player to simulation engine at spawn (X=8, Y=65, Z=8)
 			player := sess.server.simEngine.AddPlayer(ls.Username, ls.PlayerUUID, sim.Vec3{X: 8, Y: 65, Z: 8})
+			if savedPlayer != nil {
+				if err := sess.server.simEngine.RestorePlayerSaveData(player.ID, savedPlayer); err != nil {
+					sess.server.simEngine.RemovePlayer(player.ID)
+					return fmt.Errorf("restore player data for %q: %w", ls.Username, err)
+				}
+			}
 			sess.activatePlayer(player.ID)
 
 			// Snapshot shared state while locked, but never hold the global

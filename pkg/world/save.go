@@ -81,6 +81,7 @@ type PlayerSaveData struct {
 	ExperienceLevel     int
 	ExperiencePoints    int // Current bar points; stored in a project-owned field for lossless local round trips.
 	ExperienceTotal     int // Vanilla XpTotal: cumulative experience points gained.
+	SelectedHotbar      int // Active hotbar index, stored in a project-owned field.
 	Effects             []PlayerStatusEffect
 	GameMode            int // 0: Survival, 1: Creative
 	Inventory           []SavedItemStack
@@ -361,6 +362,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 						return validateOptionalTagType(tag, "AbsorptionAmount", nbt.TagFloat)
 					}},
 					{"playerGameType", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "playerGameType", nbt.TagInt) }},
+					{"MinecraftGoSelectedHotbar", func(tag *nbt.CompoundTag) error {
+						return validateOptionalTagType(tag, "MinecraftGoSelectedHotbar", nbt.TagInt)
+					}},
 					{"XpLevel", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "XpLevel", nbt.TagInt) }},
 					{"XpP", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "XpP", nbt.TagFloat) }},
 					{"XpTotal", func(tag *nbt.CompoundTag) error { return validateOptionalTagType(tag, "XpTotal", nbt.TagInt) }},
@@ -468,6 +472,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		pTag.Put("TicksFrozen", &nbt.IntTag{Value: int32(data.Player.FreezingTicks)})
 		pTag.Put("MinecraftGoFreezingDamageTicks", &nbt.IntTag{Value: int32(data.Player.FreezingDamageTicks)})
 		pTag.Put("playerGameType", &nbt.IntTag{Value: int32(data.Player.GameMode)})
+		pTag.Put("MinecraftGoSelectedHotbar", &nbt.IntTag{Value: int32(data.Player.SelectedHotbar)})
 		pTag.Put("XpLevel", &nbt.IntTag{Value: int32(data.Player.ExperienceLevel)})
 		pTag.Put("XpP", &nbt.FloatTag{Value: float32(data.Player.ExperiencePoints) / float32(experienceBarCap(data.Player.ExperienceLevel))})
 		pTag.Put("XpTotal", &nbt.IntTag{Value: int32(data.Player.ExperienceTotal)})
@@ -789,6 +794,13 @@ func validateExistingPlayerFields(tag *nbt.CompoundTag) error {
 		}
 		player.GameMode = int(value.Value)
 	}
+	if raw := tag.Get("MinecraftGoSelectedHotbar"); raw != nil {
+		value, ok := raw.(*nbt.IntTag)
+		if !ok {
+			return fmt.Errorf("MinecraftGoSelectedHotbar must be TAG_Int")
+		}
+		player.SelectedHotbar = int(value.Value)
+	}
 	effects, err := loadSavedEffects(tag)
 	if err != nil {
 		return err
@@ -796,6 +808,9 @@ func validateExistingPlayerFields(tag *nbt.CompoundTag) error {
 	player.Effects = effects
 	if player.GameMode < 0 || player.GameMode > 3 {
 		return fmt.Errorf("player game mode %d is outside 0..3", player.GameMode)
+	}
+	if player.SelectedHotbar < 0 || player.SelectedHotbar > 8 {
+		return fmt.Errorf("player selected hotbar %d is outside 0..8", player.SelectedHotbar)
 	}
 	return validateSavedPlayerFields(&player)
 }
@@ -1565,6 +1580,13 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 				return nil, fmt.Errorf("invalid level.dat player playerGameType: expected TAG_Int")
 			}
 			pd.GameMode = int(gameModeTag.Value)
+		}
+		if raw := pTag.Get("MinecraftGoSelectedHotbar"); raw != nil {
+			selectedHotbarTag, ok := raw.(*nbt.IntTag)
+			if !ok {
+				return nil, fmt.Errorf("invalid level.dat player MinecraftGoSelectedHotbar: expected TAG_Int")
+			}
+			pd.SelectedHotbar = int(selectedHotbarTag.Value)
 		}
 		if raw := pTag.Get("Health"); raw != nil {
 			healthTag, ok := raw.(*nbt.FloatTag)
