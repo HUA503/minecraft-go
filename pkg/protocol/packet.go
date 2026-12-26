@@ -733,6 +733,106 @@ func (p *ContainerBlockEntityPacket) Decode(r io.Reader) error {
 	return err
 }
 
+// InventoryClickIntentPacket requests one server-authoritative click in the
+// player's personal inventory. Slot indices 0..35 address inventory, 36..39
+// armor and 40 the offhand. Sequence numbers start at one for each session.
+type InventoryClickIntentPacket struct {
+	Sequence uint32
+	Slot     uint8
+	Button   uint8 // 1 left, 2 right
+	Shift    bool
+}
+
+func (p *InventoryClickIntentPacket) PacketID() int32 { return 0x34 }
+func (p *InventoryClickIntentPacket) valid() bool {
+	return p != nil && p.Slot <= 40 && (p.Button == 1 || p.Button == 2)
+}
+func (p *InventoryClickIntentPacket) Encode(w io.Writer) error {
+	if p == nil {
+		return fmt.Errorf("missing inventory click intent")
+	}
+	if !p.valid() {
+		return fmt.Errorf("invalid inventory click slot=%d button=%d", p.Slot, p.Button)
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Sequence); err != nil {
+		return err
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Slot); err != nil {
+		return err
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Button); err != nil {
+		return err
+	}
+	shift := uint8(0)
+	if p.Shift {
+		shift = 1
+	}
+	return binary.Write(w, binary.BigEndian, shift)
+}
+func (p *InventoryClickIntentPacket) Decode(r io.Reader) error {
+	if err := binary.Read(r, binary.BigEndian, &p.Sequence); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.Slot); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.Button); err != nil {
+		return err
+	}
+	var shift uint8
+	if err := binary.Read(r, binary.BigEndian, &shift); err != nil {
+		return err
+	}
+	if shift > 1 {
+		return fmt.Errorf("invalid inventory click shift flag %d", shift)
+	}
+	p.Shift = shift == 1
+	if !p.valid() {
+		return fmt.Errorf("invalid inventory click slot=%d button=%d", p.Slot, p.Button)
+	}
+	return nil
+}
+
+// PlayerInventorySnapshotPacket returns the authoritative player NBT snapshot
+// after an inventory click. Inventory slot -107 is reserved for cursor state.
+type PlayerInventorySnapshotPacket struct {
+	Sequence uint32
+	Data     []byte
+}
+
+func (p *PlayerInventorySnapshotPacket) PacketID() int32 { return 0x35 }
+func (p *PlayerInventorySnapshotPacket) Encode(w io.Writer) error {
+	if p == nil {
+		return fmt.Errorf("missing player inventory snapshot")
+	}
+	if len(p.Data) == 0 || len(p.Data) > maxPlayerSnapshotBytes {
+		return fmt.Errorf("player inventory snapshot length %d is outside 1..%d", len(p.Data), maxPlayerSnapshotBytes)
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Sequence); err != nil {
+		return err
+	}
+	if _, err := WriteVarInt(w, int32(len(p.Data))); err != nil {
+		return err
+	}
+	_, err := w.Write(p.Data)
+	return err
+}
+func (p *PlayerInventorySnapshotPacket) Decode(r io.Reader) error {
+	if err := binary.Read(r, binary.BigEndian, &p.Sequence); err != nil {
+		return err
+	}
+	length, _, err := ReadVarInt(r)
+	if err != nil {
+		return err
+	}
+	if length <= 0 || length > maxPlayerSnapshotBytes {
+		return fmt.Errorf("player inventory snapshot length %d is outside 1..%d", length, maxPlayerSnapshotBytes)
+	}
+	p.Data = make([]byte, int(length))
+	_, err = io.ReadFull(r, p.Data)
+	return err
+}
+
 func (p *BellRingPacket) PacketID() int32 { return 0x2B }
 func (p *BellRingPacket) Encode(w io.Writer) error {
 	return WritePosition(w, p.X, p.Y, p.Z)

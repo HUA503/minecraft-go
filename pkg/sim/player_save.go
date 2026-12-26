@@ -2,6 +2,7 @@ package sim
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -243,5 +244,262 @@ func restoreItemStack(stack world.SavedItemStack) inventory.ItemStack {
 		ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage,
 		Components:     stack.Components,
 		BundleContents: stack.BundleContents, BundleContentCount: stack.BundleContentCount,
+	}
+}
+
+// ApplyPlayerInventorySnapshot replaces only the active player's inventory
+// state from a validated player-save snapshot. The temporary NBT slot -107 is
+// returned as cursor state; all other player fields remain untouched.
+func (e *Engine) ApplyPlayerInventorySnapshot(playerID int32, saved *world.PlayerSaveData) (inventory.ItemStack, error) {
+	if e == nil || saved == nil {
+		return inventory.ItemStack{}, fmt.Errorf("missing simulation or player inventory snapshot")
+	}
+	if saved.SelectedHotbar < 0 || saved.SelectedHotbar > 8 || len(saved.Inventory) > 38 || len(saved.Armor) > 4 {
+		return inventory.ItemStack{}, fmt.Errorf("invalid player inventory snapshot bounds")
+	}
+	var cursorSaved *world.SavedItemStack
+	var inventorySaved []world.SavedItemStack
+	seen := make(map[int]struct{}, len(saved.Inventory))
+	for index := range saved.Inventory {
+		stack := saved.Inventory[index]
+		if err := validateSavedStack(stack); err != nil {
+			return inventory.ItemStack{}, err
+		}
+		if _, duplicate := seen[stack.Slot]; duplicate {
+			return inventory.ItemStack{}, fmt.Errorf("duplicate saved inventory slot %d", stack.Slot)
+		}
+		seen[stack.Slot] = struct{}{}
+		switch {
+		case stack.Slot == -107:
+			copy := stack
+			cursorSaved = &copy
+		case stack.Slot == world.PlayerOffhandInventorySlot || (stack.Slot >= 0 && stack.Slot < 36):
+			inventorySaved = append(inventorySaved, stack)
+		default:
+			return inventory.ItemStack{}, fmt.Errorf("saved inventory slot %d is out of range", stack.Slot)
+		}
+	}
+	seenArmor := make(map[int]struct{}, len(saved.Armor))
+	for _, stack := range saved.Armor {
+		if err := validateSavedStack(stack); err != nil {
+			return inventory.ItemStack{}, err
+		}
+		if stack.Slot < 0 || stack.Slot >= 4 || !inventory.CanEquipArmor(stack.Slot, stack.ItemID) {
+			return inventory.ItemStack{}, fmt.Errorf("invalid saved armor slot %d for item %d", stack.Slot, stack.ItemID)
+		}
+		if _, duplicate := seenArmor[stack.Slot]; duplicate {
+			return inventory.ItemStack{}, fmt.Errorf("duplicate saved armor slot %d", stack.Slot)
+		}
+		seenArmor[stack.Slot] = struct{}{}
+	}
+	clonedInventory, clonedArmor, err := world.ClonePlayerItemStacks(inventorySaved, saved.Armor)
+	if err != nil {
+		return inventory.ItemStack{}, err
+	}
+	var cursor inventory.ItemStack
+	if cursorSaved != nil {
+		clonedCursor, _, cloneErr := world.ClonePlayerItemStacks([]world.SavedItemStack{*cursorSaved}, nil)
+		if cloneErr != nil {
+			return inventory.ItemStack{}, cloneErr
+		}
+		cursor = restoreItemStack(clonedCursor[0])
+	}
+	var restored inventory.PlayerInventory
+	restored.SelectedHotbar = saved.SelectedHotbar
+	for _, stack := range clonedInventory {
+		if stack.Slot == world.PlayerOffhandInventorySlot {
+			restored.Offhand = restoreItemStack(stack)
+		} else {
+			restored.Slots[stack.Slot] = restoreItemStack(stack)
+		}
+	}
+	for _, stack := range clonedArmor {
+		restored.Armor[stack.Slot] = restoreItemStack(stack)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil {
+		return inventory.ItemStack{}, fmt.Errorf("player %d is not active", playerID)
+	}
+	player.Inventory = &restored
+	protection := inventory.CalculateArmorProtection(restored.Armor)
+	player.ArmorDefense, player.ArmorToughness = protection.Defense, protection.Toughness
+	return cursor, nil
+}
+
+// ApplyPlayerInventoryClick applies a bounded left/right click to an active
+// survival player's personal inventory. Slot mapping is 0..35 inventory,
+// 36..39 armor and 40 offhand. Shift-click moves between hotbar and main
+// inventory, or equips a matching item into an empty armor slot.
+func (e *Engine) ApplyPlayerInventoryClick(playerID int32, cursor *inventory.ItemStack, slot, button uint8, shift bool) bool {
+	if e == nil || cursor == nil || slot > 40 || (button != 1 && button != 2) {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil || player.GameMode != 0 {
+		return false
+	}
+	inv := player.Inventory
+	if shift {
+		if slot < 36 {
+			source := &inv.Slots[slot]
+			if source.IsEmpty() {
+				return false
+			}
+			if armorSlot, ok := inventory.ArmorSlotForItem(source.ItemID); ok && inv.Armor[armorSlot].IsEmpty() {
+				inv.Armor[armorSlot] = *source
+				*source = inventory.ItemStack{}
+				protection := inventory.CalculateArmorProtection(inv.Armor)
+				player.ArmorDefense, player.ArmorToughness = protection.Defense, protection.Toughness
+				return true
+			}
+			start, end := 9, 36
+			if slot >= 9 {
+				start, end = 0, 9
+			}
+			return shiftPlayerStack(source, inv.Slots[start:end])
+		}
+		var source *inventory.ItemStack
+		if slot < 40 {
+			source = &inv.Armor[slot-36]
+		} else {
+			source = &inv.Offhand
+		}
+		return shiftPlayerStack(source, inv.Slots[9:36])
+	}
+	if slot < 36 {
+		if button == 1 {
+			inventory.HandleSlotLeftClick(cursor, &inv.Slots[slot])
+		} else {
+			inventory.HandleSlotRightClick(cursor, &inv.Slots[slot])
+		}
+		return true
+	}
+	if slot < 40 {
+		armorSlot := int(slot - 36)
+		inventory.HandleArmorSlotClick(cursor, &inv.Armor[armorSlot], armorSlot, int(button))
+		protection := inventory.CalculateArmorProtection(inv.Armor)
+		player.ArmorDefense, player.ArmorToughness = protection.Defense, protection.Toughness
+		return true
+	}
+	if button == 1 {
+		inventory.HandleSlotLeftClick(cursor, &inv.Offhand)
+	} else {
+		inventory.HandleSlotRightClick(cursor, &inv.Offhand)
+	}
+	return true
+}
+
+func shiftPlayerStack(source *inventory.ItemStack, destinations []inventory.ItemStack) bool {
+	if source == nil || source.IsEmpty() {
+		return false
+	}
+	remaining := *source
+	moved := false
+	for _, requireEmpty := range []bool{false, true} {
+		for index := range destinations {
+			destination := &destinations[index]
+			if requireEmpty != destination.IsEmpty() {
+				continue
+			}
+			if destination.IsEmpty() {
+				*destination = remaining
+				remaining = inventory.ItemStack{}
+				moved = true
+				break
+			}
+			if destination.ItemID != remaining.ItemID || destination.Damage != remaining.Damage || !reflect.DeepEqual(destination.Components, remaining.Components) {
+				continue
+			}
+			capacity := inventory.GetMaxStackSize(destination.ItemID) - destination.Count
+			if capacity <= 0 {
+				continue
+			}
+			transfer := remaining.Count
+			if transfer > capacity {
+				transfer = capacity
+			}
+			destination.Count += transfer
+			remaining.Count -= transfer
+			moved = true
+			if remaining.Count <= 0 {
+				remaining = inventory.ItemStack{}
+				break
+			}
+		}
+		if remaining.IsEmpty() {
+			break
+		}
+	}
+	*source = remaining
+	return moved
+}
+
+// ReturnPlayerInventoryCursor puts a session cursor stack back into the active
+// player's inventory before a network session is removed. It merges compatible
+// stacks, uses an empty slot, then drops any valid remainder at the player so
+// disconnects cannot silently destroy a held stack.
+func (e *Engine) ReturnPlayerInventoryCursor(playerID int32, cursor inventory.ItemStack) bool {
+	if e == nil {
+		return false
+	}
+	if cursor.IsEmpty() {
+		return true
+	}
+	if err := validateSavedStack(saveItemStack(-107, cursor)); err != nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil {
+		return false
+	}
+	remaining := cursor
+	shiftPlayerStack(&remaining, player.Inventory.Slots[:])
+	for _, destination := range []*inventory.ItemStack{&player.Inventory.Offhand} {
+		mergeCursorStack(&remaining, destination)
+	}
+	if armorSlot, ok := inventory.ArmorSlotForItem(remaining.ItemID); ok {
+		mergeCursorStack(&remaining, &player.Inventory.Armor[armorSlot])
+	}
+	if !remaining.IsEmpty() {
+		drop := e.spawnItemDropStackLocked(remaining, player.Position.Add(Vec3{X: 0.2, Y: 1, Z: 0.2}), Vec3{Y: 0.2}, 0.3)
+		if drop == nil {
+			return false
+		}
+	}
+	protection := inventory.CalculateArmorProtection(player.Inventory.Armor)
+	player.ArmorDefense, player.ArmorToughness = protection.Defense, protection.Toughness
+	return true
+}
+
+func mergeCursorStack(cursor, destination *inventory.ItemStack) {
+	if cursor == nil || destination == nil || cursor.IsEmpty() {
+		return
+	}
+	if destination.IsEmpty() {
+		*destination = *cursor
+		*cursor = inventory.ItemStack{}
+		return
+	}
+	if cursor.ItemID != destination.ItemID || cursor.Damage != destination.Damage || !reflect.DeepEqual(cursor.Components, destination.Components) {
+		return
+	}
+	space := inventory.GetMaxStackSize(destination.ItemID) - destination.Count
+	if space <= 0 {
+		return
+	}
+	transfer := cursor.Count
+	if transfer > space {
+		transfer = space
+	}
+	destination.Count += transfer
+	cursor.Count -= transfer
+	if cursor.Count <= 0 {
+		*cursor = inventory.ItemStack{}
 	}
 }

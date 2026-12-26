@@ -171,6 +171,8 @@ type Client struct {
 	networkSendDone          chan struct{}
 	networkSendStop          chan struct{}
 	networkSendStopOnce      sync.Once
+	networkInventoryUpdates  chan protocol.PlayerInventorySnapshotPacket
+	networkInventorySequence atomic.Uint32
 	networkDisconnected      atomic.Bool
 	lastNetworkPositionSend  time.Time
 	state                    protocol.ConnectionState
@@ -3199,6 +3201,8 @@ func (c *Client) Connect() error {
 	// Launch background network receive loop
 	c.networkDone = make(chan struct{})
 	c.networkSendQueue = make(chan protocol.Packet, 256)
+	c.networkInventoryUpdates = make(chan protocol.PlayerInventorySnapshotPacket, 256)
+	c.networkInventorySequence.Store(0)
 	c.networkSendDone = make(chan struct{})
 	c.networkSendStop = make(chan struct{})
 	c.lastSelectedSlot = -1 // Send the initial authoritative held slot on the first rendered frame.
@@ -3324,6 +3328,24 @@ func (c *Client) networkReceiveLoop() {
 					log.Printf("[Client] Ignoring container block entity update at %v: %v", pos, applyErr)
 				}
 			}
+		case 0x35: // PlayerInventorySnapshotPacket
+			var snapshot protocol.PlayerInventorySnapshotPacket
+			if err := snapshot.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid player inventory snapshot: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			if c.networkInventoryUpdates != nil {
+				select {
+				case c.networkInventoryUpdates <- snapshot:
+				default:
+					log.Printf("[Client] Player inventory snapshot queue is full")
+					c.networkDisconnected.Store(true)
+					c.stopNetworkSender()
+					return
+				}
+			}
 		case 0x1A: // PlayerPositionPacket
 			var pos protocol.PlayerPositionPacket
 			if err := pos.Decode(raw.Reader()); err != nil {
@@ -3377,6 +3399,58 @@ func (c *Client) sendPacket(pkt protocol.Packet) error {
 		c.networkDisconnected.Store(true)
 		c.stopNetworkSender()
 		return err
+	}
+}
+
+func (c *Client) sendPlayerInventoryClick(slot int, button uint8, shift bool) {
+	if c == nil || c.conn == nil || c.isCraftingTableOpen || !c.showInventoryGUI || slot < 0 || slot > 40 || (button != 1 && button != 2) {
+		return
+	}
+	sequence := c.networkInventorySequence.Add(1)
+	_ = c.sendPacket(&protocol.InventoryClickIntentPacket{
+		Sequence: sequence,
+		Slot:     uint8(slot),
+		Button:   button,
+		Shift:    shift,
+	})
+}
+
+// applyNetworkInventorySnapshots runs on the UI thread so the cursor stack
+// stays main-thread owned. If several replies accumulated, only the newest
+// authoritative state is needed because the server sends them in TCP order.
+func (c *Client) applyNetworkInventorySnapshots() {
+	if c == nil || c.networkInventoryUpdates == nil || c.engine == nil || c.player == nil {
+		return
+	}
+	var latest protocol.PlayerInventorySnapshotPacket
+	haveSnapshot := false
+	for {
+		select {
+		case snapshot := <-c.networkInventoryUpdates:
+			if !haveSnapshot || snapshot.Sequence >= latest.Sequence {
+				latest = snapshot
+				haveSnapshot = true
+			}
+		default:
+			if !haveSnapshot {
+				return
+			}
+			saved, err := world.DecodePlayerSaveData(latest.Data)
+			if err != nil {
+				log.Printf("[Client] Could not decode authoritative inventory snapshot: %v", err)
+				c.networkDisconnected.Store(true)
+				return
+			}
+			cursor, err := c.engine.ApplyPlayerInventorySnapshot(c.player.ID, saved)
+			if err != nil {
+				log.Printf("[Client] Could not apply authoritative inventory snapshot: %v", err)
+				c.networkDisconnected.Store(true)
+				return
+			}
+			c.cursorItem = cursor
+			c.syncPlayerArmorProtection()
+			return
+		}
 	}
 }
 
@@ -3437,6 +3511,7 @@ func (c *Client) closeNetworkSession() {
 	c.networkSendDone = nil
 	c.networkSendStop = nil
 	c.networkSendQueue = nil
+	c.networkInventoryUpdates = nil
 	c.networkSendStopOnce = sync.Once{}
 	c.networkDisconnected.Store(false)
 	c.state = protocol.StateHandshake
@@ -10352,61 +10427,24 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				}
 				if hit.Type == render.SlotInventory {
 					if hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
-						if wnd.IsKeyDown(0x10) { // Shift-click quick transfer
-							item := &c.player.Inventory.Slots[hit.Index]
-							if armorSlot, ok := inventory.ArmorSlotForItem(item.ItemID); ok && c.player.Inventory.Armor[armorSlot].IsEmpty() {
-								c.player.Inventory.Armor[armorSlot] = *item
-								*item = inventory.ItemStack{}
-								c.syncPlayerArmorProtection()
-							} else if hit.Index < 9 { // Hotbar -> Main
-								for s := 9; s < 36 && s < len(c.player.Inventory.Slots); s++ {
-									if c.player.Inventory.Slots[s].IsEmpty() {
-										c.player.Inventory.Slots[s] = *item
-										*item = inventory.ItemStack{}
-										break
-									}
-								}
-							} else { // Main -> Hotbar
-								for s := 0; s < 9 && s < len(c.player.Inventory.Slots); s++ {
-									if c.player.Inventory.Slots[s].IsEmpty() {
-										c.player.Inventory.Slots[s] = c.player.Inventory.Slots[hit.Index]
-										c.player.Inventory.Slots[hit.Index] = inventory.ItemStack{}
-										break
-									}
-								}
-							}
-						} else {
-							handleSlotLeftClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
-						}
+						shift := wnd.IsKeyDown(0x10)
+						c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, uint8(hit.Index), 1, shift)
+						c.sendPlayerInventoryClick(hit.Index, 1, shift)
+						c.syncPlayerArmorProtection()
 					}
 					return
 				}
 				if hit.Type == render.SlotCreativeArmor && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Armor) {
-					slot := &c.player.Inventory.Armor[hit.Index]
-					if wnd.IsKeyDown(0x10) && !slot.IsEmpty() {
-						for dst := range c.player.Inventory.Slots {
-							if c.player.Inventory.Slots[dst].IsEmpty() {
-								c.player.Inventory.Slots[dst], *slot = *slot, inventory.ItemStack{}
-								break
-							}
-						}
-					} else {
-						inventory.HandleArmorSlotClick(&c.cursorItem, slot, hit.Index, btn)
-					}
+					shift := wnd.IsKeyDown(0x10)
+					c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, uint8(36+hit.Index), 1, shift)
+					c.sendPlayerInventoryClick(36+hit.Index, 1, shift)
 					c.syncPlayerArmorProtection()
 					return
 				}
 				if hit.Type == render.SlotOffhand {
-					if wnd.IsKeyDown(0x10) && !c.player.Inventory.Offhand.IsEmpty() {
-						for dst := range c.player.Inventory.Slots {
-							if c.player.Inventory.Slots[dst].IsEmpty() {
-								c.player.Inventory.Slots[dst], c.player.Inventory.Offhand = c.player.Inventory.Offhand, inventory.ItemStack{}
-								break
-							}
-						}
-					} else {
-						handleSlotLeftClick(&c.cursorItem, &c.player.Inventory.Offhand)
-					}
+					shift := wnd.IsKeyDown(0x10)
+					c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, 40, 1, shift)
+					c.sendPlayerInventoryClick(40, 1, shift)
 					return
 				}
 			} else if btn == 2 { // Right click
@@ -10419,17 +10457,20 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				}
 				if hit.Type == render.SlotInventory {
 					if hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
-						handleSlotRightClick(&c.cursorItem, &c.player.Inventory.Slots[hit.Index])
+						c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, uint8(hit.Index), 2, false)
+						c.sendPlayerInventoryClick(hit.Index, 2, false)
 					}
 					return
 				}
 				if hit.Type == render.SlotCreativeArmor && hit.Index >= 0 && hit.Index < len(c.player.Inventory.Armor) {
-					inventory.HandleArmorSlotClick(&c.cursorItem, &c.player.Inventory.Armor[hit.Index], hit.Index, btn)
+					c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, uint8(36+hit.Index), 2, false)
+					c.sendPlayerInventoryClick(36+hit.Index, 2, false)
 					c.syncPlayerArmorProtection()
 					return
 				}
 				if hit.Type == render.SlotOffhand {
-					handleSlotRightClick(&c.cursorItem, &c.player.Inventory.Offhand)
+					c.engine.ApplyPlayerInventoryClick(c.player.ID, &c.cursorItem, 40, 2, false)
+					c.sendPlayerInventoryClick(40, 2, false)
 					return
 				}
 			}
@@ -10873,6 +10914,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if !polling {
 			break
 		}
+		c.applyNetworkInventorySnapshots()
 		if c.connecting {
 			select {
 			case err := <-c.connectResult:

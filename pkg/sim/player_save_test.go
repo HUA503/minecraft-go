@@ -94,3 +94,81 @@ func TestInitializePlayerStarterInventory(t *testing.T) {
 		t.Fatalf("starter slot 1 = %+v, want 64 oak planks", snapshot.Inventory[1])
 	}
 }
+
+func TestApplyPlayerInventorySnapshotOnlyReplacesInventory(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("inventory-snapshot", [16]byte{29}, Vec3{X: 12.5, Y: 70, Z: -4.5})
+	player.Health, player.GameMode = 7.5, 1
+	saved := &world.PlayerSaveData{
+		X: -300, Y: 22, Z: 99, Health: 20, Hunger: 20, Saturation: 5, GameMode: 0,
+		SelectedHotbar: 6,
+		Inventory: []world.SavedItemStack{
+			{Slot: 2, ItemID: inventory.ItemStone, Count: 12},
+			{Slot: -106, ItemID: inventory.ItemShield, Count: 1},
+			{Slot: -107, ItemID: inventory.ItemApple, Count: 3},
+		},
+		Armor: []world.SavedItemStack{{Slot: 3, ItemID: inventory.ItemDiamondHelmet, Count: 1}},
+	}
+	cursor, err := engine.ApplyPlayerInventorySnapshot(player.ID, saved)
+	if err != nil {
+		t.Fatalf("apply inventory snapshot: %v", err)
+	}
+	if cursor != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 3}) {
+		t.Fatalf("cursor = %+v, want apple x3", cursor)
+	}
+	if player.Position != (Vec3{X: 12.5, Y: 70, Z: -4.5}) || player.Health != 7.5 || player.GameMode != 1 {
+		t.Fatalf("inventory snapshot changed unrelated player state: position=%+v health=%v mode=%d", player.Position, player.Health, player.GameMode)
+	}
+	if player.Inventory.SelectedHotbar != 6 || player.Inventory.Slots[2] != (inventory.ItemStack{ItemID: inventory.ItemStone, Count: 12}) ||
+		player.Inventory.Offhand.ItemID != inventory.ItemShield || player.Inventory.Armor[3].ItemID != inventory.ItemDiamondHelmet {
+		t.Fatalf("applied inventory = %+v", player.Inventory)
+	}
+}
+
+func TestApplyPlayerInventorySnapshotRejectsInvalidAndDuplicateSlots(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("invalid-inventory-snapshot", [16]byte{}, Vec3{X: 1, Y: 64, Z: 1})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 4}
+	for _, saved := range []*world.PlayerSaveData{
+		{Inventory: []world.SavedItemStack{{Slot: 41, ItemID: inventory.ItemStone, Count: 1}}},
+		{Inventory: []world.SavedItemStack{{Slot: -107, ItemID: inventory.ItemStone, Count: 1}, {Slot: -107, ItemID: inventory.ItemDirt, Count: 1}}},
+		{Armor: []world.SavedItemStack{{Slot: 0, ItemID: inventory.ItemDiamondHelmet, Count: 1}}},
+		{Armor: []world.SavedItemStack{{Slot: 3, ItemID: inventory.ItemDiamondHelmet, Count: 1}, {Slot: 3, ItemID: inventory.ItemIronHelmet, Count: 1}}},
+	} {
+		if _, err := engine.ApplyPlayerInventorySnapshot(player.ID, saved); err == nil {
+			t.Errorf("invalid inventory snapshot accepted: %+v", saved)
+		}
+		if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 4}) {
+			t.Fatalf("rejected snapshot mutated inventory: %+v", got)
+		}
+	}
+}
+
+func TestApplyPlayerInventoryClickAndShiftTransfer(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("inventory-click", [16]byte{}, Vec3{X: 1, Y: 64, Z: 1})
+	player.Inventory.Slots[9] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 60}
+	player.Inventory.Slots[10] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 12}
+	player.Inventory.Slots[11] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 5}
+	var cursor inventory.ItemStack
+	if !engine.ApplyPlayerInventoryClick(player.ID, &cursor, 9, 1, false) || cursor != (inventory.ItemStack{ItemID: inventory.ItemStone, Count: 60}) || !player.Inventory.Slots[9].IsEmpty() {
+		t.Fatalf("left click take: cursor=%+v slot9=%+v", cursor, player.Inventory.Slots[9])
+	}
+	cursor = inventory.ItemStack{}
+	if !engine.ApplyPlayerInventoryClick(player.ID, &cursor, 10, 2, false) || cursor.Count != 6 || player.Inventory.Slots[10].Count != 6 {
+		t.Fatalf("right click split: cursor=%+v slot10=%+v", cursor, player.Inventory.Slots[10])
+	}
+	cursor = inventory.ItemStack{}
+	if !engine.ApplyPlayerInventoryClick(player.ID, &cursor, 11, 1, true) || !player.Inventory.Slots[11].IsEmpty() || player.Inventory.Slots[0] != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 5}) {
+		t.Fatalf("shift main to hotbar: slot0=%+v slot11=%+v", player.Inventory.Slots[0], player.Inventory.Slots[11])
+	}
+	player.Inventory.Slots[12] = inventory.ItemStack{ItemID: inventory.ItemDiamondHelmet, Count: 1}
+	if !engine.ApplyPlayerInventoryClick(player.ID, &cursor, 12, 1, true) || player.Inventory.Armor[3].ItemID != inventory.ItemDiamondHelmet || !player.Inventory.Slots[12].IsEmpty() {
+		t.Fatalf("shift equip helmet: armor=%+v slot12=%+v", player.Inventory.Armor[3], player.Inventory.Slots[12])
+	}
+	player.GameMode = 1
+	before := player.Inventory.Slots[0]
+	if engine.ApplyPlayerInventoryClick(player.ID, &cursor, 0, 1, false) || player.Inventory.Slots[0] != before {
+		t.Fatal("creative inventory click was not rejected without mutation")
+	}
+}

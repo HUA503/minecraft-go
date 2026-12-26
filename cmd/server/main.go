@@ -89,18 +89,21 @@ func collectSpawnChunkChanges(chunk *world.Chunk) map[world.BlockPos]int32 {
 }
 
 type ClientSession struct {
-	ID       int32
-	conn     net.Conn
-	server   *Server
-	state    protocol.ConnectionState
-	username string
-	uuid     [16]byte
-	playerID int32
-	closed   bool
-	mu       sync.Mutex
-	outbound chan protocol.Packet
-	done     chan struct{}
-	doneOnce sync.Once
+	ID                int32
+	conn              net.Conn
+	server            *Server
+	state             protocol.ConnectionState
+	username          string
+	uuid              [16]byte
+	playerID          int32
+	inventoryMu       sync.Mutex
+	cursorItem        inventory.ItemStack
+	inventorySequence uint32
+	closed            bool
+	mu                sync.Mutex
+	outbound          chan protocol.Packet
+	done              chan struct{}
+	doneOnce          sync.Once
 }
 
 func NewServer(addr, worldDir string) *Server {
@@ -592,6 +595,42 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 	}
 }
 
+func (sess *ClientSession) handleInventoryClick(intent *protocol.InventoryClickIntentPacket) error {
+	if sess == nil || sess.server == nil || sess.server.simEngine == nil || intent == nil {
+		return nil
+	}
+	_, playerID, _, _ := sess.snapshot()
+	sess.inventoryMu.Lock()
+	if intent.Sequence == sess.inventorySequence+1 {
+		sess.inventorySequence = intent.Sequence
+		sess.server.simEngine.ApplyPlayerInventoryClick(playerID, &sess.cursorItem, intent.Slot, intent.Button, intent.Shift)
+	}
+	saved, exists, err := sess.server.simEngine.SnapshotPlayerSaveData(playerID)
+	if err != nil {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("snapshot player inventory after click: %w", err)
+	}
+	if !exists {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("player %d is not active", playerID)
+	}
+	if !sess.cursorItem.IsEmpty() {
+		cursor := sess.cursorItem
+		saved.Inventory = append(saved.Inventory, world.SavedItemStack{
+			Slot: -107, ItemID: cursor.ItemID, Count: cursor.Count, Damage: cursor.Damage,
+			Components: cursor.Components, BundleContents: cursor.BundleContents,
+			BundleContentCount: cursor.BundleContentCount,
+		})
+	}
+	data, err := world.EncodePlayerSaveData(saved)
+	if err != nil {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("encode player inventory after click: %w", err)
+	}
+	sess.inventoryMu.Unlock()
+	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: intent.Sequence, Data: data})
+}
+
 func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) {
 	if s == nil || packet == nil {
 		return
@@ -837,11 +876,19 @@ func (sess *ClientSession) Close() {
 	sess.closed = true
 	conn := sess.conn
 	playerID := sess.playerID
+	uuid := sess.uuid
 	sess.mu.Unlock()
 	sess.doneOnce.Do(func() { close(sess.done) })
 	_ = conn.Close()
 	if playerID > 0 {
-		_, _, _, uuid := sess.snapshot()
+		sess.inventoryMu.Lock()
+		cursorReturned := sess.server.simEngine.ReturnPlayerInventoryCursor(playerID, sess.cursorItem)
+		if cursorReturned {
+			sess.cursorItem = inventory.ItemStack{}
+		} else if !sess.cursorItem.IsEmpty() {
+			log.Printf("[Session %d] Could not safely return carried cursor stack during disconnect", sess.ID)
+		}
+		sess.inventoryMu.Unlock()
 		if err := sess.server.savePlayerState(playerID, uuid); err != nil {
 			log.Printf("[Session %d] Failed to save player before disconnect: %v", sess.ID, err)
 		}
@@ -1131,6 +1178,15 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 				return fmt.Errorf("invalid block use intent: %w", err)
 			}
 			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action, intent.Face, intent.Slot, intent.FaceX, intent.FaceY, intent.FaceZ)
+
+		case 0x34: // InventoryClickIntent
+			var intent protocol.InventoryClickIntentPacket
+			if err := intent.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid inventory click intent: %w", err)
+			}
+			if err := sess.handleInventoryClick(&intent); err != nil {
+				return fmt.Errorf("process inventory click intent: %w", err)
+			}
 
 		case 0x09: // Legacy BlockUpdate (break compatibility only)
 			var bu protocol.BlockUpdatePacket

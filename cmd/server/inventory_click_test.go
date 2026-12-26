@@ -1,0 +1,231 @@
+package main
+
+import (
+	"bytes"
+	"net"
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/protocol"
+	"github.com/HUA503/minecraft-go/pkg/sim"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func inventorySnapshotFromPacket(t *testing.T, packet protocol.Packet) *world.PlayerSaveData {
+	t.Helper()
+	var encoded bytes.Buffer
+	if err := protocol.SendPacket(&encoded, packet); err != nil {
+		t.Fatalf("encode response packet: %v", err)
+	}
+	raw, err := protocol.ReadRawPacket(&encoded)
+	if err != nil {
+		t.Fatalf("read response packet: %v", err)
+	}
+	if raw.ID != 0x35 {
+		t.Fatalf("response packet id = %#x, want 0x35", raw.ID)
+	}
+	var snapshot protocol.PlayerInventorySnapshotPacket
+	if err := snapshot.Decode(raw.Reader()); err != nil {
+		t.Fatalf("decode response packet: %v", err)
+	}
+	saved, err := world.DecodePlayerSaveData(snapshot.Data)
+	if err != nil {
+		t.Fatalf("decode player inventory snapshot: %v", err)
+	}
+	return saved
+}
+
+func TestSessionInventoryClickMutatesAuthoritativelyAndReturnsCursor(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("inventory-wire", [16]byte{51}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 12}
+	player.Inventory.Slots[1] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 7}
+	server := &Server{simEngine: engine}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID, outbound: make(chan protocol.Packet, 4), done: make(chan struct{})}
+
+	click := &protocol.InventoryClickIntentPacket{Sequence: 1, Slot: 0, Button: 1}
+	var payload bytes.Buffer
+	if err := click.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: click.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle click: %v", err)
+	}
+	response := <-session.outbound
+	snapshot := response.(*protocol.PlayerInventorySnapshotPacket)
+	if snapshot.Sequence != 1 {
+		t.Fatalf("snapshot sequence = %d, want 1", snapshot.Sequence)
+	}
+	saved := inventorySnapshotFromPacket(t, response)
+	if !player.Inventory.Slots[0].IsEmpty() || player.Inventory.Slots[1].ItemID != inventory.ItemDirt || player.Inventory.Slots[1].Count != 7 {
+		t.Fatalf("server inventory after click = slot0 %+v, slot1 %+v", player.Inventory.Slots[0], player.Inventory.Slots[1])
+	}
+	if got := findSavedSlot(saved.Inventory, -107); got.ItemID != inventory.ItemStone || got.Count != 12 {
+		t.Fatalf("snapshot cursor stack = %+v, want stone x12", got)
+	}
+
+	// A replayed sequence must return the current snapshot without applying the
+	// second claimed click.
+	duplicate := &protocol.InventoryClickIntentPacket{Sequence: 1, Slot: 1, Button: 1}
+	payload.Reset()
+	if err := duplicate.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: duplicate.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle duplicate click: %v", err)
+	}
+	replayed := <-session.outbound
+	if got := inventorySnapshotFromPacket(t, replayed); findSavedSlot(got.Inventory, 1).ItemID != inventory.ItemDirt {
+		t.Fatalf("replayed click changed slot1: %+v", findSavedSlot(got.Inventory, 1))
+	}
+	if got := replayed.(*protocol.PlayerInventorySnapshotPacket).Sequence; got != 1 {
+		t.Fatalf("replay snapshot sequence = %d, want 1", got)
+	}
+
+	place := &protocol.InventoryClickIntentPacket{Sequence: 2, Slot: 2, Button: 1}
+	payload.Reset()
+	if err := place.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: place.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle place click: %v", err)
+	}
+	if got := findSavedSlot(inventorySnapshotFromPacket(t, <-session.outbound).Inventory, 2); got.ItemID != inventory.ItemStone || got.Count != 12 {
+		t.Fatalf("placed stack in slot2 = %+v, want stone x12", got)
+	}
+
+	split := &protocol.InventoryClickIntentPacket{Sequence: 3, Slot: 1, Button: 2}
+	payload.Reset()
+	if err := split.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: split.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle split click: %v", err)
+	}
+	snapshotAfterSplit := inventorySnapshotFromPacket(t, <-session.outbound)
+	if got := findSavedSlot(snapshotAfterSplit.Inventory, -107); got.ItemID != inventory.ItemDirt || got.Count != 4 {
+		t.Fatalf("split cursor = %+v, want dirt x4", got)
+	}
+	if got := findSavedSlot(snapshotAfterSplit.Inventory, 1); got.ItemID != inventory.ItemDirt || got.Count != 3 {
+		t.Fatalf("split source = %+v, want dirt x3", got)
+	}
+
+	shift := &protocol.InventoryClickIntentPacket{Sequence: 4, Slot: 1, Button: 1, Shift: true}
+	payload.Reset()
+	if err := shift.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: shift.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle shift click: %v", err)
+	}
+	snapshotAfterShift := inventorySnapshotFromPacket(t, <-session.outbound)
+	if got := findSavedSlot(snapshotAfterShift.Inventory, 9); got.ItemID != inventory.ItemDirt || got.Count != 3 {
+		t.Fatalf("shift destination = %+v, want dirt x3 in main inventory", got)
+	}
+	if got := findSavedSlot(snapshotAfterShift.Inventory, -107); got.ItemID != inventory.ItemDirt || got.Count != 4 {
+		t.Fatalf("shift cursor changed = %+v, want dirt x4", got)
+	}
+}
+
+func TestSessionRejectedInventoryClickReturnsCurrentInventoryAndCursor(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("creative-inventory-reject", [16]byte{52}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.GameMode = 1
+	player.Inventory.Slots[4] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 3}
+	session := &ClientSession{
+		server: &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}, state: protocol.StatePlay, playerID: player.ID,
+		cursorItem: inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2},
+		outbound:   make(chan protocol.Packet, 1), done: make(chan struct{}),
+	}
+	intent := &protocol.InventoryClickIntentPacket{Sequence: 1, Slot: 4, Button: 1}
+	if err := session.handleInventoryClick(intent); err != nil {
+		t.Fatalf("handle rejected click: %v", err)
+	}
+	saved := inventorySnapshotFromPacket(t, <-session.outbound)
+	if got := findSavedSlot(saved.Inventory, 4); got.ItemID != inventory.ItemDirt || got.Count != 3 {
+		t.Fatalf("rejected click changed inventory slot: %+v", got)
+	}
+	if got := findSavedSlot(saved.Inventory, -107); got.ItemID != inventory.ItemApple || got.Count != 2 {
+		t.Fatalf("rejected click cursor snapshot = %+v, want apple x2", got)
+	}
+	if session.inventorySequence != 1 {
+		t.Fatalf("sequence after rejected operation = %d, want 1", session.inventorySequence)
+	}
+}
+
+func TestSessionCloseReturnsCarriedStackBeforePersistingPlayer(t *testing.T) {
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatalf("create player save storage: %v", err)
+	}
+	defer storage.Close()
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("inventory-disconnect", [16]byte{61}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 12}
+	server := &Server{simEngine: engine, saveManager: storage}
+	clientConn, peerConn := net.Pipe()
+	defer peerConn.Close()
+	session := &ClientSession{
+		server: server, state: protocol.StatePlay, playerID: player.ID, uuid: [16]byte{61}, conn: clientConn,
+		cursorItem: inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 5},
+		outbound:   make(chan protocol.Packet, 1), done: make(chan struct{}),
+	}
+	session.Close()
+
+	saved, err := storage.LoadPlayer([16]byte{61})
+	if err != nil {
+		t.Fatalf("load disconnected player: %v", err)
+	}
+	if got := findSavedSlot(saved.Inventory, 0); got.ItemID != inventory.ItemStone || got.Count != 12 {
+		t.Fatalf("original inventory stack changed during disconnect: %+v", got)
+	}
+	if got := findSavedSlot(saved.Inventory, 1); got.ItemID != inventory.ItemDirt || got.Count != 5 {
+		t.Fatalf("carried cursor stack was not persisted: %+v", got)
+	}
+}
+
+func TestSessionInventoryMoveEnablesAuthoritativeBlockPlacement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("inventory-place", [16]byte{62}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[9] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 3}
+	if !engine.SetBlockChecked(9, 64, 8, inventory.ItemStone) {
+		t.Fatal("place support stone failed")
+	}
+	session := &ClientSession{
+		server: &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}, state: protocol.StatePlay, playerID: player.ID,
+		outbound: make(chan protocol.Packet, 1), done: make(chan struct{}),
+	}
+	move := &protocol.InventoryClickIntentPacket{Sequence: 1, Slot: 9, Button: 1, Shift: true}
+	var payload bytes.Buffer
+	if err := move.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: move.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("move dirt into selected hotbar: %v", err)
+	}
+	<-session.outbound // consume authoritative inventory acknowledgement
+
+	place := &protocol.BlockPlaceIntentPacket{X: 9, Y: 65, Z: 8, BlockState: inventory.ItemDirt, FaceY: 1}
+	payload.Reset()
+	if err := place.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: place.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle authoritative block placement: %v", err)
+	}
+	if got := engine.GetBlock(9, 65, 8); got != inventory.ItemDirt {
+		t.Fatalf("placed block state = %d, want dirt after server inventory move", got)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 2}) {
+		t.Fatalf("selected stack after placement = %+v, want 2 dirt", got)
+	}
+}
+
+func findSavedSlot(stacks []world.SavedItemStack, slot int) world.SavedItemStack {
+	for _, stack := range stacks {
+		if stack.Slot == slot {
+			return stack
+		}
+	}
+	return world.SavedItemStack{}
+}

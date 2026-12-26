@@ -443,6 +443,70 @@ func TestBlockUpdateRoundTrip(t *testing.T) {
 	}
 }
 
+func TestInventoryClickIntentPacketRoundTripAndBounds(t *testing.T) {
+	want := &InventoryClickIntentPacket{Sequence: 0x01020304, Slot: 40, Button: 2, Shift: true}
+	var wire bytes.Buffer
+	if err := SendPacket(&wire, want); err != nil {
+		t.Fatalf("encode inventory click: %v", err)
+	}
+	encoded := append([]byte(nil), wire.Bytes()...)
+	raw, err := ReadRawPacket(&wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != 0x34 {
+		t.Fatalf("packet id = %#x, want 0x34", raw.ID)
+	}
+	var got InventoryClickIntentPacket
+	if err := got.Decode(raw.Reader()); err != nil {
+		t.Fatalf("decode inventory click: %v", err)
+	}
+	if got != *want {
+		t.Fatalf("round trip = %+v, want %+v", got, *want)
+	}
+	for _, invalid := range []InventoryClickIntentPacket{{Slot: 41, Button: 1}, {Slot: 0, Button: 0}, {Slot: 0, Button: 3}} {
+		if err := invalid.Encode(&bytes.Buffer{}); err == nil {
+			t.Errorf("encoded invalid inventory click %+v", invalid)
+		}
+	}
+	badWire := encoded
+	badWire[len(badWire)-1] = 2
+	rawBad, err := ReadRawPacket(bytes.NewReader(badWire))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := got.Decode(rawBad.Reader()); err == nil {
+		t.Fatal("decoded noncanonical shift flag")
+	}
+}
+
+func TestPlayerInventorySnapshotPacketRoundTripAndBounds(t *testing.T) {
+	want := &PlayerInventorySnapshotPacket{Sequence: 99, Data: []byte{1, 2, 3, 4}}
+	var wire bytes.Buffer
+	if err := SendPacket(&wire, want); err != nil {
+		t.Fatalf("encode inventory snapshot: %v", err)
+	}
+	raw, err := ReadRawPacket(&wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != 0x35 {
+		t.Fatalf("packet id = %#x, want 0x35", raw.ID)
+	}
+	var got PlayerInventorySnapshotPacket
+	if err := got.Decode(raw.Reader()); err != nil {
+		t.Fatalf("decode inventory snapshot: %v", err)
+	}
+	if got.Sequence != want.Sequence || !bytes.Equal(got.Data, want.Data) {
+		t.Fatalf("round trip = %+v, want %+v", got, *want)
+	}
+	for _, invalid := range []*PlayerInventorySnapshotPacket{{}, {Data: make([]byte, maxPlayerSnapshotBytes+1)}} {
+		if err := invalid.Encode(&bytes.Buffer{}); err == nil {
+			t.Errorf("encoded invalid inventory snapshot length %d", len(invalid.Data))
+		}
+	}
+}
+
 func TestSignTextUpdateRoundTripAndBounds(t *testing.T) {
 	orig := &SignTextUpdatePacket{X: -1024, Y: 319, Z: 17, Back: true, Lines: [4]string{"Hello", "世界", "", "line 4"}}
 	var buf bytes.Buffer
