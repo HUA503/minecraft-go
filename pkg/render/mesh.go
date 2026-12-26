@@ -103,7 +103,7 @@ func IsTranslucentBlock(blockID int32) bool {
 		return true
 	}
 	switch blockID {
-	case inventory.ItemGlass, inventory.ItemSlimeBlock, inventory.ItemIce, inventory.ItemNetherPortal:
+	case inventory.ItemGlass, inventory.ItemSlimeBlock, inventory.ItemIce, inventory.ItemNetherPortal, inventory.ItemPowderSnow:
 		return true
 	default:
 		return inventory.IsHoneyBlock(blockID)
@@ -574,7 +574,7 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					// Internal face culling between transparent/translucent blocks (both water blocks 8 and 9 cull mutually)
 					isWaterA := inventory.IsWaterBlock(blockID)
 					isWaterB := inventory.IsWaterBlock(neighborID)
-					if (isWaterA && isWaterB) || (blockID == neighborID && isCutoutCube(blockID)) {
+					if (isWaterA && isWaterB) || (blockID == neighborID && (isCutoutCube(blockID) || blockID == inventory.ItemPowderSnow)) {
 						continue
 					}
 					addFaceQuad(mesh, originX+x, originY+y, originZ+z, face, blockID, getBlock, isOpaque)
