@@ -5450,6 +5450,21 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 			return
 		}
+		if c.conn == nil && (sel.ItemID == inventory.ItemBucket || sel.ItemID == inventory.ItemPowderSnowBucket) {
+			changed, used := c.engine.UsePowderSnowBucket(c.player.ID, c.targetedPos, c.targetedFace)
+			if used {
+				c.RebuildAffectedMeshes(changed)
+				if sel.ItemID == inventory.ItemBucket {
+					sound.PlayHardwareFeedback("minecraft:item.bucket.fill")
+				} else {
+					sound.PlayHardwareFeedback("minecraft:item.bucket.empty")
+				}
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+				return
+			}
+		}
 		if _, isRespawnAnchor := inventory.RespawnAnchorStateProperties(oldState); isRespawnAnchor && sel.ItemID == inventory.ItemGlowstoneBlock {
 			if newState, used := c.engine.ChargeRespawnAnchor(c.player.ID, c.targetedPos); used {
 				c.RebuildAffectedMeshes(c.targetedPos)
