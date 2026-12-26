@@ -436,6 +436,7 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 	_, playerID, _, _ := sess.snapshot()
 	state := engine.GetBlock(pos.X, pos.Y, pos.Z)
 	used := false
+	modified := []world.BlockPos{pos}
 	switch action {
 	case protocol.BlockUseToggleLever:
 		if inventory.IsLeverBlock(state) {
@@ -504,13 +505,30 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		used = engine.TillFarmland(playerID, pos)
 	case protocol.BlockUseShovelPath:
 		used = engine.UseShovelOnDirtPath(playerID, pos)
+	case protocol.BlockUseBoneMeal:
+		if positions, ok := engine.UseBoneMealOnSeaPickle(playerID, pos); ok {
+			used, modified = true, positions
+		} else if _, ok := engine.UseBoneMealOnCocoaPod(playerID, pos); ok {
+			used = true
+		} else if engine.UseBoneMealOnShelfMushroom(playerID, pos) {
+			used = true
+		} else if positions, ok := engine.UseBoneMealOnDripleaf(playerID, pos); ok {
+			used, modified = true, positions
+		} else if _, ok := engine.UseBoneMealOnRedShrub(playerID, pos); ok {
+			used = true
+		} else if _, _, ok := engine.UseBoneMealOnDryGrass(playerID, pos); ok {
+			used = true
+		} else if _, ok := engine.UseBoneMealOnCrop(playerID, pos); ok {
+			used = true
+		}
 	default:
 		return
 	}
 	if used {
-		updated := engine.GetBlock(pos.X, pos.Y, pos.Z)
 		sess.server.mu.Lock()
-		sess.server.modifiedBlocks[pos] = updated
+		for _, changed := range modified {
+			sess.server.modifiedBlocks[changed] = engine.GetBlock(changed.X, changed.Y, changed.Z)
+		}
 		sess.server.mu.Unlock()
 	}
 }

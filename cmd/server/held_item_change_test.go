@@ -404,3 +404,31 @@ func TestSessionBlockUseIntentPlantsCropFromSelectedItem(t *testing.T) {
 		t.Fatalf("selected stack = %+v, want one remaining wheat seed", got)
 	}
 }
+
+func TestSessionBlockUseIntentAppliesBoneMealOnServer(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("farmer", [16]byte{12}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBoneMeal, Count: 3}
+	soil := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(soil.X, soil.Y, soil.Z, inventory.FarmlandBlockState(7)) ||
+		!engine.SetBlockChecked(soil.X, soil.Y+1, soil.Z, inventory.CropBlockState(inventory.CropWheat, 0)) {
+		t.Fatal("place farmland and crop failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{X: soil.X, Y: soil.Y + 1, Z: soil.Z, Action: protocol.BlockUseBoneMeal}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle bone meal intent: %v", err)
+	}
+	kind, age, ok := inventory.CropStateProperties(engine.GetBlock(soil.X, soil.Y+1, soil.Z))
+	if !ok || kind != inventory.CropWheat || age == 0 {
+		t.Fatalf("crop after bone meal = kind %d age %d valid %v", kind, age, ok)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBoneMeal, Count: 2}) {
+		t.Fatalf("selected stack = %+v, want two bone meal", got)
+	}
+}

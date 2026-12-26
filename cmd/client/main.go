@@ -5572,28 +5572,30 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 	if sel.ItemID == inventory.ItemBoneMeal {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
+			sendBoneMealIntent := func() {
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseBoneMeal})
+				}
+			}
 			if positions, ok := c.engine.UseBoneMealOnSeaPickle(c.player.ID, c.targetedPos); ok {
 				for _, changed := range positions {
 					c.RebuildAffectedMeshes(changed)
 					state := c.engine.GetBlock(changed.X, changed.Y, changed.Z)
 					c.spawnBlockDebris(changed, state, 6)
-					if c.conn != nil {
-						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: changed.X, Y: changed.Y, Z: changed.Z, BlockID: state})
-					}
 				}
+				sendBoneMealIntent()
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
 			} else if newState, ok := c.engine.UseBoneMealOnCocoaPod(c.player.ID, c.targetedPos); ok {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				c.spawnBlockDebris(c.targetedPos, newState, 6)
-				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
-				}
+				sendBoneMealIntent()
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
 			} else if c.engine.UseBoneMealOnShelfMushroom(c.player.ID, c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				c.spawnBlockDebris(c.targetedPos, inventory.ItemShelfMushroom, 6)
+				sendBoneMealIntent()
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
 			} else if positions, ok := c.engine.UseBoneMealOnDripleaf(c.player.ID, c.targetedPos); ok {
@@ -5601,28 +5603,26 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.RebuildAffectedMeshes(changed)
 					state := c.engine.GetBlock(changed.X, changed.Y, changed.Z)
 					c.spawnBlockDebris(changed, state, 6)
-					if c.conn != nil {
-						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: changed.X, Y: changed.Y, Z: changed.Z, BlockID: state})
-					}
 				}
+				sendBoneMealIntent()
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
 			} else if grown, ok := c.engine.UseBoneMealOnRedShrub(c.player.ID, c.targetedPos); ok {
 				c.RebuildAffectedMeshes(grown)
 				c.spawnBlockDebris(grown, 10100, 6)
+				sendBoneMealIntent()
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
 			} else if grown, newState, ok := c.engine.UseBoneMealOnDryGrass(c.player.ID, c.targetedPos); ok {
 				c.RebuildAffectedMeshes(grown)
 				c.spawnBlockDebris(grown, newState, 6)
+				sendBoneMealIntent()
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
 			} else if newState, ok := c.engine.UseBoneMealOnCrop(c.player.ID, c.targetedPos); ok {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				c.spawnBlockDebris(c.targetedPos, newState, 6)
-				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
-				}
+				sendBoneMealIntent()
 				sound.PlayHardwareFeedback("minecraft:item.bone_meal.use")
 				c.placeCooldown = 0.3
 			}
