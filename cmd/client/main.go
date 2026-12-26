@@ -907,6 +907,9 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 	c.engine = sim.NewEngine()
 	c.simulationTickFailed.Store(false)
 	c.advancements = make(map[string]bool)
+	if err := c.loadAdvancements(); err != nil {
+		log.Printf("[Client] Failed to load advancement progress: %v", err)
+	}
 	if sm != nil {
 		if err := c.engine.SetStorage(sm); err != nil {
 			log.Printf("[Client] Failed to initialize dimension storage: %v", err)
@@ -4199,6 +4202,9 @@ func (c *Client) UnlockAdvancement(id, title string) {
 		return
 	}
 	c.advancements[id] = true
+	if err := c.saveAdvancements(); err != nil {
+		log.Printf("[Client] Failed to save advancement %q: %v", id, err)
+	}
 	c.AddChatMessage("[进度已达成] " + title)
 	iconItemID := int32(0)
 	for _, node := range c.advancementNodes() {
@@ -4208,6 +4214,82 @@ func (c *Client) UnlockAdvancement(id, title string) {
 		}
 	}
 	c.enqueueAdvancementToast(advancementToast{title: title, iconItemID: iconItemID})
+}
+
+func (c *Client) advancementProgressPath() string {
+	if c == nil || c.currentWorldDir == "" {
+		return ""
+	}
+	return filepath.Join(c.currentWorldDir, "advancements.json")
+}
+
+func (c *Client) loadAdvancements() error {
+	path := c.advancementProgressPath()
+	if path == "" {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var stored map[string]bool
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return fmt.Errorf("decode %s: %w", path, err)
+	}
+	known := make(map[string]struct{})
+	for _, node := range c.advancementNodes() {
+		known[node.ID] = struct{}{}
+	}
+	if c.advancements == nil {
+		c.advancements = make(map[string]bool)
+	}
+	for id, unlocked := range stored {
+		if _, ok := known[id]; ok && unlocked {
+			c.advancements[id] = true
+		}
+	}
+	return nil
+}
+
+func (c *Client) saveAdvancements() error {
+	path := c.advancementProgressPath()
+	if path == "" {
+		return nil
+	}
+	progress := make(map[string]bool, len(c.advancements))
+	for id, unlocked := range c.advancements {
+		if unlocked {
+			progress[id] = true
+		}
+	}
+	data, err := json.MarshalIndent(progress, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(c.currentWorldDir, ".advancements-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (c *Client) enqueueAdvancementToast(toast advancementToast) {

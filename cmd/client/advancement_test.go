@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,39 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 	"github.com/HUA503/minecraft-go/pkg/world/gen"
 )
+
+func TestAdvancementProgressPersistsPerWorld(t *testing.T) {
+	worldDir := t.TempDir()
+	client := &Client{currentWorldDir: worldDir, advancements: make(map[string]bool)}
+	client.UnlockAdvancement("minecraft:story/mine_diamond", "钻石！")
+	path := filepath.Join(worldDir, "advancements.json")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("advancement progress was not saved: %v", err)
+	}
+
+	reloaded := &Client{currentWorldDir: worldDir, advancements: make(map[string]bool)}
+	if err := reloaded.loadAdvancements(); err != nil {
+		t.Fatalf("load advancement progress: %v", err)
+	}
+	if !reloaded.advancements["minecraft:story/mine_diamond"] {
+		t.Fatalf("diamond advancement was not restored: %v", reloaded.advancements)
+	}
+}
+
+func TestAdvancementProgressIgnoresUnknownIDs(t *testing.T) {
+	worldDir := t.TempDir()
+	data := []byte(`{"minecraft:story/mine_diamond":true,"minecraft:unknown/not_real":true}`)
+	if err := os.WriteFile(filepath.Join(worldDir, "advancements.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{currentWorldDir: worldDir, advancements: make(map[string]bool)}
+	if err := client.loadAdvancements(); err != nil {
+		t.Fatalf("load advancement progress: %v", err)
+	}
+	if !client.advancements["minecraft:story/mine_diamond"] || client.advancements["minecraft:unknown/not_real"] {
+		t.Fatalf("loaded advancement progress = %v", client.advancements)
+	}
+}
 
 func TestAdvancementUnlockQueuesTimedToastWithTreeIcon(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
