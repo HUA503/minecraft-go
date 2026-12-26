@@ -8,6 +8,9 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
+// MinecraftDataVersion is the chunk/level data version for Java Edition 26.4.1.
+const MinecraftDataVersion int32 = 5141
+
 const (
 	MinSectionY = -4
 	MaxSectionY = 19
@@ -718,7 +721,7 @@ func (c *Chunk) GetBiome(x, y, z int32) int32 {
 	return sec.GetBiome(bx, by, bz)
 }
 
-// ToNBT serializes a Chunk to standard Minecraft Anvil NBT format (DataVersion 5023).
+// ToNBT serializes a Chunk to standard Minecraft Anvil NBT format.
 func (c *Chunk) ToNBT() *nbt.CompoundTag {
 	root := nbt.NewCompound()
 	rootExtras, err := cloneChunkExtraNBT(c.extraNBT)
@@ -731,7 +734,7 @@ func (c *Chunk) ToNBT() *nbt.CompoundTag {
 	for name, tag := range rootExtras {
 		root.Put(name, tag)
 	}
-	root.Put("DataVersion", &nbt.IntTag{Value: 5023}) // Minecraft Java Edition 26.3 standard
+	root.Put("DataVersion", &nbt.IntTag{Value: MinecraftDataVersion})
 	root.Put("xPos", &nbt.IntTag{Value: c.Pos.X})
 	root.Put("yPos", &nbt.IntTag{Value: MinSectionY})
 	root.Put("zPos", &nbt.IntTag{Value: c.Pos.Z})

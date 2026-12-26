@@ -742,7 +742,7 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 
 			resp := map[string]interface{}{
 				"version": map[string]interface{}{
-					"name":     "Minecraft 26.3 (Go Horizon Parity)",
+					"name":     "Minecraft 26.4.1 (Go Horizon)",
 					"protocol": protocol.ProtocolVersion,
 				},
 				"players": map[string]interface{}{

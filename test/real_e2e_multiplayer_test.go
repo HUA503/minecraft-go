@@ -140,7 +140,7 @@ func TestRealMultiplayerDualClientSyncAndPersistence(t *testing.T) {
 		t.Fatalf("server 1 did not become ready within 5s. Output:\n%s", srv1Out.String())
 	}
 
-	// 3. Verify Server Status SLP Ping: protocol 777, online: 0
+	// 3. Verify Server Status SLP Ping, online: 0
 	checkSLPPing := func(expectedOnline int) {
 		pConn, err := net.DialTimeout("tcp", serverAddr, 2*time.Second)
 		if err != nil {
@@ -180,8 +180,8 @@ func TestRealMultiplayerDualClientSyncAndPersistence(t *testing.T) {
 		if err := json.Unmarshal([]byte(resp.JSONResponse), &data); err != nil {
 			t.Fatalf("SLP JSON unmarshal failed: %v, raw: %s", err, resp.JSONResponse)
 		}
-		if data.Version.Protocol != 777 {
-			t.Fatalf("SLP protocol mismatch: expected 777, got %d", data.Version.Protocol)
+		if data.Version.Protocol != int(protocol.ProtocolVersion) {
+			t.Fatalf("SLP protocol mismatch: expected %d, got %d", protocol.ProtocolVersion, data.Version.Protocol)
 		}
 		if data.Players.Online != expectedOnline {
 			t.Fatalf("SLP online players mismatch: expected %d, got %d", expectedOnline, data.Players.Online)

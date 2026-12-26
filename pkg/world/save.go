@@ -393,7 +393,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 			dataTag.Put("Player", playerTag)
 		}
 	}
-	dataTag.Put("DataVersion", &nbt.IntTag{Value: 5023})
+	dataTag.Put("DataVersion", &nbt.IntTag{Value: MinecraftDataVersion})
 	dataTag.Put("RandomSeed", &nbt.LongTag{Value: data.Seed})
 	dataTag.Put("Time", &nbt.LongTag{Value: data.Time})
 	dataTag.Put("DayTime", &nbt.LongTag{Value: data.DayTime})

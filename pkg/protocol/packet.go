@@ -11,8 +11,8 @@ import (
 // ConnectionState represents the Minecraft client connection phase.
 type ConnectionState int
 
-// ProtocolVersion is the canonical protocol version for Minecraft Java Edition 26.3.
-const ProtocolVersion int32 = 777
+// ProtocolVersion is the canonical protocol version for Minecraft Java Edition 26.4.1.
+const ProtocolVersion int32 = 779
 
 const (
 	StateHandshake ConnectionState = iota

@@ -44,6 +44,32 @@ func TestChunkBlockAccess(t *testing.T) {
 	}
 }
 
+func TestChunkAndLevelUseCurrentJavaDataVersion(t *testing.T) {
+	if got := NewChunk(ChunkPos{}).ToNBT().GetInt("DataVersion"); got != MinecraftDataVersion {
+		t.Fatalf("chunk DataVersion = %d, want %d", got, MinecraftDataVersion)
+	}
+	manager, err := NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if err := manager.SaveLevel(&LevelData{LevelName: "data version test"}); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := os.ReadFile(filepath.Join(manager.worldDir, "level.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, root, err := nbt.ReadGzipped(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ok := root.Get("Data").(*nbt.CompoundTag)
+	if !ok || data.GetInt("DataVersion") != MinecraftDataVersion {
+		t.Fatalf("level DataVersion = %v, want %d", data, MinecraftDataVersion)
+	}
+}
+
 func TestChunkToNBTDoesNotMutateMissingSections(t *testing.T) {
 	chunk := NewChunk(ChunkPos{X: 3, Z: -2})
 	chunk.Sections[7] = nil

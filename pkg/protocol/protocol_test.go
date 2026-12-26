@@ -8,6 +8,12 @@ import (
 	"testing"
 )
 
+func TestProtocolVersionTracksMinecraft2641(t *testing.T) {
+	if ProtocolVersion != 779 {
+		t.Fatalf("protocol version = %d, want Java Edition 26.4.1 protocol 779", ProtocolVersion)
+	}
+}
+
 func TestVarIntRoundTrip(t *testing.T) {
 	testCases := []int32{
 		0, 1, 2, 127, 128, 255, 25565, 2097151, 2147483647, -1, -2147483648,
