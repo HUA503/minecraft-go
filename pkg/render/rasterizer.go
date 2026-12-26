@@ -11,16 +11,21 @@ import (
 
 // Framebuffer holds 2D pixel color and depth buffers.
 type Framebuffer struct {
-	Width            int
-	Height           int
-	Color            []uint32  // RGBA packed 0xAABBGGRR
-	Depth            []float32 // Z buffer: 0.0 (near) to 1.0 (far)
-	HorizonFogColor  uint32    // Current celestial horizon color for distance fog
-	fogStartDistance float32
-	fogEndDistance   float32
-	effectScratch    []uint32
-	nauseaXOffsets   []int
-	nauseaYOffsets   []int
+	Width             int
+	Height            int
+	Color             []uint32  // RGBA packed 0xAABBGGRR
+	Depth             []float32 // Z buffer: 0.0 (near) to 1.0 (far)
+	HorizonFogColor   uint32    // Current celestial horizon color for distance fog
+	fogStartDistance  float32
+	fogEndDistance    float32
+	effectScratch     []uint32
+	nauseaXOffsets    []int
+	nauseaYOffsets    []int
+	translucentHeads  []uint32
+	translucentParts  []translucentFragment
+	translucentPixels []int
+	translucentOrder  []uint32
+	translucentPass   bool
 }
 
 // framebufferHasPixels ensures the dimensions and both backing buffers agree
@@ -810,8 +815,9 @@ func (fb *Framebuffer) DrawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex) {
 }
 
 // DrawTranslucentVoxelTrianglePerspective depth-tests and blends a transparent
-// triangle without writing its depth. Callers must draw these triangles from
-// far to near after the opaque pass.
+// triangle without writing its depth. Inside a BeginTranslucentPass / Resolve
+// pair, fragments are sorted per pixel; standalone calls retain the far-to-near
+// ordering requirement.
 func (fb *Framebuffer) DrawTranslucentVoxelTrianglePerspective(v0, v1, v2 ScreenVertex) {
 	fb.drawVoxelTrianglePerspective(v0, v1, v2, false)
 }
@@ -996,6 +1002,10 @@ func (fb *Framebuffer) drawVoxelTrianglePerspective(v0, v1, v2 ScreenVertex, wri
 						finalG := uint32(pg*(1-fogT) + skyHazeG*fogT)
 						finalB := uint32(pb*(1-fogT) + skyHazeB*fogT)
 						pixelCol = (uint32(alpha) << 24) | (finalR << 16) | (finalG << 8) | finalB
+					}
+					if !writeDepth && fb.translucentPass {
+						fb.addTranslucentFragment(idx, depth, pixelCol)
+						goto nextPixel
 					}
 
 					if alpha == 255 {

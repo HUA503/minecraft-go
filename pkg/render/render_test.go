@@ -1073,6 +1073,82 @@ func TestWaterInternalFaceCullingAndDepthStability(t *testing.T) {
 	}
 }
 
+func TestTranslucentPassSortsCrossingSurfacesPerPixel(t *testing.T) {
+	fb := NewFramebuffer(2, 1)
+	fb.Clear(0xFF000000)
+	fb.Depth[0], fb.Depth[1] = 100, 100
+	fb.BeginTranslucentPass()
+	red := uint32(0x80FF0000)
+	blue := uint32(0x800000FF)
+	// Two crossing surfaces reverse their near/far order across the pixels.
+	fb.addTranslucentFragment(0, 2, red)
+	fb.addTranslucentFragment(1, 8, red)
+	fb.addTranslucentFragment(0, 8, blue)
+	fb.addTranslucentFragment(1, 2, blue)
+	fb.ResolveTranslucentPass()
+	if got, want := fb.Color[0], uint32(0xFF80003F); got != want {
+		t.Fatalf("left crossing pixel = %#08x, want red-over-blue %#08x", got, want)
+	}
+	if got, want := fb.Color[1], uint32(0xFF3F0080); got != want {
+		t.Fatalf("right crossing pixel = %#08x, want blue-over-red %#08x", got, want)
+	}
+	if fb.Depth[0] != 100 || fb.Depth[1] != 100 {
+		t.Fatalf("translucent pass changed opaque depth: %v", fb.Depth)
+	}
+}
+
+func TestRasterizedCrossingTranslucentTrianglesResolvePerPixel(t *testing.T) {
+	const redID int32 = 900000001
+	const blueID int32 = 900000002
+	oldRed, hadRed := Textures[redID]
+	oldBlue, hadBlue := Textures[blueID]
+	defer func() {
+		if hadRed {
+			Textures[redID] = oldRed
+		} else {
+			delete(Textures, redID)
+		}
+		if hadBlue {
+			Textures[blueID] = oldBlue
+		} else {
+			delete(Textures, blueID)
+		}
+	}()
+	var redTexture, blueTexture BlockTexture
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			redTexture[y][x] = 0x80FF0000
+			blueTexture[y][x] = 0x800000FF
+		}
+	}
+	Textures[redID] = &BlockFaceTextures{Top: redTexture}
+	Textures[blueID] = &BlockFaceTextures{Top: blueTexture}
+	fb := NewFramebuffer(4, 4)
+	fb.Clear(0xFF000000)
+	for index := range fb.Depth {
+		fb.Depth[index] = 100
+	}
+	red := [3]ScreenVertex{
+		NewScreenVertex(ScreenPoint{X: 0, Y: 0, Depth: 2}, 0, 0, redID, 2, 1),
+		NewScreenVertex(ScreenPoint{X: 4, Y: 0, Depth: 8}, 1, 0, redID, 2, 1),
+		NewScreenVertex(ScreenPoint{X: 0, Y: 4, Depth: 2}, 0, 1, redID, 2, 1),
+	}
+	blue := [3]ScreenVertex{
+		NewScreenVertex(ScreenPoint{X: 0, Y: 0, Depth: 8}, 0, 0, blueID, 2, 1),
+		NewScreenVertex(ScreenPoint{X: 4, Y: 0, Depth: 2}, 1, 0, blueID, 2, 1),
+		NewScreenVertex(ScreenPoint{X: 0, Y: 4, Depth: 8}, 0, 1, blueID, 2, 1),
+	}
+	fb.BeginTranslucentPass()
+	fb.DrawTranslucentVoxelTrianglePerspective(blue[0], blue[1], blue[2])
+	fb.DrawTranslucentVoxelTrianglePerspective(red[0], red[1], red[2])
+	fb.ResolveTranslucentPass()
+	left := fb.Color[1*fb.Width+0]
+	right := fb.Color[1*fb.Width+2]
+	if left == right || (left&0xFF) >= ((left>>16)&0xFF) || ((right>>16)&0xFF) >= (right&0xFF) {
+		t.Fatalf("crossing triangles did not reverse front-to-back blend order: left=%#08x right=%#08x", left, right)
+	}
+}
+
 func TestTransparentBlockClassificationAndPortalFaceCulling(t *testing.T) {
 	for _, id := range []int32{8, 9, inventory.ItemGlass, inventory.ItemSlimeBlock, inventory.ItemHoneyBlock, inventory.ItemBrittleIce, inventory.BrittleIceBlockState(2), inventory.ItemIce, inventory.ItemNetherPortal, inventory.ItemPowderSnow} {
 		if !IsTranslucentBlock(id) {

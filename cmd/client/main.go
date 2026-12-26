@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -77,9 +76,6 @@ type ClientScreenState int
 
 type translucentTriangle struct {
 	v0, v1, v2 render.ScreenVertex
-	depth      float64
-	blockID    int32
-	faceIndex  int
 }
 
 var crashLogMu sync.Mutex
@@ -6423,9 +6419,8 @@ func (c *Client) RenderFrame() {
 		c.framebuf.DrawWorldSignText(cameraTransform, sign.Position, sign.State, lines, front, colorName, glowing)
 	}
 
-	// 3.8 Pass 2: collect transparent faces and sort individual clipped triangles
-	// back-to-front. Section-center sorting can reverse glass/water surfaces
-	// inside the same chunk and made the result depend on map iteration order.
+	// 3.8 Pass 2: collect transparent faces. The framebuffer resolves fragments
+	// per pixel, so intersecting water and glass do not depend on triangle order.
 	translucent := c.translucentScratch[:0]
 	for _, sec := range visibleSections {
 		mesh := sec.mesh
@@ -6481,25 +6476,17 @@ func (c *Client) RenderFrame() {
 				sv0 := render.NewScreenVertex(p0, tri.V0.U, tri.V0.V, tri.V0.BlockID, tri.V0.FaceIndex, tri.V0.LightingMult)
 				sv1 := render.NewScreenVertex(p1, tri.V1.U, tri.V1.V, tri.V1.BlockID, tri.V1.FaceIndex, tri.V1.LightingMult)
 				sv2 := render.NewScreenVertex(p2, tri.V2.U, tri.V2.V, tri.V2.BlockID, tri.V2.FaceIndex, tri.V2.LightingMult)
-				depth := (tri.V0.Z + tri.V1.Z + tri.V2.Z) / 3
-				translucent = append(translucent, translucentTriangle{
-					v0: sv0, v1: sv1, v2: sv2, depth: depth,
-					blockID: v0.BlockID, faceIndex: int(v0.FaceIndex),
-				})
+				translucent = append(translucent, translucentTriangle{v0: sv0, v1: sv1, v2: sv2})
 			}
 		}
 	}
-	if len(translucent) > 1 {
-		// The comparator orders every triangle field, so stable ordering adds
-		// no visible determinism. The in-place sort avoids stable-sort scratch
-		// allocations on every rendered frame.
-		slices.SortFunc(translucent, compareTranslucentTriangles)
-	}
+	c.framebuf.BeginTranslucentPass()
 	for _, tri := range translucent {
 		c.framebuf.DrawTranslucentVoxelTrianglePerspective(tri.v0, tri.v1, tri.v2)
 	}
+	c.framebuf.ResolveTranslucentPass()
 	if cap(translucent) > 1<<17 {
-		// Avoid pinning an unusually large scene's temporary sort buffer for
+		// Avoid pinning an unusually large scene's temporary triangle buffer for
 		// the rest of the client session.
 		c.translucentScratch = nil
 	} else {
@@ -6765,81 +6752,6 @@ func (c *Client) RenderFrame() {
 	if toast := c.currentAdvancementToast(time.Now()); toast != nil {
 		c.framebuf.DrawAdvancementToast(toast.title, toast.iconItemID)
 	}
-}
-
-func compareTranslucentTriangles(a, b translucentTriangle) int {
-	if order := cmp.Compare(b.depth, a.depth); order != 0 {
-		return order
-	}
-	if a.blockID != b.blockID {
-		if a.blockID < b.blockID {
-			return -1
-		}
-		return 1
-	}
-	if a.faceIndex != b.faceIndex {
-		if a.faceIndex < b.faceIndex {
-			return -1
-		}
-		return 1
-	}
-	if order := compareTranslucentVertex(a.v0, b.v0); order != 0 {
-		return order
-	}
-	if order := compareTranslucentVertex(a.v1, b.v1); order != 0 {
-		return order
-	}
-	if order := compareTranslucentVertex(a.v2, b.v2); order != 0 {
-		return order
-	}
-	return 0
-}
-
-func compareTranslucentVertex(a, b render.ScreenVertex) int {
-	if order := compareTranslucentFloat(a.Y, b.Y); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.X, b.X); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.Depth, b.Depth); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.U, b.U); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.V, b.V); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.InvZ, b.InvZ); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.UOverZ, b.UOverZ); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.VOverZ, b.VOverZ); order != 0 {
-		return order
-	}
-	if order := compareTranslucentFloat(a.LightMult, b.LightMult); order != 0 {
-		return order
-	}
-	if a.BlockID < b.BlockID {
-		return -1
-	}
-	if a.BlockID > b.BlockID {
-		return 1
-	}
-	if a.FaceIndex < b.FaceIndex {
-		return -1
-	}
-	if a.FaceIndex > b.FaceIndex {
-		return 1
-	}
-	return 0
-}
-
-func compareTranslucentFloat(a, b float32) int {
-	return cmp.Compare(a, b)
 }
 
 func (c *Client) processLocalWorldEvents() {
