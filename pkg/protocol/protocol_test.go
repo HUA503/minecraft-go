@@ -381,7 +381,7 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 	if raw.ID != want.PacketID() || got != *want {
 		t.Fatalf("round trip packet ID=%X value=%+v, want ID=%X value=%+v", raw.ID, got, want.PacketID(), *want)
 	}
-	for _, action := range []BlockUseAction{0, BlockUseJukebox + 1} {
+	for _, action := range []BlockUseAction{0, BlockUsePowderSnowBucket + 1} {
 		if err := (&BlockUseIntentPacket{Action: action}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded invalid action %d", action)
 		}
@@ -391,6 +391,27 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 	}
 	if err := (&BlockUseIntentPacket{Action: BlockUseChiseledBookshelf, Slot: 6}).Encode(&bytes.Buffer{}); err == nil {
 		t.Fatal("encoded bookshelf intent with invalid slot")
+	}
+	powderSnowWant := &BlockUseIntentPacket{X: -3, Y: 65, Z: 8, Action: BlockUsePowderSnowBucket, FaceY: 1}
+	var powderSnowPayload bytes.Buffer
+	if err := SendPacket(&powderSnowPayload, powderSnowWant); err != nil {
+		t.Fatalf("encode powder-snow bucket intent: %v", err)
+	}
+	powderSnowRaw, err := ReadRawPacket(&powderSnowPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var powderSnowGot BlockUseIntentPacket
+	if err := powderSnowGot.Decode(powderSnowRaw.Reader()); err != nil {
+		t.Fatalf("decode powder-snow bucket intent: %v", err)
+	}
+	if powderSnowGot != *powderSnowWant {
+		t.Fatalf("powder-snow intent = %+v, want %+v", powderSnowGot, *powderSnowWant)
+	}
+	for _, invalidFace := range [][3]int8{{0, 0, 0}, {1, 1, 0}, {0, 0, 2}} {
+		if err := (&BlockUseIntentPacket{Action: BlockUsePowderSnowBucket, FaceX: invalidFace[0], FaceY: invalidFace[1], FaceZ: invalidFace[2]}).Encode(&bytes.Buffer{}); err == nil {
+			t.Fatalf("encoded powder-snow bucket intent with invalid face %+v", invalidFace)
+		}
 	}
 }
 

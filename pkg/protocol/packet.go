@@ -474,6 +474,7 @@ const (
 	BlockUseVault
 	BlockUseChiseledBookshelf
 	BlockUseJukebox
+	BlockUsePowderSnowBucket
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -484,17 +485,34 @@ type BlockUseIntentPacket struct {
 	Action  BlockUseAction
 	Face    uint8 // cocoa use: north, east, south, west
 	Slot    uint8 // chiseled bookshelf: 0..5
+	FaceX   int8  // powder-snow bucket: one cardinal face normal
+	FaceY   int8
+	FaceZ   int8
 }
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	if p.Action < BlockUseToggleLever || p.Action > BlockUseJukebox {
+	if p.Action < BlockUseToggleLever || p.Action > BlockUsePowderSnowBucket {
 		return false
 	}
 	if p.Action == BlockUseCocoaBeans && p.Face >= 4 {
 		return false
 	}
-	return p.Action != BlockUseChiseledBookshelf || p.Slot < 6
+	if p.Action == BlockUseChiseledBookshelf && p.Slot >= 6 {
+		return false
+	}
+	if p.Action == BlockUsePowderSnowBucket {
+		x, y, z := int(p.FaceX), int(p.FaceY), int(p.FaceZ)
+		return absPacketAxis(x)+absPacketAxis(y)+absPacketAxis(z) == 1
+	}
+	return true
+}
+
+func absPacketAxis(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
 }
 func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 	if !p.valid() {
@@ -513,6 +531,13 @@ func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 	}
 	if p.Action == BlockUseChiseledBookshelf {
 		return binary.Write(w, binary.BigEndian, p.Slot)
+	}
+	if p.Action == BlockUsePowderSnowBucket {
+		for _, face := range []int8{p.FaceX, p.FaceY, p.FaceZ} {
+			if err := binary.Write(w, binary.BigEndian, face); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -534,6 +559,12 @@ func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
 	} else if p.Action == BlockUseChiseledBookshelf {
 		if err := binary.Read(r, binary.BigEndian, &p.Slot); err != nil {
 			return err
+		}
+	} else if p.Action == BlockUsePowderSnowBucket {
+		for _, face := range []*int8{&p.FaceX, &p.FaceY, &p.FaceZ} {
+			if err := binary.Read(r, binary.BigEndian, face); err != nil {
+				return err
+			}
 		}
 	}
 	if !p.valid() {

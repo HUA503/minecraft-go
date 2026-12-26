@@ -407,7 +407,7 @@ func (sess *ClientSession) breakBlockAuthoritatively(pos world.BlockPos) {
 	}
 }
 
-func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction, faceIndex, slot uint8) {
+func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction, faceIndex, slot uint8, faceX, faceY, faceZ int8) {
 	if sess == nil || sess.server == nil || sess.server.simEngine == nil ||
 		!world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
 		return
@@ -571,6 +571,14 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 					log.Printf("[Server] Could not read jukebox state at %v: %v", pos, snapshotErr)
 				}
 			}
+		}
+	case protocol.BlockUsePowderSnowBucket:
+		var changedPos world.BlockPos
+		changedPos, used = engine.UsePowderSnowBucket(playerID, pos, world.BlockPos{
+			X: int32(faceX), Y: int32(faceY), Z: int32(faceZ),
+		})
+		if used {
+			modified = []world.BlockPos{changedPos}
 		}
 	default:
 		return
@@ -1122,7 +1130,7 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			if err := intent.Decode(raw.Reader()); err != nil {
 				return fmt.Errorf("invalid block use intent: %w", err)
 			}
-			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action, intent.Face, intent.Slot)
+			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action, intent.Face, intent.Slot, intent.FaceX, intent.FaceY, intent.FaceZ)
 
 		case 0x09: // Legacy BlockUpdate (break compatibility only)
 			var bu protocol.BlockUpdatePacket

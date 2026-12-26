@@ -681,3 +681,63 @@ func TestSessionBlockUseIntentInsertsJukeboxRecordAuthoritatively(t *testing.T) 
 		t.Fatalf("jukebox RecordItem = %#v, want Pigstep", snapshot.Get("RecordItem"))
 	}
 }
+
+func TestSessionPowderSnowBucketIntentUsesAuthoritativeHeldItem(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("powder-snow-builder", [16]byte{42}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}
+	clicked := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(clicked.X, clicked.Y, clicked.Z, inventory.ItemStone) {
+		t.Fatal("place clicked stone failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{
+		X: clicked.X, Y: clicked.Y, Z: clicked.Z, Action: protocol.BlockUsePowderSnowBucket, FaceY: 1,
+	}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatalf("encode powder-snow use intent: %v", err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle powder-snow use intent: %v", err)
+	}
+	placed := world.BlockPos{X: clicked.X, Y: clicked.Y + 1, Z: clicked.Z}
+	if got := engine.GetBlock(placed.X, placed.Y, placed.Z); got != inventory.ItemPowderSnow {
+		t.Fatalf("server placed block = %d, want powder snow", got)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}) {
+		t.Fatalf("server selected stack after placement = %+v, want empty bucket", got)
+	}
+	if got, ok := server.modifiedBlocks[placed]; !ok || got != inventory.ItemPowderSnow {
+		t.Fatalf("server modified block = %d present=%v, want powder snow", got, ok)
+	}
+}
+
+func TestSessionPowderSnowBucketIntentCollectsPowderSnow(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("powder-snow-collector", [16]byte{43}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemPowderSnow) {
+		t.Fatal("place powder-snow block failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{
+		X: pos.X, Y: pos.Y, Z: pos.Z, Action: protocol.BlockUsePowderSnowBucket, FaceY: 1,
+	}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatalf("encode powder-snow use intent: %v", err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle powder-snow use intent: %v", err)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+		t.Fatalf("powder snow after collection = %d, want air", got)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}) {
+		t.Fatalf("server selected stack after collection = %+v, want powder-snow bucket", got)
+	}
+}

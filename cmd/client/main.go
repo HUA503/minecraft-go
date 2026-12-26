@@ -5173,6 +5173,31 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	targetLoaded := c.blockTargetChunkLoaded()
+	if isRightDown && c.placeCooldown <= 0 && targetLoaded {
+		selected := c.player.Inventory.GetSelectedItem()
+		if selected.Count > 0 && (selected.ItemID == inventory.ItemBucket || selected.ItemID == inventory.ItemPowderSnowBucket) {
+			changed, used := c.engine.UsePowderSnowBucket(c.player.ID, c.targetedPos, c.targetedFace)
+			if used {
+				c.RebuildAffectedMeshes(changed)
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{
+						X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z,
+						Action: protocol.BlockUsePowderSnowBucket,
+						FaceX:  int8(c.targetedFace.X), FaceY: int8(c.targetedFace.Y), FaceZ: int8(c.targetedFace.Z),
+					})
+				}
+				if selected.ItemID == inventory.ItemBucket {
+					sound.PlayHardwareFeedback("minecraft:item.bucket.fill")
+				} else {
+					sound.PlayHardwareFeedback("minecraft:item.bucket.empty")
+				}
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+				return
+			}
+		}
+	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if inventory.IsWoodSignBlock(state) {
@@ -5460,21 +5485,6 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				c.placeCooldown = 0.3
 			}
 			return
-		}
-		if c.conn == nil && (sel.ItemID == inventory.ItemBucket || sel.ItemID == inventory.ItemPowderSnowBucket) {
-			changed, used := c.engine.UsePowderSnowBucket(c.player.ID, c.targetedPos, c.targetedFace)
-			if used {
-				c.RebuildAffectedMeshes(changed)
-				if sel.ItemID == inventory.ItemBucket {
-					sound.PlayHardwareFeedback("minecraft:item.bucket.fill")
-				} else {
-					sound.PlayHardwareFeedback("minecraft:item.bucket.empty")
-				}
-				c.placeCooldown = 0.3
-				c.isSwinging = true
-				c.swingProgress = 0
-				return
-			}
 		}
 		if _, isRespawnAnchor := inventory.RespawnAnchorStateProperties(oldState); isRespawnAnchor && sel.ItemID == inventory.ItemGlowstoneBlock {
 			if _, used := c.engine.ChargeRespawnAnchor(c.player.ID, c.targetedPos); used {
