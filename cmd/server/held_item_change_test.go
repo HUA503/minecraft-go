@@ -110,3 +110,56 @@ func TestLegacyAirUpdateUsesAuthoritativeBreakRules(t *testing.T) {
 		t.Fatalf("authoritative pickaxe damage = %d, want 1", got)
 	}
 }
+
+func TestSessionPlaceIntentConsumesOnlyAuthoritativeSelectedItem(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("builder", [16]byte{5}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	if !engine.InitializePlayerStarterInventory(player.ID) {
+		t.Fatal("initialize starter inventory failed")
+	}
+	pos := world.BlockPos{X: 9, Y: 65, Z: 8}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockPlaceIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockState: inventory.ItemOakPlanks, FaceY: 1}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x30, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle block place intent: %v", err)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemOakPlanks {
+		t.Fatalf("placed block = %d, want oak planks", got)
+	}
+	if got := player.Inventory.Slots[1].Count; got != 63 {
+		t.Fatalf("authoritative oak plank count = %d, want 63", got)
+	}
+	if got, ok := server.modifiedBlocks[pos]; !ok || got != inventory.ItemOakPlanks {
+		t.Fatalf("modified block snapshot = %d present=%v, want oak planks present", got, ok)
+	}
+}
+
+func TestSessionRejectsPlacementWithoutMatchingSelectedItem(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("builder", [16]byte{6}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	if !engine.InitializePlayerStarterInventory(player.ID) {
+		t.Fatal("initialize starter inventory failed")
+	}
+	pos := world.BlockPos{X: 9, Y: 65, Z: 8}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockPlaceIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockState: inventory.ItemDiamondBlock, FaceY: 1}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x30, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle mismatched item intent: %v", err)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+		t.Fatalf("mismatched item placed block %d", got)
+	}
+	if got := player.Inventory.Slots[1].Count; got != 64 {
+		t.Fatalf("oak plank count changed to %d", got)
+	}
+}

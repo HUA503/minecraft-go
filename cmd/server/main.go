@@ -529,6 +529,9 @@ func (s *Server) broadcastLoop() {
 		case "bell_ring":
 			s.broadcastBellRing(ev, sessions)
 		case "block_update":
+			s.mu.Lock()
+			s.modifiedBlocks[ev.BlockPos] = ev.BlockID
+			s.mu.Unlock()
 			pkt := &protocol.BlockUpdatePacket{
 				X:       ev.BlockPos.X,
 				Y:       ev.BlockPos.Y,
@@ -922,6 +925,28 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 				return fmt.Errorf("invalid block break intent: %w", err)
 			}
 			sess.breakBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z})
+
+		case 0x30: // BlockPlaceIntent
+			var intent protocol.BlockPlaceIntentPacket
+			if err := intent.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid block place intent: %w", err)
+			}
+			pos := world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}
+			if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
+				return nil
+			}
+			itemID := inventory.BlockItemForState(intent.BlockState)
+			_, playerID, _, _ := sess.snapshot()
+			if !sess.server.simEngine.PlayerCanPlaceBlockItem(playerID, itemID) {
+				return nil
+			}
+			if !sess.server.simEngine.PlaceBlockOnFace(playerID, pos, intent.BlockState, intent.FaceX, intent.FaceY, intent.FaceZ) {
+				return nil
+			}
+			state := sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z)
+			sess.server.mu.Lock()
+			sess.server.modifiedBlocks[pos] = state
+			sess.server.mu.Unlock()
 
 		case 0x09: // BlockUpdate (Place/Break)
 			var bu protocol.BlockUpdatePacket

@@ -5037,28 +5037,15 @@ func (c *Client) PlaceBlockInFront() bool {
 		c.isSwinging = true
 		c.swingProgress = 0.0
 		placedState := c.engine.GetBlock(targetPos.X, targetPos.Y, targetPos.Z)
-		var bedHeadPos world.BlockPos
-		var bedHeadState int32
-		hasBedHead := false
-		if dx, dz, headState, isBed := inventory.BedOtherHalf(placedState); isBed {
-			bedHeadPos = world.BlockPos{X: targetPos.X + dx, Y: targetPos.Y, Z: targetPos.Z + dz}
-			bedHeadState = headState
-			hasBedHead = true
+		if dx, dz, _, isBed := inventory.BedOtherHalf(placedState); isBed {
+			bedHeadPos := world.BlockPos{X: targetPos.X + dx, Y: targetPos.Y, Z: targetPos.Z + dz}
 			c.RebuildAffectedMeshes(bedHeadPos)
 		}
 		if c.conn != nil {
-			_ = c.sendPacket(&protocol.BlockUpdatePacket{
-				X:       targetPos.X,
-				Y:       targetPos.Y,
-				Z:       targetPos.Z,
-				BlockID: placedState,
+			_ = c.sendPacket(&protocol.BlockPlaceIntentPacket{
+				X: targetPos.X, Y: targetPos.Y, Z: targetPos.Z,
+				BlockState: placedState, FaceX: placeFaceX, FaceY: placeFaceY, FaceZ: placeFaceZ,
 			})
-			if hasBedHead {
-				_ = c.sendPacket(&protocol.BlockUpdatePacket{
-					X: bedHeadPos.X, Y: bedHeadPos.Y, Z: bedHeadPos.Z,
-					BlockID: bedHeadState,
-				})
-			}
 		}
 	}
 	return ok

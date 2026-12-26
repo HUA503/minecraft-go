@@ -383,6 +383,46 @@ func (p *BlockBreakIntentPacket) Decode(r io.Reader) error {
 	return binary.Read(r, binary.BigEndian, &p.Z)
 }
 
+// BlockPlaceIntentPacket carries the target state and clicked-face normal.
+// The server derives the item from the state and validates the selected stack.
+type BlockPlaceIntentPacket struct {
+	X, Y, Z             int32
+	BlockState          int32
+	FaceX, FaceY, FaceZ int32
+}
+
+func (p *BlockPlaceIntentPacket) PacketID() int32 { return 0x30 }
+func (p *BlockPlaceIntentPacket) valid() bool {
+	if p.BlockState <= 0 {
+		return false
+	}
+	return (p.FaceX == 1 || p.FaceX == -1) && p.FaceY == 0 && p.FaceZ == 0 ||
+		(p.FaceY == 1 || p.FaceY == -1) && p.FaceX == 0 && p.FaceZ == 0 ||
+		(p.FaceZ == 1 || p.FaceZ == -1) && p.FaceX == 0 && p.FaceY == 0
+}
+func (p *BlockPlaceIntentPacket) Encode(w io.Writer) error {
+	if !p.valid() {
+		return fmt.Errorf("invalid block place state or clicked face")
+	}
+	for _, value := range []int32{p.X, p.Y, p.Z, p.BlockState, p.FaceX, p.FaceY, p.FaceZ} {
+		if err := binary.Write(w, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (p *BlockPlaceIntentPacket) Decode(r io.Reader) error {
+	for _, value := range []*int32{&p.X, &p.Y, &p.Z, &p.BlockState, &p.FaceX, &p.FaceY, &p.FaceZ} {
+		if err := binary.Read(r, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	if !p.valid() {
+		return fmt.Errorf("invalid block place state or clicked face")
+	}
+	return nil
+}
+
 func (p *PlayerPositionPacket) PacketID() int32 { return 0x1A }
 func (p *PlayerPositionPacket) Encode(w io.Writer) error {
 	if err := binary.Write(w, binary.BigEndian, p.X); err != nil {

@@ -311,6 +311,37 @@ func TestBlockBreakIntentPacketRoundTrip(t *testing.T) {
 	}
 }
 
+func TestBlockPlaceIntentPacketRoundTripAndValidation(t *testing.T) {
+	want := &BlockPlaceIntentPacket{X: -3, Y: 64, Z: 8, BlockState: 5, FaceX: 0, FaceY: 1, FaceZ: 0}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, want); err != nil {
+		t.Fatalf("SendPacket failed: %v", err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != want.PacketID() {
+		t.Fatalf("packet ID = 0x%X, want 0x%X", raw.ID, want.PacketID())
+	}
+	var got BlockPlaceIntentPacket
+	if err := got.Decode(raw.Reader()); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if got != *want {
+		t.Fatalf("decoded intent = %+v, want %+v", got, *want)
+	}
+	for _, invalid := range []*BlockPlaceIntentPacket{
+		{X: 1, Y: 64, Z: 1, BlockState: 0, FaceY: 1},
+		{X: 1, Y: 64, Z: 1, BlockState: 5, FaceY: 2},
+		{X: 1, Y: 64, Z: 1, BlockState: 5, FaceX: 1, FaceY: 1},
+	} {
+		if err := invalid.Encode(&bytes.Buffer{}); err == nil {
+			t.Fatalf("encoded invalid place intent %+v", invalid)
+		}
+	}
+}
+
 func TestBlockUpdateRoundTrip(t *testing.T) {
 	orig := &BlockUpdatePacket{
 		X:       -15,

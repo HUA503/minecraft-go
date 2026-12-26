@@ -173,6 +173,28 @@ func (e *Engine) PlayerSelectedItemID(playerID int32) int32 {
 	return p.Inventory.GetSelectedItem().ItemID
 }
 
+// PlayerCanPlaceBlockItem validates a server-side placement against the active
+// player's game mode and selected stack without trusting a client item ID.
+func (e *Engine) PlayerCanPlaceBlockItem(playerID int32, itemID int32) bool {
+	if e == nil || !inventory.IsPlaceableBlock(itemID) {
+		return false
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	p := e.Players[playerID]
+	if p == nil || p.Inventory == nil {
+		return false
+	}
+	if p.GameMode == 1 {
+		return true
+	}
+	if p.GameMode != 0 {
+		return false
+	}
+	selected := p.Inventory.GetSelectedItem()
+	return selected.ItemID == itemID && selected.Count > 0
+}
+
 // InitializePlayerStarterInventory assigns the project's multiplayer starter
 // kit atomically before the new session begins receiving world updates.
 func (e *Engine) InitializePlayerStarterInventory(playerID int32) bool {
