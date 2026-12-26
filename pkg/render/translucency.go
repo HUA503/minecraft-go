@@ -44,30 +44,65 @@ func (fb *Framebuffer) addTranslucentFragment(pixel int, depth float32, color ui
 
 	firstIndex := head - 1
 	if fb.translucentParts[firstIndex].next == 0 {
+		first := &fb.translucentParts[firstIndex]
+		if depth < first.depth {
+			// The new sample becomes the exact nearest layer. Move the old
+			// sample into the far tail before appending, then re-fetch by index
+			// because append may move the backing array.
+			old := *first
+			fb.translucentParts = append(fb.translucentParts, translucentFragment{depth: old.depth, color: old.color})
+			fb.translucentParts[firstIndex] = translucentFragment{depth: depth, color: color, next: uint32(len(fb.translucentParts))}
+			return
+		}
 		fb.translucentParts = append(fb.translucentParts, translucentFragment{depth: depth, color: color})
 		fb.translucentParts[firstIndex].next = uint32(len(fb.translucentParts))
 		return
 	}
 
-	// Keep the nearest two layers per pixel. This bounds storage by twice the
-	// framebuffer pixel count even in views containing arbitrarily many sheets
-	// of glass or water. Farther layers are intentionally omitted once full.
+	// Keep the nearest layer exactly and collapse all farther layers into one
+	// depth weighted translucent tail. Storage stays bounded by twice the
+	// framebuffer pixel count without dropping the opacity of deep glass/water.
 	first := &fb.translucentParts[firstIndex]
 	secondIndex := first.next - 1
 	second := &fb.translucentParts[secondIndex]
-	if depth >= first.depth && depth >= second.depth {
-		return
-	}
-	if first.depth >= second.depth {
+	if depth < first.depth {
+		*second = mergeTranslucentTail(*second, *first)
 		*first = translucentFragment{depth: depth, color: color, next: uint32(secondIndex + 1)}
 		return
 	}
-	*second = translucentFragment{depth: depth, color: color}
+	incoming := translucentFragment{depth: depth, color: color}
+	if depth < second.depth {
+		*second = mergeTranslucentTail(*second, incoming)
+	} else {
+		*second = mergeTranslucentTail(incoming, *second)
+	}
 }
 
-// ResolveTranslucentPass sorts fragments independently at each pixel, far to
-// near, then blends them over the opaque scene. Transparent samples never
-// alter the opaque depth buffer.
+// mergeTranslucentTail alpha-composites two layers into one straight-alpha
+// fragment and tracks their opacity-weighted representative depth.
+func mergeTranslucentTail(back, front translucentFragment) translucentFragment {
+	frontAlpha := float32((front.color>>24)&0xFF) / 255
+	backAlpha := float32((back.color>>24)&0xFF) / 255
+	backWeight := backAlpha * (1 - frontAlpha)
+	outAlpha := frontAlpha + backWeight
+	if outAlpha <= 0 {
+		return translucentFragment{}
+	}
+	blend := func(shift uint) uint32 {
+		frontChannel := float32((front.color >> shift) & 0xFF)
+		backChannel := float32((back.color >> shift) & 0xFF)
+		return uint32((frontChannel*frontAlpha + backChannel*backWeight) / outAlpha)
+	}
+	depth := (front.depth*frontAlpha + back.depth*backWeight) / outAlpha
+	return translucentFragment{
+		depth: depth,
+		color: uint32(outAlpha*255)<<24 | blend(16)<<16 | blend(8)<<8 | blend(0),
+	}
+}
+
+// ResolveTranslucentPass blends each depth-weighted far tail, then its exact
+// nearest sample, over the opaque scene. Transparent samples never alter the
+// opaque depth buffer.
 func (fb *Framebuffer) ResolveTranslucentPass() {
 	if fb == nil || !fb.translucentPass {
 		return
@@ -84,12 +119,8 @@ func (fb *Framebuffer) ResolveTranslucentPass() {
 		}
 		secondIndex := first.next - 1
 		second := fb.translucentParts[secondIndex]
-		far, near := first, second
-		if second.depth > first.depth {
-			far, near = second, first
-		}
-		color := blendTranslucentPixel(fb.Color[pixel], far.color)
-		fb.Color[pixel] = blendTranslucentPixel(color, near.color)
+		color := blendTranslucentPixel(fb.Color[pixel], second.color)
+		fb.Color[pixel] = blendTranslucentPixel(color, first.color)
 		fb.translucentHeads[pixel] = 0
 	}
 	fb.translucentPixels = fb.translucentPixels[:0]

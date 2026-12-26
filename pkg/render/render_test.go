@@ -1097,16 +1097,16 @@ func TestTranslucentPassSortsCrossingSurfacesPerPixel(t *testing.T) {
 	}
 }
 
-func TestTranslucentPassBoundsOverdrawAndKeepsNearestLayers(t *testing.T) {
+func TestTranslucentPassBoundsOverdrawAndPreservesFarTail(t *testing.T) {
 	fb := NewFramebuffer(1, 1)
 	fb.Clear(0xFF000000)
 	fb.BeginTranslucentPass()
 	fragments := []translucentFragment{
-		{depth: 9, color: 0x80FF0000}, // far red
-		{depth: 3, color: 0x8000FF00}, // near green
-		{depth: 7, color: 0x800000FF}, // discarded far blue
-		{depth: 1, color: 0x80FFFF00}, // nearest yellow replaces far red
-		{depth: 5, color: 0x80FF00FF}, // discarded far magenta
+		{depth: 9, color: 0x8060B8FF},
+		{depth: 3, color: 0x8060B8FF},
+		{depth: 7, color: 0x8060B8FF},
+		{depth: 1, color: 0x8060B8FF},
+		{depth: 5, color: 0x8060B8FF},
 	}
 	for _, fragment := range fragments {
 		fb.addTranslucentFragment(0, fragment.depth, fragment.color)
@@ -1116,10 +1116,27 @@ func TestTranslucentPassBoundsOverdrawAndKeepsNearestLayers(t *testing.T) {
 	}
 	fb.ResolveTranslucentPass()
 
-	want := blendTranslucentPixel(0xFF000000, 0x8000FF00)
-	want = blendTranslucentPixel(want, 0x80FFFF00)
-	if fb.Color[0] != want {
-		t.Fatalf("resolved nearest transparent layers = %#08x, want %#08x", fb.Color[0], want)
+	want := uint32(0xFF000000)
+	for range fragments {
+		want = blendTranslucentPixel(want, fragments[0].color)
+	}
+	got := fb.Color[0]
+	for shift := uint(0); shift <= 24; shift += 8 {
+		gotChannel := int((got >> shift) & 0xFF)
+		wantChannel := int((want >> shift) & 0xFF)
+		if delta := gotChannel - wantChannel; delta < -1 || delta > 1 {
+			t.Fatalf("resolved far-tail channel differs by more than rounding: got %#08x, want %#08x", got, want)
+		}
+	}
+
+	fb.Clear(0xFF000000)
+	fb.BeginTranslucentPass()
+	fb.addTranslucentFragment(0, 9, 0x80FF0000)
+	fb.addTranslucentFragment(0, 5, 0x800000FF)
+	fb.addTranslucentFragment(0, 1, 0xFFFFFF00)
+	fb.ResolveTranslucentPass()
+	if got, want := fb.Color[0], uint32(0xFFFFFF00); got != want {
+		t.Fatalf("nearest opaque layer = %#08x, want %#08x", got, want)
 	}
 }
 
