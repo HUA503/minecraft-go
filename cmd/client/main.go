@@ -6916,6 +6916,10 @@ func (c *Client) spawnLoveParticles(position sim.Vec3, count int) {
 }
 
 func (c *Client) recordObtainedItem(itemID int32) {
+	if enderEyeID, ok := inventory.ItemIDByRegistryName("minecraft:ender_eye"); ok && itemID == enderEyeID {
+		c.UnlockAdvancement("minecraft:story/follow_ender_eye", "追随末影之眼")
+		return
+	}
 	switch itemID {
 	case inventory.ItemCraftingTable:
 		c.UnlockAdvancement("minecraft:story/root", "Minecraft")

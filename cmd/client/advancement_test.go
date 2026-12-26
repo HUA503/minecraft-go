@@ -110,6 +110,21 @@ func TestAdvancementTreeUsesVanillaResourceLocations(t *testing.T) {
 	}
 }
 
+func TestObtainingEnderEyeUnlocksFollowEnderEye(t *testing.T) {
+	enderEyeID, ok := inventory.ItemIDByRegistryName("minecraft:ender_eye")
+	if !ok {
+		t.Fatal("ender eye is missing from the item catalog")
+	}
+	client := &Client{advancements: make(map[string]bool)}
+	client.recordObtainedItem(enderEyeID)
+	if !client.advancements["minecraft:story/follow_ender_eye"] {
+		t.Fatal("obtaining an ender eye did not unlock Follow the Eye")
+	}
+	if node := advancementNodeByID(client.advancementNodes(), "minecraft:story/follow_ender_eye"); node.Title != "隔墙有眼" || !node.Unlocked {
+		t.Fatalf("follow_ender_eye node = %+v", node)
+	}
+}
+
 func TestEnchantedItemPickupUnlocksEnchantItemAdvancement(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("enchantment-advancement", [16]byte{31}, sim.Vec3{X: .5, Y: 64, Z: .5})
