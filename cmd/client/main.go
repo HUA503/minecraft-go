@@ -4206,14 +4206,19 @@ func (c *Client) UnlockAdvancement(id, title string) {
 	if err := c.saveAdvancements(); err != nil {
 		log.Printf("[Client] Failed to save advancement %q: %v", id, err)
 	}
-	c.AddChatMessage("[进度已达成] " + title)
 	iconItemID := int32(0)
 	for _, node := range c.advancementNodes() {
 		if node.ID == id {
 			iconItemID = node.IconItemID
+			if node.Title != "" {
+				title = node.Title
+			}
 			break
 		}
 	}
+	// Catalog names are versioned with the tree and stay correct even when an
+	// older gameplay trigger still passes its historical toast label.
+	c.AddChatMessage("[进度已达成] " + title)
 	c.enqueueAdvancementToast(advancementToast{title: title, iconItemID: iconItemID})
 }
 

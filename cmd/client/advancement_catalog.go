@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"sort"
+	"sync"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/render"
@@ -15,6 +16,11 @@ import (
 //
 //go:embed advancements_26_4.json
 var advancementCatalogJSON []byte
+
+var (
+	advancementCatalogOnce sync.Once
+	advancementCatalogBase []render.AdvancementNode
+)
 
 type advancementCatalogEntry struct {
 	ID          string `json:"id"`
@@ -29,6 +35,17 @@ type advancementCatalogEntry struct {
 }
 
 func advancementNodesForClient(unlocked map[string]bool) []render.AdvancementNode {
+	advancementCatalogOnce.Do(func() {
+		advancementCatalogBase = buildAdvancementCatalog()
+	})
+	nodes := append([]render.AdvancementNode(nil), advancementCatalogBase...)
+	for index := range nodes {
+		nodes[index].Unlocked = unlocked[nodes[index].ID]
+	}
+	return nodes
+}
+
+func buildAdvancementCatalog() []render.AdvancementNode {
 	var catalog []advancementCatalogEntry
 	if err := json.Unmarshal(advancementCatalogJSON, &catalog); err != nil {
 		panic("invalid embedded advancement catalog: " + err.Error())
@@ -96,7 +113,7 @@ func advancementNodesForClient(unlocked map[string]bool) []render.AdvancementNod
 			ID: entry.ID, Title: entry.Title, Description: entry.Description,
 			IconItemID: icon, ParentID: entry.Parent, TabID: entry.Tab,
 			TabTitle: entry.TabTitle, Frame: entry.Frame, Hidden: entry.Hidden,
-			Column: columns[entry.ID], Row: rows[entry.ID], Unlocked: unlocked[entry.ID],
+			Column: columns[entry.ID], Row: rows[entry.ID],
 		})
 	}
 	return nodes
