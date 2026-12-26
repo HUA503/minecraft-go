@@ -173,6 +173,8 @@ type Client struct {
 	networkSendStop          chan struct{}
 	networkSendStopOnce      sync.Once
 	networkInventoryUpdates  chan protocol.PlayerInventorySnapshotPacket
+	networkItemDropUpdates   chan protocol.ItemDropUpdatePacket
+	serverDropIDs            map[int32]int32
 	networkInventorySequence atomic.Uint32
 	creativePickSeq          uint32
 	creativePickCursor       inventory.ItemStack
@@ -3205,6 +3207,8 @@ func (c *Client) Connect() error {
 	c.networkDone = make(chan struct{})
 	c.networkSendQueue = make(chan protocol.Packet, 256)
 	c.networkInventoryUpdates = make(chan protocol.PlayerInventorySnapshotPacket, 256)
+	c.networkItemDropUpdates = make(chan protocol.ItemDropUpdatePacket, 256)
+	c.serverDropIDs = make(map[int32]int32)
 	c.networkInventorySequence.Store(0)
 	c.networkSendDone = make(chan struct{})
 	c.networkSendStop = make(chan struct{})
@@ -3344,6 +3348,24 @@ func (c *Client) networkReceiveLoop() {
 				case c.networkInventoryUpdates <- snapshot:
 				default:
 					log.Printf("[Client] Player inventory snapshot queue is full")
+					c.networkDisconnected.Store(true)
+					c.stopNetworkSender()
+					return
+				}
+			}
+		case 0x38: // ItemDropUpdatePacket
+			var update protocol.ItemDropUpdatePacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid item drop update: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			if c.networkItemDropUpdates != nil {
+				select {
+				case c.networkItemDropUpdates <- update:
+				default:
+					log.Printf("[Client] Item drop update queue is full")
 					c.networkDisconnected.Store(true)
 					c.stopNetworkSender()
 					return
@@ -3532,6 +3554,40 @@ func (c *Client) applyNetworkInventorySnapshots() {
 	}
 }
 
+// applyNetworkItemDrops maps authoritative server IDs onto replica-local IDs,
+// keeping any locally predicted drop IDs intact. This first stage only syncs
+// spawned entities; movement, pickup and despawn replication remain pending.
+func (c *Client) applyNetworkItemDropUpdates() {
+	if c == nil || c.networkItemDropUpdates == nil || c.engine == nil {
+		return
+	}
+	for {
+		select {
+		case update := <-c.networkItemDropUpdates:
+			if update.Remove {
+				if localID, ok := c.serverDropIDs[update.ID]; ok {
+					c.engine.RemoveItemDrop(localID)
+					delete(c.serverDropIDs, update.ID)
+				}
+				continue
+			}
+			drop, err := sim.DecodeItemDropSnapshot(update.Data)
+			if err != nil || drop.ID != update.ID {
+				log.Printf("[Client] Ignoring invalid item drop entity %d: %v", update.ID, err)
+				continue
+			}
+			if localID, exists := c.serverDropIDs[update.ID]; exists {
+				drop.ID = localID
+				c.engine.ApplyItemDropSnapshot(drop)
+			} else if localID, ok := c.engine.ApplyRemoteItemDropSnapshot(drop); ok {
+				c.serverDropIDs[update.ID] = localID
+			}
+		default:
+			return
+		}
+	}
+}
+
 func (c *Client) networkSendLoop() {
 	defer close(c.networkSendDone)
 	defer func() {
@@ -3590,6 +3646,8 @@ func (c *Client) closeNetworkSession() {
 	c.networkSendStop = nil
 	c.networkSendQueue = nil
 	c.networkInventoryUpdates = nil
+	c.networkItemDropUpdates = nil
+	c.serverDropIDs = nil
 	c.networkSendStopOnce = sync.Once{}
 	c.networkDisconnected.Store(false)
 	c.state = protocol.StateHandshake
@@ -8111,6 +8169,17 @@ func (c *Client) DropHeldItem(dropAll bool) {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return
 	}
+	if c.conn != nil {
+		count := uint8(1)
+		if dropAll {
+			count = 0
+		}
+		sequence := c.networkInventorySequence.Add(1)
+		if err := c.sendPacket(&protocol.DropHeldItemIntentPacket{Sequence: sequence, Count: count}); err != nil {
+			log.Printf("[Client] Could not request authoritative item drop: %v", err)
+		}
+		return
+	}
 	sel := c.player.Inventory.GetSelectedItem()
 	if sel.IsEmpty() {
 		return
@@ -10992,6 +11061,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			break
 		}
 		c.applyNetworkInventorySnapshots()
+		c.applyNetworkItemDropUpdates()
 		if c.connecting {
 			select {
 			case err := <-c.connectResult:

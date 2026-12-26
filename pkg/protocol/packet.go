@@ -842,6 +842,98 @@ type CreativeCatalogPickIntentPacket struct {
 	Button   uint8 // 1 full stack, 2 single item
 }
 
+// DropHeldItemIntentPacket asks the server to drop one item (Count=1) or the
+// entire selected stack (Count=0). Item identity and stack data are server-owned.
+type DropHeldItemIntentPacket struct {
+	Sequence uint32
+	Count    uint8 // 1: one item, 0: full selected stack
+}
+
+func (p *DropHeldItemIntentPacket) PacketID() int32 { return 0x37 }
+func (p *DropHeldItemIntentPacket) Encode(w io.Writer) error {
+	if p == nil || p.Sequence == 0 || p.Count > 1 {
+		return fmt.Errorf("invalid drop intent")
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Sequence); err != nil {
+		return err
+	}
+	return binary.Write(w, binary.BigEndian, p.Count)
+}
+func (p *DropHeldItemIntentPacket) Decode(r io.Reader) error {
+	if err := binary.Read(r, binary.BigEndian, &p.Sequence); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.Count); err != nil {
+		return err
+	}
+	if p.Sequence == 0 || p.Count > 1 {
+		return fmt.Errorf("invalid drop intent sequence=%d count=%d", p.Sequence, p.Count)
+	}
+	return nil
+}
+
+// ItemDropUpdatePacket carries an authoritative entity add/remove. NBT is the
+// complete serialized item entity for add, and empty for remove.
+type ItemDropUpdatePacket struct {
+	Remove bool
+	ID     int32
+	Data   []byte
+}
+
+func (p *ItemDropUpdatePacket) PacketID() int32 { return 0x38 }
+func (p *ItemDropUpdatePacket) Encode(w io.Writer) error {
+	if p == nil || p.ID <= 0 || (p.Remove && len(p.Data) != 0) || (!p.Remove && (len(p.Data) == 0 || len(p.Data) > 64*1024)) {
+		return fmt.Errorf("invalid item drop update")
+	}
+	flag := uint8(0)
+	if p.Remove {
+		flag = 1
+	}
+	if err := binary.Write(w, binary.BigEndian, flag); err != nil {
+		return err
+	}
+	if err := binary.Write(w, binary.BigEndian, p.ID); err != nil {
+		return err
+	}
+	if p.Remove {
+		return nil
+	}
+	if _, err := WriteVarInt(w, int32(len(p.Data))); err != nil {
+		return err
+	}
+	_, err := w.Write(p.Data)
+	return err
+}
+func (p *ItemDropUpdatePacket) Decode(r io.Reader) error {
+	var flag uint8
+	if err := binary.Read(r, binary.BigEndian, &flag); err != nil {
+		return err
+	}
+	if flag > 1 {
+		return fmt.Errorf("invalid item drop update flag %d", flag)
+	}
+	p.Remove = flag == 1
+	if err := binary.Read(r, binary.BigEndian, &p.ID); err != nil {
+		return err
+	}
+	if p.ID <= 0 {
+		return fmt.Errorf("invalid item drop id %d", p.ID)
+	}
+	if p.Remove {
+		return nil
+	}
+	n, _, err := ReadVarInt(r)
+	if err != nil {
+		return err
+	}
+	if n <= 0 || n > 64*1024 {
+		return fmt.Errorf("invalid item drop NBT length %d", n)
+	}
+	p.Data = make([]byte, int(n))
+	_, err = io.ReadFull(r, p.Data)
+	return err
+}
+
 func (p *CreativeCatalogPickIntentPacket) PacketID() int32 { return 0x36 }
 func (p *CreativeCatalogPickIntentPacket) valid() bool {
 	return p != nil && p.Sequence > 0 && p.ItemID > 0 && (p.Button == 1 || p.Button == 2)

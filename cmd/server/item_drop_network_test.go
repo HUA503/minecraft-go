@@ -1,0 +1,67 @@
+package main
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/protocol"
+	"github.com/HUA503/minecraft-go/pkg/sim"
+)
+
+func TestDropIntentUsesAuthoritativeStackBroadcastsOnceAndSnapshotsInventory(t *testing.T) {
+	engine := sim.NewEngine()
+	p := engine.AddPlayer("drop-wire", [16]byte{8}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	p.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 5}
+	server := &Server{simEngine: engine, sessions: make(map[int32]*ClientSession)}
+	session := &ClientSession{ID: 1, server: server, state: protocol.StatePlay, playerID: p.ID, outbound: make(chan protocol.Packet, 8), done: make(chan struct{})}
+	server.sessions[1] = session
+	intent := &protocol.DropHeldItemIntentPacket{Sequence: 1, Count: 1}
+	var payload bytes.Buffer
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: intent.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatal(err)
+	}
+	if p.Inventory.Slots[0].Count != 4 || len(engine.GetItemDrops()) != 1 {
+		t.Fatalf("after first intent inventory=%+v drops=%+v", p.Inventory.Slots[0], engine.GetItemDrops())
+	}
+	first, second := <-session.outbound, <-session.outbound
+	update, ok := first.(*protocol.ItemDropUpdatePacket)
+	if !ok || update.ID != engine.GetItemDrops()[0].ID || len(update.Data) == 0 {
+		t.Fatalf("first response = %#v", first)
+	}
+	snapshot, ok := second.(*protocol.PlayerInventorySnapshotPacket)
+	if !ok || snapshot.Sequence != 1 {
+		t.Fatalf("second response = %#v", second)
+	}
+
+	// Replaying the same sequence must return state without dropping again.
+	if err := session.handlePacket(&protocol.RawPacket{ID: intent.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatal(err)
+	}
+	if p.Inventory.Slots[0].Count != 4 || len(engine.GetItemDrops()) != 1 {
+		t.Fatalf("duplicate sequence mutated state: inventory=%+v drops=%d", p.Inventory.Slots[0], len(engine.GetItemDrops()))
+	}
+	if _, ok := (<-session.outbound).(*protocol.PlayerInventorySnapshotPacket); !ok {
+		t.Fatal("duplicate sequence should only return inventory snapshot")
+	}
+}
+
+func TestDropIntentRejectsMalformedCountWithoutMutation(t *testing.T) {
+	engine := sim.NewEngine()
+	p := engine.AddPlayer("drop-invalid", [16]byte{9}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	p.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDiamond, Count: 3}
+	session := &ClientSession{server: &Server{simEngine: engine}, state: protocol.StatePlay, playerID: p.ID}
+	var payload bytes.Buffer
+	_ = payload.WriteByte(0)
+	_ = payload.WriteByte(0)
+	_ = payload.WriteByte(0)
+	_ = payload.WriteByte(1)
+	_ = payload.WriteByte(2)
+	err := session.handlePacket(&protocol.RawPacket{ID: 0x37, Data: payload.Bytes()})
+	if err == nil || p.Inventory.Slots[0].Count != 3 || len(engine.GetItemDrops()) != 0 {
+		t.Fatalf("invalid request err=%v inv=%+v drops=%d", err, p.Inventory.Slots[0], len(engine.GetItemDrops()))
+	}
+}

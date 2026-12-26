@@ -184,6 +184,7 @@ type ItemDrop struct {
 	Velocity           Vec3
 	Age                float64
 	PickupDelay        float64
+	RemoteReplica      bool // client-only: locally simulated, but pickup is server authoritative
 }
 
 // WorldEvent represents a simulation event to broadcast to connected clients.
@@ -529,6 +530,80 @@ func (e *Engine) SpawnItemDropStack(stack inventory.ItemStack, pos, vel Vec3, de
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.spawnItemDropStackLocked(stack, pos, vel, delay)
+}
+
+// DropSelectedItem atomically removes one item or the whole selected stack
+// from the authoritative player inventory and creates the matching entity.
+func (e *Engine) DropSelectedItem(playerID int32, fullStack bool, pos, vel Vec3, delay float64) (ItemDrop, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	p := e.Players[playerID]
+	if p == nil || p.Inventory == nil || p.Inventory.SelectedHotbar < 0 || p.Inventory.SelectedHotbar >= len(p.Inventory.Slots) {
+		return ItemDrop{}, false
+	}
+	slot := &p.Inventory.Slots[p.Inventory.SelectedHotbar]
+	if slot.IsEmpty() {
+		return ItemDrop{}, false
+	}
+	count := 1
+	if fullStack {
+		count = slot.Count
+	}
+	stack := *slot
+	stack.Count = count
+	drop := e.spawnItemDropStackLocked(stack, pos, vel, delay)
+	if drop == nil {
+		return ItemDrop{}, false
+	}
+	slot.Count -= count
+	if slot.Count == 0 {
+		*slot = inventory.ItemStack{}
+	}
+	snapshot := *drop
+	snapshot.Components = cloneNBTCompound(drop.Components)
+	return snapshot, true
+}
+
+// ApplyItemDropSnapshot inserts/replaces an authoritative drop or removes it.
+func (e *Engine) ApplyItemDropSnapshot(drop ItemDrop) bool {
+	if drop.ID <= 0 || !validItemDropState(&drop) {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	copyDrop := drop
+	copyDrop.Components = cloneNBTCompound(drop.Components)
+	if current := e.ItemDrops[drop.ID]; current != nil && current.RemoteReplica {
+		copyDrop.RemoteReplica = true
+	}
+	e.ItemDrops[drop.ID] = &copyDrop
+	if drop.ID >= e.nextItemDropID {
+		e.nextItemDropID = drop.ID + 1
+	}
+	return true
+}
+
+// ApplyRemoteItemDropSnapshot allocates a local entity ID so remote IDs cannot
+// overwrite locally predicted entities in a client replica.
+func (e *Engine) ApplyRemoteItemDropSnapshot(drop ItemDrop) (int32, bool) {
+	if !validItemDropState(&drop) || drop.ID <= 0 {
+		return 0, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	localID := e.nextItemDropID
+	e.nextItemDropID++
+	drop.ID = localID
+	drop.RemoteReplica = true
+	drop.Components = cloneNBTCompound(drop.Components)
+	e.ItemDrops[localID] = &drop
+	return localID, true
+}
+
+func (e *Engine) RemoveItemDrop(id int32) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.ItemDrops, id)
 }
 
 func (e *Engine) GetItemDrops() []ItemDrop {
@@ -6129,7 +6204,7 @@ func (e *Engine) Tick() {
 		}
 
 		// Proximity magnetic pull & pickup by any player within reach (2.5 blocks)
-		if drop.PickupDelay <= 0 {
+		if drop.PickupDelay <= 0 && !drop.RemoteReplica {
 			for _, p := range e.Players {
 				if !p.IsAlive {
 					continue

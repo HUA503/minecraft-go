@@ -636,3 +636,48 @@ func TestBellRingPacketRoundTrip(t *testing.T) {
 		t.Fatalf("bell packet mismatch: %+v != %+v", decoded, *original)
 	}
 }
+
+func TestDropHeldItemIntentAndItemDropUpdatePackets(t *testing.T) {
+	for _, count := range []uint8{0, 1} {
+		want := &DropHeldItemIntentPacket{Sequence: 7, Count: count}
+		var buf bytes.Buffer
+		if err := SendPacket(&buf, want); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := ReadRawPacket(&buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got DropHeldItemIntentPacket
+		if raw.ID != 0x37 || got.Decode(raw.Reader()) != nil || got != *want {
+			t.Fatalf("drop intent got=%+v raw=%x", got, raw.ID)
+		}
+	}
+	for _, bad := range []*DropHeldItemIntentPacket{{}, {Sequence: 1, Count: 2}} {
+		if err := bad.Encode(&bytes.Buffer{}); err == nil {
+			t.Fatalf("accepted invalid drop intent %+v", bad)
+		}
+	}
+	for _, want := range []*ItemDropUpdatePacket{{ID: 12, Data: []byte{1, 2, 3}}, {ID: 13, Remove: true}} {
+		var buf bytes.Buffer
+		if err := SendPacket(&buf, want); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := ReadRawPacket(&buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got ItemDropUpdatePacket
+		if raw.ID != 0x38 {
+			t.Fatalf("drop update id=%x", raw.ID)
+		}
+		if err := got.Decode(raw.Reader()); err != nil || got.Remove != want.Remove || got.ID != want.ID || !bytes.Equal(got.Data, want.Data) {
+			t.Fatalf("drop update got=%+v err=%v", got, err)
+		}
+	}
+	for _, bad := range []*ItemDropUpdatePacket{{}, {ID: 1}, {ID: 1, Remove: true, Data: []byte{1}}} {
+		if err := bad.Encode(&bytes.Buffer{}); err == nil {
+			t.Fatalf("accepted invalid item drop update %+v", bad)
+		}
+	}
+}

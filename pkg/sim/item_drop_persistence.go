@@ -10,6 +10,31 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
+// EncodeItemDropSnapshot returns the complete vanilla-style NBT entity payload.
+func EncodeItemDropSnapshot(drop ItemDrop) ([]byte, error) {
+	root, err := itemDropEntityNBT(&drop)
+	if err != nil {
+		return nil, err
+	}
+	return nbt.Marshal("", root)
+}
+
+// DecodeItemDropSnapshot validates a complete item entity payload.
+func DecodeItemDropSnapshot(data []byte) (ItemDrop, error) {
+	_, root, err := nbt.Unmarshal(data)
+	if err != nil {
+		return ItemDrop{}, err
+	}
+	drop, isItem, err := parseItemDropEntity(root, 0)
+	if err != nil {
+		return ItemDrop{}, err
+	}
+	if !isItem || drop == nil {
+		return ItemDrop{}, fmt.Errorf("NBT payload is not an item drop")
+	}
+	return *drop, nil
+}
+
 func itemDropEntityNBT(drop *ItemDrop) (*nbt.CompoundTag, error) {
 	if !validItemDropState(drop) || drop.ID <= 0 || drop.Age > 32767.0/20.0 {
 		return nil, fmt.Errorf("invalid item drop state: %+v", drop)

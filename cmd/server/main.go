@@ -689,6 +689,82 @@ func (sess *ClientSession) handleCreativeCatalogPick(intent *protocol.CreativeCa
 	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: intent.Sequence, Data: data})
 }
 
+func (sess *ClientSession) handleDropHeldItem(intent *protocol.DropHeldItemIntentPacket) error {
+	if sess == nil || sess.server == nil || sess.server.simEngine == nil || intent == nil {
+		return nil
+	}
+	_, playerID, _, _ := sess.snapshot()
+	sess.inventoryMu.Lock()
+	if intent.Sequence == sess.inventorySequence+1 {
+		sess.inventorySequence = intent.Sequence
+		var player sim.PlayerEntity
+		for _, candidate := range sess.server.simEngine.GetPlayerList() {
+			if candidate.ID == playerID {
+				player = candidate
+				break
+			}
+		}
+		if player.ID == playerID && player.IsAlive {
+			yaw, pitch := float64(player.Yaw)*math.Pi/180, float64(player.Pitch)*math.Pi/180
+			lx, ly, lz := -math.Sin(yaw)*math.Cos(pitch), -math.Sin(pitch), math.Cos(yaw)*math.Cos(pitch)
+			pos := sim.Vec3{X: player.Position.X + lx*.5, Y: player.Position.Y + 1.52 + ly*.5, Z: player.Position.Z + lz*.5}
+			vel := sim.Vec3{X: lx * .35, Y: ly*.35 + .18, Z: lz * .35}
+			if drop, ok := sess.server.simEngine.DropSelectedItem(playerID, intent.Count == 0, pos, vel, 1.2); ok {
+				data, err := sim.EncodeItemDropSnapshot(drop)
+				if err != nil {
+					sess.inventoryMu.Unlock()
+					return fmt.Errorf("encode dropped item: %w", err)
+				}
+				if err := sess.server.broadcastItemDropUpdate(&protocol.ItemDropUpdatePacket{ID: drop.ID, Data: data}); err != nil {
+					sess.inventoryMu.Unlock()
+					return err
+				}
+			}
+		}
+	}
+	saved, exists, err := sess.server.simEngine.SnapshotPlayerSaveData(playerID)
+	if err != nil {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("snapshot player inventory after drop: %w", err)
+	}
+	if !exists {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("player %d is not active", playerID)
+	}
+	if !sess.cursorItem.IsEmpty() {
+		cursor := sess.cursorItem
+		saved.Inventory = append(saved.Inventory, world.SavedItemStack{Slot: -107, ItemID: cursor.ItemID, Count: cursor.Count, Damage: cursor.Damage, Components: cursor.Components, BundleContents: cursor.BundleContents, BundleContentCount: cursor.BundleContentCount})
+	}
+	data, err := world.EncodePlayerSaveData(saved)
+	sess.inventoryMu.Unlock()
+	if err != nil {
+		return fmt.Errorf("encode inventory after drop: %w", err)
+	}
+	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: intent.Sequence, Data: data})
+}
+
+func (s *Server) broadcastItemDropUpdate(packet *protocol.ItemDropUpdatePacket) error {
+	if s == nil || packet == nil {
+		return nil
+	}
+	s.mu.Lock()
+	sessions := make([]*ClientSession, 0, len(s.sessions))
+	for _, session := range s.sessions {
+		state, _, _, _ := session.snapshot()
+		if state == protocol.StatePlay {
+			sessions = append(sessions, session)
+		}
+	}
+	s.mu.Unlock()
+	var firstErr error
+	for _, session := range sessions {
+		if err := session.Send(packet); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
 func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) {
 	if s == nil || packet == nil {
 		return
@@ -1253,6 +1329,15 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			}
 			if err := sess.handleCreativeCatalogPick(&intent); err != nil {
 				return fmt.Errorf("process creative catalog pick intent: %w", err)
+			}
+
+		case 0x37: // DropHeldItemIntent
+			var intent protocol.DropHeldItemIntentPacket
+			if err := intent.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid drop held item intent: %w", err)
+			}
+			if err := sess.handleDropHeldItem(&intent); err != nil {
+				return fmt.Errorf("process drop held item intent: %w", err)
 			}
 
 		case 0x09: // Legacy BlockUpdate (break compatibility only)

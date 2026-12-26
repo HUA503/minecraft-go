@@ -596,3 +596,9 @@
 
 - Lit campfire and soul campfire textures now use the first 16×16 square frame from their official 16×128 animation strips. This avoids shrinking all eight animation frames into one distorted block texture; flame geometry is unchanged.
 - Regression coverage compares all three registered faces for both fire texture IDs against `GetOfficialTextureFirstFrame` and retains the existing lit-campfire flame-geometry assertion. Full fire animation is still not connected to the render clock; GUI was not opened.
+
+# 2026-12-26 Multiplayer authoritative item drops (first stage)
+
+- Online Q/Ctrl+Q now sends a sequenced request only. The server derives the held item, atomically removes one or the whole selected stack, spawns the drop, broadcasts its complete stack/position/velocity/pickup-delay snapshot, and returns the player's inventory snapshot. Replayed sequence numbers do not create another drop.
+- Clients map server entity IDs to separate local IDs so a server drop cannot overwrite a locally predicted entity. Remote replicas may animate locally but the client simulation cannot pick them up into inventory, preventing client-only duplication before pickup synchronization exists.
+- Protocol, simulation, server and client regression coverage passes with full `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check`. This batch broadcasts newly spawned drops only; existing-drop login snapshots, movement corrections, server-authoritative pickup, and despawn updates remain incomplete.
