@@ -124,3 +124,26 @@ func TestPowderSnowFreezesVulnerableMobsAndLeavesImmuneMobsAlone(t *testing.T) {
 		t.Fatalf("powder-snow frostbite freeze=%d, want immunity", immune.FreezingTicks)
 	}
 }
+
+func TestLeatherBootsSupportPowderSnowAndAllowScaffoldMovement(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	engine.SetBlock(8, 64, 8, inventory.ItemPowderSnow)
+	player := engine.AddPlayer("powder-snow-boots", [16]byte{}, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Armor[0] = inventory.ItemStack{ItemID: inventory.ItemLeatherBoots, Count: 1}
+
+	_, onGround, _ := engine.MovePlayerRelativeWithSneaking(player.ID, Vec3{X: 0.1, Y: 0, Z: 0}, 0, 0, false)
+	if !onGround || player.Position.Y < 64.999 {
+		t.Fatalf("leather boots did not support powder snow: pos=%+v grounded=%v", player.Position, onGround)
+	}
+	_, _, _ = engine.MovePlayerRelativeWithSneaking(player.ID, Vec3{Y: 0.2}, 0, 0, false)
+	if player.Position.Y <= 65 {
+		t.Fatalf("jump did not move player up through powder snow: y=%v", player.Position.Y)
+	}
+	player.Position = Vec3{X: 8.5, Y: 65, Z: 8.5}
+	_, _, _ = engine.MovePlayerRelativeWithSneaking(player.ID, Vec3{Y: -0.2}, 0, 0, true)
+	if player.Position.Y >= 65 {
+		t.Fatalf("sneak did not let player descend into powder snow: y=%v", player.Position.Y)
+	}
+}

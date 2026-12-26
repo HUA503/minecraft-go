@@ -229,6 +229,14 @@ func playerWearsLeatherArmor(player *PlayerEntity) bool {
 	return false
 }
 
+func playerWearsLeatherBoots(player *PlayerEntity) bool {
+	if player == nil || player.Inventory == nil || len(player.Inventory.Armor) == 0 {
+		return false
+	}
+	boots := player.Inventory.Armor[0]
+	return boots.ItemID == inventory.ItemLeatherBoots && boots.Count > 0
+}
+
 func (e *Engine) teleportPlayerRandomlyLocked(player *PlayerEntity) bool {
 	if player == nil {
 		return false

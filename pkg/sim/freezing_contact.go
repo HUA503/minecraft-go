@@ -6,6 +6,22 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
+func powderSnowBootMovementReader(position, delta Vec3, sneaking bool, getBlock func(int32, int32, int32) int32) func(int32, int32, int32) int32 {
+	if getBlock == nil {
+		return nil
+	}
+	return func(x, y, z int32) int32 {
+		if getBlock(x, y, z) != inventory.ItemPowderSnow {
+			return getBlock(x, y, z)
+		}
+		standingOnTop := position.Y >= float64(y+1)-1e-3 && delta.Y <= 0 && !sneaking
+		if standingOnTop {
+			return inventory.ItemStone
+		}
+		return inventory.ItemAir
+	}
+}
+
 // entityTouchesLava checks fluid blocks intersecting an entity's standing
 // collision volume. The position is the entity's feet position and width is
 // its full horizontal width.

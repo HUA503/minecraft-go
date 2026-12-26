@@ -5796,12 +5796,16 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	p.ClientDriven = true
 	delta = applyPlayerMovementEffects(p, delta)
 	oldPos := p.Position
+	leatherBoots := playerWearsLeatherBoots(p)
 	impactVelocityY := p.Velocity.Y
 	impactFallDistance := p.FallDistance
 	wasOnGround := p.OnGround
 	movingDown := delta.Y < 0
 	e.mu.Unlock()
 
+	if leatherBoots {
+		getBlock = powderSnowBootMovementReader(oldPos, delta, sneaking, getBlock)
+	}
 	delta, inCobweb := movementThroughCobweb(oldPos, delta, 0.3, 1.8, getBlock)
 	delta, slidingOnHoney := movementOnHoneyBlock(oldPos, delta, 0.3, 1.8, getBlock)
 	resolvedPos, ground, hitCeiling := ResolveMovementCollisionForBlocks(oldPos, delta, getBlock)
