@@ -65,3 +65,37 @@ func TestPlayerPowderSnowBucketRejectsBlockedPlacement(t *testing.T) {
 		t.Fatalf("blocked placement changed bucket: %+v", got)
 	}
 }
+
+func TestPowderSnowFreezesPlayerUntilLeatherArmorIsWorn(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	player := engine.AddPlayer("powder-snow-freezing", [16]byte{}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	engine.SetBlock(8, 64, 8, inventory.ItemPowderSnow)
+
+	engine.tickPlayerContactEffectsLocked(player)
+	if activeEffectIndex(player, inventory.EffectFreezing) < 0 {
+		t.Fatal("powder snow did not apply the freezing effect")
+	}
+	for tick := 0; tick < 140; tick++ {
+		engine.tickPlayerStatusEffectsLocked(player)
+		engine.tickPlayerContactEffectsLocked(player)
+	}
+	if player.FreezingTicks != 140 {
+		t.Fatalf("powder snow freeze meter=%d after 140 ticks, want 140", player.FreezingTicks)
+	}
+	for tick := 0; tick < 40; tick++ {
+		engine.tickPlayerStatusEffectsLocked(player)
+		engine.tickPlayerContactEffectsLocked(player)
+	}
+	if player.Health >= 20 {
+		t.Fatalf("player did not take periodic freezing damage after reaching full freeze: health=%v", player.Health)
+	}
+
+	protected := engine.AddPlayer("powder-snow-leather-protection", [16]byte{}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	protected.Inventory.Armor[0] = inventory.ItemStack{ItemID: inventory.ItemLeatherBoots, Count: 1}
+	engine.tickPlayerContactEffectsLocked(protected)
+	if activeEffectIndex(protected, inventory.EffectFreezing) >= 0 {
+		t.Fatal("leather armor wearer received freezing effect in powder snow")
+	}
+}

@@ -6358,6 +6358,9 @@ func (e *Engine) tickPlayerContactEffectsLocked(player *PlayerEntity) {
 	if activeEffectIndex(player, inventory.EffectWither) >= 0 {
 		return
 	}
+	if !playerWearsLeatherArmor(player) && entityTouchesPowderSnow(player.Position, 0.6, 1.8, e.getBlockLocked) {
+		e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectFreezing, DurationTicks: 2})
+	}
 	box := NewPlayerAABB(player.Position)
 	minX, minY, minZ := int32(math.Floor(box.Min.X)), int32(math.Floor(box.Min.Y)), int32(math.Floor(box.Min.Z))
 	maxX, maxY, maxZ := int32(math.Ceil(box.Max.X)), int32(math.Ceil(box.Max.Y)), int32(math.Ceil(box.Max.Z))

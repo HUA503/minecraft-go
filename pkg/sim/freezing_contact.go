@@ -27,3 +27,22 @@ func entityTouchesLava(position Vec3, width, height float64, getBlock func(int32
 	}
 	return false
 }
+
+func entityTouchesPowderSnow(position Vec3, width, height float64, getBlock func(int32, int32, int32) int32) bool {
+	if getBlock == nil || width <= 0 || height <= 0 {
+		return false
+	}
+	halfWidth := width * 0.5
+	minX, minY, minZ := position.X-halfWidth, position.Y, position.Z-halfWidth
+	maxX, maxY, maxZ := position.X+halfWidth, position.Y+height, position.Z+halfWidth
+	for y := int32(math.Floor(minY)); y < int32(math.Ceil(maxY)); y++ {
+		for z := int32(math.Floor(minZ)); z < int32(math.Ceil(maxZ)); z++ {
+			for x := int32(math.Floor(minX)); x < int32(math.Ceil(maxX)); x++ {
+				if getBlock(x, y, z) == inventory.ItemPowderSnow {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
