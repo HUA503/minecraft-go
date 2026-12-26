@@ -35,6 +35,21 @@ func TestGraphicalWindowCreationFailureDoesNotFallBackToCLI(t *testing.T) {
 	}
 }
 
+func TestWindowShutdownSaveFailureIsReturnedToMain(t *testing.T) {
+	wantSaveErr := errors.New("disk is full")
+	called := false
+	gotErr := finishWindowWorldShutdown(nil, func() error {
+		called = true
+		return wantSaveErr
+	})
+	if !called {
+		t.Fatal("window cleanup did not attempt the final world save")
+	}
+	if !errors.Is(gotErr, wantSaveErr) || !strings.Contains(gotErr.Error(), "save world during window shutdown") {
+		t.Fatalf("window cleanup error = %v, want wrapped final save error", gotErr)
+	}
+}
+
 func TestNativeWindowCreationStallCapturesPhaseAndStacks(t *testing.T) {
 	configRoot := t.TempDir()
 	setTestUserConfigDir(t, configRoot)

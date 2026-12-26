@@ -9275,6 +9275,16 @@ func runGraphicalWindow(c *Client, w, h int) (panicErr error) {
 	return runGraphicalWindowWithFactory(c, w, h, render.NewNativeWindow)
 }
 
+func finishWindowWorldShutdown(previousErr error, shutdown func() error) error {
+	if shutdown == nil {
+		return previousErr
+	}
+	if err := shutdown(); err != nil {
+		return errors.Join(previousErr, fmt.Errorf("save world during window shutdown: %w", err))
+	}
+	return previousErr
+}
+
 func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string, int, int) (*render.Window, error)) (panicErr error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -9364,8 +9374,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			<-c.quitSaveDone
 		}
 		c.wndRef = nil
-		if err := c.shutdownWorldAfterWindow(); err != nil {
-			log.Printf("[Client] Failed to save world during window shutdown: %v", err)
+		panicErr = finishWindowWorldShutdown(panicErr, c.shutdownWorldAfterWindow)
+		if panicErr != nil {
+			log.Printf("[Client] Graphical window cleanup reported an error: %v", panicErr)
 		}
 	}()
 	// Destroy the native window before the potentially slow final disk flush.
