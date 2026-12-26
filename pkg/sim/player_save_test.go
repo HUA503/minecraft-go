@@ -76,3 +76,21 @@ func TestRestorePlayerSaveDataRejectsDuplicateSlotsAndInvalidHotbar(t *testing.T
 		}
 	}
 }
+
+func TestInitializePlayerStarterInventory(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("starter", [16]byte{}, Vec3{X: 8, Y: 65, Z: 8})
+	if !engine.InitializePlayerStarterInventory(player.ID) {
+		t.Fatal("starter inventory initialization failed")
+	}
+	snapshot, ok, err := engine.SnapshotPlayerSaveData(player.ID)
+	if err != nil || !ok {
+		t.Fatalf("snapshot player: ok=%v err=%v", ok, err)
+	}
+	if snapshot.SelectedHotbar != 1 || len(snapshot.Inventory) != 9 {
+		t.Fatalf("starter snapshot has selected=%d and %d stacks, want selected=1 and 9 stacks", snapshot.SelectedHotbar, len(snapshot.Inventory))
+	}
+	if snapshot.Inventory[1].ItemID != inventory.ItemOakPlanks || snapshot.Inventory[1].Count != 64 {
+		t.Fatalf("starter slot 1 = %+v, want 64 oak planks", snapshot.Inventory[1])
+	}
+}

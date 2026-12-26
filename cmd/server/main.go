@@ -794,8 +794,26 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 					sess.server.simEngine.RemovePlayer(player.ID)
 					return fmt.Errorf("restore player data for %q: %w", ls.Username, err)
 				}
+			} else {
+				if !sess.server.simEngine.InitializePlayerStarterInventory(player.ID) {
+					return fmt.Errorf("initialize starter inventory for %q", ls.Username)
+				}
 			}
 			sess.activatePlayer(player.ID)
+			playerSnapshot, exists, snapshotErr := sess.server.simEngine.SnapshotPlayerSaveData(player.ID)
+			if snapshotErr != nil {
+				return fmt.Errorf("snapshot player data for %q: %w", ls.Username, snapshotErr)
+			}
+			if !exists {
+				return fmt.Errorf("snapshot player data for %q: player is not active", ls.Username)
+			}
+			encodedSnapshot, encodeErr := world.EncodePlayerSaveData(playerSnapshot)
+			if encodeErr != nil {
+				return fmt.Errorf("encode player snapshot for %q: %w", ls.Username, encodeErr)
+			}
+			if err := sess.Send(&protocol.PlayerSnapshotPacket{Data: encodedSnapshot}); err != nil {
+				return fmt.Errorf("send player snapshot for %q: %w", ls.Username, err)
+			}
 
 			// Snapshot shared state while locked, but never hold the global
 			// session lock across socket writes to a newly connected client.

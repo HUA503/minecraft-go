@@ -3127,6 +3127,21 @@ func (c *Client) Connect() error {
 	if err := succ.Decode(raw.Reader()); err != nil {
 		return err
 	}
+	raw, err = protocol.ReadRawPacket(c.conn)
+	if err != nil {
+		return fmt.Errorf("read authoritative player snapshot: %w", err)
+	}
+	if raw.ID != 0x2E {
+		return fmt.Errorf("expected player snapshot packet 0x2E after login success, got 0x%X", raw.ID)
+	}
+	var snapshotPacket protocol.PlayerSnapshotPacket
+	if err := snapshotPacket.Decode(raw.Reader()); err != nil {
+		return fmt.Errorf("decode player snapshot packet: %w", err)
+	}
+	playerSnapshot, err := world.DecodePlayerSaveData(snapshotPacket.Data)
+	if err != nil {
+		return fmt.Errorf("decode authoritative player state: %w", err)
+	}
 	if err := c.conn.SetDeadline(time.Time{}); err != nil {
 		_ = c.conn.Close()
 		return fmt.Errorf("clear login deadline: %w", err)
@@ -3154,10 +3169,6 @@ func (c *Client) Connect() error {
 
 	spawnVec := sim.Vec3{X: 8.5, Y: 65.0, Z: 8.5}
 	c.player = c.engine.AddPlayer(c.username, c.uuid, spawnVec)
-	c.engine.SetPlayerClientDriven(c.player.ID, true)
-	c.camera.X = spawnVec.X
-	c.camera.Y = spawnVec.Y + 1.62
-	c.camera.Z = spawnVec.Z
 
 	// Classic starter items in hotbar
 	c.player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWoodenPickaxe, Count: 1}
@@ -3170,6 +3181,15 @@ func (c *Client) Connect() error {
 	c.player.Inventory.Slots[7] = inventory.ItemStack{ItemID: inventory.ItemCookedPorkchop, Count: 16}
 	c.player.Inventory.Slots[8] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 16}
 	c.player.Inventory.SelectedHotbar = 1
+	// Reapply the server snapshot after the local fallback kit initialization so
+	// restored UUID-scoped state is the source of truth for the client replica.
+	if err := c.engine.RestorePlayerSaveData(c.player.ID, playerSnapshot); err != nil {
+		return fmt.Errorf("reapply authoritative player state: %w", err)
+	}
+	c.engine.SetPlayerClientDriven(c.player.ID, true)
+	c.camera.X = playerSnapshot.X
+	c.camera.Y = playerSnapshot.Y + 1.62
+	c.camera.Z = playerSnapshot.Z
 
 	c.isLocal = false
 	c.worldStartFailed.Store(false)

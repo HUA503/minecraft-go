@@ -158,6 +158,32 @@ func (e *Engine) SetPlayerSelectedHotbar(playerID int32, slot int) bool {
 	return true
 }
 
+// InitializePlayerStarterInventory assigns the project's multiplayer starter
+// kit atomically before the new session begins receiving world updates.
+func (e *Engine) InitializePlayerStarterInventory(playerID int32) bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	p := e.Players[playerID]
+	if p == nil {
+		return false
+	}
+	p.Inventory = &inventory.PlayerInventory{}
+	p.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWoodenPickaxe, Count: 1}
+	p.Inventory.Slots[1] = inventory.ItemStack{ItemID: inventory.ItemOakPlanks, Count: 64}
+	p.Inventory.Slots[2] = inventory.ItemStack{ItemID: inventory.ItemCobblestone, Count: 64}
+	p.Inventory.Slots[3] = inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 64}
+	p.Inventory.Slots[4] = inventory.ItemStack{ItemID: 268, Count: 1}
+	p.Inventory.Slots[5] = inventory.ItemStack{ItemID: 271, Count: 1}
+	p.Inventory.Slots[6] = inventory.ItemStack{ItemID: 269, Count: 1}
+	p.Inventory.Slots[7] = inventory.ItemStack{ItemID: inventory.ItemCookedPorkchop, Count: 16}
+	p.Inventory.Slots[8] = inventory.ItemStack{ItemID: inventory.ItemApple, Count: 16}
+	p.Inventory.SelectedHotbar = 1
+	return true
+}
+
 func validateSavedStack(stack world.SavedItemStack) error {
 	if stack.ItemID <= 0 || stack.Count <= 0 || stack.Count > inventory.GetMaxStackSize(stack.ItemID) || stack.Damage < 0 {
 		return fmt.Errorf("invalid saved item stack in slot %d", stack.Slot)

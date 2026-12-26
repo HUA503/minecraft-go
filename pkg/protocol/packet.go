@@ -324,6 +324,39 @@ func (p *HeldItemChangePacket) Decode(r io.Reader) error {
 	return nil
 }
 
+// PlayerSnapshotPacket carries a server-owned, bounded NBT snapshot of the
+// joining player's saved state. The payload format is the project's existing
+// gzip level.dat player codec; it is not a vanilla play packet.
+type PlayerSnapshotPacket struct {
+	Data []byte
+}
+
+const maxPlayerSnapshotBytes = 1 << 20
+
+func (p *PlayerSnapshotPacket) PacketID() int32 { return 0x2E }
+func (p *PlayerSnapshotPacket) Encode(w io.Writer) error {
+	if len(p.Data) == 0 || len(p.Data) > maxPlayerSnapshotBytes {
+		return fmt.Errorf("player snapshot length %d is outside 1..%d", len(p.Data), maxPlayerSnapshotBytes)
+	}
+	if _, err := WriteVarInt(w, int32(len(p.Data))); err != nil {
+		return err
+	}
+	_, err := w.Write(p.Data)
+	return err
+}
+func (p *PlayerSnapshotPacket) Decode(r io.Reader) error {
+	n, _, err := ReadVarInt(r)
+	if err != nil {
+		return err
+	}
+	if n <= 0 || n > maxPlayerSnapshotBytes {
+		return fmt.Errorf("player snapshot length %d is outside 1..%d", n, maxPlayerSnapshotBytes)
+	}
+	p.Data = make([]byte, n)
+	_, err = io.ReadFull(r, p.Data)
+	return err
+}
+
 func (p *PlayerPositionPacket) PacketID() int32 { return 0x1A }
 func (p *PlayerPositionPacket) Encode(w io.Writer) error {
 	if err := binary.Write(w, binary.BigEndian, p.X); err != nil {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/HUA503/minecraft-go/pkg/protocol"
 	"github.com/HUA503/minecraft-go/pkg/render"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestClientDisconnectsWhenOutboundQueueIsFull(t *testing.T) {
@@ -113,6 +114,17 @@ func TestClientReconnectCanQuitTwice(t *testing.T) {
 				}
 			}
 			if err = protocol.SendPacket(conn, &protocol.LoginSuccessPacket{Username: "test"}); err != nil {
+				peerDone <- err
+				return
+			}
+			snapshot, snapshotErr := world.EncodePlayerSaveData(&world.PlayerSaveData{
+				X: 8.5, Y: 65, Z: 8.5, Health: 20, Hunger: 20, Saturation: 5,
+			})
+			if snapshotErr != nil {
+				peerDone <- snapshotErr
+				return
+			}
+			if err = protocol.SendPacket(conn, &protocol.PlayerSnapshotPacket{Data: snapshot}); err != nil {
 				peerDone <- err
 				return
 			}

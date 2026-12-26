@@ -253,6 +253,42 @@ func TestHeldItemChangePacketRoundTripAndBounds(t *testing.T) {
 	}
 }
 
+func TestPlayerSnapshotPacketRoundTripAndBounds(t *testing.T) {
+	orig := &PlayerSnapshotPacket{Data: []byte{0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02}}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, orig); err != nil {
+		t.Fatalf("SendPacket failed: %v", err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != orig.PacketID() {
+		t.Fatalf("packet ID = 0x%X, want 0x%X", raw.ID, orig.PacketID())
+	}
+	var decoded PlayerSnapshotPacket
+	if err := decoded.Decode(raw.Reader()); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if !bytes.Equal(decoded.Data, orig.Data) {
+		t.Fatalf("snapshot payload mismatch: %v vs %v", decoded.Data, orig.Data)
+	}
+	for _, payload := range [][]byte{nil, make([]byte, maxPlayerSnapshotBytes+1)} {
+		if err := (&PlayerSnapshotPacket{Data: payload}).Encode(&bytes.Buffer{}); err == nil {
+			t.Fatalf("encoded snapshot with payload length %d", len(payload))
+		}
+	}
+	for _, length := range []int32{0, -1, maxPlayerSnapshotBytes + 1} {
+		var malformed bytes.Buffer
+		if _, err := WriteVarInt(&malformed, length); err != nil {
+			t.Fatal(err)
+		}
+		if err := (&PlayerSnapshotPacket{}).Decode(&malformed); err == nil {
+			t.Fatalf("decoded snapshot with length %d", length)
+		}
+	}
+}
+
 func TestBlockUpdateRoundTrip(t *testing.T) {
 	orig := &BlockUpdatePacket{
 		X:       -15,
