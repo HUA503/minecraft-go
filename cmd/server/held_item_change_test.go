@@ -506,3 +506,31 @@ func TestSessionBlockUseIntentLightsCandleAndWearsTool(t *testing.T) {
 		t.Fatal("server did not light candle")
 	}
 }
+
+func TestSessionBlockUseIntentWaxesCopperChestFromHoneycomb(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("copper-user", [16]byte{15}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemHoneycomb, Count: 2}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	initial := inventory.CopperChestBlockState(inventory.CopperChestItem(1, false), inventory.CopperChestFacingEast, inventory.CopperChestTypeSingle, false, false)
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, initial) {
+		t.Fatal("place copper chest failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: protocol.BlockUseCopperInteraction}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle copper use intent: %v", err)
+	}
+	itemID, facing, chestType, open, waterlogged, ok := inventory.CopperChestStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z))
+	if !ok || itemID != inventory.CopperChestItem(1, true) || facing != inventory.CopperChestFacingEast || chestType != inventory.CopperChestTypeSingle || open || waterlogged {
+		t.Fatalf("copper chest after waxing = item %d facing %d type %d open %v waterlogged %v valid %v", itemID, facing, chestType, open, waterlogged, ok)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemHoneycomb, Count: 1}) {
+		t.Fatalf("selected stack = %+v, want one remaining honeycomb", got)
+	}
+}

@@ -531,6 +531,10 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		}
 	case protocol.BlockUseCandle:
 		used, _ = engine.UseCandle(playerID, pos)
+	case protocol.BlockUseCopperInteraction:
+		if inventory.IsCopperChestBlock(state) || inventory.IsCopperGolemStatueBlock(state) {
+			used = engine.UseCopperBlock(playerID, pos)
+		}
 	default:
 		return
 	}

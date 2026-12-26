@@ -5772,7 +5772,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				}
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
 				}
 				sound.PlayHardwareFeedback("minecraft:item.honeycomb.wax_on")
 				c.placeCooldown = 0.3
@@ -5790,7 +5790,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					}
 					c.RebuildAffectedMeshes(c.targetedPos)
 					if c.conn != nil {
-						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+						_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
 					}
 					sound.PlayHardwareFeedback("minecraft:item.axe.strip")
 					c.placeCooldown = 0.3
@@ -5812,7 +5812,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				}
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
 				}
 				sound.PlayHardwareFeedback("minecraft:item.honeycomb.wax_on")
 				c.placeCooldown = 0.3
@@ -5830,7 +5830,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					}
 					c.RebuildAffectedMeshes(c.targetedPos)
 					if c.conn != nil {
-						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+						_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
 					}
 					sound.PlayHardwareFeedback("minecraft:item.axe.strip")
 					c.placeCooldown = 0.3
@@ -5908,7 +5908,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					if c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
 						c.RebuildAffectedMeshes(c.targetedPos)
 						if c.conn != nil {
-							_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: nextState})
+							_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
 						}
 						c.placeCooldown = 0.3
 					}
