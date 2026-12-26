@@ -46,3 +46,23 @@ func TestServerRejectsClientVaultEntitySnapshots(t *testing.T) {
 		t.Fatal("client-originated snapshot mutated the server vault")
 	}
 }
+
+func TestContainerBroadcastSendsBlockStateBeforeEntity(t *testing.T) {
+	server := &Server{sessions: make(map[int32]*ClientSession)}
+	for id := int32(1); id <= 2; id++ {
+		server.sessions[id] = &ClientSession{ID: id, server: server, state: protocol.StatePlay, outbound: make(chan protocol.Packet, 2), done: make(chan struct{})}
+	}
+	packet := &protocol.ContainerBlockEntityPacket{X: 3, Y: 64, Z: -5, BlockEntity: []byte{10, 0, 0, 0}}
+	server.broadcastContainerBlockEntity(packet, inventory.ChiseledBookshelfBlockState(1, 1))
+	for _, session := range server.sessions {
+		first, second := <-session.outbound, <-session.outbound
+		block, ok := first.(*protocol.BlockUpdatePacket)
+		if !ok || block.BlockID != inventory.ChiseledBookshelfBlockState(1, 1) {
+			t.Fatalf("first container broadcast packet = %#v, want bookshelf block state", first)
+		}
+		entity, ok := second.(*protocol.ContainerBlockEntityPacket)
+		if !ok || entity != packet {
+			t.Fatalf("second container broadcast packet = %#v, want entity snapshot", second)
+		}
+	}
+}

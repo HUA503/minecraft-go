@@ -544,7 +544,7 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 			if used {
 				if snapshot, snapshotErr := engine.ChestBlockEntitySnapshot(pos); snapshotErr == nil {
 					if payload, marshalErr := nbt.Marshal("", snapshot); marshalErr == nil {
-						sess.server.broadcastContainerBlockEntity(&protocol.ContainerBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload})
+						sess.server.broadcastContainerBlockEntity(&protocol.ContainerBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload}, engine.GetBlock(pos.X, pos.Y, pos.Z))
 					} else {
 						log.Printf("[Server] Could not encode bookshelf state at %v: %v", pos, marshalErr)
 					}
@@ -608,7 +608,7 @@ func (s *Server) broadcastVaultBlockEntity(packet *protocol.VaultBlockEntityPack
 	}
 }
 
-func (s *Server) broadcastContainerBlockEntity(packet *protocol.ContainerBlockEntityPacket) {
+func (s *Server) broadcastContainerBlockEntity(packet *protocol.ContainerBlockEntityPacket, blockID int32) {
 	if s == nil || packet == nil {
 		return
 	}
@@ -622,6 +622,10 @@ func (s *Server) broadcastContainerBlockEntity(packet *protocol.ContainerBlockEn
 	}
 	s.mu.Unlock()
 	for _, session := range sessions {
+		if err := session.Send(&protocol.BlockUpdatePacket{X: packet.X, Y: packet.Y, Z: packet.Z, BlockID: blockID}); err != nil {
+			log.Printf("[Server] Could not broadcast container block state to session %d: %v", session.ID, err)
+			continue
+		}
 		if err := session.Send(packet); err != nil {
 			log.Printf("[Server] Could not broadcast container state to session %d: %v", session.ID, err)
 		}
