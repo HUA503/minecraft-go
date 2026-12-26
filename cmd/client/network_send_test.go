@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/protocol"
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -118,7 +119,9 @@ func TestClientReconnectCanQuitTwice(t *testing.T) {
 				return
 			}
 			snapshot, snapshotErr := world.EncodePlayerSaveData(&world.PlayerSaveData{
-				X: 8.5, Y: 65, Z: 8.5, Health: 20, Hunger: 20, Saturation: 5,
+				X: 12.5, Y: 70, Z: -3.5, Health: 18, Hunger: 16, Saturation: 4,
+				SelectedHotbar: 4,
+				Inventory:      []world.SavedItemStack{{Slot: 4, ItemID: inventory.ItemOakPlanks, Count: 23}},
 			})
 			if snapshotErr != nil {
 				peerDone <- snapshotErr
@@ -139,6 +142,11 @@ func TestClientReconnectCanQuitTwice(t *testing.T) {
 		}
 		if c.isLocal {
 			t.Errorf("session %d still running local controls", session)
+		}
+		if c.player == nil || c.player.Position.X != 12.5 || c.player.Position.Y != 70 || c.player.Position.Z != -3.5 {
+			t.Errorf("session %d did not apply server position snapshot: player=%+v", session, c.player)
+		} else if c.player.Inventory.SelectedHotbar != 4 || c.player.Inventory.Slots[4].ItemID != inventory.ItemOakPlanks || c.player.Inventory.Slots[4].Count != 23 {
+			t.Errorf("session %d did not apply server inventory snapshot: inventory=%+v", session, c.player.Inventory)
 		}
 		done := make(chan error, 1)
 		go func() { done <- c.SaveAndQuitToTitle() }()
