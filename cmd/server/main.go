@@ -427,7 +427,7 @@ func (sess *ClientSession) breakBlockAuthoritatively(pos world.BlockPos) {
 	}
 }
 
-func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction) {
+func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction, faceIndex uint8) {
 	if sess == nil || sess.server == nil || sess.server.simEngine == nil ||
 		!world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
 		return
@@ -534,6 +534,14 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 	case protocol.BlockUseCopperInteraction:
 		if inventory.IsCopperChestBlock(state) || inventory.IsCopperGolemStatueBlock(state) {
 			used = engine.UseCopperBlock(playerID, pos)
+		}
+	case protocol.BlockUseCocoaBeans:
+		faces := [...]world.BlockPos{{Z: -1}, {X: 1}, {Z: 1}, {X: -1}}
+		face := faces[faceIndex]
+		podPos := world.BlockPos{X: pos.X + face.X, Y: pos.Y + face.Y, Z: pos.Z + face.Z}
+		_, used = engine.UseCocoaBeansOnLog(playerID, pos, face)
+		if used {
+			modified = []world.BlockPos{podPos}
 		}
 	default:
 		return
@@ -1094,7 +1102,7 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			if err := intent.Decode(raw.Reader()); err != nil {
 				return fmt.Errorf("invalid block use intent: %w", err)
 			}
-			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action)
+			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action, intent.Face)
 
 		case 0x09: // BlockUpdate (Place/Break)
 			var bu protocol.BlockUpdatePacket

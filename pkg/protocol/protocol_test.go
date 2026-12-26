@@ -365,7 +365,7 @@ func TestBedUseIntentPacketRoundTrip(t *testing.T) {
 }
 
 func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
-	want := &BlockUseIntentPacket{X: 3, Y: 65, Z: -7, Action: BlockUseToggleDoor}
+	want := &BlockUseIntentPacket{X: 3, Y: 65, Z: -7, Action: BlockUseCocoaBeans, Face: 2}
 	var buf bytes.Buffer
 	if err := SendPacket(&buf, want); err != nil {
 		t.Fatalf("SendPacket failed: %v", err)
@@ -381,10 +381,13 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 	if raw.ID != want.PacketID() || got != *want {
 		t.Fatalf("round trip packet ID=%X value=%+v, want ID=%X value=%+v", raw.ID, got, want.PacketID(), *want)
 	}
-	for _, action := range []BlockUseAction{0, BlockUseCopperInteraction + 1} {
+	for _, action := range []BlockUseAction{0, BlockUseCocoaBeans + 1} {
 		if err := (&BlockUseIntentPacket{Action: action}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded invalid action %d", action)
 		}
+	}
+	if err := (&BlockUseIntentPacket{Action: BlockUseCocoaBeans, Face: 4}).Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded cocoa intent with invalid face")
 	}
 }
 

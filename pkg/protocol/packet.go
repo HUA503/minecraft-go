@@ -470,6 +470,7 @@ const (
 	BlockUseCycleComparator
 	BlockUseCandle
 	BlockUseCopperInteraction
+	BlockUseCocoaBeans
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -478,11 +479,15 @@ const (
 type BlockUseIntentPacket struct {
 	X, Y, Z int32
 	Action  BlockUseAction
+	Face    uint8 // cocoa use: north, east, south, west
 }
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	return p.Action >= BlockUseToggleLever && p.Action <= BlockUseCopperInteraction
+	if p.Action < BlockUseToggleLever || p.Action > BlockUseCocoaBeans {
+		return false
+	}
+	return p.Action != BlockUseCocoaBeans || p.Face < 4
 }
 func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 	if !p.valid() {
@@ -493,7 +498,13 @@ func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 			return err
 		}
 	}
-	return binary.Write(w, binary.BigEndian, uint8(p.Action))
+	if err := binary.Write(w, binary.BigEndian, uint8(p.Action)); err != nil {
+		return err
+	}
+	if p.Action == BlockUseCocoaBeans {
+		return binary.Write(w, binary.BigEndian, p.Face)
+	}
+	return nil
 }
 func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
 	for _, value := range []*int32{&p.X, &p.Y, &p.Z} {
@@ -506,6 +517,11 @@ func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
 		return err
 	}
 	p.Action = BlockUseAction(action)
+	if p.Action == BlockUseCocoaBeans {
+		if err := binary.Read(r, binary.BigEndian, &p.Face); err != nil {
+			return err
+		}
+	}
 	if !p.valid() {
 		return fmt.Errorf("invalid block use action %d", p.Action)
 	}

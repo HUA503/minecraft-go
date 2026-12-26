@@ -534,3 +534,34 @@ func TestSessionBlockUseIntentWaxesCopperChestFromHoneycomb(t *testing.T) {
 		t.Fatalf("selected stack = %+v, want one remaining honeycomb", got)
 	}
 }
+
+func TestSessionBlockUseIntentPlacesCocoaOnServerComputedFace(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("farmer", [16]byte{16}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemCocoaBeans, Count: 2}
+	logBlock, ok := inventory.ExtendedBlockByName("minecraft:jungle_log")
+	if !ok {
+		t.Fatal("jungle log block definition is missing")
+	}
+	logPos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(logPos.X, logPos.Y, logPos.Z, logBlock.RuntimeID) {
+		t.Fatal("place jungle log failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{X: logPos.X, Y: logPos.Y, Z: logPos.Z, Action: protocol.BlockUseCocoaBeans, Face: 1}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle cocoa use intent: %v", err)
+	}
+	podPos := world.BlockPos{X: logPos.X + 1, Y: logPos.Y, Z: logPos.Z}
+	if facing, age, ok := inventory.CocoaPodStateProperties(engine.GetBlock(podPos.X, podPos.Y, podPos.Z)); !ok || facing != 1 || age != 0 {
+		t.Fatalf("cocoa pod = facing %d age %d valid %v", facing, age, ok)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemCocoaBeans, Count: 1}) {
+		t.Fatalf("selected stack = %+v, want one remaining cocoa bean", got)
+	}
+}

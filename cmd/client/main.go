@@ -5496,7 +5496,10 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			if placed {
 				c.RebuildAffectedMeshes(podPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: podPos.X, Y: podPos.Y, Z: podPos.Z, BlockID: c.engine.GetBlock(podPos.X, podPos.Y, podPos.Z)})
+					faces := map[world.BlockPos]uint8{{Z: -1}: 0, {X: 1}: 1, {Z: 1}: 2, {X: -1}: 3}
+					if face, valid := faces[c.targetedFace]; valid {
+						_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCocoaBeans, Face: face})
+					}
 				}
 				sound.PlayHardwareFeedback("minecraft:block.cocoa.place")
 				c.placeCooldown = 0.3
