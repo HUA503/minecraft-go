@@ -281,3 +281,69 @@ func TestDispenserDoesNotCollectFlowingFluid(t *testing.T) {
 		t.Fatalf("flowing fluid was collected: %+v", got)
 	}
 }
+
+func TestDispenserBucketTransfersFullCauldrons(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		item      int32
+		cauldron  int32
+		wantState int32
+		wantItem  int32
+	}{
+		{"fill-water", inventory.ItemWaterBucket, inventory.ItemCauldron, inventory.CauldronBlockState(inventory.CauldronWater, 3), inventory.ItemBucket},
+		{"fill-lava", inventory.ItemLavaBucket, inventory.ItemCauldron, inventory.CauldronBlockState(inventory.CauldronLava, 0), inventory.ItemBucket},
+		{"fill-powder-snow", inventory.ItemPowderSnowBucket, inventory.ItemCauldron, inventory.CauldronBlockState(inventory.CauldronPowderSnow, 3), inventory.ItemBucket},
+		{"collect-water", inventory.ItemBucket, inventory.CauldronBlockState(inventory.CauldronWater, 3), inventory.ItemCauldron, inventory.ItemWaterBucket},
+		{"collect-lava", inventory.ItemBucket, inventory.CauldronBlockState(inventory.CauldronLava, 0), inventory.ItemCauldron, inventory.ItemLavaBucket},
+		{"collect-powder-snow", inventory.ItemBucket, inventory.CauldronBlockState(inventory.CauldronPowderSnow, 3), inventory.ItemCauldron, inventory.ItemPowderSnowBucket},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := NewEngine()
+			defer engine.CloseStorage()
+			engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+			pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+			target := world.BlockPos{X: pos.X, Y: pos.Y, Z: pos.Z - 1}
+			engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+			engine.SetBlock(target.X, target.Y, target.Z, tc.cauldron)
+			if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+				dispenser.Slots[0] = inventory.ItemStack{ItemID: tc.item, Count: 1}
+				return dispenser
+			}) {
+				t.Fatal("fill dispenser")
+			}
+			engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+			engine.Tick()
+			if got := engine.GetBlock(target.X, target.Y, target.Z); got != tc.wantState {
+				t.Fatalf("cauldron state=%d, want %d", got, tc.wantState)
+			}
+			if got := engine.DispenserSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: tc.wantItem, Count: 1}) {
+				t.Fatalf("bucket after cauldron interaction=%+v, want item %d", got, tc.wantItem)
+			}
+		})
+	}
+}
+
+func TestDispenserDoesNotDrainPartialCauldronWithBucket(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+	target := world.BlockPos{X: pos.X, Y: pos.Y, Z: pos.Z - 1}
+	partial := inventory.CauldronBlockState(inventory.CauldronWater, 2)
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+	engine.SetBlock(target.X, target.Y, target.Z, partial)
+	if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+		dispenser.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}
+		return dispenser
+	}) {
+		t.Fatal("fill dispenser")
+	}
+	engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+	engine.Tick()
+	if got := engine.GetBlock(target.X, target.Y, target.Z); got != partial {
+		t.Fatalf("partial cauldron changed from %d to %d", partial, got)
+	}
+	if got := engine.DispenserSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}) {
+		t.Fatalf("partial cauldron drained: %+v", got)
+	}
+}
