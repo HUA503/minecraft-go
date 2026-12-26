@@ -84,3 +84,30 @@ func TestRestoreIndexesEmptyDispenserWithoutBlockEntityData(t *testing.T) {
 		t.Fatal("empty dispenser wasn't indexed for redstone ticking")
 	}
 }
+
+func TestDispenserLaunchesWindChargeProjectile(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+	if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+		dispenser.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWindCharge, Count: 2}
+		return dispenser
+	}) {
+		t.Fatal("fill dispenser")
+	}
+	engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+	engine.Tick()
+	projectiles := engine.GetWindChargeProjectiles()
+	if len(projectiles) != 1 || projectiles[0].OwnerID != 0 || projectiles[0].Velocity.Z >= 0 {
+		t.Fatalf("dispenser wind-charge projectiles=%+v", projectiles)
+	}
+	got := engine.DispenserSnapshot(pos)
+	if got.Slots[0].ItemID != inventory.ItemWindCharge || got.Slots[0].Count != 1 {
+		t.Fatalf("dispenser inventory after launch=%+v", got)
+	}
+	if drops := engine.GetItemDrops(); len(drops) != 0 {
+		t.Fatalf("wind charge was also ejected as an item: %+v", drops)
+	}
+}

@@ -20,6 +20,13 @@ func (e *Engine) SpawnWindChargeProjectile(ownerID int32, position, velocity Vec
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.spawnWindChargeProjectileLocked(ownerID, position, velocity)
+}
+
+func (e *Engine) spawnWindChargeProjectileLocked(ownerID int32, position, velocity Vec3) *WindChargeProjectile {
+	if !validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) || velocity.Length() == 0 || velocity.Length() > 128 {
+		return nil
+	}
 	if e.WindChargeProjectiles == nil {
 		e.WindChargeProjectiles = make(map[int32]*WindChargeProjectile)
 	}

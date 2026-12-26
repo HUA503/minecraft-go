@@ -67,7 +67,14 @@ func (e *Engine) tickDispensersLocked() {
 			Z: float64(key.Position.Z+offset.Z) + .5,
 		}
 		velocity := Vec3{X: float64(offset.X) * .2, Y: float64(offset.Y)*.2 + .1, Z: float64(offset.Z) * .2}
-		if e.spawnItemDropStackLocked(stack, output, velocity, .1) != nil {
+		spawned := false
+		if stack.ItemID == inventory.ItemWindCharge {
+			windVelocity := Vec3{X: float64(offset.X) * 1.1, Y: float64(offset.Y)*1.1 + .15, Z: float64(offset.Z) * 1.1}
+			spawned = e.spawnWindChargeProjectileLocked(0, output, windVelocity) != nil
+		} else {
+			spawned = e.spawnItemDropStackLocked(stack, output, velocity, .1) != nil
+		}
+		if spawned {
 			container.Slots[selectedSlot].Count--
 			if container.Slots[selectedSlot].Count <= 0 {
 				container.Slots[selectedSlot] = inventory.ItemStack{}
