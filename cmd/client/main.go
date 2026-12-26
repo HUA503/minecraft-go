@@ -5751,10 +5751,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					sound.PlayHardwareFeedback("minecraft:block.candle.extinguish")
 				}
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{
-						X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z,
-						BlockID: c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z),
-					})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCandle})
 				}
 				c.placeCooldown = 0.3
 			}

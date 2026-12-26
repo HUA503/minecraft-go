@@ -529,6 +529,8 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		if inventory.IsComparatorBlock(state) {
 			used = engine.CycleComparatorMode(pos)
 		}
+	case protocol.BlockUseCandle:
+		used, _ = engine.UseCandle(playerID, pos)
 	default:
 		return
 	}

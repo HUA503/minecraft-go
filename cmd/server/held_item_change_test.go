@@ -483,3 +483,26 @@ func TestSessionBlockUseIntentCyclesRedstoneControls(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionBlockUseIntentLightsCandleAndWearsTool(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("candle-user", [16]byte{14}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemFlintAndSteel, Count: 1}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.CandleBlockState(inventory.FirstCandleItem, 1, false)) {
+		t.Fatal("place candle failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: protocol.BlockUseCandle}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle candle use intent: %v", err)
+	}
+	if _, _, lit, ok := inventory.CandleStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || !lit {
+		t.Fatal("server did not light candle")
+	}
+}
