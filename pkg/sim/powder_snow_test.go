@@ -99,3 +99,28 @@ func TestPowderSnowFreezesPlayerUntilLeatherArmorIsWorn(t *testing.T) {
 		t.Fatal("leather armor wearer received freezing effect in powder snow")
 	}
 }
+
+func TestPowderSnowFreezesVulnerableMobsAndLeavesImmuneMobsAlone(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	engine.SetBlock(8, 64, 8, inventory.ItemPowderSnow)
+	cow := engine.SpawnMob(MobCow, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	cow.IsIdle = true
+	cow.WanderTicks = 1000
+	for tick := 0; tick < 180; tick++ {
+		cow.tickMobWithBlockReader(engine, engine.GetBlock)
+	}
+	if cow.FreezingTicks != 140 || cow.Health >= cow.MaxHealth {
+		t.Fatalf("powder-snow cow freeze=%d health=%v, want full freeze and periodic damage", cow.FreezingTicks, cow.Health)
+	}
+	immune := engine.SpawnMob(MobFrostbite, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	immune.IsIdle = true
+	immune.WanderTicks = 1000
+	for tick := 0; tick < 180; tick++ {
+		immune.tickMobWithBlockReader(engine, engine.GetBlock)
+	}
+	if immune.FreezingTicks != 0 {
+		t.Fatalf("powder-snow frostbite freeze=%d, want immunity", immune.FreezingTicks)
+	}
+}

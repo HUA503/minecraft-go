@@ -303,6 +303,9 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		m.IsMoving = false
 		return
 	}
+	if !mobImmuneToFreezing(m.Type) && entityTouchesPowderSnow(m.Position, 0.6, 1.8, getBlock) {
+		m.FreezingEffectTicks = max(m.FreezingEffectTicks, 2)
+	}
 	if m.tickFreezingEffect(engine, getBlock) {
 		return
 	}
