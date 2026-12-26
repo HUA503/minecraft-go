@@ -477,6 +477,25 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		if _, ok := inventory.RespawnAnchorStateProperties(state); ok {
 			_, used = engine.ChargeRespawnAnchor(playerID, pos)
 		}
+	case protocol.BlockUseCampfire:
+		if inventory.IsCampfireState(state) {
+			used = engine.UseCampfire(playerID, pos)
+			if !used {
+				_, used = engine.ExtinguishCampfireWithWaterBucket(playerID, pos)
+			}
+			if !used {
+				_, used = engine.ExtinguishCampfireWithShovel(playerID, pos)
+			}
+		}
+	case protocol.BlockUseCaveVines:
+		if inventory.IsCaveVines(state) {
+			_, hasBerries, _ := inventory.CaveVinesStateProperties(state)
+			if hasBerries {
+				used = engine.HarvestCaveVineBerries(playerID, pos)
+			} else if engine.PlayerSelectedItemID(playerID) == inventory.ItemGlowBerries {
+				used = engine.ApplyGlowBerriesToCaveVine(playerID, pos)
+			}
+		}
 	default:
 		return
 	}

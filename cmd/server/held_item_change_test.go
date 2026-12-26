@@ -323,3 +323,58 @@ func TestSessionBlockUseIntentAppliesInventoryInteractions(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionBlockUseIntentHandlesCampfireAndCaveVines(t *testing.T) {
+	tests := []struct {
+		name      string
+		block     int32
+		held      inventory.ItemStack
+		action    protocol.BlockUseAction
+		wantBlock int32
+		wantHeld  inventory.ItemStack
+	}{
+		{
+			name:      "campfire accepts food",
+			block:     inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false),
+			held:      inventory.ItemStack{ItemID: inventory.ItemRawBeef, Count: 2},
+			action:    protocol.BlockUseCampfire,
+			wantBlock: inventory.CampfireBlockState(inventory.ItemCampfire, inventory.CampfireFacingNorth, true, false, false),
+			wantHeld:  inventory.ItemStack{ItemID: inventory.ItemRawBeef, Count: 1},
+		},
+		{
+			name:      "cave vines harvest berries",
+			block:     inventory.CaveVinesState(true, true),
+			held:      inventory.ItemStack{ItemID: inventory.ItemAir},
+			action:    protocol.BlockUseCaveVines,
+			wantBlock: inventory.CaveVinesState(true, false),
+			wantHeld:  inventory.ItemStack{ItemID: inventory.ItemGlowBerries, Count: 1},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			engine := sim.NewEngine()
+			player := engine.AddPlayer("block-user", [16]byte{10}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+			player.Inventory.Slots[0] = test.held
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, test.block) {
+				t.Fatal("place test block failed")
+			}
+			server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+			session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+			var payload bytes.Buffer
+			intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: test.action}
+			if err := intent.Encode(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+				t.Fatalf("handle block use intent: %v", err)
+			}
+			if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != test.wantBlock {
+				t.Fatalf("block state = %d, want %d", got, test.wantBlock)
+			}
+			if got := player.Inventory.Slots[0]; got != test.wantHeld {
+				t.Fatalf("selected stack = %+v, want %+v", got, test.wantHeld)
+			}
+		})
+	}
+}

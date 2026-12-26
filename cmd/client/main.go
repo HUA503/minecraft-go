@@ -5404,23 +5404,26 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		}
 		if inventory.IsCampfireState(oldState) {
 			if c.engine.UseCampfire(c.player.ID, c.targetedPos) {
+				if c.conn != nil {
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCampfire})
+				}
 				sound.PlayHardwareFeedback("minecraft:block.campfire.add_food")
 				c.placeCooldown = 0.3
 				return
 			}
-			if newState, extinguished := c.engine.ExtinguishCampfireWithWaterBucket(c.player.ID, c.targetedPos); extinguished {
+			if _, extinguished := c.engine.ExtinguishCampfireWithWaterBucket(c.player.ID, c.targetedPos); extinguished {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCampfire})
 				}
 				sound.PlayHardwareFeedback("minecraft:block.fire.extinguish")
 				c.placeCooldown = 0.3
 				return
 			}
-			if newState, extinguished := c.engine.ExtinguishCampfireWithShovel(c.player.ID, c.targetedPos); extinguished {
+			if _, extinguished := c.engine.ExtinguishCampfireWithShovel(c.player.ID, c.targetedPos); extinguished {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: newState})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCampfire})
 				}
 				sound.PlayHardwareFeedback("minecraft:block.campfire.extinguish")
 				c.placeCooldown = 0.3
@@ -5479,9 +5482,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		}
 		if changed {
 			c.RebuildAffectedMeshes(c.targetedPos)
-			updated := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 			if c.conn != nil {
-				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: updated})
+				_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCaveVines})
 			}
 			sound.PlayHardwareFeedback("minecraft:block.cave_vines.pick_berries")
 			c.placeCooldown = 0.3

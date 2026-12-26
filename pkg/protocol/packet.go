@@ -460,6 +460,8 @@ const (
 	BlockUseComposter
 	BlockUseCauldron
 	BlockUseRespawnAnchor
+	BlockUseCampfire
+	BlockUseCaveVines
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -472,7 +474,7 @@ type BlockUseIntentPacket struct {
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	return p.Action >= BlockUseToggleLever && p.Action <= BlockUseRespawnAnchor
+	return p.Action >= BlockUseToggleLever && p.Action <= BlockUseCaveVines
 }
 func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 	if !p.valid() {
