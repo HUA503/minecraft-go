@@ -71,6 +71,8 @@ func (e *Engine) tickDispensersLocked() {
 		if stack.ItemID == inventory.ItemWindCharge {
 			windVelocity := Vec3{X: float64(offset.X) * 1.1, Y: float64(offset.Y)*1.1 + .15, Z: float64(offset.Z) * 1.1}
 			spawned = e.spawnWindChargeProjectileLocked(0, output, windVelocity) != nil
+		} else if mobType, ok := dispenserSpawnEggMobType(stack.ItemID); ok {
+			spawned = e.spawnMobLocked(mobType, output) != nil
 		} else {
 			spawned = e.spawnItemDropStackLocked(stack, output, velocity, .1) != nil
 		}
@@ -81,5 +83,60 @@ func (e *Engine) tickDispensersLocked() {
 			}
 			e.markChunkDirtyLocked(key.Dimension, key.Position)
 		}
+	}
+}
+
+func dispenserSpawnEggMobType(itemID int32) (MobType, bool) {
+	egg, ok := inventory.SpawnEggByID(itemID)
+	if !ok {
+		return 0, false
+	}
+	switch egg.EntityName {
+	case "zombie":
+		return MobZombie, true
+	case "skeleton":
+		return MobSkeleton, true
+	case "creeper":
+		return MobCreeper, true
+	case "cow":
+		return MobCow, true
+	case "pig":
+		return MobPig, true
+	case "sheep":
+		return MobSheep, true
+	case "chicken":
+		return MobChicken, true
+	case "enderman":
+		return MobEnderman, true
+	case "spider":
+		return MobSpider, true
+	case "rabbit":
+		return MobRabbit, true
+	case "bat":
+		return MobBat, true
+	case "turtle":
+		return MobTurtle, true
+	case "silverfish":
+		return MobSilverfish, true
+	case "stray":
+		return MobStray, true
+	case "husk":
+		return MobHusk, true
+	case "zombie_villager":
+		return MobZombieVillager, true
+	case "cave_spider":
+		return MobCaveSpider, true
+	case "mooshroom":
+		return MobMooshroom, true
+	case "slime":
+		return MobSlime, true
+	case "bee":
+		return MobBee, true
+	case "frostbite":
+		return MobFrostbite, true
+	case "sulfur_cube":
+		return MobSulfurCube, true
+	default:
+		return 0, false
 	}
 }
