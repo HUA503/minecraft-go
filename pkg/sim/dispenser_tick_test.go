@@ -137,3 +137,30 @@ func TestDispenserSpawnsSupportedMobFromSpawnEgg(t *testing.T) {
 		t.Fatalf("spawn egg also ejected as an item: %+v", drops)
 	}
 }
+
+func TestDispenserLaunchesPotionWithItsComponents(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+	if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+		dispenser.Slots[0] = inventory.PotionStack(inventory.ItemLingeringPotion, "minecraft:long_poison")
+		return dispenser
+	}) {
+		t.Fatal("fill dispenser")
+	}
+	engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+	engine.Tick()
+	projectiles := engine.GetSplashPotionProjectiles()
+	if len(projectiles) != 1 || projectiles[0].ItemID != inventory.ItemLingeringPotion || projectiles[0].Potion != "minecraft:long_poison" || projectiles[0].Velocity.Z >= 0 {
+		t.Fatalf("dispenser potion projectiles=%+v", projectiles)
+	}
+	got := engine.DispenserSnapshot(pos).Slots[0]
+	if !got.IsEmpty() {
+		t.Fatalf("dispenser potion slot after launch=%+v potion=%q", got, inventory.PotionType(got))
+	}
+	if drops := engine.GetItemDrops(); len(drops) != 0 {
+		t.Fatalf("potion was also ejected as an item: %+v", drops)
+	}
+}

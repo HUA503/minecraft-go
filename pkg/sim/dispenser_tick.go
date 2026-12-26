@@ -71,6 +71,9 @@ func (e *Engine) tickDispensersLocked() {
 		if stack.ItemID == inventory.ItemWindCharge {
 			windVelocity := Vec3{X: float64(offset.X) * 1.1, Y: float64(offset.Y)*1.1 + .15, Z: float64(offset.Z) * 1.1}
 			spawned = e.spawnWindChargeProjectileLocked(0, output, windVelocity) != nil
+		} else if stack.ItemID == inventory.ItemSplashPotion || stack.ItemID == inventory.ItemLingeringPotion {
+			potionVelocity := Vec3{X: float64(offset.X) * .65, Y: float64(offset.Y)*.65 + .1, Z: float64(offset.Z) * .65}
+			spawned = e.spawnBottlePotionProjectileLocked(0, stack.ItemID, stack, output, potionVelocity) != nil
 		} else if mobType, ok := dispenserSpawnEggMobType(stack.ItemID); ok {
 			spawned = e.spawnMobLocked(mobType, output) != nil
 		} else {

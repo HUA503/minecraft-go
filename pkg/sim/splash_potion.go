@@ -27,6 +27,12 @@ func (e *Engine) SpawnLingeringPotionProjectile(ownerID int32, stack inventory.I
 }
 
 func (e *Engine) spawnBottlePotionProjectile(ownerID int32, itemID int32, stack inventory.ItemStack, position, velocity Vec3) *SplashPotionProjectile {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.spawnBottlePotionProjectileLocked(ownerID, itemID, stack, position, velocity)
+}
+
+func (e *Engine) spawnBottlePotionProjectileLocked(ownerID int32, itemID int32, stack inventory.ItemStack, position, velocity Vec3) *SplashPotionProjectile {
 	potion := inventory.PotionType(stack)
 	if stack.ItemID != itemID || stack.Count != 1 ||
 		!validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) || velocity.Length() == 0 || velocity.Length() > 128 {
@@ -35,8 +41,6 @@ func (e *Engine) spawnBottlePotionProjectile(ownerID int32, itemID int32, stack 
 	if _, ok := drinkablePotionProperties[potion]; !ok {
 		return nil
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
 	if e.SplashPotionProjectiles == nil {
 		e.SplashPotionProjectiles = make(map[int32]*SplashPotionProjectile)
 	}
