@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/protocol"
 	"github.com/HUA503/minecraft-go/pkg/sim"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestSessionAppliesValidatedHeldItemChange(t *testing.T) {
@@ -25,5 +28,85 @@ func TestSessionAppliesValidatedHeldItemChange(t *testing.T) {
 	}
 	if player.Inventory.SelectedHotbar != 6 {
 		t.Fatalf("invalid held slot changed selection to %d", player.Inventory.SelectedHotbar)
+	}
+}
+
+func TestSessionBreakIntentUsesAuthoritativeSelectedTool(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("breaker", [16]byte{2}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	if !engine.InitializePlayerStarterInventory(player.ID) {
+		t.Fatal("initialize starter inventory failed")
+	}
+	if !engine.SetPlayerSelectedHotbar(player.ID, 0) {
+		t.Fatal("select starter pickaxe failed")
+	}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemStone) {
+		t.Fatal("place test stone failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	if err := (&protocol.BlockBreakIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z}).Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x2F, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle block break intent: %v", err)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+		t.Fatalf("block after break = %d, want air", got)
+	}
+	if got := player.Inventory.Slots[0].Damage; got != 1 {
+		t.Fatalf("authoritative pickaxe damage = %d, want 1", got)
+	}
+	if got, ok := server.modifiedBlocks[pos]; !ok || got != inventory.ItemAir {
+		t.Fatalf("modified block snapshot = %d present=%v, want air present", got, ok)
+	}
+}
+
+func TestSessionRejectsOutOfReachBlockBreakIntent(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("breaker", [16]byte{3}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	if !engine.SetBlockChecked(32, 64, 32, inventory.ItemStone) {
+		t.Fatal("place test stone failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	if err := (&protocol.BlockBreakIntentPacket{X: 32, Y: 64, Z: 32}).Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x2F, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle out-of-reach intent: %v", err)
+	}
+	if got := engine.GetBlock(32, 64, 32); got != inventory.ItemStone {
+		t.Fatalf("out-of-reach block changed to %d", got)
+	}
+}
+
+func TestLegacyAirUpdateUsesAuthoritativeBreakRules(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("legacy-breaker", [16]byte{4}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	if !engine.InitializePlayerStarterInventory(player.ID) || !engine.SetPlayerSelectedHotbar(player.ID, 0) {
+		t.Fatal("initialize authoritative pickaxe failed")
+	}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemStone) {
+		t.Fatal("place test stone failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	if err := (&protocol.BlockUpdatePacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockID: inventory.ItemAir}).Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x09, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle legacy air update: %v", err)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+		t.Fatalf("block after break = %d, want air", got)
+	}
+	if got := player.Inventory.Slots[0].Damage; got != 1 {
+		t.Fatalf("authoritative pickaxe damage = %d, want 1", got)
 	}
 }

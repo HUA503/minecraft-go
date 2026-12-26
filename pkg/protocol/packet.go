@@ -357,6 +357,32 @@ func (p *PlayerSnapshotPacket) Decode(r io.Reader) error {
 	return err
 }
 
+// BlockBreakIntentPacket asks the server to break the targeted block with the
+// player's authoritative selected tool. It carries no claimed result state.
+type BlockBreakIntentPacket struct {
+	X, Y, Z int32
+}
+
+func (p *BlockBreakIntentPacket) PacketID() int32 { return 0x2F }
+func (p *BlockBreakIntentPacket) Encode(w io.Writer) error {
+	if err := binary.Write(w, binary.BigEndian, p.X); err != nil {
+		return err
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Y); err != nil {
+		return err
+	}
+	return binary.Write(w, binary.BigEndian, p.Z)
+}
+func (p *BlockBreakIntentPacket) Decode(r io.Reader) error {
+	if err := binary.Read(r, binary.BigEndian, &p.X); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.Y); err != nil {
+		return err
+	}
+	return binary.Read(r, binary.BigEndian, &p.Z)
+}
+
 func (p *PlayerPositionPacket) PacketID() int32 { return 0x1A }
 func (p *PlayerPositionPacket) Encode(w io.Writer) error {
 	if err := binary.Write(w, binary.BigEndian, p.X); err != nil {

@@ -407,6 +407,26 @@ func (sess *ClientSession) canInteractWithBlock(pos world.BlockPos) bool {
 	return false
 }
 
+func (sess *ClientSession) breakBlockAuthoritatively(pos world.BlockPos) {
+	if sess == nil || sess.server == nil || sess.server.simEngine == nil ||
+		!world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
+		return
+	}
+	before := sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z)
+	if before == inventory.ItemAir {
+		return
+	}
+	_, playerID, _, _ := sess.snapshot()
+	toolID := sess.server.simEngine.PlayerSelectedItemID(playerID)
+	sess.server.simEngine.BreakBlockWithTool(playerID, pos, toolID)
+	after := sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z)
+	if after != before {
+		sess.server.mu.Lock()
+		sess.server.modifiedBlocks[pos] = after
+		sess.server.mu.Unlock()
+	}
+}
+
 func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) {
 	if s == nil || packet == nil {
 		return
@@ -896,10 +916,21 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			_, playerID, _, _ := sess.snapshot()
 			sess.server.simEngine.MovePlayer(playerID, sim.Vec3{X: pos.X, Y: pos.Y, Z: pos.Z}, pos.Yaw, pos.Pitch, pos.OnGround)
 
+		case 0x2F: // BlockBreakIntent
+			var intent protocol.BlockBreakIntentPacket
+			if err := intent.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid block break intent: %w", err)
+			}
+			sess.breakBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z})
+
 		case 0x09: // BlockUpdate (Place/Break)
 			var bu protocol.BlockUpdatePacket
 			if err := bu.Decode(raw.Reader()); err != nil {
 				return err
+			}
+			if bu.BlockID == inventory.ItemAir {
+				sess.breakBlockAuthoritatively(world.BlockPos{X: bu.X, Y: bu.Y, Z: bu.Z})
+				return nil
 			}
 			if world.ValidBlockCoordinates(bu.X, bu.Y, bu.Z) && bu.BlockID >= 0 && sess.canModifyBlock(bu) {
 				pos := world.BlockPos{X: bu.X, Y: bu.Y, Z: bu.Z}

@@ -158,6 +158,21 @@ func (e *Engine) SetPlayerSelectedHotbar(playerID int32, slot int) bool {
 	return true
 }
 
+// PlayerSelectedItemID returns a locked copy of the authoritative selected
+// stack's item ID for network actions that must not trust a client tool claim.
+func (e *Engine) PlayerSelectedItemID(playerID int32) int32 {
+	if e == nil {
+		return inventory.ItemAir
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	p := e.Players[playerID]
+	if p == nil || p.Inventory == nil {
+		return inventory.ItemAir
+	}
+	return p.Inventory.GetSelectedItem().ItemID
+}
+
 // InitializePlayerStarterInventory assigns the project's multiplayer starter
 // kit atomically before the new session begins receiving world updates.
 func (e *Engine) InitializePlayerStarterInventory(playerID int32) bool {

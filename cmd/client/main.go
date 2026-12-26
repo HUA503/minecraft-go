@@ -4727,31 +4727,15 @@ func (c *Client) MineTargetedBlock() (int32, bool) {
 	}
 	targetPos := c.targetedPos
 	blockID := c.engine.GetBlockIfLoaded(targetPos.X, targetPos.Y, targetPos.Z)
-	bedParts := bedPartsForBreak(c.engine, targetPos)
-	drop, ok := c.engine.BreakBlockWithTool(c.player.ID, targetPos, heldToolID)
+	drop, _ := c.engine.BreakBlockWithTool(c.player.ID, targetPos, heldToolID)
+	broken := c.engine.GetBlockIfLoaded(targetPos.X, targetPos.Y, targetPos.Z) != blockID
 	c.spawnBlockDebris(targetPos, blockID, 20)
 	sound.PlayHardwareFeedback(sound.GetBlockBreakSound(blockID))
 	c.RebuildAffectedMeshes(targetPos)
-	if ok && c.conn != nil {
-		_ = c.sendPacket(&protocol.BlockUpdatePacket{
-			X:       targetPos.X,
-			Y:       targetPos.Y,
-			Z:       targetPos.Z,
-			BlockID: 0,
-		})
+	if broken && c.conn != nil {
+		_ = c.sendPacket(&protocol.BlockBreakIntentPacket{X: targetPos.X, Y: targetPos.Y, Z: targetPos.Z})
 	}
-	if ok {
-		for _, part := range bedParts {
-			if c.engine.GetBlockIfLoaded(part.X, part.Y, part.Z) != 0 {
-				continue
-			}
-			c.RebuildAffectedMeshes(part)
-			if c.conn != nil {
-				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: part.X, Y: part.Y, Z: part.Z, BlockID: 0})
-			}
-		}
-	}
-	return drop, ok
+	return drop, broken
 }
 
 func (c *Client) PlaceBlockInFront() bool {
@@ -11475,17 +11459,24 @@ func runInteractiveLoop(c *Client) {
 				bx, _ := strconv.Atoi(parts[1])
 				by, _ := strconv.Atoi(parts[2])
 				bz, _ := strconv.Atoi(parts[3])
-				applied := c.engine != nil && c.engine.SetBlockChecked(int32(bx), int32(by), int32(bz), 0)
+				pos := world.BlockPos{X: int32(bx), Y: int32(by), Z: int32(bz)}
+				before := int32(0)
+				toolID := int32(inventory.ItemAir)
+				if c.engine != nil {
+					before = c.engine.GetBlock(pos.X, pos.Y, pos.Z)
+				}
+				if c.player != nil && c.player.Inventory != nil {
+					toolID = c.player.Inventory.GetSelectedItem().ItemID
+				}
+				if c.engine != nil && c.player != nil && before != inventory.ItemAir {
+					c.engine.BreakBlockWithTool(c.player.ID, pos, toolID)
+				}
+				applied := c.engine != nil && c.player != nil && before != inventory.ItemAir && c.engine.GetBlock(pos.X, pos.Y, pos.Z) != before
 				if applied {
-					c.RebuildAffectedMeshes(world.BlockPos{X: int32(bx), Y: int32(by), Z: int32(bz)})
+					c.RebuildAffectedMeshes(pos)
 				}
 				if applied && c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{
-						X:       int32(bx),
-						Y:       int32(by),
-						Z:       int32(bz),
-						BlockID: 0,
-					})
+					_ = c.sendPacket(&protocol.BlockBreakIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z})
 				}
 				if applied {
 					fmt.Printf("Mined block at (%d, %d, %d)\n", bx, by, bz)
