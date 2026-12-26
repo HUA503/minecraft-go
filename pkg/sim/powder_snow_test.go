@@ -147,3 +147,16 @@ func TestLeatherBootsSupportPowderSnowAndAllowScaffoldMovement(t *testing.T) {
 		t.Fatalf("sneak did not let player descend into powder snow: y=%v", player.Position.Y)
 	}
 }
+
+func TestFallingIntoPowderSnowResetsPlayerFallDistance(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	engine.SetBlock(8, 64, 8, inventory.ItemPowderSnow)
+	player := engine.AddPlayer("powder-snow-fall-cushion", [16]byte{}, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.FallDistance = 18
+	engine.MovePlayerRelative(player.ID, Vec3{Y: -0.3}, 0, 0)
+	if player.Position.Y >= 65 || player.FallDistance != 0 {
+		t.Fatalf("powder snow landing position=%v fall distance=%v, want entered snow with reset fall distance", player.Position, player.FallDistance)
+	}
+}

@@ -5803,6 +5803,7 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	movingDown := delta.Y < 0
 	e.mu.Unlock()
 
+	environmentBlockReader := getBlock
 	if leatherBoots {
 		getBlock = powderSnowBootMovementReader(oldPos, delta, sneaking, getBlock)
 	}
@@ -5820,11 +5821,12 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	bz := int32(math.Floor(resolvedPos.Z))
 	bFeet := getBlock(bx, by, bz)
 	_, _, inLiquid := inventory.FluidStateProperties(bFeet)
-	fallingOntoEggs := !wasOnGround && ground && movingDown && !inLiquid && !inCobweb && !slidingOnHoney
+	inPowderSnow := entityTouchesPowderSnow(resolvedPos, 0.6, 1.8, environmentBlockReader)
+	fallingOntoEggs := !wasOnGround && ground && movingDown && !inLiquid && !inCobweb && !slidingOnHoney && !inPowderSnow
 
 	e.mu.Lock()
 	if p, ok := e.Players[id]; ok && p.IsAlive {
-		if inLiquid || inCobweb || slidingOnHoney {
+		if inLiquid || inCobweb || slidingOnHoney || inPowderSnow {
 			p.FallDistance = 0
 		} else if ground {
 			p.Velocity.Y = 0

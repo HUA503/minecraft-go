@@ -11,8 +11,9 @@ func powderSnowBootMovementReader(position, delta Vec3, sneaking bool, getBlock 
 		return nil
 	}
 	return func(x, y, z int32) int32 {
-		if getBlock(x, y, z) != inventory.ItemPowderSnow {
-			return getBlock(x, y, z)
+		blockID := getBlock(x, y, z)
+		if blockID != inventory.ItemPowderSnow {
+			return blockID
 		}
 		standingOnTop := position.Y >= float64(y+1)-1e-3 && delta.Y <= 0 && !sneaking
 		if standingOnTop {
