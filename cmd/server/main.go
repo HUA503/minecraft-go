@@ -521,6 +521,14 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		} else if _, ok := engine.UseBoneMealOnCrop(playerID, pos); ok {
 			used = true
 		}
+	case protocol.BlockUseToggleDaylightDetector:
+		if inventory.IsDaylightDetectorBlock(state) {
+			used = engine.ToggleDaylightDetector(pos)
+		}
+	case protocol.BlockUseCycleComparator:
+		if inventory.IsComparatorBlock(state) {
+			used = engine.CycleComparatorMode(pos)
+		}
 	default:
 		return
 	}

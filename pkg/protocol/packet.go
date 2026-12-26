@@ -466,6 +466,8 @@ const (
 	BlockUseTillFarmland
 	BlockUseShovelPath
 	BlockUseBoneMeal
+	BlockUseToggleDaylightDetector
+	BlockUseCycleComparator
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -478,7 +480,7 @@ type BlockUseIntentPacket struct {
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	return p.Action >= BlockUseToggleLever && p.Action <= BlockUseBoneMeal
+	return p.Action >= BlockUseToggleLever && p.Action <= BlockUseCycleComparator
 }
 func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 	if !p.valid() {

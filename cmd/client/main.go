@@ -5634,9 +5634,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if inventory.IsDaylightDetectorBlock(targetState) {
 			if c.engine.ToggleDaylightDetector(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)
-				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseToggleDaylightDetector})
 				}
 				sound.PlayHardwareFeedback("minecraft:block.daylight_detector.click")
 				c.placeCooldown = 0.3
@@ -5646,9 +5645,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if inventory.IsComparatorBlock(targetState) {
 			if c.engine.CycleComparatorMode(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)
-				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCycleComparator})
 				}
 				sound.PlayHardwareFeedback("minecraft:block.comparator.click")
 				c.placeCooldown = 0.3

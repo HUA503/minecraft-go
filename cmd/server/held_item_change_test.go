@@ -432,3 +432,54 @@ func TestSessionBlockUseIntentAppliesBoneMealOnServer(t *testing.T) {
 		t.Fatalf("selected stack = %+v, want two bone meal", got)
 	}
 }
+
+func TestSessionBlockUseIntentCyclesRedstoneControls(t *testing.T) {
+	tests := []struct {
+		name     string
+		state    int32
+		action   protocol.BlockUseAction
+		isCycled func(int32) bool
+	}{
+		{
+			name:   "daylight detector",
+			state:  inventory.DaylightDetectorBlockState(8, false),
+			action: protocol.BlockUseToggleDaylightDetector,
+			isCycled: func(state int32) bool {
+				_, inverted, ok := inventory.DaylightDetectorStateProperties(state)
+				return ok && inverted
+			},
+		},
+		{
+			name:   "comparator",
+			state:  inventory.ComparatorBlockState(2, false, false, 0),
+			action: protocol.BlockUseCycleComparator,
+			isCycled: func(state int32) bool {
+				_, subtract, _, _, ok := inventory.ComparatorStateProperties(state)
+				return ok && subtract
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			engine := sim.NewEngine()
+			player := engine.AddPlayer("redstone-user", [16]byte{13}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, test.state) {
+				t.Fatal("place test block failed")
+			}
+			server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+			session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+			var payload bytes.Buffer
+			intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: test.action}
+			if err := intent.Encode(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+				t.Fatalf("handle redstone intent: %v", err)
+			}
+			if !test.isCycled(engine.GetBlock(pos.X, pos.Y, pos.Z)) {
+				t.Fatal("server did not apply the expected redstone state")
+			}
+		})
+	}
+}
