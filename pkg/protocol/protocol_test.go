@@ -381,7 +381,7 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 	if raw.ID != want.PacketID() || got != *want {
 		t.Fatalf("round trip packet ID=%X value=%+v, want ID=%X value=%+v", raw.ID, got, want.PacketID(), *want)
 	}
-	for _, action := range []BlockUseAction{0, BlockUseCaveVines + 1} {
+	for _, action := range []BlockUseAction{0, BlockUseShovelPath + 1} {
 		if err := (&BlockUseIntentPacket{Action: action}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded invalid action %d", action)
 		}

@@ -496,6 +496,14 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 				used = engine.ApplyGlowBerriesToCaveVine(playerID, pos)
 			}
 		}
+	case protocol.BlockUsePlantCrop:
+		if kind, ok := inventory.CropKindForPlantingItem(engine.PlayerSelectedItemID(playerID)); ok {
+			used = engine.PlantCrop(playerID, pos, kind)
+		}
+	case protocol.BlockUseTillFarmland:
+		used = engine.TillFarmland(playerID, pos)
+	case protocol.BlockUseShovelPath:
+		used = engine.UseShovelOnDirtPath(playerID, pos)
 	default:
 		return
 	}

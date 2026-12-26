@@ -5508,7 +5508,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded && c.engine.UseShovelOnDirtPath(c.player.ID, c.targetedPos) {
 			c.RebuildAffectedMeshes(c.targetedPos)
 			if c.conn != nil {
-				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: inventory.ItemDirtPath})
+				_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseShovelPath})
 			}
 			sound.PlayHardwareFeedback("minecraft:item.shovel.flatten")
 			c.placeCooldown = 0.3
@@ -5522,7 +5522,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			cropPos := world.BlockPos{X: c.targetedPos.X, Y: c.targetedPos.Y + 1, Z: c.targetedPos.Z}
 			c.RebuildAffectedMeshes(cropPos)
 			if c.conn != nil {
-				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: cropPos.X, Y: cropPos.Y, Z: cropPos.Z, BlockID: c.engine.GetBlock(cropPos.X, cropPos.Y, cropPos.Z)})
+				_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUsePlantCrop})
 			}
 			sound.PlayHardwareFeedback("minecraft:item.crop.plant")
 			c.placeCooldown = 0.3
@@ -5533,7 +5533,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded && c.engine.TillFarmland(c.player.ID, c.targetedPos) {
 			c.RebuildAffectedMeshes(c.targetedPos)
 			if c.conn != nil {
-				_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)})
+				_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseTillFarmland})
 			}
 			sound.PlayHardwareFeedback("minecraft:item.hoe.till")
 			c.placeCooldown = 0.3
