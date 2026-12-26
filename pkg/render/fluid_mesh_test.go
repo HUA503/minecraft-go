@@ -139,7 +139,7 @@ func TestFluidTextureSamplingAdvancesOfficialAnimationFrames(t *testing.T) {
 		{name: "still water", blockID: 8, face: 2, nextTick: 2},
 		{name: "flowing water", blockID: 8, face: 0, nextTick: 1},
 		{name: "still lava", blockID: 10, face: 2, nextTick: 2},
-		{name: "flowing lava", blockID: 10, face: 0, nextTick: 1},
+		{name: "flowing lava", blockID: 10, face: 0, nextTick: 3},
 	} {
 		SetFluidAnimationTick(0)
 		first, ok := blockTextureFace(tc.blockID, tc.face)
@@ -152,5 +152,24 @@ func TestFluidTextureSamplingAdvancesOfficialAnimationFrames(t *testing.T) {
 		if !ok || second == nil || *second == firstFrame {
 			t.Errorf("%s did not advance to a distinct official frame at tick %d", tc.name, tc.nextTick)
 		}
+	}
+}
+
+func TestFluidAnimationMetadataControlsFrameOrderAndDuration(t *testing.T) {
+	previousTick := fluidAnimationTick.Load()
+	defer SetFluidAnimationTick(previousTick)
+	stillDuration, stillOrder := GetOfficialTextureAnimationMetadata("block", "lava_still")
+	if stillDuration != 2 || len(stillOrder) != 38 || stillOrder[20] != 18 || stillOrder[37] != 1 {
+		t.Fatalf("lava still animation metadata duration/order = %d/%v, want 2 ticks and ping-pong sequence", stillDuration, stillOrder)
+	}
+	flowDuration, flowOrder := GetOfficialTextureAnimationMetadata("block", "lava_flow")
+	if flowDuration != 3 || len(flowOrder) != 0 {
+		t.Fatalf("lava flow animation metadata duration/order = %d/%v, want 3 ticks and implicit sequential frames", flowDuration, flowOrder)
+	}
+
+	SetFluidAnimationTick(40) // sequence frame 20 should point back at image frame 18.
+	got, ok := blockTextureFace(10, 2)
+	if !ok || got == nil || *got != fluidAnimations[10].still[18] {
+		t.Fatal("lava still animation ignored its explicit ping-pong frame order")
 	}
 }

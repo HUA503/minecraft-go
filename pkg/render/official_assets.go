@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"image"
 	_ "image/png"
@@ -21,7 +22,7 @@ const (
 	maxTextureFrameCount   = 1024
 )
 
-//go:embed assets/textures/item/*.png assets/textures/block/*.png assets/textures/font/*.png assets/textures/misc/*.png assets/textures/mob_effect/*.png assets/textures/gui/container/*.png assets/textures/gui/container/creative_inventory/*.png assets/textures/gui/title/*.png assets/textures/gui/title/background/*.png assets/textures/gui/sprites/widget/*.png assets/textures/gui/sprites/widget/*.png.mcmeta assets/textures/gui/sprites/icon/*.png assets/textures/gui/sprites/friends/friends.png assets/textures/gui/sprites/friends/button.png assets/textures/gui/sprites/container/slot.png assets/textures/gui/sprites/container/inventory/*.png assets/textures/gui/sprites/container/inventory/*.png.mcmeta assets/textures/gui/sprites/container/furnace/*.png assets/textures/gui/sprites/container/creative_inventory/*.png assets/textures/gui/sprites/container/grindstone/*.png assets/textures/gui/sprites/tooltip/*.png assets/textures/gui/sprites/tooltip/*.png.mcmeta assets/textures/gui/sprites/hud/*.png assets/textures/gui/sprites/hud/heart/*.png assets/textures/entity/*/*.png assets/textures/entity/*/*/*.png
+//go:embed assets/textures/item/*.png assets/textures/block/*.png assets/textures/block/*.png.mcmeta assets/textures/font/*.png assets/textures/misc/*.png assets/textures/mob_effect/*.png assets/textures/gui/container/*.png assets/textures/gui/container/creative_inventory/*.png assets/textures/gui/title/*.png assets/textures/gui/title/background/*.png assets/textures/gui/sprites/widget/*.png assets/textures/gui/sprites/widget/*.png.mcmeta assets/textures/gui/sprites/icon/*.png assets/textures/gui/sprites/friends/friends.png assets/textures/gui/sprites/friends/button.png assets/textures/gui/sprites/container/slot.png assets/textures/gui/sprites/container/inventory/*.png assets/textures/gui/sprites/container/inventory/*.png.mcmeta assets/textures/gui/sprites/container/furnace/*.png assets/textures/gui/sprites/container/creative_inventory/*.png assets/textures/gui/sprites/container/grindstone/*.png assets/textures/gui/sprites/tooltip/*.png assets/textures/gui/sprites/tooltip/*.png.mcmeta assets/textures/gui/sprites/hud/*.png assets/textures/gui/sprites/hud/heart/*.png assets/textures/entity/*/*.png assets/textures/entity/*/*/*.png
 var EmbeddedTextures embed.FS
 
 var (
@@ -298,7 +299,7 @@ func LoadPNG16x16(r io.Reader) ([16][16]uint32, error) {
 // ReadOfficialTextureBytes attempts to read texture bytes from external assets/ directory first,
 // falling back to embedded official vanilla assets.
 func ReadOfficialTextureBytes(category, name string) ([]byte, error) {
-	if !strings.HasSuffix(name, ".png") {
+	if !strings.HasSuffix(name, ".png") && !strings.HasSuffix(name, ".png.mcmeta") {
 		name += ".png"
 	}
 	if category == "block" && (name == "decorated_pot_side.png" || name == "decorated_pot_base.png") {
@@ -410,6 +411,29 @@ func GetOfficialTextureFrames(category, name string) ([][16][16]uint32, bool) {
 		}
 	}
 	return frames, true
+}
+
+// GetOfficialTextureAnimationMetadata returns the frame duration and optional
+// explicit frame order from a vanilla .png.mcmeta animation sidecar.
+func GetOfficialTextureAnimationMetadata(category, name string) (int, []int) {
+	data, err := ReadOfficialTextureBytes(category, name+".png.mcmeta")
+	if err != nil {
+		return 1, nil
+	}
+	var metadata struct {
+		Animation struct {
+			FrameTime int   `json:"frametime"`
+			Frames    []int `json:"frames"`
+		} `json:"animation"`
+	}
+	if json.Unmarshal(data, &metadata) != nil {
+		return 1, nil
+	}
+	frameTime := metadata.Animation.FrameTime
+	if frameTime < 1 {
+		frameTime = 1
+	}
+	return frameTime, metadata.Animation.Frames
 }
 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most

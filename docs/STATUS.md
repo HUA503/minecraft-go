@@ -583,5 +583,5 @@
 
 # 2026-12-26 Animated water and lava textures
 
-- Water and lava now retain all square frames from the official still/flow texture strips. Renderer sampling selects the still frame for top/bottom and the flowing frame for sides, using the world game tick; fluid meshes do not need to be rebuilt to animate.
+- Water and lava now retain all square frames from the official still/flow texture strips and read their vanilla `.mcmeta` frame durations/order, including lava's ping-pong still sequence. Renderer sampling selects the still frame for top/bottom and the flowing frame for sides, using the world game tick; fluid meshes do not need to be rebuilt to animate.
 - Added regression checks that still and flowing water/lava move to distinct official frames at their configured frame intervals. `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check` passed. This covers texture animation only; fluid movement, tint, lighting and original-client screenshot matching remain separate work.

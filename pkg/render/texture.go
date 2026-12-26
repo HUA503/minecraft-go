@@ -25,8 +25,12 @@ type BlockFaceTextures struct {
 var Textures = make(map[int32]*BlockFaceTextures)
 
 type fluidAnimationTextures struct {
-	still []BlockTexture
-	flow  []BlockTexture
+	still              []BlockTexture
+	flow               []BlockTexture
+	stillFrameOrder    []int
+	flowFrameOrder     []int
+	stillFrameDuration int64
+	flowFrameDuration  int64
 }
 
 var (
@@ -1714,7 +1718,15 @@ func initOfficialBlockTextures() {
 			stillFrames, stillOK := GetOfficialTextureFrames("block", fluid.still)
 			flowFrames, flowOK := GetOfficialTextureFrames("block", fluid.flow)
 			if stillOK && flowOK && len(stillFrames) > 0 && len(flowFrames) > 0 {
-				animation := fluidAnimationTextures{still: make([]BlockTexture, len(stillFrames)), flow: make([]BlockTexture, len(flowFrames))}
+				stillDuration, stillOrder := GetOfficialTextureAnimationMetadata("block", fluid.still)
+				flowDuration, flowOrder := GetOfficialTextureAnimationMetadata("block", fluid.flow)
+				stillOrder = validFluidFrameOrder(stillOrder, len(stillFrames))
+				flowOrder = validFluidFrameOrder(flowOrder, len(flowFrames))
+				animation := fluidAnimationTextures{
+					still: make([]BlockTexture, len(stillFrames)), flow: make([]BlockTexture, len(flowFrames)),
+					stillFrameOrder: stillOrder, flowFrameOrder: flowOrder,
+					stillFrameDuration: int64(stillDuration), flowFrameDuration: int64(flowDuration),
+				}
 				for index, frame := range stillFrames {
 					animation.still[index] = BlockTexture(frame)
 				}
@@ -1731,6 +1743,26 @@ func initOfficialBlockTextures() {
 	initDispenserTextures()
 	initCrafterTextures()
 	initVaultTextures()
+}
+
+func validFluidFrameOrder(order []int, frameCount int) []int {
+	if frameCount <= 0 || len(order) == 0 || len(order) > maxTextureFrameCount {
+		order = make([]int, frameCount)
+		for index := range order {
+			order[index] = index
+		}
+		return order
+	}
+	for _, frame := range order {
+		if frame < 0 || frame >= frameCount {
+			order = make([]int, frameCount)
+			for index := range order {
+				order[index] = index
+			}
+			return order
+		}
+	}
+	return order
 }
 
 // initVaultTextures maps all facing/ominous/vault_state combinations from the
@@ -2030,19 +2062,23 @@ func oppositePistonFacing(facing inventory.PistonFacing) inventory.PistonFacing 
 func blockTextureFace(blockID int32, faceIndex int) (*BlockTexture, bool) {
 	if animation, ok := fluidAnimations[blockID]; ok {
 		frames := animation.flow
+		frameOrder := animation.flowFrameOrder
+		frameDuration := animation.flowFrameDuration
 		if faceIndex == 2 || faceIndex == 3 {
 			frames = animation.still
+			frameOrder = animation.stillFrameOrder
+			frameDuration = animation.stillFrameDuration
 		}
-		if len(frames) > 0 {
+		if len(frames) > 0 && len(frameOrder) > 0 {
 			tick := fluidAnimationTick.Load()
 			if tick < 0 {
 				tick = 0
 			}
-			frameDuration := int64(1)
-			if faceIndex == 2 || faceIndex == 3 {
-				frameDuration = 2 // water_still and lava_still specify frametime 2.
+			if frameDuration < 1 {
+				frameDuration = 1
 			}
-			frame := int((tick / frameDuration) % int64(len(frames)))
+			sequenceIndex := int((tick / frameDuration) % int64(len(frameOrder)))
+			frame := frameOrder[sequenceIndex]
 			return &frames[frame], true
 		}
 	}
