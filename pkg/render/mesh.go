@@ -123,34 +123,69 @@ func sameFluid(blockA, blockB int32) bool {
 
 func addFluidBlockMesh(mesh *Mesh, x, y, z, blockID int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
 	fy := float32(y)
-	height := fluidSurfaceHeight(blockID, getBlock(x, y+1, z))
+	corners := fluidCornerHeights(blockID, x, y, z, getBlock)
 	for face, offset := range NeighborOffsets {
 		neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
 		if isOpaque(neighbor) {
 			continue
 		}
 		neighborFluid := sameFluid(blockID, neighbor)
-		if neighborFluid && (face == 2 || face == 3) {
+		if neighborFluid && (face == 2 || face == 3 || face == 0 || face == 1 || face == 4 || face == 5) {
 			continue
-		}
-		neighborHeight := float32(0)
-		if neighborFluid {
-			neighborHeight = fluidSurfaceHeight(neighbor, getBlock(x+offset[0], y+1, z+offset[2]))
-			if neighborHeight >= height {
-				continue
-			}
 		}
 		base := len(mesh.Vertices)
 		addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
-		for i := base; i < len(mesh.Vertices); i++ {
-			vertex := &mesh.Vertices[i]
-			if vertex.Y == fy+1 {
-				vertex.Y = fy + height
-			} else if neighborFluid {
-				vertex.Y = fy + neighborHeight
+		switch face {
+		case 2:
+			for i, corner := range [...]int{0, 1, 2, 3} {
+				mesh.Vertices[base+i].Y = fy + corners[corner]
 			}
+		case 0, 1, 4, 5:
+			var topCorners [2]int
+			switch face {
+			case 0: // East: z=0 to z=1.
+				topCorners = [2]int{3, 2}
+			case 1: // West: z=1 to z=0.
+				topCorners = [2]int{1, 0}
+			case 4: // South: x=1 to x=0.
+				topCorners = [2]int{2, 1}
+			case 5: // North: x=0 to x=1.
+				topCorners = [2]int{0, 3}
+			}
+			mesh.Vertices[base+1].Y = fy + corners[topCorners[0]]
+			mesh.Vertices[base+2].Y = fy + corners[topCorners[1]]
 		}
 	}
+}
+
+func fluidCornerHeights(state, x, y, z int32, getBlock func(int32, int32, int32) int32) [4]float32 {
+	baseHeight := fluidSurfaceHeight(state, getBlock(x, y+1, z))
+	heights := [4]float32{}
+	cornerOffsets := [4][2]int32{{0, 0}, {0, 1}, {1, 1}, {1, 0}}
+	for corner, offset := range cornerOffsets {
+		sum, weightSum := float32(0), float32(0)
+		for dx := offset[0] - 1; dx <= offset[0]; dx++ {
+			for dz := offset[1] - 1; dz <= offset[1]; dz++ {
+				neighbor := getBlock(x+dx, y, z+dz)
+				if !sameFluid(state, neighbor) {
+					continue
+				}
+				height := fluidSurfaceHeight(neighbor, getBlock(x+dx, y+1, z+dz))
+				weight := float32(1)
+				if height >= .8 {
+					weight = 10
+				}
+				sum += height * weight
+				weightSum += weight
+			}
+		}
+		if weightSum == 0 {
+			heights[corner] = baseHeight
+		} else {
+			heights[corner] = sum / weightSum
+		}
+	}
+	return heights
 }
 
 func fluidSurfaceHeight(state, above int32) float32 {

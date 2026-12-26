@@ -61,7 +61,7 @@ func TestAdjacentAndStackedFluidsCullInternalFaces(t *testing.T) {
 	}
 }
 
-func TestFluidMeshShowsOnlyExposedStripBetweenDifferentLevels(t *testing.T) {
+func TestFluidMeshBlendsUnevenFluidCornersAcrossSharedEdge(t *testing.T) {
 	blocks := map[[3]int32]int32{
 		{0, 0, 0}: inventory.FluidBlockState(false, 0),
 		{1, 0, 0}: inventory.FluidBlockState(false, 1),
@@ -69,22 +69,35 @@ func TestFluidMeshShowsOnlyExposedStripBetweenDifferentLevels(t *testing.T) {
 	mesh := BuildSectionMesh(func(x, y, z int32) int32 {
 		return blocks[[3]int32{x, y, z}]
 	}, 0, 0, 0)
-	var count int
 	minY, maxY := float32(2), float32(-1)
+	var sharedEdge []float32
+	var internalSideVertices int
 	for _, vertex := range mesh.Vertices {
-		if vertex.BlockID != 8 || vertex.FaceIndex != 0 || vertex.X != 1 {
-			continue
+		if vertex.FaceIndex == 2 {
+			if vertex.Y < minY {
+				minY = vertex.Y
+			}
+			if vertex.Y > maxY {
+				maxY = vertex.Y
+			}
+			if vertex.X == 1 {
+				sharedEdge = append(sharedEdge, vertex.Y)
+			}
 		}
-		count++
-		if vertex.Y < minY {
-			minY = vertex.Y
-		}
-		if vertex.Y > maxY {
-			maxY = vertex.Y
+		if vertex.FaceIndex == 0 && vertex.X == 1 || vertex.FaceIndex == 1 && vertex.X == 1 {
+			internalSideVertices++
 		}
 	}
-	if count != 4 || math.Abs(float64(minY)-7.0/9.0) > 1e-6 || math.Abs(float64(maxY)-8.0/9.0) > 1e-6 {
-		t.Fatalf("source-to-flowing boundary has %d vertices spanning %f..%f, want 4 spanning 7/9..8/9", count, minY, maxY)
+	if len(sharedEdge) != 4 {
+		t.Fatalf("shared fluid edge has %d top vertices, want 4", len(sharedEdge))
+	}
+	for i := 0; i < len(sharedEdge); i += 2 {
+		if math.Abs(float64(sharedEdge[i]-sharedEdge[i+1])) > 1e-6 {
+			t.Fatalf("neighboring fluid tops disagree at shared corner: %v", sharedEdge)
+		}
+	}
+	if internalSideVertices != 0 || math.Abs(float64(minY)-7.0/9.0) > 1e-6 || math.Abs(float64(maxY)-8.0/9.0) > 1e-6 {
+		t.Fatalf("uneven fluid surface span=%f..%f internal-side-vertices=%d, want sloped tops 7/9..8/9 and no shared vertical wall", minY, maxY, internalSideVertices)
 	}
 }
 
