@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
@@ -22,6 +23,20 @@ type BlockFaceTextures struct {
 
 // Global texture registry for voxel rendering.
 var Textures = make(map[int32]*BlockFaceTextures)
+
+type fluidAnimationTextures struct {
+	still []BlockTexture
+	flow  []BlockTexture
+}
+
+var (
+	fluidAnimations    = make(map[int32]fluidAnimationTextures)
+	fluidAnimationTick atomic.Int64
+)
+
+// SetFluidAnimationTick advances the deterministic vanilla fluid texture clock.
+// Call it once per rendered frame with the world's game tick.
+func SetFluidAnimationTick(tick int64) { fluidAnimationTick.Store(tick) }
 
 func renderTextureID(blockID int32) int32 {
 	if _, _, ok := inventory.EnderChestStateProperties(blockID); ok {
@@ -1696,6 +1711,18 @@ func initOfficialBlockTextures() {
 		}
 		for _, id := range fluid.ids {
 			Textures[id] = &BlockFaceTextures{Top: top, Bottom: top, Side: side}
+			stillFrames, stillOK := GetOfficialTextureFrames("block", fluid.still)
+			flowFrames, flowOK := GetOfficialTextureFrames("block", fluid.flow)
+			if stillOK && flowOK && len(stillFrames) > 0 && len(flowFrames) > 0 {
+				animation := fluidAnimationTextures{still: make([]BlockTexture, len(stillFrames)), flow: make([]BlockTexture, len(flowFrames))}
+				for index, frame := range stillFrames {
+					animation.still[index] = BlockTexture(frame)
+				}
+				for index, frame := range flowFrames {
+					animation.flow[index] = BlockTexture(frame)
+				}
+				fluidAnimations[id] = animation
+			}
 		}
 	}
 	initPistonTextures()
@@ -2001,6 +2028,24 @@ func oppositePistonFacing(facing inventory.PistonFacing) inventory.PistonFacing 
 }
 
 func blockTextureFace(blockID int32, faceIndex int) (*BlockTexture, bool) {
+	if animation, ok := fluidAnimations[blockID]; ok {
+		frames := animation.flow
+		if faceIndex == 2 || faceIndex == 3 {
+			frames = animation.still
+		}
+		if len(frames) > 0 {
+			tick := fluidAnimationTick.Load()
+			if tick < 0 {
+				tick = 0
+			}
+			frameDuration := int64(1)
+			if faceIndex == 2 || faceIndex == 3 {
+				frameDuration = 2 // water_still and lava_still specify frametime 2.
+			}
+			frame := int((tick / frameDuration) % int64(len(frames)))
+			return &frames[frame], true
+		}
+	}
 	tex, ok := Textures[blockID]
 	if !ok || tex == nil {
 		return nil, false

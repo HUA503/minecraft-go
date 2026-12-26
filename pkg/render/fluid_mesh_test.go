@@ -125,3 +125,32 @@ func TestFluidTexturesUseOfficialAnimationFrameAssets(t *testing.T) {
 		}
 	}
 }
+
+func TestFluidTextureSamplingAdvancesOfficialAnimationFrames(t *testing.T) {
+	previousTick := fluidAnimationTick.Load()
+	defer SetFluidAnimationTick(previousTick)
+
+	for _, tc := range []struct {
+		name     string
+		blockID  int32
+		face     int
+		nextTick int64
+	}{
+		{name: "still water", blockID: 8, face: 2, nextTick: 2},
+		{name: "flowing water", blockID: 8, face: 0, nextTick: 1},
+		{name: "still lava", blockID: 10, face: 2, nextTick: 2},
+		{name: "flowing lava", blockID: 10, face: 0, nextTick: 1},
+	} {
+		SetFluidAnimationTick(0)
+		first, ok := blockTextureFace(tc.blockID, tc.face)
+		if !ok || first == nil {
+			t.Fatalf("%s animation has no first frame", tc.name)
+		}
+		firstFrame := *first
+		SetFluidAnimationTick(tc.nextTick)
+		second, ok := blockTextureFace(tc.blockID, tc.face)
+		if !ok || second == nil || *second == firstFrame {
+			t.Errorf("%s did not advance to a distinct official frame at tick %d", tc.name, tc.nextTick)
+		}
+	}
+}

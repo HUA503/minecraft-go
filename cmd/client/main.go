@@ -6317,6 +6317,7 @@ func (c *Client) RenderFrame() {
 	if c.engine != nil {
 		worldTime = c.engine.GetWorldTime()
 	}
+	render.SetFluidAnimationTick(worldTime)
 	terrainSkyLight := render.TerrainSkyLightMultiplier(worldTime)
 	fogStart, fogEnd := render.TerrainFogRangeForChunkRadius(c.streamRadius.Load())
 	c.framebuf.SetTerrainFogRange(fogStart, fogEnd)

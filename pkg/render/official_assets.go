@@ -18,6 +18,7 @@ import (
 const (
 	maxTextureEncodedBytes = 16 << 20
 	maxTexturePixels       = 4 * 1024 * 1024
+	maxTextureFrameCount   = 1024
 )
 
 //go:embed assets/textures/item/*.png assets/textures/block/*.png assets/textures/font/*.png assets/textures/misc/*.png assets/textures/mob_effect/*.png assets/textures/gui/container/*.png assets/textures/gui/container/creative_inventory/*.png assets/textures/gui/title/*.png assets/textures/gui/title/background/*.png assets/textures/gui/sprites/widget/*.png assets/textures/gui/sprites/widget/*.png.mcmeta assets/textures/gui/sprites/icon/*.png assets/textures/gui/sprites/friends/friends.png assets/textures/gui/sprites/friends/button.png assets/textures/gui/sprites/container/slot.png assets/textures/gui/sprites/container/inventory/*.png assets/textures/gui/sprites/container/inventory/*.png.mcmeta assets/textures/gui/sprites/container/furnace/*.png assets/textures/gui/sprites/container/creative_inventory/*.png assets/textures/gui/sprites/container/grindstone/*.png assets/textures/gui/sprites/tooltip/*.png assets/textures/gui/sprites/tooltip/*.png.mcmeta assets/textures/gui/sprites/hud/*.png assets/textures/gui/sprites/hud/heart/*.png assets/textures/entity/*/*.png assets/textures/entity/*/*/*.png
@@ -354,39 +355,61 @@ func GetOfficialTexture(category, name string) ([16][16]uint32, bool) {
 // GetOfficialTextureFirstFrame returns the first square frame from an animated
 // vanilla texture strip, scaled to the block renderer's 16x16 texture size.
 func GetOfficialTextureFirstFrame(category, name string) ([16][16]uint32, bool) {
+	frames, ok := GetOfficialTextureFrames(category, name)
+	if !ok || len(frames) == 0 {
+		return [16][16]uint32{}, false
+	}
+	return frames[0], true
+}
+
+// GetOfficialTextureFrames splits a vanilla animation strip into square,
+// 16x16 renderer frames. Non-animated textures return one frame.
+func GetOfficialTextureFrames(category, name string) ([][16][16]uint32, bool) {
 	data, err := ReadOfficialTextureBytes(category, name)
 	if err != nil {
-		return [16][16]uint32{}, false
+		return nil, false
 	}
 	img, err := decodeBoundedImage(bytes.NewReader(data))
 	if err != nil {
-		return [16][16]uint32{}, false
+		return nil, false
 	}
 	bounds := img.Bounds()
 	width, height := bounds.Dx(), bounds.Dy()
-	frame := bounds
+	frameSize := min(width, height)
+	frameCount := 1
 	if height > width && height%width == 0 {
-		frame.Max.Y = frame.Min.Y + width
+		frameSize = width
+		frameCount = height / width
 	} else if width > height && width%height == 0 {
-		frame.Max.X = frame.Min.X + height
+		frameSize = height
+		frameCount = width / height
 	}
-	var texture [16][16]uint32
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			srcX := frame.Min.X + x*frame.Dx()/16
-			srcY := frame.Min.Y + y*frame.Dy()/16
-			r, g, b, a := img.At(srcX, srcY).RGBA()
-			if a == 0 {
-				continue
+	if frameCount <= 0 || frameCount > maxTextureFrameCount {
+		return nil, false
+	}
+	frames := make([][16][16]uint32, frameCount)
+	for frameIndex := range frames {
+		for y := 0; y < 16; y++ {
+			for x := 0; x < 16; x++ {
+				srcX := bounds.Min.X + x*frameSize/16
+				srcY := bounds.Min.Y + frameIndex*frameSize + y*frameSize/16
+				if width > height {
+					srcX = bounds.Min.X + frameIndex*frameSize + x*frameSize/16
+					srcY = bounds.Min.Y + y*frameSize/16
+				}
+				r, g, b, a := img.At(srcX, srcY).RGBA()
+				if a == 0 {
+					continue
+				}
+				a8 := uint32(a >> 8)
+				r8 := uint32((r * 255) / a)
+				g8 := uint32((g * 255) / a)
+				b8 := uint32((b * 255) / a)
+				frames[frameIndex][y][x] = (a8 << 24) | (r8 << 16) | (g8 << 8) | b8
 			}
-			a8 := uint32(a >> 8)
-			r8 := uint32((r * 255) / a)
-			g8 := uint32((g * 255) / a)
-			b8 := uint32((b * 255) / a)
-			texture[y][x] = (a8 << 24) | (r8 << 16) | (g8 << 8) | b8
 		}
 	}
-	return texture, true
+	return frames, true
 }
 
 // GetOfficialItemSprite resolves an inventory sprite for an item ID. Most
