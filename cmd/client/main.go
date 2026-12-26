@@ -5273,9 +5273,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		bedState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if _, _, _, isBed := inventory.BedStateProperties(bedState); isBed {
-			sx, sz, otherState, _ := inventory.BedOtherHalf(bedState)
+			sx, sz, _, _ := inventory.BedOtherHalf(bedState)
 			otherPos := world.BlockPos{X: c.targetedPos.X + sx, Y: c.targetedPos.Y, Z: c.targetedPos.Z + sz}
-			hadOtherHalf := c.engine.GetBlockIfLoaded(otherPos.X, otherPos.Y, otherPos.Z) == otherState
 			itemID, _, _, _ := inventory.BedStateProperties(bedState)
 			slept, destroyed := false, false
 			if inventory.IsStrawBedItem(itemID) {
@@ -5289,12 +5288,6 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			if destroyed {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				c.RebuildAffectedMeshes(otherPos)
-				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: 0})
-					if hadOtherHalf {
-						_ = c.sendPacket(&protocol.BlockUpdatePacket{X: otherPos.X, Y: otherPos.Y, Z: otherPos.Z, BlockID: 0})
-					}
-				}
 				if slept {
 					if inventory.IsStrawBedItem(itemID) {
 						sound.PlayHardwareFeedback("minecraft:block.straw_bed.use")
@@ -5308,6 +5301,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			} else if slept {
 				sound.PlayHardwareFeedback("minecraft:block.bed.use")
 				c.placeCooldown = 0.3
+			}
+			if (slept || destroyed) && c.conn != nil {
+				_ = c.sendPacket(&protocol.BedUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z})
 			}
 			return
 		}

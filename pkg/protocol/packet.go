@@ -423,6 +423,30 @@ func (p *BlockPlaceIntentPacket) Decode(r io.Reader) error {
 	return nil
 }
 
+// BedUseIntentPacket asks the server to apply the sleep or dimension-specific
+// bed behavior at a position; the client does not submit a destruction result.
+type BedUseIntentPacket struct {
+	X, Y, Z int32
+}
+
+func (p *BedUseIntentPacket) PacketID() int32 { return 0x31 }
+func (p *BedUseIntentPacket) Encode(w io.Writer) error {
+	for _, value := range []int32{p.X, p.Y, p.Z} {
+		if err := binary.Write(w, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (p *BedUseIntentPacket) Decode(r io.Reader) error {
+	for _, value := range []*int32{&p.X, &p.Y, &p.Z} {
+		if err := binary.Read(r, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (p *PlayerPositionPacket) PacketID() int32 { return 0x1A }
 func (p *PlayerPositionPacket) Encode(w io.Writer) error {
 	if err := binary.Write(w, binary.BigEndian, p.X); err != nil {

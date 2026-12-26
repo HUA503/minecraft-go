@@ -342,6 +342,28 @@ func TestBlockPlaceIntentPacketRoundTripAndValidation(t *testing.T) {
 	}
 }
 
+func TestBedUseIntentPacketRoundTrip(t *testing.T) {
+	want := &BedUseIntentPacket{X: -12, Y: 64, Z: 48}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, want); err != nil {
+		t.Fatalf("SendPacket failed: %v", err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != want.PacketID() {
+		t.Fatalf("packet ID = 0x%X, want 0x%X", raw.ID, want.PacketID())
+	}
+	var got BedUseIntentPacket
+	if err := got.Decode(raw.Reader()); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if got != *want {
+		t.Fatalf("decoded intent = %+v, want %+v", got, *want)
+	}
+}
+
 func TestBlockUpdateRoundTrip(t *testing.T) {
 	orig := &BlockUpdatePacket{
 		X:       -15,

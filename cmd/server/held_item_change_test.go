@@ -163,3 +163,33 @@ func TestSessionRejectsPlacementWithoutMatchingSelectedItem(t *testing.T) {
 		t.Fatalf("oak plank count changed to %d", got)
 	}
 }
+
+func TestSessionBedUseRunsAuthoritativeDimensionBehavior(t *testing.T) {
+	engine := sim.NewEngine()
+	engine.SwitchDimension(1)
+	player := engine.AddPlayer("bed-user", [16]byte{7}, sim.Vec3{X: 10.5, Y: 64, Z: 10.5})
+	bed := world.BlockPos{X: 10, Y: 64, Z: 10}
+	foot := inventory.BedBlockState(inventory.FirstColoredBedItem, 1, false)
+	dx, dz, head, ok := inventory.BedOtherHalf(foot)
+	if !ok {
+		t.Fatal("build bed head state failed")
+	}
+	engine.SetBlock(bed.X, bed.Y, bed.Z, foot)
+	engine.SetBlock(bed.X+dx, bed.Y, bed.Z+dz, head)
+	engine.SetBlock(bed.X+1, bed.Y, bed.Z, inventory.ItemDirt)
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	if err := (&protocol.BedUseIntentPacket{X: bed.X, Y: bed.Y, Z: bed.Z}).Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x31, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle bed use intent: %v", err)
+	}
+	if got := engine.GetBlock(bed.X, bed.Y, bed.Z); got != inventory.ItemAir {
+		t.Fatalf("server did not simulate bed explosion, foot state=%d", got)
+	}
+	if player.Health >= 20 {
+		t.Fatalf("server bed explosion left player at %.1f health", player.Health)
+	}
+}

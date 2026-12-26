@@ -948,6 +948,27 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			sess.server.modifiedBlocks[pos] = state
 			sess.server.mu.Unlock()
 
+		case 0x31: // BedUseIntent
+			var intent protocol.BedUseIntentPacket
+			if err := intent.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid bed use intent: %w", err)
+			}
+			pos := world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}
+			if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
+				return nil
+			}
+			blockID := sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z)
+			itemID := inventory.BlockItemForState(blockID)
+			_, playerID, _, _ := sess.snapshot()
+			if inventory.IsStrawBedItem(itemID) {
+				sess.server.simEngine.UseStrawBed(playerID, pos)
+			} else {
+				_, _, _, isBed := inventory.BedStateProperties(blockID)
+				if isBed {
+					sess.server.simEngine.UseBed(playerID, pos)
+				}
+			}
+
 		case 0x09: // BlockUpdate (Place/Break)
 			var bu protocol.BlockUpdatePacket
 			if err := bu.Decode(raw.Reader()); err != nil {
