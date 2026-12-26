@@ -591,3 +591,8 @@
 - Creative catalog picks now send an item ID and left/right-button intent. The server checks the authoritative game mode and that the item is in its creative catalog before creating the cursor stack, then returns the authoritative cursor snapshot.
 - Creative player slots 0–35 now synchronize left/right clicks through the existing inventory intent and snapshot flow. An end-to-end regression picks a powder snow bucket, puts it in hotbar slot 0, and verifies the server can use it to place powder snow. Creative shift-click, armor/offhand, multi-slot drag, containers and workstation screens remain unsynchronized.
 - Added client prediction/packet tests, protocol bounds tests, and server authority/rejection tests. Full `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check` passed. No GUI was opened.
+
+# 2026-12-26 Campfire fire texture frame extraction
+
+- Lit campfire and soul campfire textures now use the first 16×16 square frame from their official 16×128 animation strips. This avoids shrinking all eight animation frames into one distorted block texture; flame geometry is unchanged.
+- Regression coverage compares all three registered faces for both fire texture IDs against `GetOfficialTextureFirstFrame` and retains the existing lit-campfire flame-geometry assertion. Full fire animation is still not connected to the render clock; GUI was not opened.

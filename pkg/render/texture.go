@@ -1098,8 +1098,13 @@ func initOfficialBlockTextures() {
 	loadSingle := func(id int32, name string) {
 		loadBlock(id, name, name, name)
 	}
-	loadSingle(inventory.CampfireFireTextureID, "campfire_fire")
-	loadSingle(inventory.SoulCampfireFireTextureID, "soul_campfire_fire")
+	loadAnimatedFireFirstFrame := func(id int32, name string) {
+		if frame, ok := GetOfficialTextureFirstFrame("block", name); ok {
+			Textures[id] = &BlockFaceTextures{Top: frame, Bottom: frame, Side: frame}
+		}
+	}
+	loadAnimatedFireFirstFrame(inventory.CampfireFireTextureID, "campfire_fire")
+	loadAnimatedFireFirstFrame(inventory.SoulCampfireFireTextureID, "soul_campfire_fire")
 	loadSingle(inventory.CampfireUnlitTextureID, "campfire_log")
 	loadSingle(inventory.SoulCampfireUnlitTextureID, "soul_campfire_log_lit")
 	loadSingle(inventory.LightningRodPoweredTextureID, "lightning_rod_on")
