@@ -24,7 +24,6 @@ type Framebuffer struct {
 	translucentHeads  []uint32
 	translucentParts  []translucentFragment
 	translucentPixels []int
-	translucentOrder  []uint32
 	translucentPass   bool
 }
 

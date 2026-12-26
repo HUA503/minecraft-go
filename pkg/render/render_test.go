@@ -1097,6 +1097,32 @@ func TestTranslucentPassSortsCrossingSurfacesPerPixel(t *testing.T) {
 	}
 }
 
+func TestTranslucentPassBoundsOverdrawAndKeepsNearestLayers(t *testing.T) {
+	fb := NewFramebuffer(1, 1)
+	fb.Clear(0xFF000000)
+	fb.BeginTranslucentPass()
+	fragments := []translucentFragment{
+		{depth: 9, color: 0x80FF0000}, // far red
+		{depth: 3, color: 0x8000FF00}, // near green
+		{depth: 7, color: 0x800000FF}, // discarded far blue
+		{depth: 1, color: 0x80FFFF00}, // nearest yellow replaces far red
+		{depth: 5, color: 0x80FF00FF}, // discarded far magenta
+	}
+	for _, fragment := range fragments {
+		fb.addTranslucentFragment(0, fragment.depth, fragment.color)
+	}
+	if got, want := len(fb.translucentParts), maxTranslucentLayersPerPixel; got != want {
+		t.Fatalf("stored transparent fragment count = %d, want bounded at %d", got, want)
+	}
+	fb.ResolveTranslucentPass()
+
+	want := blendTranslucentPixel(0xFF000000, 0x8000FF00)
+	want = blendTranslucentPixel(want, 0x80FFFF00)
+	if fb.Color[0] != want {
+		t.Fatalf("resolved nearest transparent layers = %#08x, want %#08x", fb.Color[0], want)
+	}
+}
+
 func TestRasterizedCrossingTranslucentTrianglesResolvePerPixel(t *testing.T) {
 	const redID int32 = 900000001
 	const blueID int32 = 900000002

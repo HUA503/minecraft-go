@@ -1,8 +1,9 @@
 package render
 
+const maxTranslucentLayersPerPixel = 2
+
 // translucentFragment is one accepted transparent sample at a framebuffer
-// pixel. A linked list lets every pixel keep all visible layers without a
-// fixed layer limit.
+// pixel. Each pixel links at most maxTranslucentLayersPerPixel fragments.
 type translucentFragment struct {
 	depth float32
 	color uint32
@@ -26,7 +27,6 @@ func (fb *Framebuffer) BeginTranslucentPass() {
 		fb.translucentPixels = fb.translucentPixels[:0]
 	}
 	fb.translucentParts = fb.translucentParts[:0]
-	fb.translucentOrder = fb.translucentOrder[:0]
 	fb.translucentPass = true
 }
 
@@ -37,13 +37,32 @@ func (fb *Framebuffer) addTranslucentFragment(pixel int, depth float32, color ui
 	head := fb.translucentHeads[pixel]
 	if head == 0 {
 		fb.translucentPixels = append(fb.translucentPixels, pixel)
+		fb.translucentParts = append(fb.translucentParts, translucentFragment{depth: depth, color: color})
+		fb.translucentHeads[pixel] = uint32(len(fb.translucentParts))
+		return
 	}
-	fb.translucentParts = append(fb.translucentParts, translucentFragment{
-		depth: depth,
-		color: color,
-		next:  head,
-	})
-	fb.translucentHeads[pixel] = uint32(len(fb.translucentParts))
+
+	firstIndex := head - 1
+	if fb.translucentParts[firstIndex].next == 0 {
+		fb.translucentParts = append(fb.translucentParts, translucentFragment{depth: depth, color: color})
+		fb.translucentParts[firstIndex].next = uint32(len(fb.translucentParts))
+		return
+	}
+
+	// Keep the nearest two layers per pixel. This bounds storage by twice the
+	// framebuffer pixel count even in views containing arbitrarily many sheets
+	// of glass or water. Farther layers are intentionally omitted once full.
+	first := &fb.translucentParts[firstIndex]
+	secondIndex := first.next - 1
+	second := &fb.translucentParts[secondIndex]
+	if depth >= first.depth && depth >= second.depth {
+		return
+	}
+	if first.depth >= second.depth {
+		*first = translucentFragment{depth: depth, color: color, next: uint32(secondIndex + 1)}
+		return
+	}
+	*second = translucentFragment{depth: depth, color: color}
 }
 
 // ResolveTranslucentPass sorts fragments independently at each pixel, far to
@@ -65,39 +84,13 @@ func (fb *Framebuffer) ResolveTranslucentPass() {
 		}
 		secondIndex := first.next - 1
 		second := fb.translucentParts[secondIndex]
-		if second.next == 0 {
-			far, near := first, second
-			if second.depth > first.depth {
-				far, near = second, first
-			}
-			color := blendTranslucentPixel(fb.Color[pixel], far.color)
-			fb.Color[pixel] = blendTranslucentPixel(color, near.color)
-			fb.translucentHeads[pixel] = 0
-			continue
+		far, near := first, second
+		if second.depth > first.depth {
+			far, near = second, first
 		}
-		order := fb.translucentOrder[:0]
-		for head != 0 {
-			order = append(order, head-1)
-			head = fb.translucentParts[head-1].next
-		}
-		// Insertion sort avoids per-pixel allocations and is efficient for the
-		// small number of transparent layers typical of a voxel view.
-		for index := 1; index < len(order); index++ {
-			current := order[index]
-			position := index
-			for position > 0 && fb.translucentParts[order[position-1]].depth < fb.translucentParts[current].depth {
-				order[position] = order[position-1]
-				position--
-			}
-			order[position] = current
-		}
-		color := fb.Color[pixel]
-		for _, index := range order {
-			color = blendTranslucentPixel(color, fb.translucentParts[index].color)
-		}
-		fb.Color[pixel] = color
+		color := blendTranslucentPixel(fb.Color[pixel], far.color)
+		fb.Color[pixel] = blendTranslucentPixel(color, near.color)
 		fb.translucentHeads[pixel] = 0
-		fb.translucentOrder = order[:0]
 	}
 	fb.translucentPixels = fb.translucentPixels[:0]
 	fb.translucentParts = fb.translucentParts[:0]
