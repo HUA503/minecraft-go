@@ -543,6 +543,21 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		if used {
 			modified = []world.BlockPos{podPos}
 		}
+	case protocol.BlockUseVault:
+		var err error
+		used, err = engine.UseVault(playerID, pos)
+		if err != nil {
+			log.Printf("[Server] Could not process vault use at %v: %v", pos, err)
+			used = false
+		} else if used {
+			if snapshot, ok := engine.VaultBlockEntitySnapshot(pos); ok {
+				if payload, marshalErr := nbt.Marshal("", snapshot); marshalErr == nil {
+					sess.server.broadcastVaultBlockEntity(&protocol.VaultBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload}, engine.GetBlock(pos.X, pos.Y, pos.Z))
+				} else {
+					log.Printf("[Server] Could not encode vault state at %v: %v", pos, marshalErr)
+				}
+			}
+		}
 	default:
 		return
 	}

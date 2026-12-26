@@ -565,3 +565,38 @@ func TestSessionBlockUseIntentPlacesCocoaOnServerComputedFace(t *testing.T) {
 		t.Fatalf("selected stack = %+v, want one remaining cocoa bean", got)
 	}
 }
+
+func TestSessionBlockUseIntentRunsVaultRewardOnServer(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.LoadGeneratedChunk(chunk.Pos, chunk)
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.VaultBlockState(inventory.VaultFacingEast, false, inventory.VaultStateInactive)) {
+		t.Fatal("place vault failed")
+	}
+	player := engine.AddPlayer("vault-user", [16]byte{17}, sim.Vec3{X: 8.5, Y: 64.5, Z: 8.5})
+	key, ok := inventory.ItemIDByRegistryName("minecraft:trial_key")
+	if !ok {
+		t.Fatal("trial key is not registered")
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: key, Count: 2}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: protocol.BlockUseVault}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle vault use intent: %v", err)
+	}
+	if _, _, state, valid := inventory.VaultStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !valid || state != inventory.VaultStateUnlocking {
+		t.Fatalf("vault state = %d valid %v, want unlocking", state, valid)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: key, Count: 1}) {
+		t.Fatalf("selected stack = %+v, want one remaining trial key", got)
+	}
+	if _, ok := engine.VaultBlockEntitySnapshot(pos); !ok {
+		t.Fatal("server did not create the authoritative vault reward state")
+	}
+}

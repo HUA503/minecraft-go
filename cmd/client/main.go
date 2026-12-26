@@ -5332,17 +5332,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if handled {
 			c.RebuildAffectedMeshes(c.targetedPos)
 			if c.conn != nil {
-				_ = c.sendPacket(&protocol.BlockUpdatePacket{
-					X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z,
-					BlockID: c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z),
-				})
-				if snapshot, ok := c.engine.VaultBlockEntitySnapshot(c.targetedPos); ok {
-					if payload, marshalErr := nbt.Marshal("", snapshot); marshalErr == nil {
-						_ = c.sendPacket(&protocol.VaultBlockEntityPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockEntity: payload})
-					} else {
-						log.Printf("[Client] Could not encode vault state at %v: %v", c.targetedPos, marshalErr)
-					}
-				}
+				_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseVault})
 			}
 			c.placeCooldown = 0.3
 			c.isSwinging = true
