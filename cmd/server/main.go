@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -629,39 +628,6 @@ func (s *Server) broadcastContainerBlockEntity(packet *protocol.ContainerBlockEn
 	}
 }
 
-func vaultSnapshotClaimsUUID(snapshot *nbt.CompoundTag, uuid [16]byte) bool {
-	if snapshot == nil {
-		return false
-	}
-	list, ok := snapshot.Get("rewarded_players").(*nbt.ListTag)
-	if !ok || list.ElementType != nbt.TagIntArray {
-		return false
-	}
-	want := [4]uint32{
-		binary.BigEndian.Uint32(uuid[0:4]),
-		binary.BigEndian.Uint32(uuid[4:8]),
-		binary.BigEndian.Uint32(uuid[8:12]),
-		binary.BigEndian.Uint32(uuid[12:16]),
-	}
-	for _, raw := range list.Elements {
-		entry, ok := raw.(*nbt.IntArrayTag)
-		if !ok || len(entry.Value) != len(want) {
-			continue
-		}
-		matches := true
-		for i, part := range entry.Value {
-			if uint32(part) != want[i] {
-				matches = false
-				break
-			}
-		}
-		if matches {
-			return true
-		}
-	}
-	return false
-}
-
 func validPlayerPosition(pos protocol.PlayerPositionPacket) bool {
 	return !math.IsNaN(pos.X) && !math.IsNaN(pos.Y) && !math.IsNaN(pos.Z) &&
 		!math.IsInf(pos.X, 0) && !math.IsInf(pos.Y, 0) && !math.IsInf(pos.Z, 0) &&
@@ -1178,49 +1144,7 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			sess.server.broadcastSignTextUpdate(&update)
 
 		case 0x2C: // VaultBlockEntityPacket
-			var update protocol.VaultBlockEntityPacket
-			if err := update.Decode(raw.Reader()); err != nil {
-				return fmt.Errorf("invalid vault block entity update: %w", err)
-			}
-			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
-			if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
-				return nil
-			}
-			_, snapshot, err := nbt.Unmarshal(update.BlockEntity)
-			if err != nil {
-				return fmt.Errorf("invalid vault block entity NBT at %v: %w", pos, err)
-			}
-			if snapshot == nil {
-				return fmt.Errorf("vault block entity NBT at %v has no root compound", pos)
-			}
-			_, playerID, _, _ := sess.snapshot()
-			playerUUID := [16]byte{}
-			foundPlayer := false
-			for _, player := range sess.server.simEngine.GetPlayerList() {
-				if player.ID == playerID {
-					playerUUID = player.UUID
-					foundPlayer = true
-					break
-				}
-			}
-			if !foundPlayer || !vaultSnapshotClaimsUUID(snapshot, playerUUID) {
-				log.Printf("[Server] Rejected vault state update at %v without a claim for session player", pos)
-				return nil
-			}
-			if err := sess.server.simEngine.ApplyVaultBlockEntitySnapshot(pos, snapshot); err != nil {
-				log.Printf("[Server] Rejected vault state update at %v: %v", pos, err)
-				return nil
-			}
-			stored, ok := sess.server.simEngine.VaultBlockEntitySnapshot(pos)
-			if !ok {
-				return nil
-			}
-			payload, err := nbt.Marshal("", stored)
-			if err != nil {
-				log.Printf("[Server] Could not encode stored vault state at %v: %v", pos, err)
-				return nil
-			}
-			sess.server.broadcastVaultBlockEntity(&protocol.VaultBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload}, sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z))
+			return fmt.Errorf("client sent serverbound-only vault block entity packet")
 
 		case 0x26: // KeepAlive
 			var ka protocol.KeepAlivePacket
