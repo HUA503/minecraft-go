@@ -141,6 +141,86 @@ func jukeboxBlockEntity(pos world.BlockPos, recordID int32) (*nbt.CompoundTag, e
 	return entity, nil
 }
 
+// JukeboxBlockEntitySnapshot returns the persisted NBT state for a loaded jukebox.
+func (e *Engine) JukeboxBlockEntitySnapshot(pos world.BlockPos) (*nbt.CompoundTag, error) {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return nil, fmt.Errorf("invalid jukebox position %v", pos)
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) {
+		return nil, fmt.Errorf("invalid current dimension %d", e.CurrentDimension)
+	}
+	if e.getBlockLocked(pos.X, pos.Y, pos.Z) != inventory.ItemJukebox {
+		return nil, fmt.Errorf("no jukebox at %v", pos)
+	}
+	chunk := e.DimensionWorlds[e.CurrentDimension][pos.ToChunkPos()]
+	if chunk == nil {
+		return nil, fmt.Errorf("jukebox chunk at %v is not loaded", pos)
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return nil, fmt.Errorf("read jukebox block entities at %v: %w", pos, err)
+	}
+	index, _, _, err := jukeboxRecord(entities, pos)
+	if err != nil {
+		return nil, err
+	}
+	if index >= 0 {
+		return cloneNBTCompound(entities[index]), nil
+	}
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: jukeboxBlockEntityID})
+	entity.Put("x", &nbt.IntTag{Value: pos.X})
+	entity.Put("y", &nbt.IntTag{Value: pos.Y})
+	entity.Put("z", &nbt.IntTag{Value: pos.Z})
+	return entity, nil
+}
+
+// ApplyJukeboxBlockEntitySnapshot validates and replaces one loaded jukebox state.
+func (e *Engine) ApplyJukeboxBlockEntitySnapshot(pos world.BlockPos, snapshot *nbt.CompoundTag) error {
+	if e == nil || snapshot == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return fmt.Errorf("invalid jukebox snapshot or position")
+	}
+	id, _ := snapshot.Get("id").(*nbt.StringTag)
+	x, xOK := snapshot.Get("x").(*nbt.IntTag)
+	y, yOK := snapshot.Get("y").(*nbt.IntTag)
+	z, zOK := snapshot.Get("z").(*nbt.IntTag)
+	if id == nil || id.Value != jukeboxBlockEntityID || !xOK || !yOK || !zOK || x.Value != pos.X || y.Value != pos.Y || z.Value != pos.Z {
+		return fmt.Errorf("jukebox snapshot identity does not match %v", pos)
+	}
+	if _, _, _, err := jukeboxRecord([]*nbt.CompoundTag{snapshot}, pos); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) || e.getBlockLocked(pos.X, pos.Y, pos.Z) != inventory.ItemJukebox {
+		return fmt.Errorf("no loaded jukebox at %v", pos)
+	}
+	chunk := e.DimensionWorlds[e.CurrentDimension][pos.ToChunkPos()]
+	if chunk == nil {
+		return fmt.Errorf("jukebox chunk at %v is not loaded", pos)
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return fmt.Errorf("read jukebox block entities at %v: %w", pos, err)
+	}
+	index, _, _, err := jukeboxRecord(entities, pos)
+	if err != nil {
+		return err
+	}
+	copy := cloneNBTCompound(snapshot)
+	if index >= 0 {
+		entities[index] = copy
+	} else {
+		entities = append(entities, copy)
+	}
+	if err := chunk.SetBlockEntities(entities); err != nil {
+		return fmt.Errorf("apply jukebox state at %v: %w", pos, err)
+	}
+	return nil
+}
+
 // UseJukebox inserts the selected music disc into an empty jukebox or ejects
 // the playing record as an item drop. The block entity is stored in the chunk's
 // standard block_entities list, so existing chunk save/load paths persist it.

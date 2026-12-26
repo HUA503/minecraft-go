@@ -473,6 +473,7 @@ const (
 	BlockUseCocoaBeans
 	BlockUseVault
 	BlockUseChiseledBookshelf
+	BlockUseJukebox
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -487,7 +488,7 @@ type BlockUseIntentPacket struct {
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	if p.Action < BlockUseToggleLever || p.Action > BlockUseChiseledBookshelf {
+	if p.Action < BlockUseToggleLever || p.Action > BlockUseJukebox {
 		return false
 	}
 	if p.Action == BlockUseCocoaBeans && p.Face >= 4 {

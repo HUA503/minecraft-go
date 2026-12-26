@@ -204,3 +204,46 @@ func TestComparatorReadsJukeboxDiscAndTurnsOffAfterEjection(t *testing.T) {
 	}
 	requireComparatorOutput(t, e, compPos, 0)
 }
+
+func TestJukeboxBlockEntitySnapshotSyncsInsertedRecord(t *testing.T) {
+	pos := world.BlockPos{X: 3, Y: 64, Z: 5}
+	server := NewEngine()
+	server.SetBlock(pos.X, pos.Y, pos.Z, inventory.ItemJukebox)
+	player := server.AddPlayer("jukebox-sync", [16]byte{9}, Vec3{X: 3, Y: 65, Z: 5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMusicDiscPigstep, Count: 1}
+	if handled, err := server.UseJukebox(player.ID, pos); err != nil || !handled {
+		t.Fatalf("server insert handled=%t err=%v", handled, err)
+	}
+	snapshot, err := server.JukeboxBlockEntitySnapshot(pos)
+	if err != nil {
+		t.Fatalf("server snapshot: %v", err)
+	}
+
+	client := NewEngine()
+	client.SetBlock(pos.X, pos.Y, pos.Z, inventory.ItemJukebox)
+	if err := client.ApplyJukeboxBlockEntitySnapshot(pos, snapshot); err != nil {
+		t.Fatalf("apply client snapshot: %v", err)
+	}
+	clientSnapshot, err := client.JukeboxBlockEntitySnapshot(pos)
+	if err != nil {
+		t.Fatalf("client snapshot: %v", err)
+	}
+	_, recordID, hasRecord, err := jukeboxRecord([]*nbt.CompoundTag{clientSnapshot}, pos)
+	if err != nil || !hasRecord || recordID != inventory.ItemMusicDiscPigstep {
+		t.Fatalf("client record=(%d,%t), err=%v; want Pigstep", recordID, hasRecord, err)
+	}
+}
+
+func TestJukeboxSnapshotRejectsMismatchedIdentity(t *testing.T) {
+	e := NewEngine()
+	pos := world.BlockPos{X: 1, Y: 64, Z: 1}
+	e.SetBlock(pos.X, pos.Y, pos.Z, inventory.ItemJukebox)
+	snapshot := nbt.NewCompound()
+	snapshot.Put("id", &nbt.StringTag{Value: jukeboxBlockEntityID})
+	snapshot.Put("x", &nbt.IntTag{Value: pos.X + 1})
+	snapshot.Put("y", &nbt.IntTag{Value: pos.Y})
+	snapshot.Put("z", &nbt.IntTag{Value: pos.Z})
+	if err := e.ApplyJukeboxBlockEntitySnapshot(pos, snapshot); err == nil {
+		t.Fatal("accepted jukebox snapshot for a different position")
+	}
+}

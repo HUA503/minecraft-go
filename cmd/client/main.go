@@ -3314,8 +3314,14 @@ func (c *Client) networkReceiveLoop() {
 			}
 			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
 			if c.engine != nil && world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
-				if err := c.engine.ApplyChestBlockEntitySnapshot(pos, snapshot); err != nil {
-					log.Printf("[Client] Ignoring container block entity update at %v: %v", pos, err)
+				var applyErr error
+				if c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z) == inventory.ItemJukebox {
+					applyErr = c.engine.ApplyJukeboxBlockEntitySnapshot(pos, snapshot)
+				} else {
+					applyErr = c.engine.ApplyChestBlockEntitySnapshot(pos, snapshot)
+				}
+				if applyErr != nil {
+					log.Printf("[Client] Ignoring container block entity update at %v: %v", pos, applyErr)
 				}
 			}
 		case 0x1A: // PlayerPositionPacket
@@ -5338,6 +5344,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			log.Printf("[Client] Could not use jukebox at %v: %v", c.targetedPos, err)
 		}
 		if handled {
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseJukebox})
+			}
 			c.placeCooldown = 0.3
 			c.isSwinging = true
 			c.swingProgress = 0

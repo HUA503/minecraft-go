@@ -553,6 +553,25 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 				}
 			}
 		}
+	case protocol.BlockUseJukebox:
+		if state == inventory.ItemJukebox {
+			var err error
+			used, err = engine.UseJukebox(playerID, pos)
+			if err != nil {
+				log.Printf("[Server] Could not process jukebox use at %v: %v", pos, err)
+				used = false
+			} else if used {
+				if snapshot, snapshotErr := engine.JukeboxBlockEntitySnapshot(pos); snapshotErr == nil {
+					if payload, marshalErr := nbt.Marshal("", snapshot); marshalErr == nil {
+						sess.server.broadcastContainerBlockEntity(&protocol.ContainerBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload}, state)
+					} else {
+						log.Printf("[Server] Could not encode jukebox state at %v: %v", pos, marshalErr)
+					}
+				} else {
+					log.Printf("[Server] Could not read jukebox state at %v: %v", pos, snapshotErr)
+				}
+			}
+		}
 	default:
 		return
 	}

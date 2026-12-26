@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/protocol"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -643,5 +644,40 @@ func TestSessionBlockUseIntentStoresSelectedBookInChosenShelfSlot(t *testing.T) 
 	}
 	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBook, Count: 1}) {
 		t.Fatalf("selected stack = %+v, want one remaining book", got)
+	}
+}
+
+func TestSessionBlockUseIntentInsertsJukeboxRecordAuthoritatively(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("jukebox-user", [16]byte{19}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMusicDiscPigstep, Count: 1}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemJukebox) {
+		t.Fatal("place jukebox failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: protocol.BlockUseJukebox}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle jukebox use intent: %v", err)
+	}
+	if got := player.Inventory.Slots[0]; !got.IsEmpty() {
+		t.Fatalf("selected stack after insert = %+v, want consumed disc", got)
+	}
+	snapshot, err := engine.JukeboxBlockEntitySnapshot(pos)
+	if err != nil {
+		t.Fatalf("read jukebox snapshot: %v", err)
+	}
+	record, ok := snapshot.Get("RecordItem").(*nbt.CompoundTag)
+	if !ok || record == nil {
+		t.Fatalf("jukebox RecordItem = %#v, want Pigstep", snapshot.Get("RecordItem"))
+	}
+	name, nameOK := record.Get("id").(*nbt.StringTag)
+	if !nameOK || name.Value != "minecraft:music_disc_pigstep" {
+		t.Fatalf("jukebox RecordItem = %#v, want Pigstep", snapshot.Get("RecordItem"))
 	}
 }
