@@ -257,6 +257,64 @@ func TestDispenserCollectsSourceWaterAndLava(t *testing.T) {
 	}
 }
 
+func TestDispenserPlacesAndCollectsPowderSnowBucket(t *testing.T) {
+	t.Run("place", func(t *testing.T) {
+		engine := NewEngine()
+		defer engine.CloseStorage()
+		engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+		pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+		target := world.BlockPos{X: pos.X, Y: pos.Y, Z: pos.Z - 1}
+		engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+		if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+			dispenser.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}
+			return dispenser
+		}) {
+			t.Fatal("fill dispenser")
+		}
+		engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+		engine.Tick()
+		if got := engine.GetBlock(target.X, target.Y, target.Z); got != inventory.ItemPowderSnow {
+			t.Fatalf("placed powder snow state=%d", got)
+		}
+		if got := engine.DispenserSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}) {
+			t.Fatalf("bucket remainder=%+v, want empty bucket", got)
+		}
+	})
+
+	t.Run("collect", func(t *testing.T) {
+		engine := NewEngine()
+		defer engine.CloseStorage()
+		engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+		pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+		target := world.BlockPos{X: pos.X, Y: pos.Y, Z: pos.Z - 1}
+		engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+		engine.SetBlock(target.X, target.Y, target.Z, inventory.ItemPowderSnow)
+		if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+			dispenser.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}
+			return dispenser
+		}) {
+			t.Fatal("fill dispenser")
+		}
+		engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+		engine.Tick()
+		if got := engine.GetBlock(target.X, target.Y, target.Z); got != inventory.ItemAir {
+			t.Fatalf("collected powder snow remains in world as state %d", got)
+		}
+		if got := engine.DispenserSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}) {
+			t.Fatalf("collected bucket=%+v", got)
+		}
+	})
+}
+
+func TestPowderSnowIsPassable(t *testing.T) {
+	if IsSolidBlock(inventory.ItemPowderSnow) {
+		t.Fatal("powder snow should not be a full collision block")
+	}
+	if got := BlockCollisionAABBs(inventory.ItemPowderSnow, 0, 64, 0); len(got) != 0 {
+		t.Fatalf("powder snow collision boxes=%v, want none", got)
+	}
+}
+
 func TestDispenserDoesNotCollectFlowingFluid(t *testing.T) {
 	engine := NewEngine()
 	defer engine.CloseStorage()

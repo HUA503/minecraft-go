@@ -534,6 +534,12 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 		Category: CreativeFunctional, Hardness: 0.4, DropRuntimeID: ItemScaffolding,
 	})
 	extendedBlockDisplayNames["minecraft:scaffolding"] = "脚手架"
+	definitions = append(definitions, ExtendedBlockDefinition{
+		RuntimeID: ItemPowderSnow, Name: "minecraft:powder_snow",
+		TextureTop: "powder_snow", TextureBottom: "powder_snow", TextureSide: "powder_snow", TextureItem: "powder_snow",
+		Category: CreativeNatural, Hardness: 0.25, DropRuntimeID: ItemPowderSnow,
+	})
+	extendedBlockDisplayNames["minecraft:powder_snow"] = "细雪"
 	return definitions
 }
 

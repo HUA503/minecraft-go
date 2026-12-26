@@ -20,6 +20,7 @@ const (
 	ItemFrame                  int32 = 16600
 	ItemGlowItemFrame          int32 = 16601
 	ItemPainting               int32 = 16625
+	ItemPowderSnow             int32 = 16626
 	ItemAmethystShard          int32 = 16000
 	ItemBlazePowder            int32 = 16001
 	ItemBlazeRod               int32 = 16002

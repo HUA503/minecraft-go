@@ -609,6 +609,7 @@ var vanillaCreativeTabOrder = map[CreativeCategory][]string{
 		"minecraft:ice_crystal",
 		"minecraft:packed_ice",
 		"minecraft:blue_ice",
+		"minecraft:powder_snow",
 		"minecraft:snow_block",
 		"minecraft:snow",
 		"minecraft:moss_block",

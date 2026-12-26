@@ -9,7 +9,7 @@ import (
 
 // expectedCreativeCatalogSize tracks item entries and component-backed stacks
 // intentionally surfaced in the local creative search catalog.
-const expectedCreativeCatalogSize = 1679
+const expectedCreativeCatalogSize = 1680
 
 func TestIceBallCreativeEntry(t *testing.T) {
 	definition, ok := ModernCreativeItemByID(ItemIceBall)
@@ -285,8 +285,8 @@ func TestCreativeTabDirectNameMappingAudit(t *testing.T) {
 			t.Errorf("category %d has %d unmapped family selectors, want %d", category, categoryFamilies, wantFamilySelectors[category])
 		}
 	}
-	if total != 1570 || missing != 0 {
-		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1570 selectors and no unmapped direct items", total, missing)
+	if total != 1571 || missing != 0 {
+		t.Errorf("direct creative tab selector references=%d unmatched=%d, want 1571 selectors and no unmapped direct items", total, missing)
 	}
 	if familySelectors != 16 {
 		t.Errorf("expanded family selectors=%d, want 16; their concrete variants must be present in each tab", familySelectors)

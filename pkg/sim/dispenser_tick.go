@@ -82,6 +82,12 @@ func (e *Engine) tickDispensersLocked() {
 					e.setBlockLocked(target.X, target.Y, target.Z, next)
 					container.Slots[selectedSlot] = inventory.ItemStack{ItemID: filledBucket, Count: 1}
 					e.markChunkDirtyLocked(key.Dimension, key.Position)
+				} else if state == inventory.ItemPowderSnow {
+					e.setBlockLocked(target.X, target.Y, target.Z, inventory.ItemAir)
+					if e.getBlockLocked(target.X, target.Y, target.Z) == inventory.ItemAir {
+						container.Slots[selectedSlot] = inventory.ItemStack{ItemID: inventory.ItemPowderSnowBucket, Count: 1}
+						e.markChunkDirtyLocked(key.Dimension, key.Position)
+					}
 				} else {
 					lava, level, isFluid := inventory.FluidStateProperties(state)
 					if isFluid && level == 0 {
@@ -118,10 +124,17 @@ func (e *Engine) tickDispensersLocked() {
 		} else if stack.ItemID == inventory.ItemPowderSnowBucket {
 			target := world.BlockPos{X: key.Position.X + offset.X, Y: key.Position.Y + offset.Y, Z: key.Position.Z + offset.Z}
 			if e.World[target.ToChunkPos()] != nil {
-				if next, remainder, used := dispenserCauldronBucketUse(stack.ItemID, e.getBlockLocked(target.X, target.Y, target.Z)); used {
+				state := e.getBlockLocked(target.X, target.Y, target.Z)
+				if next, remainder, used := dispenserCauldronBucketUse(stack.ItemID, state); used {
 					e.setBlockLocked(target.X, target.Y, target.Z, next)
 					container.Slots[selectedSlot] = inventory.ItemStack{ItemID: remainder, Count: 1}
 					e.markChunkDirtyLocked(key.Dimension, key.Position)
+				} else if inventory.IsReplaceableBlock(state) {
+					e.setBlockLocked(target.X, target.Y, target.Z, inventory.ItemPowderSnow)
+					if e.getBlockLocked(target.X, target.Y, target.Z) == inventory.ItemPowderSnow {
+						container.Slots[selectedSlot] = inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}
+						e.markChunkDirtyLocked(key.Dimension, key.Position)
+					}
 				}
 			}
 			continue
