@@ -427,6 +427,50 @@ func (sess *ClientSession) breakBlockAuthoritatively(pos world.BlockPos) {
 	}
 }
 
+func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction) {
+	if sess == nil || sess.server == nil || sess.server.simEngine == nil ||
+		!world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
+		return
+	}
+	engine := sess.server.simEngine
+	state := engine.GetBlock(pos.X, pos.Y, pos.Z)
+	used := false
+	switch action {
+	case protocol.BlockUseToggleLever:
+		if inventory.IsLeverBlock(state) {
+			used = engine.ToggleLever(pos)
+		}
+	case protocol.BlockUsePressButton:
+		if inventory.IsButtonBlock(state) {
+			used = engine.PressButton(pos)
+		}
+	case protocol.BlockUseToggleDoor:
+		if _, _, open, _, _, ok := inventory.WoodDoorStateProperties(state); ok {
+			used = engine.SetWoodDoorOpen(pos, !open)
+		}
+	case protocol.BlockUseToggleTrapdoor:
+		if _, _, open, _, ok := inventory.WoodTrapdoorStateProperties(state); ok {
+			used = engine.SetWoodTrapdoorOpen(pos, !open)
+		}
+	case protocol.BlockUseToggleFenceGate:
+		if _, _, open, _, ok := inventory.FenceGateStateProperties(state); ok {
+			used = engine.SetFenceGateOpen(pos, !open)
+		}
+	case protocol.BlockUseCycleRepeater:
+		if inventory.IsRepeaterBlock(state) {
+			used = engine.CycleRepeaterDelay(pos)
+		}
+	default:
+		return
+	}
+	if used {
+		updated := engine.GetBlock(pos.X, pos.Y, pos.Z)
+		sess.server.mu.Lock()
+		sess.server.modifiedBlocks[pos] = updated
+		sess.server.mu.Unlock()
+	}
+}
+
 func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) {
 	if s == nil || packet == nil {
 		return
@@ -968,6 +1012,13 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 					sess.server.simEngine.UseBed(playerID, pos)
 				}
 			}
+
+		case 0x32: // BlockUseIntent
+			var intent protocol.BlockUseIntentPacket
+			if err := intent.Decode(raw.Reader()); err != nil {
+				return fmt.Errorf("invalid block use intent: %w", err)
+			}
+			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action)
 
 		case 0x09: // BlockUpdate (Place/Break)
 			var bu protocol.BlockUpdatePacket

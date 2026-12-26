@@ -5656,9 +5656,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if inventory.IsRepeaterBlock(targetState) {
 			if c.engine.CycleRepeaterDelay(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)
-				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCycleRepeater})
 				}
 				sound.PlayHardwareFeedback("minecraft:block.repeater.click")
 				c.placeCooldown = 0.3
@@ -5668,9 +5667,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		if inventory.IsLeverBlock(targetState) {
 			if c.engine.ToggleLever(c.targetedPos) {
 				c.RebuildAffectedMeshes(c.targetedPos)
-				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseToggleLever})
 				}
 				sound.PlayHardwareFeedback("minecraft:block.lever.click")
 				c.placeCooldown = 0.3
@@ -5682,7 +5680,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				blockID := c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: blockID})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUsePressButton})
 				}
 				soundName := "minecraft:block.wooden_button.click_on"
 				if itemID, _, _, ok := inventory.ButtonStateProperties(blockID); ok && (itemID == inventory.ItemStoneButton || itemID == inventory.ItemPolishedBlackstoneButton) {
@@ -5697,12 +5695,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			if c.engine.SetWoodDoorOpen(c.targetedPos, !open) {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)})
-					otherY := c.targetedPos.Y + 1
-					if _, _, _, _, upper, valid := inventory.WoodDoorStateProperties(c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)); valid && upper {
-						otherY = c.targetedPos.Y - 1
-					}
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: otherY, Z: c.targetedPos.Z, BlockID: c.engine.GetBlock(c.targetedPos.X, otherY, c.targetedPos.Z)})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseToggleDoor})
 				}
 				if open {
 					sound.PlayHardwareFeedback("minecraft:block.wooden_door.close")
@@ -5717,7 +5710,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			if c.engine.SetWoodTrapdoorOpen(c.targetedPos, !open) {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseToggleTrapdoor})
 				}
 				if open {
 					sound.PlayHardwareFeedback("minecraft:block.wooden_trapdoor.close")
@@ -5737,7 +5730,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					sound.PlayHardwareFeedback("minecraft:block.fence_gate.open")
 				}
 				if c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)})
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseToggleFenceGate})
 				}
 				c.placeCooldown = 0.3
 			}

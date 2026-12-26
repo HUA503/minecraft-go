@@ -447,6 +447,57 @@ func (p *BedUseIntentPacket) Decode(r io.Reader) error {
 	return nil
 }
 
+type BlockUseAction uint8
+
+const (
+	BlockUseToggleLever BlockUseAction = iota + 1
+	BlockUsePressButton
+	BlockUseToggleDoor
+	BlockUseToggleTrapdoor
+	BlockUseToggleFenceGate
+	BlockUseCycleRepeater
+)
+
+// BlockUseIntentPacket identifies a supported interaction. The server reads
+// the current block state and computes the result instead of trusting a state
+// supplied by the client.
+type BlockUseIntentPacket struct {
+	X, Y, Z int32
+	Action  BlockUseAction
+}
+
+func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
+func (p *BlockUseIntentPacket) valid() bool {
+	return p.Action >= BlockUseToggleLever && p.Action <= BlockUseCycleRepeater
+}
+func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
+	if !p.valid() {
+		return fmt.Errorf("invalid block use action %d", p.Action)
+	}
+	for _, value := range []int32{p.X, p.Y, p.Z} {
+		if err := binary.Write(w, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	return binary.Write(w, binary.BigEndian, uint8(p.Action))
+}
+func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
+	for _, value := range []*int32{&p.X, &p.Y, &p.Z} {
+		if err := binary.Read(r, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	var action uint8
+	if err := binary.Read(r, binary.BigEndian, &action); err != nil {
+		return err
+	}
+	p.Action = BlockUseAction(action)
+	if !p.valid() {
+		return fmt.Errorf("invalid block use action %d", p.Action)
+	}
+	return nil
+}
+
 func (p *PlayerPositionPacket) PacketID() int32 { return 0x1A }
 func (p *PlayerPositionPacket) Encode(w io.Writer) error {
 	if err := binary.Write(w, binary.BigEndian, p.X); err != nil {

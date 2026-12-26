@@ -364,6 +364,30 @@ func TestBedUseIntentPacketRoundTrip(t *testing.T) {
 	}
 }
 
+func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
+	want := &BlockUseIntentPacket{X: 3, Y: 65, Z: -7, Action: BlockUseToggleDoor}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, want); err != nil {
+		t.Fatalf("SendPacket failed: %v", err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got BlockUseIntentPacket
+	if err := got.Decode(raw.Reader()); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if raw.ID != want.PacketID() || got != *want {
+		t.Fatalf("round trip packet ID=%X value=%+v, want ID=%X value=%+v", raw.ID, got, want.PacketID(), *want)
+	}
+	for _, action := range []BlockUseAction{0, BlockUseCycleRepeater + 1} {
+		if err := (&BlockUseIntentPacket{Action: action}).Encode(&bytes.Buffer{}); err == nil {
+			t.Fatalf("encoded invalid action %d", action)
+		}
+	}
+}
+
 func TestBlockUpdateRoundTrip(t *testing.T) {
 	orig := &BlockUpdatePacket{
 		X:       -15,

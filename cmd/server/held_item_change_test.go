@@ -193,3 +193,57 @@ func TestSessionBedUseRunsAuthoritativeDimensionBehavior(t *testing.T) {
 		t.Fatalf("server bed explosion left player at %.1f health", player.Health)
 	}
 }
+
+func TestSessionBlockUseIntentComputesButtonAndLeverState(t *testing.T) {
+	tests := []struct {
+		name       string
+		state      int32
+		action     protocol.BlockUseAction
+		isPowered  func(int32) bool
+		wantActive bool
+	}{
+		{
+			name:   "button",
+			state:  inventory.ButtonBlockState(inventory.ItemOakButton, 0, false),
+			action: protocol.BlockUsePressButton,
+			isPowered: func(state int32) bool {
+				_, _, powered, ok := inventory.ButtonStateProperties(state)
+				return ok && powered
+			},
+			wantActive: true,
+		},
+		{
+			name:   "lever",
+			state:  inventory.LeverBlockState(inventory.LeverFaceFloor, 0, false),
+			action: protocol.BlockUseToggleLever,
+			isPowered: func(state int32) bool {
+				_, _, powered, ok := inventory.LeverStateProperties(state)
+				return ok && powered
+			},
+			wantActive: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			engine := sim.NewEngine()
+			player := engine.AddPlayer("block-user", [16]byte{8}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, test.state) {
+				t.Fatal("place test block failed")
+			}
+			server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+			session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+			var payload bytes.Buffer
+			intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: test.action}
+			if err := intent.Encode(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+				t.Fatalf("handle block use intent: %v", err)
+			}
+			if active := test.isPowered(engine.GetBlock(pos.X, pos.Y, pos.Z)); active != test.wantActive {
+				t.Fatalf("active state = %v, want %v", active, test.wantActive)
+			}
+		})
+	}
+}
