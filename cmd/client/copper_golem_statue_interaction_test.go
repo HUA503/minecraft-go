@@ -35,6 +35,9 @@ func TestHoneycombWaxesCopperStatueAndConsumesOneOnlyOnSuccess(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client, engine, player := statueInteractionClient(tc.state, inventory.ItemHoneycomb, 3, tc.creative)
 			client.UpdateRightClick(true, 0.05)
+			if got := client.advancements["minecraft:husbandry/wax_on"]; got != (tc.name != "already waxed") {
+				t.Fatalf("wax_on unlocked=%t, want %t", got, tc.name != "already waxed")
+			}
 			gotState := engine.GetBlock(0, 64, 0)
 			item, pose, facing, wet, ok := inventory.CopperGolemStatueStateProperties(gotState)
 			if !ok || item != tc.wantItem || pose != inventory.CopperGolemPoseRunning || facing != 3 || !wet {
@@ -62,6 +65,9 @@ func TestAxeUnwaxesOrStripsCopperStatueAndConsumesWearOnlyOnChange(t *testing.T)
 			state := inventory.CopperGolemStatueBlockState(tc.startItem, inventory.CopperGolemPoseSitting, 2, true)
 			client, engine, player := statueInteractionClient(state, inventory.ItemWoodenAxe, 1, false)
 			client.UpdateRightClick(true, 0.05)
+			if got := client.advancements["minecraft:husbandry/wax_off"]; got != (tc.name == "unwax") {
+				t.Fatalf("wax_off unlocked=%t, want %t", got, tc.name == "unwax")
+			}
 			gotState := engine.GetBlock(0, 64, 0)
 			item, pose, facing, wet, ok := inventory.CopperGolemStatueStateProperties(gotState)
 			if !ok || item != tc.wantItem || pose != inventory.CopperGolemPoseSitting || facing != 2 || !wet {

@@ -602,3 +602,9 @@
 - Online Q/Ctrl+Q now sends a sequenced request only. The server derives the held item, atomically removes one or the whole selected stack, spawns the drop, broadcasts its complete stack/position/velocity/pickup-delay snapshot, and returns the player's inventory snapshot. Replayed sequence numbers do not create another drop.
 - Clients map server entity IDs to separate local IDs so a server drop cannot overwrite a locally predicted entity. Remote replicas may animate locally but the client simulation cannot pick them up into inventory, preventing client-only duplication before pickup synchronization exists.
 - Protocol, simulation, server and client regression coverage passes with full `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check`. This batch broadcasts newly spawned drops only; existing-drop login snapshots, movement corrections, server-authoritative pickup, and despawn updates remain incomplete.
+- Follow-up deadlock review moved all outbound sends after releasing the session inventory lock. A full outbound-queue regression now confirms a slow-client disconnect cannot deadlock the drop request or cursor-return path.
+
+# 2026-12-26 Copper waxing advancements
+
+- Successfully waxing an unwaxed copper chest or copper golem statue with honeycomb now unlocks `minecraft:husbandry/wax_on`; using an axe to remove wax from a waxed chest/statue unlocks `minecraft:husbandry/wax_off`. Scraping an unwaxed oxidation stage and unchanged states do not award `wax_off`.
+- Client interaction regression coverage checks chest and statue paths, already-waxed/no-op cases, and survival/creative honeycomb consumption. Multiplayer advancement authority and full Java advancement criterion parity remain unverified.

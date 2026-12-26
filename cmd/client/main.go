@@ -6014,6 +6014,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 						*slot = inventory.ItemStack{}
 					}
 				}
+				c.UnlockAdvancement("minecraft:husbandry/wax_on", "涂蜡")
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
 					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
@@ -6027,10 +6028,15 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		}
 		if inventory.IsCopperChestBlock(statueState) {
 			if props, ok := inventory.GetToolProperties(sel.ItemID); ok && props.Type == inventory.ToolAxe {
+				chestItem, _, _, _, _, chestOK := inventory.CopperChestStateProperties(statueState)
+				_, wasWaxed, _ := inventory.CopperChestItemProperties(chestItem)
 				nextState, changed := inventory.CopperChestAxe(statueState)
 				if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
 					if !c.isCreative {
 						inventory.ApplyToolWear(&c.player.Inventory.Slots[c.player.Inventory.SelectedHotbar])
+					}
+					if chestOK && wasWaxed {
+						c.UnlockAdvancement("minecraft:husbandry/wax_off", "脱蜡")
 					}
 					c.RebuildAffectedMeshes(c.targetedPos)
 					if c.conn != nil {
@@ -6054,6 +6060,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 						*slot = inventory.ItemStack{}
 					}
 				}
+				c.UnlockAdvancement("minecraft:husbandry/wax_on", "涂蜡")
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
 					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
@@ -6067,10 +6074,16 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		}
 		if inventory.IsCopperGolemStatueBlock(statueState) {
 			if props, ok := inventory.GetToolProperties(sel.ItemID); ok && props.Type == inventory.ToolAxe {
+				statueItem, _, _, _, statueOK := inventory.CopperGolemStatueStateProperties(statueState)
+				statueDefinition, statueDefinitionOK := inventory.CopperGolemStatueDefinitionByItem(statueItem)
+				wasWaxed := statueDefinitionOK && statueDefinition.Waxed
 				nextState, changed := inventory.CopperGolemStatueAxe(statueState)
 				if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {
 					if !c.isCreative {
 						inventory.ApplyToolWear(&c.player.Inventory.Slots[c.player.Inventory.SelectedHotbar])
+					}
+					if statueOK && wasWaxed {
+						c.UnlockAdvancement("minecraft:husbandry/wax_off", "脱蜡")
 					}
 					c.RebuildAffectedMeshes(c.targetedPos)
 					if c.conn != nil {

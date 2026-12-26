@@ -37,6 +37,12 @@ func TestCopperChestWaxAndAxePreserveInventoryAndSpendResourcesOnlyOnChange(t *t
 			t.Fatal("fill copper chest")
 		}
 		client.UpdateRightClick(true, 0.05)
+		if !client.advancements["minecraft:husbandry/wax_on"] {
+			t.Fatal("successful copper chest waxing did not unlock wax_on")
+		}
+		if client.advancements["minecraft:husbandry/wax_off"] {
+			t.Fatal("waxing incorrectly unlocked wax_off")
+		}
 		item, facing, chestType, open, wet, ok := inventory.CopperChestStateProperties(engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z))
 		if !ok || item != inventory.CopperChestItem(2, true) || facing != inventory.CopperChestFacingWest || chestType != inventory.CopperChestTypeSingle || open || !wet {
 			t.Fatalf("waxed state=(%d,%d,%d,%v,%v,%v)", item, facing, chestType, open, wet, ok)
@@ -59,6 +65,9 @@ func TestCopperChestWaxAndAxePreserveInventoryAndSpendResourcesOnlyOnChange(t *t
 			t.Fatal("fill copper chest")
 		}
 		client.UpdateRightClick(true, 0.05)
+		if !client.advancements["minecraft:husbandry/wax_off"] {
+			t.Fatal("successful copper chest unwaxing did not unlock wax_off")
+		}
 		item, facing, chestType, open, wet, ok := inventory.CopperChestStateProperties(engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z))
 		if !ok || item != inventory.CopperChestItem(3, false) || facing != inventory.CopperChestFacingEast || chestType != inventory.CopperChestTypeRight || open || wet {
 			t.Fatalf("axed state=(%d,%d,%d,%v,%v,%v)", item, facing, chestType, open, wet, ok)
@@ -80,6 +89,9 @@ func TestCopperChestWaxAndAxePreserveInventoryAndSpendResourcesOnlyOnChange(t *t
 		}
 		if got := player.Inventory.Slots[0].Damage; got != 0 {
 			t.Fatalf("no-op axe durability=%d, want 0", got)
+		}
+		if client.advancements["minecraft:husbandry/wax_off"] {
+			t.Fatal("no-op axe use incorrectly unlocked wax_off")
 		}
 	})
 }
