@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -1326,19 +1327,22 @@ func drawTitleImageRegion(fb *Framebuffer, x, y, scale int, image *RawImage, wid
 // AdvancementNode describes one unlocked or locked node in the local
 // advancement graph. Column and Row are stable logical positions, not pixels.
 type AdvancementNode struct {
-	ID         string
-	Title      string
-	IconItemID int32
-	ParentID   string
-	TabID      string
-	TabTitle   string
-	Column     int
-	Row        int
-	Unlocked   bool
+	ID          string
+	Title       string
+	Description string
+	IconItemID  int32
+	ParentID    string
+	TabID       string
+	TabTitle    string
+	Frame       string
+	Hidden      bool
+	Column      int
+	Row         int
+	Unlocked    bool
 }
 
 // DrawAdvancementScreen renders advancement nodes and their parent links.
-func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTab int) {
+func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTab int, scrollRows ...int) {
 	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || len(fb.Color) < fb.Width*fb.Height {
 		return
 	}
@@ -1373,7 +1377,7 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 	activeNodes := make([]AdvancementNode, 0, len(nodes))
 	completed := 0
 	for _, node := range nodes {
-		if node.TabID != activeTab.id {
+		if node.TabID != activeTab.id || (node.Hidden && !node.Unlocked) {
 			continue
 		}
 		activeNodes = append(activeNodes, node)
@@ -1405,13 +1409,26 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 		rows = max(rows, node.Row+1)
 	}
 	cellW, cellH := gridW/columns, gridH/rows
+	if len(scrollRows) != 0 {
+		cellW = max(44, gridW/columns)
+		cellH = 56
+	}
+	maxScroll := max(0, rows-max(1, gridH/cellH))
+	scroll := 0
+	if len(scrollRows) != 0 {
+		scroll = max(0, min(maxScroll, scrollRows[0]))
+	}
+	mouseX, mouseY := -1, -1
+	if len(scrollRows) >= 3 {
+		mouseX, mouseY = scrollRows[1], scrollRows[2]
+	}
 	cardW, cardH := min(108, cellW-6), min(44, cellH-6)
 	if cardW < 1 || cardH < 1 {
 		return
 	}
 	positions := make(map[string][2]int, len(activeNodes))
 	for _, node := range activeNodes {
-		column, row := max(0, min(columns-1, node.Column)), max(0, min(rows-1, node.Row))
+		column, row := max(0, min(columns-1, node.Column)), max(0, min(rows-1, node.Row))-scroll
 		positions[node.ID] = [2]int{gridX + column*cellW + (cellW-cardW)/2, gridY + row*cellH + (cellH-cardH)/2}
 	}
 	for _, node := range activeNodes {
@@ -1423,15 +1440,22 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 		if !childOK || !parentOK {
 			continue
 		}
+		if child[1]+cardH < gridY || child[1] > gridY+gridH || parent[1]+cardH < gridY || parent[1] > gridY+gridH {
+			continue
+		}
 		lineColor := uint32(0xFF555555)
 		if node.Unlocked {
 			lineColor = 0xFFD6B94C
 		}
 		fb.DrawLine(parent[0]+cardW/2, parent[1]+cardH/2, child[0]+cardW/2, child[1]+cardH/2, lineColor)
 	}
+	var hovered AdvancementNode
 	for _, node := range activeNodes {
 		position := positions[node.ID]
 		cardX, cardY := position[0], position[1]
+		if cardY+cardH < gridY || cardY > gridY+gridH {
+			continue
+		}
 		border, fill, text := uint32(0xFF676767), uint32(0xFF252525), uint32(0xFF888888)
 		if node.Unlocked {
 			border, fill, text = 0xFFD6B94C, 0xFF51451F, 0xFFFFE98A
@@ -1453,12 +1477,32 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 		if labelWidth > 0 {
 			drawCreativeSearchText(fb, labelX, cardY+(cardH-7)/2, node.Title, text, 1, labelWidth)
 		}
+		if mouseX >= cardX && mouseX < cardX+cardW && mouseY >= cardY && mouseY < cardY+cardH {
+			hovered = node
+		}
+	}
+	if hovered.ID != "" && hovered.Description != "" {
+		lines := strings.Split(hovered.Description, "\n")
+		tooltipW, tooltipH := min(260, fb.Width-8), 30+len(lines)*12
+		tooltipX, tooltipY := mouseX+14, mouseY+14
+		if tooltipX+tooltipW > fb.Width-4 {
+			tooltipX = max(4, mouseX-tooltipW-12)
+		}
+		if tooltipY+tooltipH > fb.Height-4 {
+			tooltipY = max(4, mouseY-tooltipH-12)
+		}
+		fb.DrawRect(tooltipX, tooltipY, tooltipW, tooltipH, 0xFF101010)
+		fb.DrawRect(tooltipX+1, tooltipY+1, tooltipW-2, tooltipH-2, 0xFF3A321C)
+		drawCreativeSearchText(fb, tooltipX+8, tooltipY+7, hovered.Title, 0xFFFFE98A, 1, tooltipW-16)
+		for index, line := range lines {
+			drawCreativeSearchText(fb, tooltipX+8, tooltipY+19+index*12, line, 0xFFE4E4E4, 1, tooltipW-16)
+		}
 	}
 	fb.DrawRect(x+16, y+h-34, 8, 8, 0xFFD6B94C)
 	fb.DrawText5x7(x+29, y+h-34, "已达成", 0xFFCCCCCC, 1)
 	fb.DrawRect(x+92, y+h-34, 8, 8, 0xFF676767)
 	fb.DrawText5x7(x+105, y+h-34, "未达成", 0xFFCCCCCC, 1)
-	fb.DrawText5x7(x+16, y+h-20, "按 ←/→ 切换分类，Esc 关闭", 0xFFAAAAAA, 1)
+	fb.DrawText5x7(x+16, y+h-20, "按 ←/→ 切换分类，滚轮浏览，Esc 关闭", 0xFFAAAAAA, 1)
 }
 
 // DrawWorldSelectScreen renders the world selection and management dialog.

@@ -11,11 +11,11 @@ import (
 func TestNetherBrewPotionAdvancementUsesVanillaTree(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	intoFire := advancementNodeByID(client.advancementNodes(), "minecraft:nether/obtain_blaze_rod")
-	if intoFire.ID == "" || intoFire.ParentID != "minecraft:nether/root" || intoFire.IconItemID != inventory.ItemBlazeRod {
+	if intoFire.ID == "" || intoFire.ParentID != "minecraft:nether/find_fortress" || intoFire.IconItemID != inventory.ItemBlazeRod {
 		t.Fatalf("Into Fire node = %+v", intoFire)
 	}
 	brewPotion := advancementNodeByID(client.advancementNodes(), "minecraft:nether/brew_potion")
-	if brewPotion.ID == "" || brewPotion.ParentID != intoFire.ID || brewPotion.IconItemID != inventory.ItemWaterPotion || brewPotion.Title != "本地酿造" {
+	if brewPotion.ID == "" || brewPotion.ParentID != intoFire.ID || brewPotion.IconItemID != inventory.ItemWaterPotion || brewPotion.Title != "本地酿造厂" {
 		t.Fatalf("Local Brewery node = %+v", brewPotion)
 	}
 

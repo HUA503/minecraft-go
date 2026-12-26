@@ -288,6 +288,7 @@ type Client struct {
 	creativeHotbars        inventory.CreativeHotbarPresets
 	showAdvancementsGUI    bool
 	advancementTab         int
+	advancementScroll      int
 	advancementToast       *advancementToast
 	advancementToastQueue  []advancementToast
 	showPauseMenu          bool
@@ -4491,92 +4492,8 @@ func (c *Client) runSimulationTick(tick func()) bool {
 }
 
 func (c *Client) advancementNodes() []render.AdvancementNode {
-	iconItemIDs := map[string]int32{
-		"minecraft:story/root":                              inventory.ItemGrass,
-		"minecraft:story/mine_stone":                        inventory.ItemWoodenPickaxe,
-		"minecraft:story/upgrade_tools":                     inventory.ItemStonePickaxe,
-		"minecraft:story/smelt_iron":                        inventory.ItemIronIngot,
-		"minecraft:story/iron_tools":                        inventory.ItemIronPickaxe,
-		"minecraft:story/mine_diamond":                      inventory.ItemDiamond,
-		"minecraft:story/lava_bucket":                       inventory.ItemLavaBucket,
-		"minecraft:story/obtain_armor":                      inventory.ItemIronChestplate,
-		"minecraft:story/enchant_item":                      403, // enchanted book
-		"minecraft:story/form_obsidian":                     inventory.ItemObsidian,
-		"minecraft:story/follow_ender_eye":                  381, // ender eye
-		"minecraft:story/deflect_arrow":                     inventory.ItemShield,
-		"minecraft:story/shiny_gear":                        inventory.ItemDiamondChestplate,
-		"minecraft:story/enter_the_nether":                  inventory.ItemObsidian,
-		"minecraft:story/enter_the_end":                     inventory.ItemEnderPearl,
-		"minecraft:story/cure_zombie_villager":              inventory.ItemGoldenApple,
-		"minecraft:nether/root":                             inventory.ItemObsidian,
-		"minecraft:nether/obtain_blaze_rod":                 inventory.ItemBlazeRod,
-		"minecraft:nether/brew_potion":                      inventory.ItemWaterPotion,
-		"minecraft:end/root":                                inventory.ItemEnderPearl,
-		"minecraft:end/kill_dragon":                         122, // dragon egg
-		"minecraft:adventure/root":                          inventory.ItemStoneSword,
-		"minecraft:adventure/kill_a_mob":                    inventory.ItemIronSword,
-		"minecraft:adventure/what_goes_around_comes_around": inventory.ItemIceBall,
-		"minecraft:adventure/sleep_in_bed":                  355, // bed
-		"minecraft:adventure/totem_of_undying":              inventory.ItemTotemOfUndying,
-		"minecraft:adventure/throw_trident":                 inventory.ItemTrident,
-		"minecraft:husbandry/root":                          inventory.ItemWheat,
-		"minecraft:husbandry/breed_an_animal":               inventory.ItemWheat,
-		"minecraft:husbandry/plant_seed":                    inventory.ItemWheatSeeds,
-		"minecraft:husbandry/balanced_diet":                 inventory.ItemApple,
-		"minecraft:husbandry/safely_harvest_honey":          inventory.ItemHoneyBottle,
-	}
-	definitions := []struct {
-		ID, Title, Parent, TabID, TabTitle string
-		Column, Row                        int
-	}{
-		{"minecraft:story/root", "Minecraft", "", "minecraft", "Minecraft", 2, 0},
-		{"minecraft:story/mine_stone", "石器时代", "minecraft:story/root", "minecraft", "Minecraft", 2, 1},
-		{"minecraft:story/upgrade_tools", "装配升级", "minecraft:story/mine_stone", "minecraft", "Minecraft", 2, 2},
-		{"minecraft:story/smelt_iron", "来硬的", "minecraft:story/upgrade_tools", "minecraft", "Minecraft", 2, 3},
-		{"minecraft:story/iron_tools", "不再是木镐", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 2, 4},
-		{"minecraft:story/mine_diamond", "钻石！", "minecraft:story/iron_tools", "minecraft", "Minecraft", 2, 5},
-		{"minecraft:story/lava_bucket", "热腾腾的膏药", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 4, 3},
-		{"minecraft:story/obtain_armor", "穿上盔甲", "minecraft:story/smelt_iron", "minecraft", "Minecraft", 3, 4},
-		{"minecraft:story/enchant_item", "附魔师", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 1, 6},
-		{"minecraft:story/form_obsidian", "冰桶挑战", "minecraft:story/lava_bucket", "minecraft", "Minecraft", 2, 6},
-		{"minecraft:story/deflect_arrow", "今天不行，谢谢", "minecraft:story/obtain_armor", "minecraft", "Minecraft", 4, 5},
-		{"minecraft:story/shiny_gear", "钻石护体", "minecraft:story/mine_diamond", "minecraft", "Minecraft", 3, 6},
-		{"minecraft:story/enter_the_nether", "我们需要再深入些", "minecraft:story/form_obsidian", "minecraft", "Minecraft", 2, 7},
-		{"minecraft:story/cure_zombie_villager", "僵尸科医生", "minecraft:story/enter_the_nether", "minecraft", "Minecraft", 1, 8},
-		{"minecraft:story/follow_ender_eye", "追随末影之眼", "minecraft:story/enter_the_nether", "minecraft", "Minecraft", 4, 8},
-		{"minecraft:story/enter_the_end", "进入末地", "minecraft:story/follow_ender_eye", "minecraft", "Minecraft", 4, 9},
-		{"minecraft:nether/root", "进入下界", "", "nether", "下界", 2, 0},
-		{"minecraft:nether/obtain_blaze_rod", "与火共舞", "minecraft:nether/root", "nether", "下界", 2, 1},
-		{"minecraft:nether/brew_potion", "本地酿造", "minecraft:nether/obtain_blaze_rod", "nether", "下界", 2, 2},
-		{"minecraft:end/root", "末地？", "", "end", "末地", 2, 0},
-		{"minecraft:end/kill_dragon", "解放末地", "minecraft:end/root", "end", "末地", 2, 1},
-		{"minecraft:adventure/root", "冒险", "", "adventure", "冒险", 2, 0},
-		{"minecraft:adventure/kill_a_mob", "怪物猎人", "minecraft:adventure/root", "adventure", "冒险", 2, 1},
-		{"minecraft:adventure/what_goes_around_comes_around", "还掷其身", "minecraft:adventure/kill_a_mob", "adventure", "冒险", 2, 2},
-		{"minecraft:adventure/sleep_in_bed", "甜蜜的梦", "minecraft:adventure/root", "adventure", "冒险", 1, 1},
-		{"minecraft:adventure/totem_of_undying", "死而复生", "minecraft:adventure/root", "adventure", "冒险", 3, 1},
-		{"minecraft:adventure/throw_trident", "抖包袱", "minecraft:adventure/root", "adventure", "冒险", 3, 2},
-		{"minecraft:husbandry/root", "世界充满朋友和食物", "", "husbandry", "农牧", 2, 0},
-		{"minecraft:husbandry/plant_seed", "一粒种子", "minecraft:husbandry/root", "husbandry", "农牧", 1, 1},
-		{"minecraft:husbandry/breed_an_animal", "鹦鹉和蝙蝠", "minecraft:husbandry/root", "husbandry", "农牧", 2, 1},
-		{"minecraft:husbandry/balanced_diet", "均衡饮食", "minecraft:husbandry/root", "husbandry", "农牧", 3, 1},
-		{"minecraft:husbandry/safely_harvest_honey", "宾至如归", "minecraft:husbandry/root", "husbandry", "农牧", 4, 1},
-	}
-	nodes := make([]render.AdvancementNode, 0, len(definitions))
-	seen := make(map[string]struct{}, len(definitions))
-	for _, advancement := range definitions {
-		if _, duplicate := seen[advancement.ID]; duplicate {
-			continue
-		}
-		seen[advancement.ID] = struct{}{}
-		nodes = append(nodes, render.AdvancementNode{
-			ID: advancement.ID, Title: advancement.Title, ParentID: advancement.Parent,
-			IconItemID: iconItemIDs[advancement.ID],
-			TabID:      advancement.TabID, TabTitle: advancement.TabTitle,
-			Column: advancement.Column, Row: advancement.Row, Unlocked: c.advancements[advancement.ID],
-		})
-	}
-	return nodes
+	return advancementNodesForClient(c.advancements)
+
 }
 
 // ExecuteCommand parses and executes in-game commands or sends player chat.
@@ -9589,6 +9506,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			} else {
 				c.advancementTab = (c.advancementTab + 1) % tabCount
 			}
+			c.advancementScroll = 0
 			return
 		}
 		if c.isCreative && c.showInventoryGUI && !c.isLoomOpen && !c.isGrindstoneOpen && c.creativeSearchActive {
@@ -9821,6 +9739,14 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if c.showInventoryGUI && c.isCreative && !c.isCraftingTableOpen && !c.isLoomOpen && !c.isGrindstoneOpen {
 			maxScroll := creativeCatalogMaxScroll(c.creativeTab, c.creativeSearch)
 			c.creativeScrollRow, c.creativeWheelRemainder = scrollCreativeCatalog(c.creativeScrollRow, delta, maxScroll, c.creativeWheelRemainder)
+			return
+		}
+		if c.showAdvancementsGUI {
+			if delta > 0 {
+				c.advancementScroll = max(0, c.advancementScroll-1)
+			} else if delta < 0 {
+				c.advancementScroll++
+			}
 			return
 		}
 		if c.screenState != ScreenPlaying || c.showPauseMenu || c.showInventoryGUI || c.showAdvancementsGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isCrafterOpen || c.isChestOpen || c.isChatOpen || c.player == nil || c.player.Inventory == nil {
@@ -11252,7 +11178,8 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				}
 				continue
 			}
-			c.framebuf.DrawAdvancementScreen(c.advancementNodes(), c.advancementTab)
+			mouseX, mouseY := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
+			c.framebuf.DrawAdvancementScreen(c.advancementNodes(), c.advancementTab, c.advancementScroll, mouseX, mouseY)
 			presentFrame()
 			continue
 		}

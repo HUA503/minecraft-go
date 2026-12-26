@@ -146,19 +146,19 @@ func TestHusbandryAdvancementsUseVanillaRootParents(t *testing.T) {
 		}
 	}
 	if storyNodeCount != 16 {
-		t.Errorf("26.3 Minecraft story tree has %d nodes, want 16", storyNodeCount)
+		t.Errorf("26.4 Minecraft story tree has %d nodes, want 16", storyNodeCount)
 	}
 	root, ok := nodes["minecraft:husbandry/root"]
-	if !ok || root.ParentID != "" || root.Column != 2 || root.Row != 0 {
+	if !ok || root.ParentID != "" || root.Column != 0 || root.Row != 0 {
 		t.Fatalf("husbandry root node=%+v exists=%v", root, ok)
 	}
-	if root.Title != "世界充满朋友和食物" {
+	if root.Title != "农牧业" || root.Description != "这个世界充满朋友与美食" {
 		t.Errorf("husbandry root title=%q", root.Title)
 	}
 	for id, wantParent := range map[string]string{
 		"minecraft:husbandry/plant_seed":           "minecraft:husbandry/root",
 		"minecraft:husbandry/breed_an_animal":      "minecraft:husbandry/root",
-		"minecraft:husbandry/balanced_diet":        "minecraft:husbandry/root",
+		"minecraft:husbandry/balanced_diet":        "minecraft:husbandry/plant_seed",
 		"minecraft:husbandry/safely_harvest_honey": "minecraft:husbandry/root",
 	} {
 		if node, exists := nodes[id]; !exists || node.ParentID != wantParent {
@@ -534,8 +534,8 @@ func TestTotemUseUnlocksPostmortalForLocalPlayerOnly(t *testing.T) {
 		for _, node := range client.advancementNodes() {
 			if node.ID == "minecraft:adventure/totem_of_undying" {
 				found = true
-				if !node.Unlocked || node.ParentID != "minecraft:adventure/root" {
-					t.Errorf("Postmortal node = %+v, want unlocked child of Adventure root", node)
+				if !node.Unlocked || node.ParentID != "minecraft:adventure/kill_a_mob" {
+					t.Errorf("Postmortal node = %+v, want unlocked child of Kill a Mob", node)
 				}
 			}
 		}
@@ -580,7 +580,7 @@ func TestThrownTridentUnlocksAdvancementOnlyForThrower(t *testing.T) {
 	for _, node := range client.advancementNodes() {
 		if node.ID == "minecraft:adventure/throw_trident" {
 			found = true
-			if node.ParentID != "minecraft:adventure/root" || !node.Unlocked {
+			if node.ParentID != "minecraft:adventure/kill_a_mob" || !node.Unlocked {
 				t.Errorf("throw_trident node=%+v", node)
 			}
 		}
@@ -594,6 +594,33 @@ func TestThrownTridentUnlocksAdvancementOnlyForThrower(t *testing.T) {
 	other.processLocalWorldEvents()
 	if other.advancements["minecraft:adventure/throw_trident"] {
 		t.Fatal("a different player's trident hit unlocked throw_trident")
+	}
+}
+
+func TestAdvancementCatalogHasComplete26_4Trees(t *testing.T) {
+	nodes := (&Client{advancements: make(map[string]bool)}).advancementNodes()
+	wantCounts := map[string]int{"story": 16, "nether": 23, "end": 9, "adventure": 48, "husbandry": 31}
+	counts := make(map[string]int, len(wantCounts))
+	seen := make(map[string]bool, len(nodes))
+	for _, node := range nodes {
+		if seen[node.ID] {
+			t.Errorf("duplicate advancement ID %q", node.ID)
+		}
+		seen[node.ID] = true
+		counts[node.TabID]++
+		if node.Title == "" || node.Description == "" || node.IconItemID == 0 {
+			t.Errorf("incomplete advancement catalog entry: %+v", node)
+		}
+	}
+	for tab, want := range wantCounts {
+		if counts[tab] != want {
+			t.Errorf("26.4 %s advancement count=%d, want %d", tab, counts[tab], want)
+		}
+	}
+	for _, node := range nodes {
+		if node.ParentID != "" && !seen[node.ParentID] {
+			t.Errorf("advancement %s references missing parent %s", node.ID, node.ParentID)
+		}
 	}
 }
 
