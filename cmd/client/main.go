@@ -3297,6 +3297,27 @@ func (c *Client) networkReceiveLoop() {
 					log.Printf("[Client] Ignoring vault block entity update at %v: %v", pos, err)
 				}
 			}
+		case 0x33: // ContainerBlockEntityPacket
+			var update protocol.ContainerBlockEntityPacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid container block entity packet: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			_, snapshot, err := nbt.Unmarshal(update.BlockEntity)
+			if err != nil || snapshot == nil {
+				log.Printf("[Client] Invalid container block entity NBT at %d %d %d: %v", update.X, update.Y, update.Z, err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
+			if c.engine != nil && world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+				if err := c.engine.ApplyChestBlockEntitySnapshot(pos, snapshot); err != nil {
+					log.Printf("[Client] Ignoring container block entity update at %v: %v", pos, err)
+				}
+			}
 		case 0x1A: // PlayerPositionPacket
 			var pos protocol.PlayerPositionPacket
 			if err := pos.Decode(raw.Reader()); err != nil {
@@ -11402,16 +11423,22 @@ func runInteractiveLoop(c *Client) {
 				by, _ := strconv.Atoi(parts[2])
 				bz, _ := strconv.Atoi(parts[3])
 				bid, _ := strconv.Atoi(parts[4])
-				applied := c.engine != nil && c.engine.SetBlockChecked(int32(bx), int32(by), int32(bz), int32(bid))
+				pos := world.BlockPos{X: int32(bx), Y: int32(by), Z: int32(bz)}
+				state := int32(bid)
+				applied := false
+				if c.engine != nil && c.player != nil && c.player.Inventory != nil {
+					selected := c.player.Inventory.GetSelectedItem()
+					if inventory.BlockItemForState(state) == selected.ItemID {
+						applied = c.engine.PlaceBlockOnFace(c.player.ID, pos, state, 0, 1, 0)
+					}
+				}
 				if applied {
-					c.RebuildAffectedMeshes(world.BlockPos{X: int32(bx), Y: int32(by), Z: int32(bz)})
+					c.RebuildAffectedMeshes(pos)
 				}
 				if applied && c.conn != nil {
-					_ = c.sendPacket(&protocol.BlockUpdatePacket{
-						X:       int32(bx),
-						Y:       int32(by),
-						Z:       int32(bz),
-						BlockID: int32(bid),
+					_ = c.sendPacket(&protocol.BlockPlaceIntentPacket{
+						X: pos.X, Y: pos.Y, Z: pos.Z,
+						BlockState: c.engine.GetBlock(pos.X, pos.Y, pos.Z), FaceY: 1,
 					})
 				}
 				if applied {

@@ -106,7 +106,7 @@ func TestRealMultiplayerDualClientSyncAndPersistence(t *testing.T) {
 	defer os.RemoveAll(worldDir)
 
 	t.Logf("[Server 1] Starting real server on %s with world storage at %s...", serverAddr, worldDir)
-	srv1Cmd := exec.Command(serverExe, "-port", strconv.Itoa(port), "-world", worldDir)
+	srv1Cmd := exec.Command(serverExe, "-host", "127.0.0.1", "-port", strconv.Itoa(port), "-world", worldDir)
 	srv1In, err := srv1Cmd.StdinPipe()
 	if err != nil {
 		t.Fatalf("failed to get srv1 stdin: %v", err)
@@ -237,15 +237,15 @@ func TestRealMultiplayerDualClientSyncAndPersistence(t *testing.T) {
 	checkSLPPing(2)
 
 	// 6. Real Block Placement & Real-Time Sync:
-	// Alice places Diamond Block (ID=57) at (5, 65, 5)
-	t.Log("[Block Sync] Alice places Diamond Block at (5, 65, 5)...")
-	cliAIn.Write([]byte("place_at 5 65 5 57\n"))
+	// Alice places one starter-kit oak plank through the validated place intent.
+	t.Log("[Block Sync] Alice places an Oak Plank at (5, 65, 5)...")
+	cliAIn.Write([]byte("place_at 5 65 5 5\n"))
 	time.Sleep(500 * time.Millisecond)
 
 	// Bob queries the block at (5, 65, 5)
 	cliBIn.Write([]byte("block 5 65 5\n"))
-	if !cliBOut.WaitFor("Block at (5, 65, 5): ID=57", 5*time.Second) {
-		t.Fatalf("Bob did not receive Alice's placed Diamond Block:\n%s", cliBOut.String())
+	if !cliBOut.WaitFor("Block at (5, 65, 5): ID=5", 5*time.Second) {
+		t.Fatalf("Bob did not receive Alice's placed Oak Plank:\n%s", cliBOut.String())
 	}
 	t.Log("[Block Sync] Verified: Bob successfully observed Alice's block placement!")
 
@@ -285,7 +285,7 @@ func TestRealMultiplayerDualClientSyncAndPersistence(t *testing.T) {
 
 	// 10. Restart Server with the SAME world storage directory
 	t.Logf("[Server 2] Restarting server on %s with existing world storage at %s...", serverAddr, worldDir)
-	srv2Cmd := exec.Command(serverExe, "-port", strconv.Itoa(port), "-world", worldDir)
+	srv2Cmd := exec.Command(serverExe, "-host", "127.0.0.1", "-port", strconv.Itoa(port), "-world", worldDir)
 	srv2In, err := srv2Cmd.StdinPipe()
 	if err != nil {
 		t.Fatalf("failed to get srv2 stdin: %v", err)
@@ -342,10 +342,10 @@ func TestRealMultiplayerDualClientSyncAndPersistence(t *testing.T) {
 
 	// Query block placed in previous server run
 	cliA2In.Write([]byte("block 5 65 5\n"))
-	if !cliA2Out.WaitFor("Block at (5, 65, 5): ID=57", 5*time.Second) {
-		t.Fatalf("Alice failed to read back persisted Diamond Block after server restart:\n%s", cliA2Out.String())
+	if !cliA2Out.WaitFor("Block at (5, 65, 5): ID=5", 5*time.Second) {
+		t.Fatalf("Alice failed to read back persisted Oak Plank after server restart:\n%s", cliA2Out.String())
 	}
-	t.Log("[Persistence Verified] Success! Diamond Block at (5, 65, 5) restored from disk after server restart!")
+	t.Log("[Persistence Verified] Success! Oak Plank at (5, 65, 5) restored from disk after server restart!")
 
 	// 12. Cleanup
 	cliA2In.Write([]byte("quit\n"))

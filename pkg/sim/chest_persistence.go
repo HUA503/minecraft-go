@@ -639,6 +639,68 @@ func (e *Engine) ChestSnapshot(pos world.BlockPos) inventory.ChestBlockEntity {
 	return inventory.ChestBlockEntity{LastInteractedSlot: -1}
 }
 
+// ChestBlockEntitySnapshot returns the validated NBT representation used by
+// world saves for one loaded container.
+func (e *Engine) ChestBlockEntitySnapshot(pos world.BlockPos) (*nbt.CompoundTag, error) {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return nil, fmt.Errorf("invalid container position %v", pos)
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.CurrentDimension < 0 || e.CurrentDimension >= len(e.DimensionWorlds) {
+		return nil, fmt.Errorf("invalid current dimension %d", e.CurrentDimension)
+	}
+	chunk := e.DimensionWorlds[e.CurrentDimension][pos.ToChunkPos()]
+	if chunk == nil {
+		return nil, fmt.Errorf("container chunk at %v is not loaded", pos)
+	}
+	state := e.getBlockLocked(pos.X, pos.Y, pos.Z)
+	if !inventory.IsContainerBlock(state) {
+		return nil, fmt.Errorf("no container at %v", pos)
+	}
+	chest := e.chests[ChestKey{Dimension: e.CurrentDimension, Position: pos}]
+	if chest == nil {
+		chest = inventory.NewChestBlockEntity()
+	}
+	return savedChestBlockEntity(pos, state, chest)
+}
+
+// ApplyChestBlockEntitySnapshot validates a network snapshot before replacing
+// one loaded container's inventory. Callers must validate authorization.
+func (e *Engine) ApplyChestBlockEntitySnapshot(pos world.BlockPos, snapshot *nbt.CompoundTag) error {
+	if e == nil || snapshot == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return fmt.Errorf("invalid container snapshot or position")
+	}
+	state := e.GetBlock(pos.X, pos.Y, pos.Z)
+	if !inventory.IsContainerBlock(state) {
+		return fmt.Errorf("no container at %v", pos)
+	}
+	id, _ := snapshot.Get("id").(*nbt.StringTag)
+	x, xOK := snapshot.Get("x").(*nbt.IntTag)
+	y, yOK := snapshot.Get("y").(*nbt.IntTag)
+	z, zOK := snapshot.Get("z").(*nbt.IntTag)
+	if id == nil || id.Value != containerBlockEntityID(state) || !xOK || !yOK || !zOK ||
+		x.Value != pos.X || y.Value != pos.Y || z.Value != pos.Z {
+		return fmt.Errorf("container snapshot identity does not match %v", pos)
+	}
+	chest, err := chestItemsFromBlockEntity(snapshot, pos)
+	if err != nil {
+		return err
+	}
+	if inventory.IsChiseledBookshelfBlock(state) {
+		lastTag := snapshot.Get("last_interacted_slot")
+		last, ok := lastTag.(*nbt.IntTag)
+		if !ok || last.Value < -1 || last.Value >= inventory.ChiseledBookshelfSlotCount {
+			return fmt.Errorf("invalid chiseled bookshelf last interacted slot at %v", pos)
+		}
+		chest.LastInteractedSlot = int(last.Value)
+	}
+	if !e.UpdateChest(pos, func(inventory.ChestBlockEntity) inventory.ChestBlockEntity { return chest }) {
+		return fmt.Errorf("could not apply container snapshot at %v", pos)
+	}
+	return nil
+}
+
 // WoodShelfDisplay is a detached snapshot used by the client to render the
 // item sprites stored in the shelf's three slots.
 type WoodShelfDisplay struct {

@@ -46,6 +46,37 @@ func TestChiseledBookshelfInsertRemoveAndComparatorSignal(t *testing.T) {
 	}
 }
 
+func TestChiseledBookshelfBlockEntitySnapshotRoundTrip(t *testing.T) {
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	source := NewEngine()
+	if !source.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ChiseledBookshelfBlockState(2, 0)) {
+		t.Fatal("place source bookshelf")
+	}
+	player := source.AddPlayer("bookshelf-sync", [16]byte{19}, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWrittenBook, Count: 1}
+	if !source.UseChiseledBookshelfSlot(player.ID, pos, 3) {
+		t.Fatal("insert source book")
+	}
+	snapshot, err := source.ChestBlockEntitySnapshot(pos)
+	if err != nil {
+		t.Fatalf("create block entity snapshot: %v", err)
+	}
+	target := NewEngine()
+	if !target.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ChiseledBookshelfBlockState(2, 0)) {
+		t.Fatal("place target bookshelf")
+	}
+	if err := target.ApplyChestBlockEntitySnapshot(pos, snapshot); err != nil {
+		t.Fatalf("apply block entity snapshot: %v", err)
+	}
+	got := target.ChestSnapshot(pos)
+	if got.Slots[3].ItemID != inventory.ItemWrittenBook || got.Slots[3].Count != 1 || got.LastInteractedSlot != 3 {
+		t.Fatalf("synced shelf = %+v, want written book in slot 3", got)
+	}
+	if _, mask, ok := inventory.ChiseledBookshelfStateProperties(target.GetBlock(pos.X, pos.Y, pos.Z)); !ok || mask != 1<<3 {
+		t.Fatalf("synced bookshelf mask=%06b valid=%t", mask, ok)
+	}
+}
+
 func TestChiseledBookshelfFailedRemovalKeepsBook(t *testing.T) {
 	e := NewEngine()
 	pos := world.BlockPos{X: 8, Y: 64, Z: 8}

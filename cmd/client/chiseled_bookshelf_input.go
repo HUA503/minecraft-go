@@ -55,10 +55,12 @@ func (c *Client) useChiseledBookshelf() bool {
 		c.placeCooldown = 0.15
 		return true
 	}
-	state = c.engine.GetBlock(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 	c.RebuildAffectedMeshes(c.targetedPos)
 	if c.conn != nil {
-		_ = c.sendPacket(&protocol.BlockUpdatePacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, BlockID: state})
+		_ = c.sendPacket(&protocol.BlockUseIntentPacket{
+			X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z,
+			Action: protocol.BlockUseChiseledBookshelf, Slot: uint8(slot),
+		})
 	}
 	if wasOccupied {
 		sound.PlayHardwareFeedback("minecraft:block.chiseled_bookshelf.take_book")

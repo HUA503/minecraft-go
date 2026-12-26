@@ -372,25 +372,6 @@ func (s *Server) savePlayerState(playerID int32, uuid [16]byte) error {
 	return s.saveManager.SavePlayer(uuid, player)
 }
 
-func (sess *ClientSession) canModifyBlock(bu protocol.BlockUpdatePacket) bool {
-	if bu.BlockID != 0 && !inventory.IsPlaceableBlock(bu.BlockID) {
-		return false
-	}
-	_, playerID, _, _ := sess.snapshot()
-	for _, player := range sess.server.simEngine.GetPlayerList() {
-		if player.ID != playerID {
-			continue
-		}
-		dx := float64(bu.X) + 0.5 - player.Position.X
-		dy := float64(bu.Y) + 0.5 - player.Position.Y
-		dz := float64(bu.Z) + 0.5 - player.Position.Z
-		return !math.IsNaN(dx) && !math.IsNaN(dy) && !math.IsNaN(dz) &&
-			!math.IsInf(dx, 0) && !math.IsInf(dy, 0) && !math.IsInf(dz, 0) &&
-			dx*dx+dy*dy+dz*dz <= 36 // Six-block interaction limit.
-	}
-	return false
-}
-
 func (sess *ClientSession) canInteractWithBlock(pos world.BlockPos) bool {
 	_, playerID, _, _ := sess.snapshot()
 	for _, player := range sess.server.simEngine.GetPlayerList() {
@@ -427,7 +408,7 @@ func (sess *ClientSession) breakBlockAuthoritatively(pos world.BlockPos) {
 	}
 }
 
-func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction, faceIndex uint8) {
+func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction, faceIndex, slot uint8) {
 	if sess == nil || sess.server == nil || sess.server.simEngine == nil ||
 		!world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
 		return
@@ -558,6 +539,21 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 				}
 			}
 		}
+	case protocol.BlockUseChiseledBookshelf:
+		if inventory.IsChiseledBookshelfBlock(state) {
+			used = engine.UseChiseledBookshelfSlot(playerID, pos, int(slot))
+			if used {
+				if snapshot, snapshotErr := engine.ChestBlockEntitySnapshot(pos); snapshotErr == nil {
+					if payload, marshalErr := nbt.Marshal("", snapshot); marshalErr == nil {
+						sess.server.broadcastContainerBlockEntity(&protocol.ContainerBlockEntityPacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockEntity: payload})
+					} else {
+						log.Printf("[Server] Could not encode bookshelf state at %v: %v", pos, marshalErr)
+					}
+				} else {
+					log.Printf("[Server] Could not read bookshelf state at %v: %v", pos, snapshotErr)
+				}
+			}
+		}
 	default:
 		return
 	}
@@ -609,6 +605,26 @@ func (s *Server) broadcastVaultBlockEntity(packet *protocol.VaultBlockEntityPack
 		}
 		if err := session.Send(packet); err != nil {
 			log.Printf("[Server] Could not broadcast vault state to session %d: %v", session.ID, err)
+		}
+	}
+}
+
+func (s *Server) broadcastContainerBlockEntity(packet *protocol.ContainerBlockEntityPacket) {
+	if s == nil || packet == nil {
+		return
+	}
+	s.mu.Lock()
+	sessions := make([]*ClientSession, 0, len(s.sessions))
+	for _, session := range s.sessions {
+		state, _, _, _ := session.snapshot()
+		if state == protocol.StatePlay {
+			sessions = append(sessions, session)
+		}
+	}
+	s.mu.Unlock()
+	for _, session := range sessions {
+		if err := session.Send(packet); err != nil {
+			log.Printf("[Server] Could not broadcast container state to session %d: %v", session.ID, err)
 		}
 	}
 }
@@ -1117,53 +1133,15 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			if err := intent.Decode(raw.Reader()); err != nil {
 				return fmt.Errorf("invalid block use intent: %w", err)
 			}
-			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action, intent.Face)
+			sess.useBlockAuthoritatively(world.BlockPos{X: intent.X, Y: intent.Y, Z: intent.Z}, intent.Action, intent.Face, intent.Slot)
 
-		case 0x09: // BlockUpdate (Place/Break)
+		case 0x09: // Legacy BlockUpdate (break compatibility only)
 			var bu protocol.BlockUpdatePacket
 			if err := bu.Decode(raw.Reader()); err != nil {
 				return err
 			}
 			if bu.BlockID == inventory.ItemAir {
 				sess.breakBlockAuthoritatively(world.BlockPos{X: bu.X, Y: bu.Y, Z: bu.Z})
-				return nil
-			}
-			if world.ValidBlockCoordinates(bu.X, bu.Y, bu.Z) && bu.BlockID >= 0 && sess.canModifyBlock(bu) {
-				pos := world.BlockPos{X: bu.X, Y: bu.Y, Z: bu.Z}
-				applied := false
-				if itemID, _, powered, isButton := inventory.ButtonStateProperties(bu.BlockID); isButton && powered {
-					currentItem, _, currentPowered, currentIsButton := inventory.ButtonStateProperties(sess.server.simEngine.GetBlock(bu.X, bu.Y, bu.Z))
-					if currentIsButton && currentItem == itemID && !currentPowered {
-						applied = sess.server.simEngine.PressButton(pos)
-					}
-				} else {
-					if _, powered, isPlate := inventory.PressurePlateStateProperties(bu.BlockID); isPlate &&
-						(powered || bu.Y <= 0 || !sim.IsSolidBlock(sess.server.simEngine.GetBlock(bu.X, bu.Y-1, bu.Z))) {
-						return nil
-					}
-					if _, _, _, isBell := inventory.BellStateProperties(bu.BlockID); isBell {
-						dx, dy, dz, validSupport := inventory.BellSupportOffset(bu.BlockID)
-						sx, sy, sz := bu.X+dx, bu.Y+dy, bu.Z+dz
-						if !validSupport || !world.ValidBlockCoordinates(sx, sy, sz) || !sim.IsSolidBlock(sess.server.simEngine.GetBlock(sx, sy, sz)) {
-							return nil
-						}
-					}
-					if _, _, powered, isButton := inventory.ButtonStateProperties(bu.BlockID); isButton {
-						sx, sy, sz, _ := inventory.ButtonSupportOffset(bu.BlockID)
-						if powered || !world.ValidBlockCoordinates(bu.X+sx, bu.Y+sy, bu.Z+sz) ||
-							!sim.IsSolidBlock(sess.server.simEngine.GetBlock(bu.X+sx, bu.Y+sy, bu.Z+sz)) {
-							return nil
-						}
-					}
-					applied = sess.server.simEngine.SetBlockChecked(bu.X, bu.Y, bu.Z, bu.BlockID)
-				}
-				if !applied {
-					return nil
-				}
-				appliedState := sess.server.simEngine.GetBlock(bu.X, bu.Y, bu.Z)
-				sess.server.mu.Lock()
-				sess.server.modifiedBlocks[pos] = appliedState
-				sess.server.mu.Unlock()
 			}
 
 		case 0x2B: // BellRingPacket

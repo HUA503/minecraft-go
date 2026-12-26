@@ -111,6 +111,24 @@ func TestLegacyAirUpdateUsesAuthoritativeBreakRules(t *testing.T) {
 	}
 }
 
+func TestLegacyBlockUpdateCannotSetNonAirState(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("legacy-client", [16]byte{20}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	if err := (&protocol.BlockUpdatePacket{X: pos.X, Y: pos.Y, Z: pos.Z, BlockID: inventory.ItemStone}).Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x09, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle legacy block update: %v", err)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+		t.Fatalf("legacy update set block state %d, want air", got)
+	}
+}
+
 func TestSessionPlaceIntentConsumesOnlyAuthoritativeSelectedItem(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("builder", [16]byte{5}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
@@ -598,5 +616,32 @@ func TestSessionBlockUseIntentRunsVaultRewardOnServer(t *testing.T) {
 	}
 	if _, ok := engine.VaultBlockEntitySnapshot(pos); !ok {
 		t.Fatal("server did not create the authoritative vault reward state")
+	}
+}
+
+func TestSessionBlockUseIntentStoresSelectedBookInChosenShelfSlot(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("book-user", [16]byte{18}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemBook, Count: 2}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ChiseledBookshelfBlockState(1, 0)) {
+		t.Fatal("place chiseled bookshelf failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: protocol.BlockUseChiseledBookshelf, Slot: 4}
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x32, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle bookshelf use intent: %v", err)
+	}
+	_, occupied, ok := inventory.ChiseledBookshelfStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z))
+	if !ok || occupied != 1<<4 {
+		t.Fatalf("bookshelf occupied mask = %06b valid %v, want slot 4", occupied, ok)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBook, Count: 1}) {
+		t.Fatalf("selected stack = %+v, want one remaining book", got)
 	}
 }

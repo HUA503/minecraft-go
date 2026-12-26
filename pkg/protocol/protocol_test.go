@@ -381,13 +381,16 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 	if raw.ID != want.PacketID() || got != *want {
 		t.Fatalf("round trip packet ID=%X value=%+v, want ID=%X value=%+v", raw.ID, got, want.PacketID(), *want)
 	}
-	for _, action := range []BlockUseAction{0, BlockUseVault + 1} {
+	for _, action := range []BlockUseAction{0, BlockUseChiseledBookshelf + 1} {
 		if err := (&BlockUseIntentPacket{Action: action}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded invalid action %d", action)
 		}
 	}
 	if err := (&BlockUseIntentPacket{Action: BlockUseCocoaBeans, Face: 4}).Encode(&bytes.Buffer{}); err == nil {
 		t.Fatal("encoded cocoa intent with invalid face")
+	}
+	if err := (&BlockUseIntentPacket{Action: BlockUseChiseledBookshelf, Slot: 6}).Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded bookshelf intent with invalid slot")
 	}
 }
 
@@ -469,6 +472,31 @@ func TestVaultBlockEntityPacketRoundTripAndBounds(t *testing.T) {
 	}
 	if err := (&VaultBlockEntityPacket{BlockEntity: make([]byte, maxVaultBlockEntityBytes+1)}).Encode(&bytes.Buffer{}); err == nil {
 		t.Fatal("accepted over-sized vault block entity payload")
+	}
+}
+
+func TestContainerBlockEntityPacketRoundTripAndBounds(t *testing.T) {
+	original := &ContainerBlockEntityPacket{X: -8, Y: 64, Z: 11, BlockEntity: []byte{10, 0, 0, 0}}
+	var payload bytes.Buffer
+	if err := SendPacket(&payload, original); err != nil {
+		t.Fatalf("send container entity packet: %v", err)
+	}
+	raw, err := ReadRawPacket(&payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded ContainerBlockEntityPacket
+	if err := decoded.Decode(raw.Reader()); err != nil {
+		t.Fatalf("decode container entity packet: %v", err)
+	}
+	if raw.ID != original.PacketID() || decoded.X != original.X || decoded.Y != original.Y || decoded.Z != original.Z || !bytes.Equal(decoded.BlockEntity, original.BlockEntity) {
+		t.Fatalf("decoded container packet = %+v, want %+v", decoded, original)
+	}
+	if err := (&ContainerBlockEntityPacket{}).Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded empty container entity packet")
+	}
+	if err := (&ContainerBlockEntityPacket{BlockEntity: make([]byte, maxContainerBlockEntityBytes+1)}).Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded oversized container entity packet")
 	}
 }
 

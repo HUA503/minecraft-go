@@ -472,6 +472,7 @@ const (
 	BlockUseCopperInteraction
 	BlockUseCocoaBeans
 	BlockUseVault
+	BlockUseChiseledBookshelf
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -481,14 +482,18 @@ type BlockUseIntentPacket struct {
 	X, Y, Z int32
 	Action  BlockUseAction
 	Face    uint8 // cocoa use: north, east, south, west
+	Slot    uint8 // chiseled bookshelf: 0..5
 }
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	if p.Action < BlockUseToggleLever || p.Action > BlockUseVault {
+	if p.Action < BlockUseToggleLever || p.Action > BlockUseChiseledBookshelf {
 		return false
 	}
-	return p.Action != BlockUseCocoaBeans || p.Face < 4
+	if p.Action == BlockUseCocoaBeans && p.Face >= 4 {
+		return false
+	}
+	return p.Action != BlockUseChiseledBookshelf || p.Slot < 6
 }
 func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 	if !p.valid() {
@@ -505,6 +510,9 @@ func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 	if p.Action == BlockUseCocoaBeans {
 		return binary.Write(w, binary.BigEndian, p.Face)
 	}
+	if p.Action == BlockUseChiseledBookshelf {
+		return binary.Write(w, binary.BigEndian, p.Slot)
+	}
 	return nil
 }
 func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
@@ -520,6 +528,10 @@ func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
 	p.Action = BlockUseAction(action)
 	if p.Action == BlockUseCocoaBeans {
 		if err := binary.Read(r, binary.BigEndian, &p.Face); err != nil {
+			return err
+		}
+	} else if p.Action == BlockUseChiseledBookshelf {
+		if err := binary.Read(r, binary.BigEndian, &p.Slot); err != nil {
 			return err
 		}
 	}
@@ -641,6 +653,48 @@ func (p *VaultBlockEntityPacket) Decode(r io.Reader) error {
 	}
 	if length <= 0 || length > maxVaultBlockEntityBytes {
 		return fmt.Errorf("vault block entity payload length %d is outside 1..%d", length, maxVaultBlockEntityBytes)
+	}
+	p.BlockEntity = make([]byte, int(length))
+	_, err = io.ReadFull(r, p.BlockEntity)
+	return err
+}
+
+// ContainerBlockEntityPacket replicates a validated project container snapshot.
+type ContainerBlockEntityPacket struct {
+	X, Y, Z     int32
+	BlockEntity []byte
+}
+
+const maxContainerBlockEntityBytes = 64 * 1024
+
+func (p *ContainerBlockEntityPacket) PacketID() int32 { return 0x33 }
+func (p *ContainerBlockEntityPacket) Encode(w io.Writer) error {
+	if len(p.BlockEntity) == 0 || len(p.BlockEntity) > maxContainerBlockEntityBytes {
+		return fmt.Errorf("container block entity payload length %d is outside 1..%d", len(p.BlockEntity), maxContainerBlockEntityBytes)
+	}
+	for _, value := range []int32{p.X, p.Y, p.Z} {
+		if err := binary.Write(w, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	if _, err := WriteVarInt(w, int32(len(p.BlockEntity))); err != nil {
+		return err
+	}
+	_, err := w.Write(p.BlockEntity)
+	return err
+}
+func (p *ContainerBlockEntityPacket) Decode(r io.Reader) error {
+	for _, value := range []*int32{&p.X, &p.Y, &p.Z} {
+		if err := binary.Read(r, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	length, _, err := ReadVarInt(r)
+	if err != nil {
+		return err
+	}
+	if length <= 0 || length > maxContainerBlockEntityBytes {
+		return fmt.Errorf("container block entity payload length %d is outside 1..%d", length, maxContainerBlockEntityBytes)
 	}
 	p.BlockEntity = make([]byte, int(length))
 	_, err = io.ReadFull(r, p.BlockEntity)
