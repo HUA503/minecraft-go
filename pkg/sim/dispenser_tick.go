@@ -74,6 +74,16 @@ func (e *Engine) tickDispensersLocked() {
 		} else if stack.ItemID == inventory.ItemSplashPotion || stack.ItemID == inventory.ItemLingeringPotion {
 			potionVelocity := Vec3{X: float64(offset.X) * .65, Y: float64(offset.Y)*.65 + .1, Z: float64(offset.Z) * .65}
 			spawned = e.spawnBottlePotionProjectileLocked(0, stack.ItemID, stack, output, potionVelocity) != nil
+		} else if emptyBucket, fluidState, ok := dispenserBucketPlacement(stack.ItemID); ok {
+			target := world.BlockPos{X: key.Position.X + offset.X, Y: key.Position.Y + offset.Y, Z: key.Position.Z + offset.Z}
+			if e.World[target.ToChunkPos()] != nil && inventory.IsReplaceableBlock(e.getBlockLocked(target.X, target.Y, target.Z)) {
+				e.setBlockLocked(target.X, target.Y, target.Z, fluidState)
+				if e.getBlockLocked(target.X, target.Y, target.Z) != inventory.ItemAir {
+					container.Slots[selectedSlot] = inventory.ItemStack{ItemID: emptyBucket, Count: 1}
+					e.markChunkDirtyLocked(key.Dimension, key.Position)
+				}
+			}
+			continue
 		} else if mobType, ok := dispenserSpawnEggMobType(stack.ItemID); ok {
 			spawned = e.spawnMobLocked(mobType, output) != nil
 		} else {
@@ -86,6 +96,17 @@ func (e *Engine) tickDispensersLocked() {
 			}
 			e.markChunkDirtyLocked(key.Dimension, key.Position)
 		}
+	}
+}
+
+func dispenserBucketPlacement(itemID int32) (emptyBucket int32, fluidState int32, ok bool) {
+	switch itemID {
+	case inventory.ItemWaterBucket:
+		return inventory.ItemBucket, inventory.FluidBlockState(false, 0), true
+	case inventory.ItemLavaBucket:
+		return inventory.ItemBucket, inventory.FluidBlockState(true, 0), true
+	default:
+		return 0, 0, false
 	}
 }
 

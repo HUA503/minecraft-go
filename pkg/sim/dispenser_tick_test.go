@@ -164,3 +164,60 @@ func TestDispenserLaunchesPotionWithItsComponents(t *testing.T) {
 		t.Fatalf("potion was also ejected as an item: %+v", drops)
 	}
 }
+
+func TestDispenserPlacesWaterAndLavaBuckets(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		bucket int32
+		fluid  int32
+	}{
+		{name: "water", bucket: inventory.ItemWaterBucket, fluid: inventory.FluidBlockState(false, 0)},
+		{name: "lava", bucket: inventory.ItemLavaBucket, fluid: inventory.FluidBlockState(true, 0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := NewEngine()
+			defer engine.CloseStorage()
+			engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+			pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+			engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+			if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+				dispenser.Slots[0] = inventory.ItemStack{ItemID: tc.bucket, Count: 1}
+				return dispenser
+			}) {
+				t.Fatal("fill dispenser")
+			}
+			engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+			engine.Tick()
+			target := world.BlockPos{X: pos.X, Y: pos.Y, Z: pos.Z - 1}
+			if got := engine.GetBlock(target.X, target.Y, target.Z); got != tc.fluid {
+				t.Fatalf("dispensed fluid state=%d, want %d", got, tc.fluid)
+			}
+			if got := engine.DispenserSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemBucket, Count: 1}) {
+				t.Fatalf("bucket remainder=%+v, want empty bucket", got)
+			}
+		})
+	}
+}
+
+func TestDispenserKeepsFilledBucketWhenTargetIsBlocked(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+	engine.SetBlock(pos.X, pos.Y, pos.Z-1, inventory.ItemStone)
+	if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+		dispenser.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemWaterBucket, Count: 1}
+		return dispenser
+	}) {
+		t.Fatal("fill dispenser")
+	}
+	engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+	engine.Tick()
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z-1); got != inventory.ItemStone {
+		t.Fatalf("blocked target changed to %d", got)
+	}
+	if got := engine.DispenserSnapshot(pos).Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemWaterBucket, Count: 1}) {
+		t.Fatalf("failed bucket placement consumed bucket: %+v", got)
+	}
+}
