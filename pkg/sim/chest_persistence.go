@@ -455,6 +455,18 @@ func (e *Engine) restoreChestsFromChunkLocked(dimension int, chunk *world.Chunk)
 	for key, chest := range restored {
 		e.chests[key] = chest
 	}
+	// Empty dispensers may be present in older/local saves without a block-
+	// entity entry. Index their nine-slot container so redstone can activate it.
+	for local, state := range chunk.ModifiedBlocks {
+		if !inventory.IsDispenserBlock(state) {
+			continue
+		}
+		pos := world.BlockPos{X: local.X, Y: local.Y, Z: local.Z}
+		key := ChestKey{Dimension: dimension, Position: pos}
+		if e.chests[key] == nil && containerBlockEntityID(chunk.GetBlock(pos.X, pos.Y, pos.Z)) == "minecraft:dispenser" {
+			e.chests[key] = inventory.NewChestBlockEntity()
+		}
+	}
 	return nil
 }
 

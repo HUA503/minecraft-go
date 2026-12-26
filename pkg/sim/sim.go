@@ -6007,6 +6007,7 @@ func (e *Engine) Tick() {
 	e.tickRedstoneRepeatersLocked()
 	e.tickRedstoneWiresLocked()
 	e.tickCraftersLocked()
+	e.tickDispensersLocked()
 	e.tickVaultsLocked()
 	e.tickPistonsLocked()
 	e.tickObserversLocked()

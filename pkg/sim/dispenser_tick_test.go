@@ -1,0 +1,86 @@
+package sim
+
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+func TestDispenserDispensesOncePerRedstoneRisingEdge(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingNorth, false))
+	if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+		dispenser.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 2}
+		return dispenser
+	}) {
+		t.Fatal("fill dispenser")
+	}
+	source := world.BlockPos{X: pos.X + 1, Y: pos.Y, Z: pos.Z}
+	engine.SetBlock(source.X, source.Y, source.Z, inventory.LeverBlockState(0, 0, true))
+	tick := func() {
+		engine.Tick()
+	}
+	tick()
+	if got := engine.DispenserSnapshot(pos).Slots[0].Count; got != 1 {
+		t.Fatalf("slot after first trigger=%d, want 1", got)
+	}
+	if got := engine.GetItemDrops(); len(got) != 1 || got[0].ItemID != inventory.ItemStone || got[0].Count != 1 || got[0].Position.Z >= float64(pos.Z-1)+.5 || got[0].Position.Z < float64(pos.Z-1)+.2 {
+		t.Fatalf("first dispenser output=%+v", got)
+	}
+	state := engine.GetBlock(pos.X, pos.Y, pos.Z)
+	if _, triggered, ok := inventory.DispenserStateProperties(state); !ok || !triggered {
+		t.Fatalf("dispenser state after trigger=%d, triggered=%t, valid=%t", state, triggered, ok)
+	}
+	tick()
+	if len(engine.GetItemDrops()) != 1 || engine.DispenserSnapshot(pos).Slots[0].Count != 1 {
+		t.Fatal("held power triggered dispenser more than once")
+	}
+	engine.SetBlock(source.X, source.Y, source.Z, inventory.LeverBlockState(0, 0, false))
+	tick()
+	if _, triggered, _ := inventory.DispenserStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); triggered {
+		t.Fatal("dispenser did not clear triggered state after power ended")
+	}
+	engine.SetBlock(source.X, source.Y, source.Z, inventory.LeverBlockState(0, 0, true))
+	tick()
+	drops := engine.GetItemDrops()
+	if got := engine.DispenserSnapshot(pos).Slots[0]; got != (inventory.ItemStack{}) || len(drops) != 1 || drops[0].Count != 2 {
+		t.Fatalf("second rising edge did not dispense: slot=%+v drops=%+v", got, drops)
+	}
+}
+
+func TestEmptyDispenserStillLatchesTriggerWithoutDroppingItems(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+	pos := world.BlockPos{X: 4, Y: 65, Z: 4}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingEast, false))
+	engine.SetBlock(pos.X, pos.Y, pos.Z+1, inventory.LeverBlockState(0, 0, true))
+	engine.Tick()
+	if _, triggered, ok := inventory.DispenserStateProperties(engine.GetBlock(pos.X, pos.Y, pos.Z)); !ok || !triggered || len(engine.GetItemDrops()) != 0 {
+		t.Fatal("empty dispenser did not latch without producing output")
+	}
+}
+
+func TestRestoreIndexesEmptyDispenserWithoutBlockEntityData(t *testing.T) {
+	engine := NewEngine()
+	defer engine.CloseStorage()
+	chunk := world.NewChunk(world.ChunkPos{})
+	pos := world.BlockPos{X: 5, Y: 65, Z: 6}
+	chunk.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(inventory.PistonFacingSouth, false))
+	engine.mu.Lock()
+	err := engine.restoreChestsFromChunkLocked(0, chunk)
+	engine.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := engine.DispenserSnapshot(pos); got != (inventory.DispenserBlockEntity{}) {
+		t.Fatalf("restored empty dispenser=%+v", got)
+	}
+	if _, ok := engine.chests[ChestKey{Dimension: 0, Position: pos}]; !ok {
+		t.Fatal("empty dispenser wasn't indexed for redstone ticking")
+	}
+}
