@@ -699,6 +699,22 @@ func TestAdvancementGridExpandsForDeepRows(t *testing.T) {
 	}
 }
 
+func TestAdvancementFrameStylesDistinguishChallengeFromTask(t *testing.T) {
+	fb := NewFramebuffer(640, 480)
+	fb.DrawAdvancementScreen([]AdvancementNode{
+		{ID: "task", Title: "Task", TabID: "minecraft", TabTitle: "Minecraft", Frame: "task", Column: 0, Row: 0, Unlocked: true},
+		{ID: "goal", Title: "Goal", TabID: "minecraft", TabTitle: "Minecraft", Frame: "goal", Column: 1, Row: 0, Unlocked: true},
+		{ID: "challenge", Title: "Challenge", TabID: "minecraft", TabTitle: "Minecraft", Frame: "challenge", Column: 2, Row: 0, Unlocked: true},
+	}, 0)
+	colors := map[uint32]int{}
+	for _, pixel := range fb.Color {
+		colors[pixel]++
+	}
+	if colors[0xFFFFD34E] == 0 || colors[0xFFCA68E8] == 0 {
+		t.Fatalf("goal/challenge frame colors not drawn: goal=%d challenge=%d", colors[0xFFFFD34E], colors[0xFFCA68E8])
+	}
+}
+
 func TestInventoryTabUsesOfficialChestModelTexture(t *testing.T) {
 	texture, ok := GetOfficialImage("entity/chest/normal.png")
 	if !ok || texture.Width != 64 || texture.Height != 64 {

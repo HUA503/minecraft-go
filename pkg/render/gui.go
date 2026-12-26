@@ -1460,6 +1460,20 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 		if node.Unlocked {
 			border, fill, text = 0xFFD6B94C, 0xFF51451F, 0xFFFFE98A
 		}
+		switch node.Frame {
+		case "goal":
+			if node.Unlocked {
+				border = 0xFFFFD34E
+			} else {
+				border = 0xFF76632B
+			}
+		case "challenge":
+			if node.Unlocked {
+				border, fill, text = 0xFFCA68E8, 0xFF392442, 0xFFF0B6FF
+			} else {
+				border = 0xFF684078
+			}
+		}
 		fb.DrawRect(cardX, cardY, cardW, cardH, border)
 		fb.DrawRect(cardX+2, cardY+2, cardW-4, cardH-4, fill)
 		mark := "◇"
