@@ -29,6 +29,7 @@ var Textures = make(map[int32]*BlockFaceTextures)
 const grassBiomeTextureBase int32 = 2_000_000_000
 const waterBiomeTextureBase int32 = 2_000_001_000
 const leafBiomeTextureBase int32 = 2_000_002_000
+const crossBiomeTextureBase int32 = 2_000_003_000
 
 func grassBiomeTextureID(biome int32) int32 {
 	if biome < 0 || biome >= 12 {
@@ -70,6 +71,38 @@ func leafTextureBaseID(textureID int32) (int32, bool) {
 	for _, baseID := range biomeTintedLeafTextures {
 		if textureID == baseID {
 			return baseID, true
+		}
+	}
+	return 0, false
+}
+
+// These Java plants use the biome foliage color map on their crossed sprites.
+// Render-only IDs keep the source textures immutable and retain cutout alpha.
+var biomeTintedCrossTextures = [...]int32{
+	31, // short grass
+	33, // fern
+	inventory.ItemTallGrass,
+	inventory.ItemLargeFern,
+	inventory.TallFlowerStateBase + 4, // upper tall grass
+	inventory.TallFlowerStateBase + 5, // upper large fern
+}
+
+func crossBiomeTextureID(textureID, biome int32) int32 {
+	if biome < 0 || biome >= 12 {
+		biome = 0
+	}
+	for index, candidate := range biomeTintedCrossTextures {
+		if candidate == textureID {
+			return crossBiomeTextureBase + int32(index*12) + biome
+		}
+	}
+	return textureID
+}
+
+func crossTextureBaseID(textureID int32) (int32, bool) {
+	for _, candidate := range biomeTintedCrossTextures {
+		if candidate == textureID {
+			return candidate, true
 		}
 	}
 	return 0, false
@@ -118,6 +151,7 @@ func renderTextureID(blockID int32) int32 {
 func init() {
 	initDefaultTextures()
 	initOfficialBlockTextures()
+	initCrossBiomeTextures()
 	initBannerPatternTextures()
 	initSkullTextures()
 	initCopperGolemStatueTextures()
@@ -1930,6 +1964,46 @@ func initLeafBiomeTextures() {
 				}
 			}
 			Textures[leafBiomeTextureID(textureID, int32(biome))] = variant
+		}
+	}
+}
+
+func initCrossBiomeTextures() {
+	palette := [12][3]uint32{
+		{0x48, 0xB5, 0x18}, {0x51, 0xAC, 0x20}, {0x51, 0xAC, 0x20},
+		{0x69, 0x92, 0x5B}, {0x56, 0xA9, 0x24}, {0x6A, 0x70, 0x39},
+		{0x48, 0xB5, 0x18}, {0x48, 0xB5, 0x18}, {0x35, 0xC0, 0x25},
+		{0x48, 0xB5, 0x18}, {0x48, 0xB5, 0x18}, {0x48, 0xB5, 0x18},
+	}
+	tint := func(source BlockTexture, color [3]uint32) BlockTexture {
+		var result BlockTexture
+		for y := range source {
+			for x, pixel := range source[y] {
+				alpha := pixel >> 24
+				r := ((pixel >> 16) & 0xFF) * color[0] / 255
+				g := ((pixel >> 8) & 0xFF) * color[1] / 255
+				b := (pixel & 0xFF) * color[2] / 255
+				result[y][x] = alpha<<24 | r<<16 | g<<8 | b
+			}
+		}
+		return result
+	}
+	for _, textureID := range biomeTintedCrossTextures {
+		base := Textures[textureID]
+		if base == nil {
+			continue
+		}
+		for biome, color := range palette {
+			variant := &BlockFaceTextures{
+				Top: tint(base.Top, color), Bottom: tint(base.Bottom, color), Side: tint(base.Side, color),
+			}
+			for face, override := range base.SideFaces {
+				if override != nil {
+					overrideCopy := tint(*override, color)
+					variant.SideFaces[face] = &overrideCopy
+				}
+			}
+			Textures[crossBiomeTextureID(textureID, int32(biome))] = variant
 		}
 	}
 }

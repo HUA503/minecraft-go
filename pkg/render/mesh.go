@@ -205,7 +205,7 @@ func IsFoliage(blockID int32) bool {
 		return true
 	}
 	switch blockID {
-	case inventory.ItemCobweb, 6, 31, 32, 37, 38, 50, 65, 83:
+	case inventory.ItemCobweb, 6, 31, 32, 33, 37, 38, 50, 65, 83:
 		return true
 	default:
 		return false
@@ -792,6 +792,41 @@ func BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(getBlock func(x, y, z in
 		textureID := leafBiomeTextureID(baseLeafTextureID, biome)
 		if _, ok := Textures[textureID]; !ok {
 			textureID = leafBiomeTextureID(baseLeafTextureID, 0)
+		}
+		for j := 0; j < 4; j++ {
+			mesh.Vertices[i+j].BlockID = textureID
+		}
+		i += 4
+	}
+	// Cross-plane sprites carry a dedicated face index, so Java-tinted grass
+	// plants need a separate pass from the six-faced leaf blocks above.
+	for i := 0; i+3 < len(mesh.Vertices); {
+		first := mesh.Vertices[i]
+		baseTextureID, isTintedCross := crossTextureBaseID(first.BlockID)
+		if !isTintedCross || first.FaceIndex != 6 {
+			i++
+			continue
+		}
+		validQuad := true
+		centerX, centerY, centerZ := float64(0), float64(0), float64(0)
+		for j := 0; j < 4; j++ {
+			vertex := mesh.Vertices[i+j]
+			if vertex.BlockID != baseTextureID || vertex.FaceIndex != 6 {
+				validQuad = false
+				break
+			}
+			centerX += float64(vertex.X) / 4
+			centerY += float64(vertex.Y) / 4
+			centerZ += float64(vertex.Z) / 4
+		}
+		if !validQuad {
+			i++
+			continue
+		}
+		biome := getBiome(originX+int32(math.Floor(centerX)), originY+int32(math.Floor(centerY)), originZ+int32(math.Floor(centerZ)))
+		textureID := crossBiomeTextureID(baseTextureID, biome)
+		if _, ok := Textures[textureID]; !ok {
+			textureID = crossBiomeTextureID(baseTextureID, 0)
 		}
 		for j := 0; j < 4; j++ {
 			mesh.Vertices[i+j].BlockID = textureID
