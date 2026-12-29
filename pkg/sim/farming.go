@@ -267,11 +267,15 @@ func (e *Engine) cropGrowthSpeedLocked(cropPos world.BlockPos, kind inventory.Cr
 }
 
 func (e *Engine) breakCropBlock(playerID int32, pos world.BlockPos, state int32, collect bool) (int32, bool) {
+	return e.breakCropBlockWithTool(playerID, pos, state, collect, inventory.ItemStack{})
+}
+
+func (e *Engine) breakCropBlockWithTool(playerID int32, pos world.BlockPos, state int32, collect bool, tool inventory.ItemStack) (int32, bool) {
 	kind, age, ok := inventory.CropStateProperties(state)
 	if !ok || !e.SetBlockChecked(pos.X, pos.Y, pos.Z, 0) {
 		return 0, false
 	}
-	drops := e.rollCropDrops(kind, age)
+	drops := e.rollCropDrops(kind, age, itemEnchantmentLevel(tool, "minecraft:fortune"))
 	if collect {
 		e.mu.Lock()
 		if player := e.Players[playerID]; player != nil && player.Inventory != nil {
@@ -317,9 +321,10 @@ func (e *Engine) removeUnsupportedFarmlandAbove(playerID int32, supportPos world
 	}
 }
 
-func (e *Engine) rollCropDrops(kind inventory.CropKind, age int) []inventory.ItemStack {
+func (e *Engine) rollCropDrops(kind inventory.CropKind, age, fortuneLevel int) []inventory.ItemStack {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	fortuneLevel = min(max(fortuneLevel, 0), 3)
 	product := inventory.CropProduceItem(kind)
 	plantingItem := inventory.CropPlantingItem(kind)
 	if kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem {
@@ -337,13 +342,13 @@ func (e *Engine) rollCropDrops(kind inventory.CropKind, age int) []inventory.Ite
 	switch kind {
 	case inventory.CropWheat:
 		return []inventory.ItemStack{
-			{ItemID: product, Count: 1 + int(e.nextRandomTickValueLocked()%3)},
-			{ItemID: plantingItem, Count: 1 + int(e.nextRandomTickValueLocked()%4)},
+			{ItemID: product, Count: 1},
+			{ItemID: plantingItem, Count: 1 + e.rollCropBinomialLocked(3+fortuneLevel)},
 		}
 	case inventory.CropCarrot:
-		return []inventory.ItemStack{{ItemID: product, Count: 1 + int(e.nextRandomTickValueLocked()%4)}}
+		return []inventory.ItemStack{{ItemID: product, Count: 2 + e.rollCropBinomialLocked(3+fortuneLevel)}}
 	case inventory.CropPotato:
-		drops := []inventory.ItemStack{{ItemID: product, Count: 1 + int(e.nextRandomTickValueLocked()%4)}}
+		drops := []inventory.ItemStack{{ItemID: product, Count: 2 + e.rollCropBinomialLocked(3+fortuneLevel)}}
 		if e.nextRandomTickValueLocked()%50 == 0 {
 			drops = append(drops, inventory.ItemStack{ItemID: inventory.ItemPoisonousPotato, Count: 1})
 		}
@@ -351,9 +356,19 @@ func (e *Engine) rollCropDrops(kind inventory.CropKind, age int) []inventory.Ite
 	case inventory.CropBeetroot:
 		return []inventory.ItemStack{
 			{ItemID: product, Count: 1},
-			{ItemID: plantingItem, Count: 1 + int(e.nextRandomTickValueLocked()%4)},
+			{ItemID: plantingItem, Count: 1 + e.rollCropBinomialLocked(3+fortuneLevel)},
 		}
 	default:
 		return nil
 	}
+}
+
+func (e *Engine) rollCropBinomialLocked(attempts int) int {
+	successes := 0
+	for i := 0; i < attempts; i++ {
+		if e.nextRandomTickValueLocked()%7 < 4 {
+			successes++
+		}
+	}
+	return successes
 }

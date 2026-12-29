@@ -2305,7 +2305,7 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 		return e.breakCocoaPod(playerID, pos, origBlock, false)
 	}
 	if inventory.IsCrop(origBlock) {
-		return e.breakCropBlock(playerID, pos, origBlock, false)
+		return e.breakCropBlockWithTool(playerID, pos, origBlock, false, tool)
 	}
 	if origBlock == 0 || origBlock == 7 { // Air or Bedrock cannot be mined
 		return 0, false

@@ -225,6 +225,70 @@ func TestCarrotPotatoAndBeetrootCropLoop(t *testing.T) {
 	}
 }
 
+func TestFortuneCropHarvestsIncreaseOnlyAffectedDrops(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		kind    inventory.CropKind
+		fortune int32
+		want    map[int32]int
+	}{
+		{name: "wheat no fortune", kind: inventory.CropWheat, want: map[int32]int{inventory.ItemWheat: 1, inventory.ItemWheatSeeds: 4}},
+		{name: "wheat fortune III", kind: inventory.CropWheat, fortune: 3, want: map[int32]int{inventory.ItemWheat: 1, inventory.ItemWheatSeeds: 7}},
+		{name: "carrot no fortune", kind: inventory.CropCarrot, want: map[int32]int{inventory.ItemCarrot: 5}},
+		{name: "carrot fortune III", kind: inventory.CropCarrot, fortune: 3, want: map[int32]int{inventory.ItemCarrot: 8}},
+		{name: "potato no fortune", kind: inventory.CropPotato, want: map[int32]int{inventory.ItemPotato: 5}},
+		{name: "potato fortune III", kind: inventory.CropPotato, fortune: 3, want: map[int32]int{inventory.ItemPotato: 8}},
+		{name: "beetroot no fortune", kind: inventory.CropBeetroot, want: map[int32]int{inventory.ItemBeetroot: 1, inventory.ItemBeetrootSeeds: 4}},
+		{name: "beetroot fortune III", kind: inventory.CropBeetroot, fortune: 3, want: map[int32]int{inventory.ItemBeetroot: 1, inventory.ItemBeetrootSeeds: 7}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			chunk := world.NewChunk(world.ChunkPos{})
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			chunk.SetBlock(pos.X, pos.Y, pos.Z, inventory.CropBlockState(test.kind, inventory.CropMaxAge(test.kind)))
+			engine.LoadChunk(world.ChunkPos{}, chunk)
+			player := engine.AddPlayer("fortune-farmer", [16]byte{8}, Vec3{X: 8.5, Y: 65, Z: 10.5})
+			tool := enchantedPickaxe(test.fortune, false)
+			player.Inventory.Slots[player.Inventory.SelectedHotbar] = tool
+			engine.mu.Lock()
+			engine.randomTickState = seedForCropSuccesses(3 + int(test.fortune))
+			engine.mu.Unlock()
+			if _, broken := engine.BreakBlockWithToolStack(player.ID, pos, tool); !broken {
+				t.Fatal("mature crop was not harvested")
+			}
+			got := make(map[int32]int)
+			for _, drop := range engine.GetItemDrops() {
+				got[drop.ItemID] += drop.Count
+			}
+			for itemID, wantCount := range test.want {
+				if got[itemID] != wantCount {
+					t.Errorf("drop item %d count=%d, want %d (all tested binomial rolls succeed)", itemID, got[itemID], wantCount)
+				}
+			}
+		})
+	}
+}
+
+func seedForCropSuccesses(attempts int) uint64 {
+	for seed := uint64(1); seed < 1_000_000; seed++ {
+		x := seed
+		successes := true
+		for i := 0; i < attempts; i++ {
+			x ^= x << 13
+			x ^= x >> 7
+			x ^= x << 17
+			if x%7 >= 4 {
+				successes = false
+				break
+			}
+		}
+		if successes {
+			return seed
+		}
+	}
+	panic("could not find deterministic crop RNG seed")
+}
+
 func TestPumpkinAndMelonSeedsGrowStemsAndFruit(t *testing.T) {
 	for _, kind := range []inventory.CropKind{inventory.CropPumpkinStem, inventory.CropMelonStem} {
 		t.Run(map[inventory.CropKind]string{inventory.CropPumpkinStem: "pumpkin", inventory.CropMelonStem: "melon"}[kind], func(t *testing.T) {
