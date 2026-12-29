@@ -221,6 +221,72 @@ func TestFortuneAppliesToRegisteredOreBlocks(t *testing.T) {
 	}
 }
 
+func TestFortuneDropMultiplierMatchesOreDistribution(t *testing.T) {
+	for _, test := range []struct {
+		level int
+		roll  uint64
+		want  int
+	}{
+		{level: 1, roll: 0, want: 1}, {level: 1, roll: 1, want: 1}, {level: 1, roll: 2, want: 2},
+		{level: 2, roll: 0, want: 1}, {level: 2, roll: 1, want: 1}, {level: 2, roll: 2, want: 2}, {level: 2, roll: 3, want: 3},
+		{level: 3, roll: 0, want: 1}, {level: 3, roll: 1, want: 1}, {level: 3, roll: 2, want: 2}, {level: 3, roll: 3, want: 3}, {level: 3, roll: 4, want: 4},
+	} {
+		if got := fortuneDropMultiplier(test.level, test.roll); got != test.want {
+			t.Errorf("fortune level %d roll %d multiplier=%d, want %d", test.level, test.roll, got, test.want)
+		}
+	}
+}
+
+func TestGravelFortuneFlintChanceAndSilkTouch(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		level     int
+		remainder uint64
+		want      int32
+	}{
+		{name: "no fortune flint", level: 0, remainder: 0, want: inventory.ItemFlint},
+		{name: "no fortune gravel", level: 0, remainder: 1, want: 13},
+		{name: "fortune I flint", level: 1, remainder: 0, want: inventory.ItemFlint},
+		{name: "fortune I gravel", level: 1, remainder: 1, want: 13},
+		{name: "fortune II flint", level: 2, remainder: 0, want: inventory.ItemFlint},
+		{name: "fortune II gravel", level: 2, remainder: 1, want: 13},
+		{name: "fortune III always flint", level: 3, remainder: 1, want: inventory.ItemFlint},
+		{name: "silk touch keeps gravel", level: 3, remainder: 0, want: 13},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			chunk := world.NewChunk(world.ChunkPos{})
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			chunk.SetBlock(pos.X, pos.Y, pos.Z, 13)
+			engine.LoadChunk(world.ChunkPos{}, chunk)
+			player := engine.AddPlayer("gravel-fortune", [16]byte{6}, Vec3{X: 8.5, Y: 65, Z: 10.5})
+			tool := inventory.ItemStack{ItemID: inventory.ItemDiamondShovel, Count: 1}
+			if test.name == "silk touch keeps gravel" {
+				tool = enchantedPickaxe(int32(test.level), true)
+			} else if test.level > 0 {
+				tool = enchantedPickaxe(int32(test.level), false)
+			}
+			player.Inventory.Slots[player.Inventory.SelectedHotbar] = tool
+			seed := seedForFortuneRemainder(map[bool]uint64{true: 7, false: 10}[test.level == 1], test.remainder)
+			if test.level == 2 {
+				seed = seedForFortuneRemainder(4, test.remainder)
+			} else if test.level == 3 {
+				seed = seedForFortuneRemainder(5, test.remainder)
+			}
+			engine.mu.Lock()
+			engine.randomTickState = seed
+			engine.mu.Unlock()
+			if _, broken := engine.BreakBlockWithToolStack(player.ID, pos, tool); !broken {
+				t.Fatal("gravel was not broken")
+			}
+			drops := engine.GetItemDrops()
+			if len(drops) != 1 || drops[0].ItemID != test.want || drops[0].Count != 1 {
+				t.Fatalf("gravel drops = %+v, want item %d x1", drops, test.want)
+			}
+		})
+	}
+}
+
 func TestSilkTouchRequiresPositiveEnchantmentLevel(t *testing.T) {
 	for _, level := range []int32{0, -1} {
 		tool := silkTouchPickaxe()

@@ -2632,6 +2632,16 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 		if blockItem == inventory.ItemGlass || blockItem == inventory.ItemIce {
 			dropItem = inventory.ItemAir
 		}
+		if blockItem == 13 && !hasSilkTouch(tool) { // Gravel
+			fortuneLevel := itemEnchantmentLevel(tool, "minecraft:fortune")
+			e.mu.Lock()
+			gravelRoll := e.nextRandomTickValueLocked()
+			e.mu.Unlock()
+			dropItem = blockItem
+			if gravelDropsFlint(fortuneLevel, gravelRoll) {
+				dropItem = inventory.ItemFlint
+			}
+		}
 		if hasSilkTouch(tool) {
 			if silkDrop, ok := silkTouchBlockDrop(origBlock); ok {
 				dropItem = silkDrop
@@ -2759,8 +2769,21 @@ func fortuneDropMultiplier(level int, roll uint64) int {
 	if level == 0 {
 		return 1
 	}
-	bonus := int(roll%uint64(level+2)) - 1
-	return max(1, bonus+1)
+	return max(1, int(roll%uint64(level+2)))
+}
+
+func gravelDropsFlint(level int, roll uint64) bool {
+	level = min(max(level, 0), 3)
+	switch level {
+	case 3:
+		return true
+	case 2:
+		return roll%4 == 0
+	case 1:
+		return roll%7 == 0
+	default:
+		return roll%10 == 0
+	}
 }
 
 // silkTouchBlockDrop returns the block item preserved by Silk Touch for the
