@@ -130,6 +130,38 @@ func TestSilkTouchPreservesCommonBlocksAndOres(t *testing.T) {
 	}
 }
 
+func TestSilkTouchHarvestsFoliageAndShearBlocks(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		block int32
+		item  int32
+	}{
+		{name: "oak leaves", block: 18, item: 18},
+		{name: "cobweb", block: inventory.ItemCobweb, item: inventory.ItemCobweb},
+		{name: "glow lichen", block: inventory.GlowLichenBlockState(1, false), item: inventory.ItemGlowLichen},
+		{name: "vine", block: inventory.ItemVines, item: inventory.ItemVines},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			chunk := world.NewChunk(world.ChunkPos{})
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			chunk.SetBlock(pos.X, pos.Y, pos.Z, test.block)
+			engine.LoadChunk(world.ChunkPos{}, chunk)
+			player := engine.AddPlayer("silk-touch-foliage", [16]byte{4}, Vec3{X: 8.5, Y: 65, Z: 10.5})
+			tool := silkTouchPickaxe()
+			player.Inventory.Slots[player.Inventory.SelectedHotbar] = tool
+			got, broken := engine.BreakBlockWithToolStack(player.ID, pos, tool)
+			if !broken || got != test.item {
+				t.Fatalf("Silk Touch break=(%d,%v), want item %d", got, broken, test.item)
+			}
+			drops := engine.GetItemDrops()
+			if len(drops) != 1 || drops[0].ItemID != test.item || drops[0].Count != 1 {
+				t.Fatalf("Silk Touch drops = %+v, want one item %d", drops, test.item)
+			}
+		})
+	}
+}
+
 func TestSilkTouchRequiresPositiveEnchantmentLevel(t *testing.T) {
 	for _, level := range []int32{0, -1} {
 		tool := silkTouchPickaxe()

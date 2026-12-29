@@ -2519,7 +2519,10 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 	canHarvest := inventory.CanHarvestBlock(toolID, origBlock)
 	var dropItem int32
 	if inventory.IsExtendedLeaves(origBlock) {
-		if toolID == inventory.ItemShears {
+		if hasSilkTouch(tool) {
+			canHarvest = true
+			dropItem = origBlock
+		} else if toolID == inventory.ItemShears {
 			canHarvest = true
 			dropItem = origBlock
 		} else {
@@ -2732,6 +2735,8 @@ func hasSilkTouch(stack inventory.ItemStack) bool {
 func silkTouchBlockDrop(blockState int32) (int32, bool) {
 	blockID := inventory.BlockItemForState(blockState)
 	switch {
+	case inventory.IsExtendedLeaves(blockState):
+		return blockID, true
 	case inventory.IsBrittleIce(blockState):
 		return inventory.ItemBrittleIce, true
 	case inventory.IsSculkVeinBlock(blockState):
@@ -2746,6 +2751,9 @@ func silkTouchBlockDrop(blockState int32) (int32, bool) {
 		inventory.ItemGrass,
 		inventory.ItemGlass,
 		inventory.ItemIce,
+		inventory.ItemCobweb,
+		inventory.ItemGlowLichen,
+		inventory.ItemVines,
 		16,  // Coal ore
 		14,  // Gold ore
 		15,  // Iron ore
