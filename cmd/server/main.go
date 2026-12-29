@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -12,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"reflect"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -778,7 +778,7 @@ func (s *Server) itemDropReplicationLoop() {
 	}
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
-	previous := make(map[int32][]byte)
+	previous := make(map[int32]sim.ItemDrop)
 	for {
 		select {
 		case <-s.simEngine.TickLoopDone():
@@ -792,18 +792,18 @@ func (s *Server) itemDropReplicationLoop() {
 // replicateItemDrops sends changed authoritative item entity state and
 // explicit removals. Clients can animate between snapshots, while pickup,
 // merge, despawn and hopper collection converge to the server's state.
-func (s *Server) replicateItemDrops(previous map[int32][]byte) map[int32][]byte {
+func (s *Server) replicateItemDrops(previous map[int32]sim.ItemDrop) map[int32]sim.ItemDrop {
 	if s == nil || s.simEngine == nil {
 		return previous
 	}
-	current := make(map[int32][]byte)
+	current := make(map[int32]sim.ItemDrop)
 	for _, drop := range s.simEngine.GetItemDrops() {
 		data, err := sim.EncodeItemDropSnapshot(drop)
 		if err != nil {
 			continue
 		}
-		current[drop.ID] = data
-		if old, exists := previous[drop.ID]; exists && bytes.Equal(old, data) {
+		current[drop.ID] = drop
+		if old, exists := previous[drop.ID]; exists && sameReplicatedItemDropState(old, drop) {
 			continue
 		}
 		if err := s.broadcastItemDropUpdate(&protocol.ItemDropUpdatePacket{ID: drop.ID, Data: data}); err != nil {
@@ -819,6 +819,12 @@ func (s *Server) replicateItemDrops(previous map[int32][]byte) map[int32][]byte 
 		}
 	}
 	return current
+}
+
+func sameReplicatedItemDropState(a, b sim.ItemDrop) bool {
+	return a.ID == b.ID && a.Dimension == b.Dimension && a.ItemID == b.ItemID && a.Count == b.Count &&
+		a.Damage == b.Damage && a.BundleContents == b.BundleContents && a.BundleContentCount == b.BundleContentCount &&
+		a.Position == b.Position && a.Velocity == b.Velocity && reflect.DeepEqual(a.Components, b.Components)
 }
 
 func (s *Server) sendCurrentItemDropSnapshots(session *ClientSession) error {

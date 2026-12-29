@@ -154,11 +154,8 @@ func TestItemDropReplicationSendsSnapshotsAndRemovals(t *testing.T) {
 		t.Fatalf("spawn update = %#v", spawn)
 	}
 	previous = server.replicateItemDrops(previous)
-	if len(previous) != 1 {
-		t.Fatalf("replicated drop state changed unexpectedly: %d", len(previous))
-	}
-	for len(session.outbound) > 0 {
-		<-session.outbound
+	if len(previous) != 1 || len(session.outbound) != 0 {
+		t.Fatalf("unchanged drop was resent: queued=%d state=%d", len(session.outbound), len(previous))
 	}
 	dropID := engine.GetItemDrops()[0].ID
 	engine.RemoveItemDrop(dropID)
