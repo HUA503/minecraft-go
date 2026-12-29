@@ -1,5 +1,10 @@
 # 项目状态
 
+## 2026-12-29 水体群系着色
+
+- 客户端区块网格现在为水面、底面和侧面按群系选择独立着色纹理，静止水与流动水仍沿用原版动画帧及帧时序；变体在启动期创建，渲染线程只选择只读纹理。
+- 回归确认源水各可见面选中对应群系变体，并且静止/流动动画序列保留且群系间颜色不同。调色板只近似项目内置群系，不是 Java 的精确气候采样与平滑插值；岩浆未做群系着色，真实窗口的像素对照尚未验证。
+
 ## 2026-12-29 多人地面物品状态同步
 
 - 服务端现在向在线玩家发送地面物品的权威位置/堆叠更新，并在拾取、合并、漏斗收集或超时移除后发出删除更新；新加入玩家会收到当前维度已存在的物品。玩家拾取触发的背包结果也会回传给对应客户端，包含鼠标光标堆叠。
@@ -594,7 +599,7 @@
 # 2026-12-26 Animated water and lava textures
 
 - Water and lava now retain all square frames from the official still/flow texture strips and read their vanilla `.mcmeta` frame durations/order, including lava's ping-pong still sequence. Renderer sampling selects the still frame for top/bottom and the flowing frame for sides, using the world game tick; fluid meshes do not need to be rebuilt to animate.
-- Added regression checks that still and flowing water/lava move to distinct official frames at their configured frame intervals. `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check` passed. This covers texture animation only; fluid movement, tint, lighting and original-client screenshot matching remain separate work.
+- Added regression checks that still and flowing water/lava move to distinct official frames at their configured frame intervals. `go test ./... -count=1`, `go vet ./...`, `go build ./...`, and `git diff --check` passed. This covered texture animation; fluid movement, lighting and original-client screenshot matching remain separate work. Water biome tint was added in a later entry above.
 
 # 2026-12-26 Multiplayer creative catalog and player slots
 

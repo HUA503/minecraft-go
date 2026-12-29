@@ -27,12 +27,20 @@ var Textures = make(map[int32]*BlockFaceTextures)
 // Grass block tops are biome tinted. These IDs are render-only texture keys;
 // the block and item registry continues to use the ordinary grass block ID.
 const grassBiomeTextureBase int32 = 2_000_000_000
+const waterBiomeTextureBase int32 = 2_000_001_000
 
 func grassBiomeTextureID(biome int32) int32 {
 	if biome < 0 || biome >= 12 {
 		biome = 0
 	}
 	return grassBiomeTextureBase + biome
+}
+
+func waterBiomeTextureID(biome int32) int32 {
+	if biome < 0 || biome >= 12 {
+		biome = 0
+	}
+	return waterBiomeTextureBase + biome
 }
 
 type fluidAnimationTextures struct {
@@ -1775,12 +1783,70 @@ func initOfficialBlockTextures() {
 			}
 		}
 	}
+	initWaterBiomeTextures()
 	initPistonTextures()
 	initRespawnAnchorTextures()
 	initObserverTextures()
 	initDispenserTextures()
 	initCrafterTextures()
 	initVaultTextures()
+}
+
+func initWaterBiomeTextures() {
+	base, exists := Textures[8]
+	animation, animated := fluidAnimations[8]
+	if !exists || !animated {
+		return
+	}
+	// These colors approximate Java's water colormap for the project's biome
+	// registry. Keep every variant immutable after startup so mesh workers can
+	// safely select it without changing shared texture pixels.
+	palette := [12][3]uint32{
+		{63, 118, 228}, // plains
+		{63, 118, 228}, // forest
+		{63, 118, 228}, // birch forest
+		{57, 90, 145},  // taiga
+		{63, 118, 228}, // desert
+		{97, 123, 100}, // swamp
+		{63, 118, 228}, // mountains
+		{63, 118, 228}, // ocean
+		{63, 118, 228}, // jungle
+		{63, 118, 228}, // nether wastes fallback
+		{63, 118, 228}, // crimson forest fallback
+		{63, 118, 228}, // warped forest fallback
+	}
+	tint := func(source BlockTexture, color [3]uint32) BlockTexture {
+		var result BlockTexture
+		for y := range source {
+			for x, pixel := range source[y] {
+				alpha := pixel >> 24
+				r := ((pixel >> 16) & 0xFF) * color[0] / 255
+				g := ((pixel >> 8) & 0xFF) * color[1] / 255
+				b := (pixel & 0xFF) * color[2] / 255
+				result[y][x] = alpha<<24 | r<<16 | g<<8 | b
+			}
+		}
+		return result
+	}
+	for biome, color := range palette {
+		id := waterBiomeTextureID(int32(biome))
+		Textures[id] = &BlockFaceTextures{
+			Top: tint(base.Top, color), Bottom: tint(base.Bottom, color), Side: tint(base.Side, color),
+		}
+		colored := fluidAnimationTextures{
+			still: make([]BlockTexture, len(animation.still)), flow: make([]BlockTexture, len(animation.flow)),
+			stillFrameOrder:    append([]int(nil), animation.stillFrameOrder...),
+			flowFrameOrder:     append([]int(nil), animation.flowFrameOrder...),
+			stillFrameDuration: animation.stillFrameDuration, flowFrameDuration: animation.flowFrameDuration,
+		}
+		for index, frame := range animation.still {
+			colored.still[index] = tint(frame, color)
+		}
+		for index, frame := range animation.flow {
+			colored.flow[index] = tint(frame, color)
+		}
+		fluidAnimations[id] = colored
+	}
 }
 
 func validFluidFrameOrder(order []int, frameCount int) []int {

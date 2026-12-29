@@ -713,6 +713,56 @@ func BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(getBlock func(x, y, z in
 		}
 		i += 4
 	}
+	waterTextureID := renderTextureID(inventory.FluidBlockState(false, 0))
+	for i := 0; i+3 < len(mesh.Vertices); {
+		first := mesh.Vertices[i]
+		if first.BlockID != waterTextureID || first.FaceIndex > 5 {
+			i++
+			continue
+		}
+		face := first.FaceIndex
+		validQuad := true
+		centerX, centerY, centerZ := float64(0), float64(0), float64(0)
+		for j := 0; j < 4; j++ {
+			vertex := mesh.Vertices[i+j]
+			if vertex.BlockID != waterTextureID || vertex.FaceIndex != face {
+				validQuad = false
+				break
+			}
+			centerX += float64(vertex.X) / 4
+			centerY += float64(vertex.Y) / 4
+			centerZ += float64(vertex.Z) / 4
+		}
+		if !validQuad {
+			i++
+			continue
+		}
+		// Side-face centers lie exactly on a block boundary. Move a small
+		// amount inward before sampling the cell's 4x4x4 biome volume.
+		switch face {
+		case 0:
+			centerX -= .01
+		case 1:
+			centerX += .01
+		case 4:
+			centerZ -= .01
+		case 5:
+			centerZ += .01
+		case 3:
+			centerY += .01
+		default:
+			centerY -= .01
+		}
+		biome := getBiome(originX+int32(math.Floor(centerX)), originY+int32(math.Floor(centerY)), originZ+int32(math.Floor(centerZ)))
+		textureID := waterBiomeTextureID(biome)
+		if _, ok := Textures[textureID]; !ok {
+			textureID = waterBiomeTextureID(0)
+		}
+		for j := 0; j < 4; j++ {
+			mesh.Vertices[i+j].BlockID = textureID
+		}
+		i += 4
+	}
 	return mesh
 }
 
