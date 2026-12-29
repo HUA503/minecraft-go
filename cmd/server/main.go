@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -189,6 +190,7 @@ func (s *Server) Start() error {
 	}
 	s.simEngine.StartTickLoop()
 	go s.broadcastLoop()
+	go s.itemDropReplicationLoop()
 	go func() {
 		<-s.simEngine.TickLoopDone()
 		s.mu.Lock()
@@ -770,6 +772,71 @@ func (s *Server) broadcastItemDropUpdate(packet *protocol.ItemDropUpdatePacket) 
 	return firstErr
 }
 
+func (s *Server) itemDropReplicationLoop() {
+	if s == nil || s.simEngine == nil {
+		return
+	}
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	previous := make(map[int32][]byte)
+	for {
+		select {
+		case <-s.simEngine.TickLoopDone():
+			return
+		case <-ticker.C:
+			previous = s.replicateItemDrops(previous)
+		}
+	}
+}
+
+// replicateItemDrops sends changed authoritative item entity state and
+// explicit removals. Clients can animate between snapshots, while pickup,
+// merge, despawn and hopper collection converge to the server's state.
+func (s *Server) replicateItemDrops(previous map[int32][]byte) map[int32][]byte {
+	if s == nil || s.simEngine == nil {
+		return previous
+	}
+	current := make(map[int32][]byte)
+	for _, drop := range s.simEngine.GetItemDrops() {
+		data, err := sim.EncodeItemDropSnapshot(drop)
+		if err != nil {
+			continue
+		}
+		current[drop.ID] = data
+		if old, exists := previous[drop.ID]; exists && bytes.Equal(old, data) {
+			continue
+		}
+		if err := s.broadcastItemDropUpdate(&protocol.ItemDropUpdatePacket{ID: drop.ID, Data: data}); err != nil {
+			log.Printf("[Server] Could not replicate item drop %d: %v", drop.ID, err)
+		}
+	}
+	for id := range previous {
+		if _, exists := current[id]; exists {
+			continue
+		}
+		if err := s.broadcastItemDropUpdate(&protocol.ItemDropUpdatePacket{ID: id, Remove: true}); err != nil {
+			log.Printf("[Server] Could not remove replicated item drop %d: %v", id, err)
+		}
+	}
+	return current
+}
+
+func (s *Server) sendCurrentItemDropSnapshots(session *ClientSession) error {
+	if s == nil || s.simEngine == nil || session == nil {
+		return nil
+	}
+	for _, drop := range s.simEngine.GetItemDrops() {
+		data, err := sim.EncodeItemDropSnapshot(drop)
+		if err != nil {
+			return fmt.Errorf("encode item drop %d for joining player: %w", drop.ID, err)
+		}
+		if err := session.Send(&protocol.ItemDropUpdatePacket{ID: drop.ID, Data: data}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) {
 	if s == nil || packet == nil {
 		return
@@ -890,8 +957,52 @@ func (s *Server) broadcastLoop() {
 					sess.Send(pkt)
 				}
 			}
+		case "item_pickup":
+			// The simulation owns item pickup. Return the resulting inventory to
+			// the player so an online client does not retain a stale local copy.
+			for _, sess := range sessions {
+				_, playerID, _, _ := sess.snapshot()
+				if playerID == ev.PlayerID {
+					if err := sess.sendCurrentInventorySnapshot(); err != nil {
+						log.Printf("[Server] Could not sync picked-up inventory for player %d: %v", playerID, err)
+					}
+					break
+				}
+			}
 		}
 	}
+}
+
+func (sess *ClientSession) sendCurrentInventorySnapshot() error {
+	if sess == nil || sess.server == nil || sess.server.simEngine == nil {
+		return nil
+	}
+	_, playerID, _, _ := sess.snapshot()
+	sess.inventoryMu.Lock()
+	saved, exists, err := sess.server.simEngine.SnapshotPlayerSaveData(playerID)
+	if err != nil {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("snapshot picked-up inventory: %w", err)
+	}
+	if !exists {
+		sess.inventoryMu.Unlock()
+		return fmt.Errorf("player %d is not active", playerID)
+	}
+	if !sess.cursorItem.IsEmpty() {
+		cursor := sess.cursorItem
+		saved.Inventory = append(saved.Inventory, world.SavedItemStack{
+			Slot: -107, ItemID: cursor.ItemID, Count: cursor.Count, Damage: cursor.Damage,
+			Components: cursor.Components, BundleContents: cursor.BundleContents,
+			BundleContentCount: cursor.BundleContentCount,
+		})
+	}
+	data, err := world.EncodePlayerSaveData(saved)
+	sequence := sess.inventorySequence
+	sess.inventoryMu.Unlock()
+	if err != nil {
+		return fmt.Errorf("encode picked-up inventory: %w", err)
+	}
+	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: sequence, Data: data})
 }
 
 func (s *Server) broadcastBellRing(event sim.WorldEvent, sessions []*ClientSession) {
@@ -1232,6 +1343,9 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 						OnGround: true,
 					})
 				}
+			}
+			if err := sess.server.sendCurrentItemDropSnapshots(sess); err != nil {
+				log.Printf("[Server] Could not sync item drops for joining player %d: %v", player.ID, err)
 			}
 
 			log.Printf("[Server] Player joined: %s (UUID: %x, EntityID: %d)", ls.Username, ls.PlayerUUID, player.ID)

@@ -678,6 +678,44 @@ func BuildSectionMeshAtOriginWithBannerPatterns(getBlock func(x, y, z int32) int
 	return mesh
 }
 
+// BuildSectionMeshAtOriginWithBiomeAndBannerPatterns adds per-biome grass top
+// texture selection to the ordinary section builder. The callback must return
+// a detached biome snapshot value; mesh workers do not access mutable worlds.
+func BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(getBlock func(x, y, z int32) int32, getBannerPatterns func(x, y, z int32) []inventory.BannerPattern, getBiome func(x, y, z int32) int32, originX, originY, originZ int32) *Mesh {
+	mesh := BuildSectionMeshAtOriginWithBannerPatterns(getBlock, getBannerPatterns, originX, originY, originZ)
+	if getBiome == nil {
+		return mesh
+	}
+	grassTextureID := renderTextureID(2)
+	for i := 0; i+3 < len(mesh.Vertices); {
+		first := mesh.Vertices[i]
+		if first.BlockID != grassTextureID || first.FaceIndex != 2 {
+			i++
+			continue
+		}
+		if mesh.Vertices[i+1].BlockID != grassTextureID || mesh.Vertices[i+2].BlockID != grassTextureID || mesh.Vertices[i+3].BlockID != grassTextureID {
+			i++
+			continue
+		}
+		centerX, centerY, centerZ := float64(0), float64(0), float64(0)
+		for j := 0; j < 4; j++ {
+			centerX += float64(mesh.Vertices[i+j].X) / 4
+			centerY += float64(mesh.Vertices[i+j].Y) / 4
+			centerZ += float64(mesh.Vertices[i+j].Z) / 4
+		}
+		biome := getBiome(originX+int32(math.Floor(centerX)), originY+int32(math.Floor(centerY-0.01)), originZ+int32(math.Floor(centerZ)))
+		textureID := grassBiomeTextureID(biome)
+		if _, ok := Textures[textureID]; !ok {
+			textureID = grassBiomeTextureID(0)
+		}
+		for j := 0; j < 4; j++ {
+			mesh.Vertices[i+j].BlockID = textureID
+		}
+		i += 4
+	}
+	return mesh
+}
+
 func addComposterMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
 	boxes := inventory.ComposterModelBoxes()
 	addBlockBoxesMesh(mesh, x, y, z, state, boxes, getBlock, isOpaque)

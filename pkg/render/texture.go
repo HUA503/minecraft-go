@@ -24,6 +24,17 @@ type BlockFaceTextures struct {
 // Global texture registry for voxel rendering.
 var Textures = make(map[int32]*BlockFaceTextures)
 
+// Grass block tops are biome tinted. These IDs are render-only texture keys;
+// the block and item registry continues to use the ordinary grass block ID.
+const grassBiomeTextureBase int32 = 2_000_000_000
+
+func grassBiomeTextureID(biome int32) int32 {
+	if biome < 0 || biome >= 12 {
+		biome = 0
+	}
+	return grassBiomeTextureBase + biome
+}
+
 type fluidAnimationTextures struct {
 	still              []BlockTexture
 	flow               []BlockTexture
@@ -1077,15 +1088,37 @@ func initOfficialBlockTextures() {
 		sideTex, sideOk := GetOfficialTexture("block", side)
 		if topOk && botOk && sideOk {
 			if top == "grass_block_top" {
-				for y := 0; y < 16; y++ {
-					for x := 0; x < 16; x++ {
-						grey := (topTex[y][x] >> 16) & 0xFF
-						r := (grey * 0x5A) / 255
-						g := (grey * 0xA5) / 255
-						b := (grey * 0x3C) / 255
-						topTex[y][x] = 0xFF000000 | (r << 16) | (g << 8) | b
-					}
+				// Vanilla stores a grayscale mask for grass tint. Keep the same
+				// mask and make immutable per-biome texture variants at startup;
+				// mesh workers only choose a texture ID and never mutate textures.
+				palette := [12][3]uint32{
+					{0x5A, 0xA5, 0x3C}, // plains
+					{0x55, 0xA0, 0x38}, // forest
+					{0x55, 0xA0, 0x38}, // birch forest
+					{0x65, 0x8A, 0x58}, // taiga
+					{0xB5, 0xA7, 0x4A}, // desert
+					{0x4E, 0x70, 0x36}, // swamp
+					{0x7D, 0x9A, 0x75}, // mountains
+					{0x62, 0x91, 0x45}, // ocean shore
+					{0x45, 0x9A, 0x35}, // jungle
+					{0x5A, 0xA5, 0x3C}, // nether wastes fallback
+					{0x5A, 0xA5, 0x3C}, // crimson forest fallback
+					{0x5A, 0xA5, 0x3C}, // warped forest fallback
 				}
+				for biome, tint := range palette {
+					tinted := topTex
+					for y := 0; y < 16; y++ {
+						for x := 0; x < 16; x++ {
+							grey := (topTex[y][x] >> 16) & 0xFF
+							r := (grey * tint[0]) / 255
+							g := (grey * tint[1]) / 255
+							b := (grey * tint[2]) / 255
+							tinted[y][x] = 0xFF000000 | (r << 16) | (g << 8) | b
+						}
+					}
+					Textures[grassBiomeTextureID(int32(biome))] = &BlockFaceTextures{Top: tinted, Bottom: bottomTex, Side: sideTex}
+				}
+				topTex = Textures[grassBiomeTextureID(0)].Top
 			}
 			Textures[id] = &BlockFaceTextures{
 				Top:    topTex,

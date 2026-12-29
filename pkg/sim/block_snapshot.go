@@ -22,6 +22,7 @@ type SectionBlockSnapshot struct {
 	originY int32
 	originZ int32
 	blocks  [sectionSnapshotWidth * sectionSnapshotWidth * sectionSnapshotWidth]int32
+	biomes  [64]int32
 	banners map[world.BlockPos][]inventory.BannerPattern
 }
 
@@ -72,6 +73,18 @@ func (s *SectionBlockSnapshot) GetBlock(x, y, z int32) int32 {
 	return s.blocks[(yi*sectionSnapshotWidth+zi)*sectionSnapshotWidth+xi]
 }
 
+// GetBiome returns the detached 4x4x4 biome sample containing the block
+// position. Coordinates outside this snapshot's section use plains (biome 0).
+func (s *SectionBlockSnapshot) GetBiome(x, y, z int32) int32 {
+	if s == nil || x < s.originX || x >= s.originX+16 || y < s.originY || y >= s.originY+16 || z < s.originZ || z >= s.originZ+16 {
+		return 0
+	}
+	qx := int((x - s.originX) >> 2)
+	qy := int((y - s.originY) >> 2)
+	qz := int((z - s.originZ) >> 2)
+	return s.biomes[(qy*4+qz)*4+qx]
+}
+
 // SnapshotSectionBlocks copies one section and its immediate neighbor blocks
 // under a single engine read lock. The returned snapshot remains stable while
 // simulation ticks continue mutating the live world.
@@ -97,6 +110,14 @@ func (e *Engine) SnapshotSectionBlocks(originX, originY, originZ int32) *Section
 	}
 	chunkPos := (world.BlockPos{X: originX, Z: originZ}).ToChunkPos()
 	if chunk := e.World[chunkPos]; chunk != nil {
+		for by := int32(0); by < 4; by++ {
+			for bz := int32(0); bz < 4; bz++ {
+				for bx := int32(0); bx < 4; bx++ {
+					index := int((by*4+bz)*4 + bx)
+					snapshot.biomes[index] = chunk.GetBiome(originX+bx*4, originY+by*4, originZ+bz*4)
+				}
+			}
+		}
 		if entities, err := chunk.BlockEntities(); err == nil {
 			for _, entity := range entities {
 				id, _ := entity.Get("id").(*nbt.StringTag)

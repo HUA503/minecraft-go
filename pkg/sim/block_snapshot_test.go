@@ -45,6 +45,24 @@ func TestSnapshotSectionBlocksTreatsWorldBoundsAsAir(t *testing.T) {
 	}
 }
 
+func TestSnapshotSectionBlocksCopiesBiomeSamples(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBiome(4, 0, 8, 5)
+	engine.LoadGeneratedChunkInDimension(0, world.ChunkPos{}, chunk)
+	snapshot := engine.SnapshotSectionBlocks(0, 0, 0)
+	if got := snapshot.GetBiome(7, 3, 11); got != 5 {
+		t.Fatalf("captured biome=%d, want biome 5 in the same 4x4x4 cell", got)
+	}
+	if got := snapshot.GetBiome(8, 0, 8); got == 5 {
+		t.Fatalf("adjacent biome cell unexpectedly captured biome 5")
+	}
+	chunk.SetBiome(4, 0, 8, 4)
+	if got := snapshot.GetBiome(4, 0, 8); got != 5 {
+		t.Fatalf("snapshot biome changed after world mutation: got %d, want captured 5", got)
+	}
+}
+
 func TestSectionIsEmptyTracksLoadedSectionMutations(t *testing.T) {
 	engine := NewEngine()
 	originY := int32(64)
