@@ -1,0 +1,139 @@
+package sim
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
+
+// CreateMap allocates a world-persistent filled map centered at the supplied
+// block position in the currently active dimension. Its color raster starts
+// blank and is updated separately as the map is explored.
+func (e *Engine) CreateMap(centerX, centerZ int32, scale uint8) (world.MapData, error) {
+	if e == nil || scale > 4 {
+		return world.MapData{}, fmt.Errorf("invalid map scale %d", scale)
+	}
+	e.mu.Lock()
+	dimension := e.CurrentDimension
+	if dimension < 0 || dimension > 2 {
+		e.mu.Unlock()
+		return world.MapData{}, fmt.Errorf("invalid map dimension %d", dimension)
+	}
+	storage := e.DimensionStorage[dimension]
+	var id int32
+	if storage == nil {
+		id = e.nextMapID
+		if id < 0 || id == int32(^uint32(0)>>1) {
+			e.mu.Unlock()
+			return world.MapData{}, fmt.Errorf("map ID space exhausted")
+		}
+		e.nextMapID++
+		e.mu.Unlock()
+	} else {
+		e.mu.Unlock()
+		var err error
+		id, err = storage.NextMapID()
+		if err != nil {
+			return world.MapData{}, fmt.Errorf("reserve map ID: %w", err)
+		}
+	}
+	data := world.MapData{
+		ID: id, Dimension: world.MapDimension(dimension),
+		CenterX: centerX, CenterZ: centerZ, Scale: scale,
+	}
+	if storage != nil {
+		if err := storage.SaveMapData(data); err != nil {
+			return world.MapData{}, fmt.Errorf("save map %d: %w", id, err)
+		}
+	}
+	e.mu.Lock()
+	if e.maps == nil {
+		e.maps = make(map[int32]world.MapData)
+	}
+	e.maps[id] = data
+	e.mu.Unlock()
+	return data, nil
+}
+
+// CreateMapForPlayer creates a new map around the player's current block
+// position and dimension.
+func (e *Engine) CreateMapForPlayer(playerID int32, scale uint8) (world.MapData, error) {
+	if e == nil {
+		return world.MapData{}, fmt.Errorf("missing simulation engine")
+	}
+	e.mu.RLock()
+	player := e.Players[playerID]
+	if player == nil {
+		e.mu.RUnlock()
+		return world.MapData{}, fmt.Errorf("player %d is not active", playerID)
+	}
+	x, z := int32(math.Floor(player.Position.X)), int32(math.Floor(player.Position.Z))
+	e.mu.RUnlock()
+	return e.CreateMap(x, z, scale)
+}
+
+// MapSnapshot returns a detached copy of one map, loading its payload from
+// world storage the first time it is requested after a restart.
+func (e *Engine) MapSnapshot(id int32) (world.MapData, bool, error) {
+	if e == nil || id < 0 {
+		return world.MapData{}, false, fmt.Errorf("invalid map ID %d", id)
+	}
+	e.mu.RLock()
+	if data, ok := e.maps[id]; ok {
+		e.mu.RUnlock()
+		return data, true, nil
+	}
+	storage := e.Storage
+	e.mu.RUnlock()
+	if storage == nil {
+		return world.MapData{}, false, nil
+	}
+	data, err := storage.LoadMapData(id)
+	if err != nil || data == nil {
+		return world.MapData{}, false, err
+	}
+	e.mu.Lock()
+	if e.maps == nil {
+		e.maps = make(map[int32]world.MapData)
+	}
+	if existing, ok := e.maps[id]; ok {
+		data = &existing
+	} else {
+		e.maps[id] = *data
+	}
+	e.mu.Unlock()
+	return *data, true, nil
+}
+
+// UpdateMapColors replaces a map's complete 128×128 palette raster and saves
+// it before publishing the update to readers.
+func (e *Engine) UpdateMapColors(id int32, colors []byte) error {
+	if e == nil || id < 0 || len(colors) != world.MapDataSide*world.MapDataSide {
+		return fmt.Errorf("invalid map update id=%d color bytes=%d", id, len(colors))
+	}
+	_, exists, err := e.MapSnapshot(id)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("map %d does not exist", id)
+	}
+	e.mu.Lock()
+	data, exists := e.maps[id]
+	if !exists {
+		e.mu.Unlock()
+		return fmt.Errorf("map %d disappeared during update", id)
+	}
+	copy(data.Colors[:], colors)
+	storage := e.Storage
+	if storage != nil {
+		if err := storage.SaveMapData(data); err != nil {
+			e.mu.Unlock()
+			return fmt.Errorf("save map %d update: %w", id, err)
+		}
+	}
+	e.maps[id] = data
+	e.mu.Unlock()
+	return nil
+}

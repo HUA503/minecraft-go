@@ -8989,6 +8989,19 @@ func (c *Client) drawHeldItem() {
 		return
 	}
 
+	if mapID, filled := inventory.FilledMapID(selected); filled && c.engine != nil {
+		if data, ok, err := c.engine.MapSnapshot(mapID); err == nil && ok {
+			mapX, mapY := hx-105, hy-145
+			c.framebuf.DrawRect(mapX-8, mapY-8, 272, 272, 0xFF604522)
+			c.framebuf.DrawRect(mapX-4, mapY-4, 264, 264, 0xFFB99B61)
+			c.framebuf.DrawRawImageScaled(mapX, mapY, 2, render.MapDataImage(data))
+			c.framebuf.DrawRect(mapX+76, mapY+254, 48, 20, skinTone)
+			c.framebuf.DrawRect(mapX+75, mapY+270, 56, 10, cuffTone)
+			c.framebuf.DrawRect(mapX+78, mapY+278, 62, 46, sleeveTone)
+			return
+		}
+	}
+
 	// 1. Food Eating Hand & Jitter
 	if inventory.IsFood(selected.ItemID) {
 		fx := hx + 5

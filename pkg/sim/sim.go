@@ -272,6 +272,8 @@ type Engine struct {
 	fluidTicks              [3]map[world.BlockPos]int64
 	pressurePlatePowered    map[world.BlockPos]struct{}
 	composterReadyAt        map[composterRuntimeKey]int64
+	maps                    map[int32]world.MapData
+	nextMapID               int32
 	IsPaused                bool
 	Difficulty              int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard
 	MobGriefing             bool
@@ -345,6 +347,7 @@ func NewEngine() *Engine {
 		brittleIceCrackAt:       make(map[brittleIceRuntimeKey]int64),
 		pressurePlatePowered:    make(map[world.BlockPos]struct{}),
 		composterReadyAt:        make(map[composterRuntimeKey]int64),
+		maps:                    make(map[int32]world.MapData),
 	}
 	eng.DimensionWorlds[0] = eng.World
 	eng.DimensionWorlds[1] = make(map[world.ChunkPos]*world.Chunk)
