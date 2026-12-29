@@ -2187,6 +2187,8 @@ func BlockDropCountRange(blockID int32) (int, int) {
 		return 2, 2
 	}
 	switch blockID {
+	case ItemSeaLantern:
+		return 2, 3
 	case 89: // Glowstone
 		return 2, 4
 	case 103: // Melon

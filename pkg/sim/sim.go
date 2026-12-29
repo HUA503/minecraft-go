@@ -2567,6 +2567,8 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 			dropItem = inventory.ItemGlowstoneDust
 		case inventory.ItemMelon:
 			dropItem = inventory.ItemMelonSlice
+		case inventory.ItemSeaLantern:
+			dropItem = inventory.ItemPrismarineCrystals
 		case 58: // Crafting Table
 			dropItem = inventory.ItemCraftingTable
 		case 61, 62: // Furnace, Lit Furnace -> drops Furnace (61)
@@ -2784,7 +2786,7 @@ func fortuneAffectsBlock(blockState int32) bool {
 
 func fortuneUsesDiscreteBlockDrops(blockState int32) bool {
 	switch inventory.BlockItemForState(blockState) {
-	case inventory.ItemGlowstoneBlock, inventory.ItemMelon:
+	case inventory.ItemGlowstoneBlock, inventory.ItemMelon, inventory.ItemSeaLantern:
 		return true
 	default:
 		return false
@@ -2799,6 +2801,8 @@ func fortuneDiscreteBlockDrop(blockState int32, level int, roll uint64) (int, bo
 		minCount, maxCount, capCount = 2, 4+level, 4
 	case inventory.ItemMelon:
 		minCount, maxCount, capCount = 3, 7+level, 9
+	case inventory.ItemSeaLantern:
+		minCount, maxCount, capCount = 2, 3+level, 5
 	default:
 		return 0, false
 	}
@@ -2906,6 +2910,7 @@ func silkTouchBlockDrop(blockState int32) (int32, bool) {
 		inventory.ItemVines,
 		inventory.ItemGlowstoneBlock,
 		inventory.ItemMelon,
+		inventory.ItemSeaLantern,
 		16,  // Coal ore
 		14,  // Gold ore
 		15,  // Iron ore

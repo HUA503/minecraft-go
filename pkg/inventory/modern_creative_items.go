@@ -16,6 +16,7 @@ const FirstColoredBannerItem int32 = 30000
 const ItemOminousBottle int32 = 16184
 
 const (
+	ItemPrismarineCrystals     int32 = 16110
 	ItemRedstoneTorch          int32 = 16618
 	ItemFrame                  int32 = 16600
 	ItemGlowItemFrame          int32 = 16601

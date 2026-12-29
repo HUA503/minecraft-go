@@ -206,6 +206,7 @@ func TestGlowstoneAndMelonMiningDrops(t *testing.T) {
 	}{
 		{name: "glowstone", block: inventory.ItemGlowstoneBlock, drop: inventory.ItemGlowstoneDust, min: 2, max: 4, fortune3: 4},
 		{name: "melon", block: inventory.ItemMelon, drop: inventory.ItemMelonSlice, min: 3, max: 7, fortune3: 9},
+		{name: "sea lantern", block: inventory.ItemSeaLantern, drop: inventory.ItemPrismarineCrystals, min: 2, max: 3, fortune3: 5},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for _, mode := range []struct {
@@ -262,6 +263,7 @@ func TestFortuneDiscreteGlowstoneAndMelonDistributions(t *testing.T) {
 	}{
 		{name: "glowstone fortune III", block: inventory.ItemGlowstoneBlock, want: []int{2, 3, 4, 4, 4, 4}},
 		{name: "melon fortune III", block: inventory.ItemMelon, want: []int{3, 4, 5, 6, 7, 8, 9, 9}},
+		{name: "sea lantern fortune III", block: inventory.ItemSeaLantern, want: []int{2, 3, 4, 5, 5}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for roll, want := range test.want {

@@ -181,6 +181,7 @@ const (
 	ItemPumpkin       int32 = 86
 	ItemMelon         int32 = 103
 	ItemHayBale       int32 = 170
+	ItemSeaLantern    int32 = 169
 )
 
 // IsPlaceableBlock reports whether an item ID corresponds to a placeable voxel block.
