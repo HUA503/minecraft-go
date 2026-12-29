@@ -56,6 +56,80 @@ func TestSilkTouchHarvestsBrittleIceAndSculkVein(t *testing.T) {
 	}
 }
 
+func TestSilkTouchPreservesCommonBlocksAndOres(t *testing.T) {
+	tests := []struct {
+		name       string
+		block      int32
+		normalDrop int32
+	}{
+		{name: "stone", block: inventory.ItemStone, normalDrop: inventory.ItemCobblestone},
+		{name: "grass block", block: inventory.ItemGrass, normalDrop: inventory.ItemDirt},
+		{name: "glass", block: inventory.ItemGlass},
+		{name: "ice", block: inventory.ItemIce},
+		{name: "coal ore", block: 16, normalDrop: inventory.ItemCoal},
+		{name: "gold ore", block: 14, normalDrop: inventory.ItemRawGold},
+		{name: "iron ore", block: 15, normalDrop: inventory.ItemRawIron},
+		{name: "diamond ore", block: 56, normalDrop: inventory.ItemDiamond},
+		{name: "redstone ore", block: 73, normalDrop: 331},
+		{name: "lapis ore", block: 74, normalDrop: inventory.ItemLapisLazuli},
+		{name: "emerald ore", block: 129, normalDrop: inventory.ItemEmerald},
+	}
+	for _, name := range []string{
+		"minecraft:copper_ore", "minecraft:deepslate_copper_ore",
+		"minecraft:deepslate_coal_ore", "minecraft:deepslate_iron_ore",
+		"minecraft:deepslate_gold_ore", "minecraft:deepslate_diamond_ore",
+		"minecraft:deepslate_emerald_ore", "minecraft:deepslate_lapis_ore",
+		"minecraft:deepslate_redstone_ore", "minecraft:nether_quartz_ore",
+		"minecraft:ancient_debris",
+	} {
+		definition, ok := inventory.ExtendedBlockByName(name)
+		if !ok {
+			t.Fatalf("registered block %s not found", name)
+		}
+		normalDrop := definition.DropRuntimeID
+		if normalDrop == inventory.ItemAir {
+			normalDrop = definition.RuntimeID
+		}
+		tests = append(tests, struct {
+			name       string
+			block      int32
+			normalDrop int32
+		}{name: name, block: definition.RuntimeID, normalDrop: normalDrop})
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			for _, silk := range []bool{false, true} {
+				engine := NewEngine()
+				chunk := world.NewChunk(world.ChunkPos{})
+				pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+				chunk.SetBlock(pos.X, pos.Y, pos.Z, test.block)
+				engine.LoadChunk(world.ChunkPos{}, chunk)
+				player := engine.AddPlayer("silk-touch-common", [16]byte{3}, Vec3{X: 8.5, Y: 65, Z: 10.5})
+				tool := inventory.ItemStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1}
+				if silk {
+					tool = silkTouchPickaxe()
+				}
+				player.Inventory.Slots[player.Inventory.SelectedHotbar] = tool
+				if _, broken := engine.BreakBlockWithToolStack(player.ID, pos, tool); !broken {
+					t.Fatal("block was not broken")
+				}
+				drops := engine.GetItemDrops()
+				if silk {
+					if len(drops) != 1 || drops[0].ItemID != test.block || drops[0].Count != 1 {
+						t.Fatalf("Silk Touch drops = %+v, want one block item %d", drops, test.block)
+					}
+				} else if test.normalDrop == inventory.ItemAir {
+					if len(drops) != 0 {
+						t.Fatalf("ordinary drops = %+v, want no drop", drops)
+					}
+				} else if len(drops) != 1 || drops[0].ItemID != test.normalDrop {
+					t.Fatalf("ordinary drops = %+v, want item %d", drops, test.normalDrop)
+				}
+			}
+		})
+	}
+}
+
 func TestSilkTouchRequiresPositiveEnchantmentLevel(t *testing.T) {
 	for _, level := range []int32{0, -1} {
 		tool := silkTouchPickaxe()

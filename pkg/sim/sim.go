@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -2621,13 +2622,16 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 				dropItem = inventory.ItemGlowBerries
 			}
 		}
+		// Glass and ordinary ice only drop when mined with Silk Touch. Keep
+		// these defaults explicit so the generic block-item fallback cannot
+		// accidentally turn them into obtainable blocks.
+		blockItem := inventory.BlockItemForState(origBlock)
+		if blockItem == inventory.ItemGlass || blockItem == inventory.ItemIce {
+			dropItem = inventory.ItemAir
+		}
 		if hasSilkTouch(tool) {
-			switch {
-			case inventory.IsBrittleIce(origBlock):
-				dropItem = inventory.ItemBrittleIce
-				silkTouchDrop = true
-			case inventory.IsSculkVeinBlock(origBlock):
-				dropItem = inventory.ItemSculkVein
+			if silkDrop, ok := silkTouchBlockDrop(origBlock); ok {
+				dropItem = silkDrop
 				silkTouchDrop = true
 			}
 		}
@@ -2719,6 +2723,39 @@ func hasSilkTouch(stack inventory.ItemStack) bool {
 		return value.Value > 0
 	default:
 		return false
+	}
+}
+
+// silkTouchBlockDrop returns the block item preserved by Silk Touch for the
+// legacy and modern blocks whose ordinary mining drop is a different item or
+// nothing. The caller is responsible for checking tool harvest eligibility.
+func silkTouchBlockDrop(blockState int32) (int32, bool) {
+	blockID := inventory.BlockItemForState(blockState)
+	switch {
+	case inventory.IsBrittleIce(blockState):
+		return inventory.ItemBrittleIce, true
+	case inventory.IsSculkVeinBlock(blockState):
+		return inventory.ItemSculkVein, true
+	}
+	if definition, ok := inventory.ExtendedBlockByID(blockID); ok &&
+		(strings.HasSuffix(definition.Name, "_ore") || definition.Name == "minecraft:ancient_debris") {
+		return blockID, true
+	}
+	switch blockID {
+	case inventory.ItemStone,
+		inventory.ItemGrass,
+		inventory.ItemGlass,
+		inventory.ItemIce,
+		16,  // Coal ore
+		14,  // Gold ore
+		15,  // Iron ore
+		56,  // Diamond ore
+		73,  // Redstone ore
+		74,  // Lapis lazuli ore
+		129: // Emerald ore
+		return blockID, true
+	default:
+		return 0, false
 	}
 }
 
