@@ -540,6 +540,22 @@ func (s ItemStack) IsEmpty() bool {
 	return s.ItemID == ItemAir || s.Count <= 0
 }
 
+// Clone returns a detached copy of an item stack, including item components
+// and bundle contents. It is safe to inspect after releasing the lock that
+// guarded the source inventory.
+func (s ItemStack) Clone() ItemStack {
+	if s.Components != nil {
+		s.Components = cloneCompound(s.Components)
+	}
+	count := min(int(s.BundleContentCount), len(s.BundleContents))
+	for index := 0; index < count; index++ {
+		if s.BundleContents[index].Components != nil {
+			s.BundleContents[index].Components = cloneCompound(s.BundleContents[index].Components)
+		}
+	}
+	return s
+}
+
 func (s ItemStack) String() string {
 	if s.IsEmpty() {
 		return "Empty"

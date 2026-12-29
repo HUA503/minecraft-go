@@ -65,6 +65,41 @@ func TestSessionBreakIntentUsesAuthoritativeSelectedTool(t *testing.T) {
 	}
 }
 
+func TestSessionBreakIntentUsesAuthoritativeToolEnchantments(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("silk-touch-breaker", [16]byte{22}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	components := nbt.NewCompound()
+	enchantments := nbt.NewCompound()
+	levels := nbt.NewCompound()
+	levels.Put("minecraft:silk_touch", &nbt.IntTag{Value: 1})
+	enchantments.Put("levels", levels)
+	components.Put("minecraft:enchantments", enchantments)
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Components: components}
+	if !engine.SetPlayerSelectedHotbar(player.ID, 0) {
+		t.Fatal("select Silk Touch pickaxe failed")
+	}
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	if !engine.SetBlockChecked(pos.X, pos.Y, pos.Z, inventory.ItemBrittleIce) {
+		t.Fatal("place brittle ice failed")
+	}
+	server := &Server{simEngine: engine, modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{server: server, state: protocol.StatePlay, playerID: player.ID}
+	var payload bytes.Buffer
+	if err := (&protocol.BlockBreakIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z}).Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: 0x2F, Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle Silk Touch block break intent: %v", err)
+	}
+	if got := engine.GetBlock(pos.X, pos.Y, pos.Z); got != inventory.ItemAir {
+		t.Fatalf("brittle ice after break = %d, want air", got)
+	}
+	drops := engine.GetItemDrops()
+	if len(drops) != 1 || drops[0].ItemID != inventory.ItemBrittleIce || drops[0].Count != 1 {
+		t.Fatalf("authoritative drops = %+v, want one brittle ice", drops)
+	}
+}
+
 func TestSessionRejectsOutOfReachBlockBreakIntent(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("breaker", [16]byte{3}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})

@@ -402,8 +402,8 @@ func (sess *ClientSession) breakBlockAuthoritatively(pos world.BlockPos) {
 		return
 	}
 	_, playerID, _, _ := sess.snapshot()
-	toolID := sess.server.simEngine.PlayerSelectedItemID(playerID)
-	sess.server.simEngine.BreakBlockWithTool(playerID, pos, toolID)
+	tool := sess.server.simEngine.PlayerSelectedItemStack(playerID)
+	sess.server.simEngine.BreakBlockWithToolStack(playerID, pos, tool)
 	after := sess.server.simEngine.GetBlock(pos.X, pos.Y, pos.Z)
 	if after != before {
 		sess.server.mu.Lock()

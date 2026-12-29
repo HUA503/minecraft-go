@@ -2282,6 +2282,14 @@ func (e *Engine) unloadChunkInDimensionWithWriter(dim int, pos world.ChunkPos, w
 
 // BreakBlockWithTool processes player mining using held tool, enforcing authentic harvest requirements and tool wear.
 func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID int32) (int32, bool) {
+	return e.BreakBlockWithToolStack(playerID, pos, inventory.ItemStack{ItemID: toolID, Count: 1})
+}
+
+// BreakBlockWithToolStack mines a block using the held item ID and its
+// enchantment components. The stack is read-only; durability is applied to the
+// authoritative inventory slot after the block action completes.
+func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, tool inventory.ItemStack) (int32, bool) {
+	toolID := tool.ItemID
 	origBlock := e.GetBlock(pos.X, pos.Y, pos.Z)
 	bannerComponents := e.bannerItemComponentsAt(pos, origBlock)
 	if origBlock == inventory.ItemFlowerPot || inventory.IsPottedPlantBlock(origBlock) {
@@ -2523,6 +2531,7 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 
 	if canHarvest {
 		// Determine drop item
+		silkTouchDrop := false
 		if !inventory.IsExtendedLeaves(origBlock) {
 			dropItem = inventory.BlockItemForState(origBlock)
 		}
@@ -2612,10 +2621,23 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 				dropItem = inventory.ItemGlowBerries
 			}
 		}
+		if hasSilkTouch(tool) {
+			switch {
+			case inventory.IsBrittleIce(origBlock):
+				dropItem = inventory.ItemBrittleIce
+				silkTouchDrop = true
+			case inventory.IsSculkVeinBlock(origBlock):
+				dropItem = inventory.ItemSculkVein
+				silkTouchDrop = true
+			}
+		}
 
 		if dropItem != inventory.ItemAir {
 			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
 			dropCount := e.rollBlockDropCount(origBlock)
+			if silkTouchDrop {
+				dropCount = 1
+			}
 			if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 				// Their seed drop is selected separately; their block definition has
 				// no fixed drop count, so the random seed was otherwise spawned at 0.
@@ -2672,6 +2694,32 @@ func (e *Engine) BreakBlockWithTool(playerID int32, pos world.BlockPos, toolID i
 	e.mu.Unlock()
 
 	return dropItem, canHarvest
+}
+
+func hasSilkTouch(stack inventory.ItemStack) bool {
+	if stack.IsEmpty() || stack.Components == nil {
+		return false
+	}
+	enchantments, ok := stack.Components.Get("minecraft:enchantments").(*nbt.CompoundTag)
+	if !ok {
+		return false
+	}
+	levels, ok := enchantments.Get("levels").(*nbt.CompoundTag)
+	if !ok {
+		return false
+	}
+	switch value := levels.Get("minecraft:silk_touch").(type) {
+	case *nbt.ByteTag:
+		return value.Value > 0
+	case *nbt.ShortTag:
+		return value.Value > 0
+	case *nbt.IntTag:
+		return value.Value > 0
+	case *nbt.LongTag:
+		return value.Value > 0
+	default:
+		return false
+	}
 }
 
 // removeBambooAbove applies bamboo's connected-stalk break behavior after a

@@ -362,8 +362,8 @@ func buildExtendedBlockDefinitions() []ExtendedBlockDefinition {
 	definitions = append(definitions, ExtendedBlockDefinition{
 		RuntimeID: ItemBrittleIce, Name: "minecraft:brittle_ice",
 		TextureTop: "brittle_ice_0", TextureBottom: "brittle_ice_0", TextureSide: "brittle_ice_0", TextureItem: "brittle_ice_0",
-		// Silk Touch is not modeled yet, so survival harvesting must not grant
-		// the block until that enchantment path exists.
+		// The default drop is suppressed; stack-aware mining explicitly restores
+		// the block item when the held tool has Silk Touch.
 		Category: CreativeNatural, Hardness: 0.5, DropsNothing: true,
 	})
 	definitions = append(definitions,

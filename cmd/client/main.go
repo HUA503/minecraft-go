@@ -4289,8 +4289,9 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 
 	c.isMining = true
 	heldToolID := int32(0)
-	if sel := c.player.Inventory.GetSelectedItem(); !sel.IsEmpty() {
-		heldToolID = sel.ItemID
+	heldTool := c.player.Inventory.GetSelectedItem()
+	if !heldTool.IsEmpty() {
+		heldToolID = heldTool.ItemID
 	}
 
 	dps := inventory.CalculateBlockDamagePerSecond(heldToolID, blockID)
@@ -4313,7 +4314,7 @@ func (c *Client) UpdateMining(isLeftMouseDown bool, dt float64) {
 	// Block breaking completion threshold (100% progress)
 	if c.breakProgress >= 1.0 {
 		minedPos := activePos
-		c.engine.BreakBlockWithTool(c.player.ID, minedPos, heldToolID)
+		c.engine.BreakBlockWithToolStack(c.player.ID, minedPos, heldTool)
 		c.spawnBlockDebris(minedPos, blockID, 24) // Explosion of particles
 		sound.PlayHardwareFeedback(sound.GetBlockBreakSound(blockID))
 
@@ -4974,13 +4975,10 @@ func (c *Client) MineTargetedBlock() (int32, bool) {
 	if !c.blockTargetChunkLoaded() || !c.blockNeighborhoodLoaded(c.targetedPos) || c.player == nil || c.player.Inventory == nil {
 		return 0, false
 	}
-	heldToolID := int32(0)
-	if sel := c.player.Inventory.GetSelectedItem(); !sel.IsEmpty() {
-		heldToolID = sel.ItemID
-	}
+	heldTool := c.player.Inventory.GetSelectedItem()
 	targetPos := c.targetedPos
 	blockID := c.engine.GetBlockIfLoaded(targetPos.X, targetPos.Y, targetPos.Z)
-	drop, _ := c.engine.BreakBlockWithTool(c.player.ID, targetPos, heldToolID)
+	drop, _ := c.engine.BreakBlockWithToolStack(c.player.ID, targetPos, heldTool)
 	broken := c.engine.GetBlockIfLoaded(targetPos.X, targetPos.Y, targetPos.Z) != blockID
 	c.spawnBlockDebris(targetPos, blockID, 20)
 	sound.PlayHardwareFeedback(sound.GetBlockBreakSound(blockID))
@@ -11631,15 +11629,15 @@ func runInteractiveLoop(c *Client) {
 				bz, _ := strconv.Atoi(parts[3])
 				pos := world.BlockPos{X: int32(bx), Y: int32(by), Z: int32(bz)}
 				before := int32(0)
-				toolID := int32(inventory.ItemAir)
+				tool := inventory.ItemStack{ItemID: inventory.ItemAir}
 				if c.engine != nil {
 					before = c.engine.GetBlock(pos.X, pos.Y, pos.Z)
 				}
 				if c.player != nil && c.player.Inventory != nil {
-					toolID = c.player.Inventory.GetSelectedItem().ItemID
+					tool = c.player.Inventory.GetSelectedItem()
 				}
 				if c.engine != nil && c.player != nil && before != inventory.ItemAir {
-					c.engine.BreakBlockWithTool(c.player.ID, pos, toolID)
+					c.engine.BreakBlockWithToolStack(c.player.ID, pos, tool)
 				}
 				applied := c.engine != nil && c.player != nil && before != inventory.ItemAir && c.engine.GetBlock(pos.X, pos.Y, pos.Z) != before
 				if applied {

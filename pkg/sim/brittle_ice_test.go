@@ -7,7 +7,7 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
-func TestBrittleIceDoesNotDropWithoutSilkTouchSupport(t *testing.T) {
+func TestBrittleIceDoesNotDropWithoutSilkTouch(t *testing.T) {
 	engine := NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})
 	chunk.SetBlock(8, 63, 8, inventory.ItemStone)

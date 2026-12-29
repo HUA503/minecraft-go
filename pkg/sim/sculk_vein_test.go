@@ -45,7 +45,7 @@ func TestSculkVeinPlacementMergesFacesPreservesWaterAndLosesUnsupportedFaces(t *
 	}
 }
 
-func TestSculkVeinDropsNothingWithoutSilkTouchSupport(t *testing.T) {
+func TestSculkVeinDropsNothingWithoutSilkTouch(t *testing.T) {
 	engine := NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})
 	chunk.SetBlock(8, 63, 8, inventory.ItemStone)

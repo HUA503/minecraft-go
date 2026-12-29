@@ -174,6 +174,21 @@ func (e *Engine) PlayerSelectedItemID(playerID int32) int32 {
 	return p.Inventory.GetSelectedItem().ItemID
 }
 
+// PlayerSelectedItemStack returns a detached copy of the authoritative held
+// stack so server actions can inspect components without trusting client data.
+func (e *Engine) PlayerSelectedItemStack(playerID int32) inventory.ItemStack {
+	if e == nil {
+		return inventory.ItemStack{}
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	p := e.Players[playerID]
+	if p == nil || p.Inventory == nil {
+		return inventory.ItemStack{}
+	}
+	return p.Inventory.GetSelectedItem().Clone()
+}
+
 // PlayerCanPlaceBlockItem validates a server-side placement against the active
 // player's game mode and selected stack without trusting a client item ID.
 func (e *Engine) PlayerCanPlaceBlockItem(playerID int32, itemID int32) bool {
