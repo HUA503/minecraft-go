@@ -328,7 +328,11 @@ func (e *Engine) rollCropDrops(kind inventory.CropKind, age, fortuneLevel int) [
 	product := inventory.CropProduceItem(kind)
 	plantingItem := inventory.CropPlantingItem(kind)
 	if kind == inventory.CropPumpkinStem || kind == inventory.CropMelonStem {
-		return []inventory.ItemStack{{ItemID: plantingItem, Count: 1 + int(e.nextRandomTickValueLocked()%3)}}
+		seedCount := e.rollStemSeedCountLocked(age, fortuneLevel)
+		if seedCount == 0 {
+			return nil
+		}
+		return []inventory.ItemStack{{ItemID: plantingItem, Count: seedCount}}
 	}
 	if kind == inventory.CropTorchflower {
 		return []inventory.ItemStack{{ItemID: plantingItem, Count: 1}}
@@ -361,6 +365,24 @@ func (e *Engine) rollCropDrops(kind inventory.CropKind, age, fortuneLevel int) [
 	default:
 		return nil
 	}
+}
+
+func (e *Engine) rollStemSeedCountLocked(age, fortuneLevel int) int {
+	if age < 0 {
+		age = 0
+	}
+	if age > 7 {
+		age = 7
+	}
+	attempts := 3 + min(max(fortuneLevel, 0), 3)
+	chanceNumerator := age + 1 // One chance per seed attempt: (age + 1) / 15.
+	seeds := 0
+	for i := 0; i < attempts; i++ {
+		if e.nextRandomTickValueLocked()%15 < uint64(chanceNumerator) {
+			seeds++
+		}
+	}
+	return seeds
 }
 
 func (e *Engine) rollCropBinomialLocked(attempts int) int {

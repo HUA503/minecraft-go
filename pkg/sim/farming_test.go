@@ -269,6 +269,42 @@ func TestFortuneCropHarvestsIncreaseOnlyAffectedDrops(t *testing.T) {
 	}
 }
 
+func TestFortuneIncreasesPumpkinAndMelonStemSeedAttempts(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		kind    inventory.CropKind
+		age     int
+		fortune int
+		allPass bool
+		want    int
+	}{
+		{name: "young pumpkin stem can drop none", kind: inventory.CropPumpkinStem, age: 0, fortune: 3, allPass: false, want: 0},
+		{name: "mature pumpkin stem base three attempts", kind: inventory.CropPumpkinStem, age: 7, allPass: true, want: 3},
+		{name: "mature pumpkin stem fortune III six attempts", kind: inventory.CropPumpkinStem, age: 7, fortune: 3, allPass: true, want: 6},
+		{name: "young melon stem can drop none", kind: inventory.CropMelonStem, age: 0, fortune: 3, allPass: false, want: 0},
+		{name: "mature melon stem fortune III six attempts", kind: inventory.CropMelonStem, age: 7, fortune: 3, allPass: true, want: 6},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			attempts := 3 + test.fortune
+			seed := seedForStemSeedAttempts(attempts, test.age+1, test.allPass)
+			engine.mu.Lock()
+			engine.randomTickState = seed
+			engine.mu.Unlock()
+			drops := engine.rollCropDrops(test.kind, test.age, test.fortune)
+			got := 0
+			if len(drops) == 1 {
+				got = drops[0].Count
+			} else if len(drops) != 0 {
+				t.Fatalf("stem drops=%+v, want at most one seed stack", drops)
+			}
+			if got != test.want {
+				t.Fatalf("stem seeds=%d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
 func seedForCropSuccesses(attempts int) uint64 {
 	for seed := uint64(1); seed < 1_000_000; seed++ {
 		x := seed
@@ -287,6 +323,27 @@ func seedForCropSuccesses(attempts int) uint64 {
 		}
 	}
 	panic("could not find deterministic crop RNG seed")
+}
+
+func seedForStemSeedAttempts(attempts, chanceNumerator int, allPass bool) uint64 {
+	for seed := uint64(1); seed < 1_000_000; seed++ {
+		x := seed
+		matches := true
+		for i := 0; i < attempts; i++ {
+			x ^= x << 13
+			x ^= x >> 7
+			x ^= x << 17
+			pass := x%15 < uint64(chanceNumerator)
+			if pass != allPass {
+				matches = false
+				break
+			}
+		}
+		if matches {
+			return seed
+		}
+	}
+	panic("could not find deterministic stem drop seed")
 }
 
 func TestPumpkinAndMelonSeedsGrowStemsAndFruit(t *testing.T) {
