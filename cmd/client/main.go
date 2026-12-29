@@ -4460,11 +4460,20 @@ func (c *Client) loadAdvancements() error {
 		c.advancements = make(map[string]bool)
 	}
 	for id, unlocked := range stored {
-		if _, ok := known[id]; ok && unlocked {
+		if _, ok := known[id]; (ok || isBalancedDietCriterionID(id)) && unlocked {
 			c.advancements[id] = true
 		}
 	}
 	return nil
+}
+
+func isBalancedDietCriterionID(id string) bool {
+	for _, itemID := range balancedDietFoodIDs() {
+		if id == balancedDietCriterionID(itemID) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Client) saveAdvancements() error {
@@ -4632,7 +4641,13 @@ func (c *Client) recordFoodEaten(itemID int32) {
 	if c.advancements == nil {
 		c.advancements = make(map[string]bool)
 	}
-	c.advancements[balancedDietCriterionID(itemID)] = true
+	criterionID := balancedDietCriterionID(itemID)
+	if !c.advancements[criterionID] {
+		c.advancements[criterionID] = true
+		if err := c.saveAdvancements(); err != nil {
+			log.Printf("[Client] Failed to save advancement criterion for item %d: %v", itemID, err)
+		}
+	}
 	for _, requiredID := range balancedDietFoodIDs() {
 		if !c.advancements[balancedDietCriterionID(requiredID)] {
 			return

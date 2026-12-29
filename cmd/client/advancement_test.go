@@ -722,6 +722,30 @@ func TestBalancedDietRequiresVanillasExactFoodSet(t *testing.T) {
 	}
 }
 
+func TestBalancedDietPartialCriteriaPersistAcrossReload(t *testing.T) {
+	worldDir := t.TempDir()
+	foodIDs := balancedDietFoodIDs()
+	first := &Client{currentWorldDir: worldDir, advancements: make(map[string]bool)}
+	first.recordFoodEaten(foodIDs[0])
+	first.recordFoodEaten(foodIDs[1])
+
+	reloaded := &Client{currentWorldDir: worldDir, advancements: make(map[string]bool)}
+	if err := reloaded.loadAdvancements(); err != nil {
+		t.Fatalf("load advancement progress: %v", err)
+	}
+	for _, itemID := range foodIDs[:2] {
+		if !reloaded.advancements[balancedDietCriterionID(itemID)] {
+			t.Errorf("balanced-diet criterion for item %d was not retained across reload", itemID)
+		}
+	}
+	for _, itemID := range foodIDs[2:] {
+		reloaded.recordFoodEaten(itemID)
+	}
+	if !reloaded.advancements["minecraft:husbandry/balanced_diet"] {
+		t.Fatal("resuming the saved partial criteria did not complete balanced_diet")
+	}
+}
+
 func TestHusbandryRootTracksConsumablesButBalancedDietIgnoresNonFoods(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	client.recordFoodEaten(inventory.ItemMilkBucket)
