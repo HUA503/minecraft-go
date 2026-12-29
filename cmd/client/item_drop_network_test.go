@@ -44,3 +44,44 @@ func TestServerDropUpdateReplicaCannotBePickedUpLocally(t *testing.T) {
 		t.Fatalf("server replica not retained/marked: %+v", drops)
 	}
 }
+
+func TestServerDropReplicaAppliesCorrectionsAndRemoval(t *testing.T) {
+	engine := sim.NewEngine()
+	engine.AddPlayer("drop-client-correction", [16]byte{14}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	client := &Client{
+		engine: engine, networkItemDropUpdates: make(chan protocol.ItemDropUpdatePacket, 3),
+		serverDropIDs: make(map[int32]int32),
+	}
+	initial := sim.ItemDrop{ID: 91, ItemID: inventory.ItemDiamond, Count: 2, Position: sim.Vec3{X: 2, Y: 64, Z: 3}}
+	data, err := sim.EncodeItemDropSnapshot(initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.networkItemDropUpdates <- protocol.ItemDropUpdatePacket{ID: initial.ID, Data: data}
+	client.applyNetworkItemDropUpdates()
+	localID, exists := client.serverDropIDs[initial.ID]
+	if !exists {
+		t.Fatal("server item ID was not mapped to a local replica")
+	}
+	corrected := initial
+	corrected.Position = sim.Vec3{X: 9, Y: 66, Z: 7}
+	corrected.Count = 1
+	data, err = sim.EncodeItemDropSnapshot(corrected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.networkItemDropUpdates <- protocol.ItemDropUpdatePacket{ID: corrected.ID, Data: data}
+	client.applyNetworkItemDropUpdates()
+	drops := engine.GetItemDrops()
+	if len(drops) != 1 || drops[0].ID != localID || !drops[0].RemoteReplica || drops[0].Count != 1 || drops[0].Position != corrected.Position {
+		t.Fatalf("corrected item replica = %+v", drops)
+	}
+	client.networkItemDropUpdates <- protocol.ItemDropUpdatePacket{ID: initial.ID, Remove: true}
+	client.applyNetworkItemDropUpdates()
+	if len(engine.GetItemDrops()) != 0 {
+		t.Fatalf("removed server item replica remains: %+v", engine.GetItemDrops())
+	}
+	if _, exists := client.serverDropIDs[initial.ID]; exists {
+		t.Fatal("server item ID mapping survived removal")
+	}
+}
