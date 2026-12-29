@@ -1788,6 +1788,9 @@ func BlockTextureForState(blockID int32) int32 {
 	if _, ok := SkullDefinitionByItem(blockID); ok {
 		return blockID
 	}
+	if IsCauldronBlockState(blockID) {
+		return ItemCauldron
+	}
 	if itemID, _, ok := AnvilStateProperties(blockID); ok {
 		return itemID
 	}
@@ -2212,10 +2215,19 @@ func StrippedWoodBlockVariant(runtimeID int32) (int32, bool) {
 }
 
 func IsExtendedLeaves(runtimeID int32) bool {
-	return runtimeID >= 10060 && runtimeID <= 10062 || runtimeID >= FirstAdditionalLeaves && runtimeID < FirstAdditionalLeaves+8
+	return runtimeID == 18 || runtimeID == 21 || runtimeID == 23 ||
+		runtimeID >= 10060 && runtimeID <= 10062 || runtimeID >= FirstAdditionalLeaves && runtimeID < FirstAdditionalLeaves+8
 }
 
 func LeafSaplingDropID(blockID int32) int32 {
+	switch blockID {
+	case 18: // Oak leaves
+		return 6
+	case 21: // Birch leaves
+		return FirstAdditionalSapling + 1
+	case 23: // Spruce leaves
+		return FirstAdditionalSapling
+	}
 	if blockID >= 10060 && blockID <= 10062 {
 		return 10063
 	}

@@ -287,6 +287,59 @@ func TestGravelFortuneFlintChanceAndSilkTouch(t *testing.T) {
 	}
 }
 
+func TestFortuneLeafDropRatesAndAdditionalLoot(t *testing.T) {
+	for level, want := range []int{20, 16, 12, 10} {
+		if got := leafSaplingDropDenominator(18, level); got != want {
+			t.Errorf("oak leaf Fortune %d sapling denominator=%d, want %d", level, got, want)
+		}
+	}
+	jungleLeaves, ok := inventory.ExtendedBlockByName("minecraft:jungle_leaves")
+	if !ok {
+		t.Fatal("jungle leaves definition not found")
+	}
+	for level, want := range []int{40, 36, 32, 24} {
+		if got := leafSaplingDropDenominator(jungleLeaves.RuntimeID, level); got != want {
+			t.Errorf("jungle leaf Fortune %d sapling denominator=%d, want %d", level, got, want)
+		}
+	}
+	for level, want := range []int{50, 45, 40, 30} {
+		if got := leafStickDropDenominator(level); got != want {
+			t.Errorf("Fortune %d stick denominator=%d, want %d", level, got, want)
+		}
+	}
+	for level, want := range []int{200, 180, 160, 120} {
+		if got := leafAppleDropDenominator(level); got != want {
+			t.Errorf("Fortune %d apple denominator=%d, want %d", level, got, want)
+		}
+	}
+
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+	chunk.SetBlock(pos.X, pos.Y, pos.Z, 18)
+	engine.LoadChunk(world.ChunkPos{}, chunk)
+	player := engine.AddPlayer("fortune-leaves", [16]byte{7}, Vec3{X: 8.5, Y: 65, Z: 10.5})
+	tool := enchantedPickaxe(3, false)
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = tool
+	engine.mu.Lock()
+	engine.randomTickState = seedForLeafBonusDrops()
+	engine.mu.Unlock()
+	if _, broken := engine.BreakBlockWithToolStack(player.ID, pos, tool); !broken {
+		t.Fatal("oak leaves were not broken")
+	}
+	drops := engine.GetItemDrops()
+	if len(drops) != 3 {
+		t.Fatalf("Fortune III oak leaf drops=%+v, want sapling, sticks, and apple", drops)
+	}
+	got := make(map[int32]int, len(drops))
+	for _, drop := range drops {
+		got[drop.ItemID] += drop.Count
+	}
+	if got[6] != 1 || got[inventory.ItemStick] < 1 || got[inventory.ItemStick] > 2 || got[inventory.ItemApple] != 1 {
+		t.Fatalf("Fortune III oak leaf drops=%+v, want one oak sapling, one or two sticks, and one apple", drops)
+	}
+}
+
 func TestSilkTouchRequiresPositiveEnchantmentLevel(t *testing.T) {
 	for _, level := range []int32{0, -1} {
 		tool := silkTouchPickaxe()
@@ -343,4 +396,32 @@ func seedForFortuneRemainder(modulus, remainder uint64) uint64 {
 		}
 	}
 	panic("could not find deterministic fortune RNG seed")
+}
+
+func seedForLeafBonusDrops() uint64 {
+	for seed := uint64(1); seed < 10_000_000; seed++ {
+		x := seed
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		if x%10 != 0 { // Fortune III oak sapling.
+			continue
+		}
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		if x%30 != 0 { // Fortune III sticks.
+			continue
+		}
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17 // Stick quantity roll.
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		if x%120 == 0 { // Fortune III oak apple.
+			return seed
+		}
+	}
+	panic("could not find deterministic leaf loot RNG seed")
 }

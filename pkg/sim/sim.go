@@ -2527,7 +2527,8 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 			dropItem = origBlock
 		} else {
 			e.mu.Lock()
-			canHarvest = e.nextRandomTickValueLocked()%20 == 0
+			denominator := leafSaplingDropDenominator(origBlock, itemEnchantmentLevel(tool, "minecraft:fortune"))
+			canHarvest = e.nextRandomTickValueLocked()%uint64(denominator) == 0
 			e.mu.Unlock()
 			dropItem = inventory.LeafSaplingDropID(origBlock)
 		}
@@ -2701,6 +2702,10 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 			e.mu.Unlock()
 		}
 	}
+	if inventory.IsExtendedLeaves(origBlock) && !hasSilkTouch(tool) && toolID != inventory.ItemShears {
+		e.spawnLeafFortuneBonusDrops(origBlock, itemEnchantmentLevel(tool, "minecraft:fortune"),
+			Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5})
+	}
 
 	// Apply tool durability loss if player used a tool
 	e.mu.Lock()
@@ -2770,6 +2775,57 @@ func fortuneDropMultiplier(level int, roll uint64) int {
 		return 1
 	}
 	return max(1, int(roll%uint64(level+2)))
+}
+
+func leafSaplingDropDenominator(blockState int32, fortuneLevel int) int {
+	fortuneLevel = min(max(fortuneLevel, 0), 3)
+	denominators := [...]int{20, 16, 12, 10}
+	if strings.HasSuffix(leafBlockName(blockState), "jungle_leaves") {
+		denominators = [...]int{40, 36, 32, 24}
+	}
+	return denominators[fortuneLevel]
+}
+
+func leafBlockName(blockState int32) string {
+	switch inventory.BlockItemForState(blockState) {
+	case 18:
+		return "minecraft:oak_leaves"
+	case 21:
+		return "minecraft:birch_leaves"
+	case 23:
+		return "minecraft:spruce_leaves"
+	default:
+		if definition, ok := inventory.ExtendedBlockByID(inventory.BlockItemForState(blockState)); ok {
+			return definition.Name
+		}
+		return ""
+	}
+}
+
+func leafStickDropDenominator(fortuneLevel int) int {
+	return [...]int{50, 45, 40, 30}[min(max(fortuneLevel, 0), 3)]
+}
+
+func leafAppleDropDenominator(fortuneLevel int) int {
+	return [...]int{200, 180, 160, 120}[min(max(fortuneLevel, 0), 3)]
+}
+
+func (e *Engine) spawnLeafFortuneBonusDrops(blockState int32, fortuneLevel int, pos Vec3) {
+	name := leafBlockName(blockState)
+	if name == "" {
+		return
+	}
+	e.mu.Lock()
+	if e.nextRandomTickValueLocked()%uint64(leafStickDropDenominator(fortuneLevel)) == 0 {
+		count := 1 + int(e.nextRandomTickValueLocked()%2)
+		e.spawnItemDropLocked(inventory.ItemStick, count, pos, Vec3{Y: 0.18}, 0.4)
+	}
+	if name == "minecraft:oak_leaves" || name == "minecraft:dark_oak_leaves" {
+		if e.nextRandomTickValueLocked()%uint64(leafAppleDropDenominator(fortuneLevel)) == 0 {
+			e.spawnItemDropLocked(inventory.ItemApple, 1, pos, Vec3{Y: 0.18}, 0.4)
+		}
+	}
+	e.mu.Unlock()
 }
 
 func gravelDropsFlint(level int, roll uint64) bool {

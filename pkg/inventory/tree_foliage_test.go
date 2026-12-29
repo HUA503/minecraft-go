@@ -42,3 +42,16 @@ func TestJava263AdditionalTreeLeavesAndSaplingsCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyLeavesResolveToTheirSaplings(t *testing.T) {
+	for _, test := range []struct {
+		leaf, sapling int32
+	}{{18, 6}, {21, FirstAdditionalSapling + 1}, {23, FirstAdditionalSapling}} {
+		if !IsExtendedLeaves(test.leaf) {
+			t.Errorf("legacy leaf %d is not recognized as leaves", test.leaf)
+		}
+		if got := LeafSaplingDropID(test.leaf); got != test.sapling {
+			t.Errorf("legacy leaf %d sapling drop=%d, want %d", test.leaf, got, test.sapling)
+		}
+	}
+}
