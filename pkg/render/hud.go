@@ -345,16 +345,29 @@ func itemHasEnchantmentGlint(stack inventory.ItemStack) bool {
 }
 
 func (fb *Framebuffer) drawItemEnchantmentGlint(x, y, scale int, sprite [16][16]uint32) {
+	fb.drawItemEnchantmentGlintAt(x, y, scale, sprite, time.Now())
+}
+
+func (fb *Framebuffer) drawItemEnchantmentGlintAt(x, y, scale int, sprite [16][16]uint32, now time.Time) {
 	if fb == nil || scale <= 0 {
 		return
 	}
-	phase := int((time.Now().UnixMilli() / 80) % 8)
+	phaseA := int((now.UnixMilli() / 65) % 16)
+	phaseB := int((now.UnixMilli() / 91) % 16)
 	for sy := range sprite {
 		for sx, pixel := range sprite[sy] {
-			if pixel>>24 == 0 || (sx+sy+phase)%8 >= 3 {
+			if pixel>>24 == 0 {
 				continue
 			}
-			glint := uint32(0x8E9C55FF)
+			firstBand := positiveMod(sx-sy+phaseA, 16) < 2
+			secondBand := positiveMod(sx+sy+phaseB, 16) < 2
+			if !firstBand && !secondBand {
+				continue
+			}
+			glint := uint32(0x809C55FF)
+			if secondBand {
+				glint = 0x808A79FF
+			}
 			for dy := 0; dy < scale; dy++ {
 				for dx := 0; dx < scale; dx++ {
 					px, py := x+sx*scale+dx, y+sy*scale+dy
@@ -370,6 +383,14 @@ func (fb *Framebuffer) drawItemEnchantmentGlint(x, y, scale int, sprite [16][16]
 			}
 		}
 	}
+}
+
+func positiveMod(value, modulus int) int {
+	result := value % modulus
+	if result < 0 {
+		result += modulus
+	}
+	return result
 }
 
 // Authentic 9x9 Minecraft Java Edition Bitmaps for Hearts & Food Icons (Used as primary/fallback sprites)

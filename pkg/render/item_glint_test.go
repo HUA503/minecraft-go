@@ -2,6 +2,7 @@ package render
 
 import (
 	"testing"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
@@ -56,6 +57,21 @@ func TestEnchantedGoldenAppleAndBookHaveIntrinsicGlint(t *testing.T) {
 		if equalPixels(plain.Color, glint.Color) {
 			t.Errorf("item %d is missing its intrinsic enchantment glint", itemID)
 		}
+	}
+}
+
+func TestItemEnchantmentGlintHasTwoMovingLayers(t *testing.T) {
+	sprite := GetItemSprite16x16(inventory.ItemIronSword)
+	renderAt := func(milliseconds int64) []uint32 {
+		fb := NewFramebuffer(24, 24)
+		fb.Clear(0xFF101010)
+		fb.DrawItemSprite16x16(4, 4, inventory.ItemIronSword)
+		fb.drawItemEnchantmentGlintAt(4, 4, 1, sprite, time.UnixMilli(milliseconds))
+		return append([]uint32(nil), fb.Color...)
+	}
+	first := renderAt(0)
+	if got := renderAt(195); equalPixels(first, got) {
+		t.Fatal("enchantment glint did not move between animation phases")
 	}
 }
 
