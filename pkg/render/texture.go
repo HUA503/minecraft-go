@@ -28,6 +28,7 @@ var Textures = make(map[int32]*BlockFaceTextures)
 // the block and item registry continues to use the ordinary grass block ID.
 const grassBiomeTextureBase int32 = 2_000_000_000
 const waterBiomeTextureBase int32 = 2_000_001_000
+const leafBiomeTextureBase int32 = 2_000_002_000
 
 func grassBiomeTextureID(biome int32) int32 {
 	if biome < 0 || biome >= 12 {
@@ -41,6 +42,37 @@ func waterBiomeTextureID(biome int32) int32 {
 		biome = 0
 	}
 	return waterBiomeTextureBase + biome
+}
+
+var biomeTintedLeafTextures = [...]int32{
+	18,                                  // oak
+	inventory.FirstAdditionalLeaves,     // jungle
+	inventory.FirstAdditionalLeaves + 1, // acacia
+	inventory.FirstAdditionalLeaves + 2, // dark oak
+	inventory.FirstAdditionalLeaves + 3, // mangrove
+	inventory.FirstAdditionalLeaves + 6, // azalea
+	inventory.FirstAdditionalLeaves + 7, // flowering azalea
+}
+
+func leafBiomeTextureID(textureID, biome int32) int32 {
+	if biome < 0 || biome >= 12 {
+		biome = 0
+	}
+	for index, candidate := range biomeTintedLeafTextures {
+		if candidate == textureID {
+			return leafBiomeTextureBase + int32(index*12) + biome
+		}
+	}
+	return textureID
+}
+
+func leafTextureBaseID(textureID int32) (int32, bool) {
+	for _, baseID := range biomeTintedLeafTextures {
+		if textureID == baseID {
+			return baseID, true
+		}
+	}
+	return 0, false
 }
 
 type fluidAnimationTextures struct {
@@ -1784,6 +1816,7 @@ func initOfficialBlockTextures() {
 		}
 	}
 	initWaterBiomeTextures()
+	initLeafBiomeTextures()
 	initPistonTextures()
 	initRespawnAnchorTextures()
 	initObserverTextures()
@@ -1846,6 +1879,58 @@ func initWaterBiomeTextures() {
 			colored.flow[index] = tint(frame, color)
 		}
 		fluidAnimations[id] = colored
+	}
+}
+
+func initLeafBiomeTextures() {
+	// The project does not model climate transitions yet; these tint values
+	// approximate the colors of the implemented biome types. Birch, spruce,
+	// cherry and pale-oak leaves are deliberately excluded because Java gives
+	// those families fixed colors rather than the biome foliage colormap.
+	palette := [12][3]uint32{
+		{0x48, 0xB5, 0x18}, // plains
+		{0x51, 0xAC, 0x20}, // forest
+		{0x51, 0xAC, 0x20}, // birch forest
+		{0x69, 0x92, 0x5B}, // taiga
+		{0x56, 0xA9, 0x24}, // desert
+		{0x6A, 0x70, 0x39}, // swamp
+		{0x48, 0xB5, 0x18}, // mountains
+		{0x48, 0xB5, 0x18}, // ocean
+		{0x35, 0xC0, 0x25}, // jungle
+		{0x48, 0xB5, 0x18}, // nether wastes fallback
+		{0x48, 0xB5, 0x18}, // crimson forest fallback
+		{0x48, 0xB5, 0x18}, // warped forest fallback
+	}
+	tint := func(source BlockTexture, color [3]uint32) BlockTexture {
+		var result BlockTexture
+		for y := range source {
+			for x, pixel := range source[y] {
+				alpha := pixel >> 24
+				r := ((pixel >> 16) & 0xFF) * color[0] / 255
+				g := ((pixel >> 8) & 0xFF) * color[1] / 255
+				b := (pixel & 0xFF) * color[2] / 255
+				result[y][x] = alpha<<24 | r<<16 | g<<8 | b
+			}
+		}
+		return result
+	}
+	for _, textureID := range biomeTintedLeafTextures {
+		base, exists := Textures[textureID]
+		if !exists {
+			continue
+		}
+		for biome, color := range palette {
+			variant := &BlockFaceTextures{
+				Top: tint(base.Top, color), Bottom: tint(base.Bottom, color), Side: tint(base.Side, color),
+			}
+			for face, override := range base.SideFaces {
+				if override != nil {
+					overrideCopy := tint(*override, color)
+					variant.SideFaces[face] = &overrideCopy
+				}
+			}
+			Textures[leafBiomeTextureID(textureID, int32(biome))] = variant
+		}
 	}
 }
 

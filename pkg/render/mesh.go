@@ -763,7 +763,62 @@ func BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(getBlock func(x, y, z in
 		}
 		i += 4
 	}
+	for i := 0; i+3 < len(mesh.Vertices); {
+		first := mesh.Vertices[i]
+		baseLeafTextureID, isTintedLeaf := leafTextureBaseID(first.BlockID)
+		if !isTintedLeaf || first.FaceIndex > 5 {
+			i++
+			continue
+		}
+		face := first.FaceIndex
+		validQuad := true
+		centerX, centerY, centerZ := float64(0), float64(0), float64(0)
+		for j := 0; j < 4; j++ {
+			vertex := mesh.Vertices[i+j]
+			if vertex.BlockID != baseLeafTextureID || vertex.FaceIndex != face {
+				validQuad = false
+				break
+			}
+			centerX += float64(vertex.X) / 4
+			centerY += float64(vertex.Y) / 4
+			centerZ += float64(vertex.Z) / 4
+		}
+		if !validQuad {
+			i++
+			continue
+		}
+		biomeX, biomeY, biomeZ := faceBiomeSample(centerX, centerY, centerZ, face)
+		biome := getBiome(originX+int32(math.Floor(biomeX)), originY+int32(math.Floor(biomeY)), originZ+int32(math.Floor(biomeZ)))
+		textureID := leafBiomeTextureID(baseLeafTextureID, biome)
+		if _, ok := Textures[textureID]; !ok {
+			textureID = leafBiomeTextureID(baseLeafTextureID, 0)
+		}
+		for j := 0; j < 4; j++ {
+			mesh.Vertices[i+j].BlockID = textureID
+		}
+		i += 4
+	}
 	return mesh
+}
+
+func faceBiomeSample(x, y, z float64, face uint8) (float64, float64, float64) {
+	// Shift boundary faces a small distance into the block whose texture is
+	// being tinted, so a face on a biome boundary uses its own block's biome.
+	switch face {
+	case 0:
+		x -= .01
+	case 1:
+		x += .01
+	case 4:
+		z -= .01
+	case 5:
+		z += .01
+	case 3:
+		y += .01
+	default:
+		y -= .01
+	}
+	return x, y, z
 }
 
 func addComposterMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
