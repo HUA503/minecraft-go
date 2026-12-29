@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
 // DrawRect fills a 2D rectangle in the framebuffer.
@@ -244,6 +245,9 @@ func (fb *Framebuffer) DrawItemIcon(x, y int, itemID int32) {
 func (fb *Framebuffer) DrawItemIconScaled(x, y int, itemID int32, scale int) {
 	if scale <= 1 {
 		fb.DrawItemSprite16x16(x, y, itemID)
+		if itemHasIntrinsicEnchantmentGlint(itemID) {
+			fb.drawItemEnchantmentGlint(x, y, 1, GetItemSprite16x16(itemID))
+		}
 		return
 	}
 	sprite := GetItemSprite16x16(itemID)
@@ -255,6 +259,9 @@ func (fb *Framebuffer) DrawItemIconScaled(x, y int, itemID int32, scale int) {
 			}
 			fb.DrawRect(x+sx*scale, y+sy*scale, scale, scale, col)
 		}
+	}
+	if itemHasIntrinsicEnchantmentGlint(itemID) {
+		fb.drawItemEnchantmentGlint(x, y, scale, sprite)
 	}
 }
 
@@ -287,11 +294,14 @@ func (fb *Framebuffer) DrawAdvancementToast(title string, iconItemID int32) {
 // DrawItemStackIconScaled renders component-driven variants such as banner
 // patterns while retaining the ordinary item icon for all other stacks.
 func (fb *Framebuffer) DrawItemStackIconScaled(x, y int, stack inventory.ItemStack, scale int) {
-	if scale <= 0 {
+	if scale <= 0 || stack.IsEmpty() {
 		return
 	}
 	if !inventory.IsColoredBannerItem(stack.ItemID) || stack.Components == nil {
 		fb.DrawItemIconScaled(x, y, stack.ItemID, scale)
+		if itemHasEnchantmentGlint(stack) && !itemHasIntrinsicEnchantmentGlint(stack.ItemID) {
+			fb.drawItemEnchantmentGlint(x, y, scale, GetItemSprite16x16(stack.ItemID))
+		}
 		return
 	}
 	sprite := GetItemStackSprite16x16(stack)
@@ -299,6 +309,64 @@ func (fb *Framebuffer) DrawItemStackIconScaled(x, y int, stack inventory.ItemSta
 		for sx, col := range sprite[sy] {
 			if col>>24 != 0 {
 				fb.DrawRect(x+sx*scale, y+sy*scale, scale, scale, col)
+			}
+		}
+	}
+	if itemHasEnchantmentGlint(stack) {
+		fb.drawItemEnchantmentGlint(x, y, scale, sprite)
+	}
+}
+
+func itemHasIntrinsicEnchantmentGlint(itemID int32) bool {
+	return itemID == inventory.ItemEnchantedGoldenApple || itemID == inventory.ItemEnchantedBook
+}
+
+func itemHasEnchantmentGlint(stack inventory.ItemStack) bool {
+	if stack.IsEmpty() {
+		return false
+	}
+	if itemHasIntrinsicEnchantmentGlint(stack.ItemID) {
+		return true
+	}
+	if stack.Components == nil {
+		return false
+	}
+	for _, key := range []string{"minecraft:enchantments", "minecraft:stored_enchantments"} {
+		component, ok := stack.Components.Get(key).(*nbt.CompoundTag)
+		if !ok {
+			continue
+		}
+		levels, ok := component.Get("levels").(*nbt.CompoundTag)
+		if ok && len(levels.Value) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (fb *Framebuffer) drawItemEnchantmentGlint(x, y, scale int, sprite [16][16]uint32) {
+	if fb == nil || scale <= 0 {
+		return
+	}
+	phase := int((time.Now().UnixMilli() / 80) % 8)
+	for sy := range sprite {
+		for sx, pixel := range sprite[sy] {
+			if pixel>>24 == 0 || (sx+sy+phase)%8 >= 3 {
+				continue
+			}
+			glint := uint32(0x8E9C55FF)
+			for dy := 0; dy < scale; dy++ {
+				for dx := 0; dx < scale; dx++ {
+					px, py := x+sx*scale+dx, y+sy*scale+dy
+					if px < 0 || py < 0 || px >= fb.Width || py >= fb.Height {
+						continue
+					}
+					index := py*fb.Width + px
+					if index >= len(fb.Color) {
+						continue
+					}
+					fb.Color[index] = blendTranslucentPixel(fb.Color[index], glint)
+				}
 			}
 		}
 	}
