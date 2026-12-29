@@ -162,6 +162,65 @@ func TestSilkTouchHarvestsFoliageAndShearBlocks(t *testing.T) {
 	}
 }
 
+func TestFortuneMultipliesOreDropsAndSilkTouchTakesPrecedence(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		tool      inventory.ItemStack
+		wantItem  int32
+		wantCount int
+	}{
+		{name: "no fortune", tool: inventory.ItemStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1}, wantItem: inventory.ItemCoal, wantCount: 1},
+		{name: "fortune III", tool: enchantedPickaxe(3, false), wantItem: inventory.ItemCoal, wantCount: 4},
+		{name: "silk touch overrides fortune", tool: enchantedPickaxe(3, true), wantItem: 16, wantCount: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			engine := NewEngine()
+			chunk := world.NewChunk(world.ChunkPos{})
+			pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+			chunk.SetBlock(pos.X, pos.Y, pos.Z, 16) // Coal ore has a base drop count of one.
+			engine.LoadChunk(world.ChunkPos{}, chunk)
+			player := engine.AddPlayer("fortune-miner", [16]byte{5}, Vec3{X: 8.5, Y: 65, Z: 10.5})
+			player.Inventory.Slots[player.Inventory.SelectedHotbar] = test.tool
+			seed := seedForFortuneRemainder(5, 4)
+			engine.mu.Lock()
+			engine.randomTickState = seed
+			engine.mu.Unlock()
+			if _, broken := engine.BreakBlockWithToolStack(player.ID, pos, test.tool); !broken {
+				t.Fatal("ore was not broken")
+			}
+			drops := engine.GetItemDrops()
+			if len(drops) != 1 || drops[0].ItemID != test.wantItem || drops[0].Count != test.wantCount {
+				t.Fatalf("drops = %+v, want item %d count %d", drops, test.wantItem, test.wantCount)
+			}
+		})
+	}
+}
+
+func TestFortuneAppliesToRegisteredOreBlocks(t *testing.T) {
+	for _, name := range []string{
+		"minecraft:copper_ore", "minecraft:deepslate_copper_ore",
+		"minecraft:deepslate_coal_ore", "minecraft:deepslate_iron_ore",
+		"minecraft:deepslate_gold_ore", "minecraft:deepslate_diamond_ore",
+		"minecraft:deepslate_emerald_ore", "minecraft:deepslate_lapis_ore",
+		"minecraft:deepslate_redstone_ore", "minecraft:nether_quartz_ore",
+	} {
+		definition, ok := inventory.ExtendedBlockByName(name)
+		if !ok {
+			t.Fatalf("registered ore %s not found", name)
+		}
+		if !fortuneAffectsBlock(definition.RuntimeID) {
+			t.Errorf("Fortune does not apply to registered ore %s", name)
+		}
+	}
+	ancientDebris, ok := inventory.ExtendedBlockByName("minecraft:ancient_debris")
+	if !ok {
+		t.Fatal("registered ancient debris block not found")
+	}
+	if fortuneAffectsBlock(inventory.ItemStone) || fortuneAffectsBlock(ancientDebris.RuntimeID) {
+		t.Fatal("Fortune incorrectly applies to stone or ancient debris")
+	}
+}
+
 func TestSilkTouchRequiresPositiveEnchantmentLevel(t *testing.T) {
 	for _, level := range []int32{0, -1} {
 		tool := silkTouchPickaxe()
@@ -189,11 +248,33 @@ func TestPlayerSelectedItemStackReturnsDetachedComponents(t *testing.T) {
 }
 
 func silkTouchPickaxe() inventory.ItemStack {
+	return enchantedPickaxe(0, true)
+}
+
+func enchantedPickaxe(fortune int32, silkTouch bool) inventory.ItemStack {
 	components := nbt.NewCompound()
 	enchantments := nbt.NewCompound()
 	levels := nbt.NewCompound()
-	levels.Put("minecraft:silk_touch", &nbt.IntTag{Value: 1})
+	if silkTouch {
+		levels.Put("minecraft:silk_touch", &nbt.IntTag{Value: 1})
+	}
+	if fortune > 0 {
+		levels.Put("minecraft:fortune", &nbt.IntTag{Value: fortune})
+	}
 	enchantments.Put("levels", levels)
 	components.Put("minecraft:enchantments", enchantments)
 	return inventory.ItemStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1, Components: components}
+}
+
+func seedForFortuneRemainder(modulus, remainder uint64) uint64 {
+	for seed := uint64(1); seed < 1_000_000; seed++ {
+		x := seed
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		if x%modulus == remainder {
+			return seed
+		}
+	}
+	panic("could not find deterministic fortune RNG seed")
 }

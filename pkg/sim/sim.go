@@ -2644,6 +2644,11 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 			dropCount := e.rollBlockDropCount(origBlock)
 			if silkTouchDrop {
 				dropCount = 1
+			} else if fortuneLevel := itemEnchantmentLevel(tool, "minecraft:fortune"); fortuneLevel > 0 && fortuneAffectsBlock(origBlock) {
+				e.mu.Lock()
+				fortuneRoll := e.nextRandomTickValueLocked()
+				e.mu.Unlock()
+				dropCount *= fortuneDropMultiplier(fortuneLevel, fortuneRoll)
 			}
 			if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 				// Their seed drop is selected separately; their block definition has
@@ -2704,29 +2709,58 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 }
 
 func hasSilkTouch(stack inventory.ItemStack) bool {
+	return itemEnchantmentLevel(stack, "minecraft:silk_touch") > 0
+}
+
+func itemEnchantmentLevel(stack inventory.ItemStack, enchantment string) int {
 	if stack.IsEmpty() || stack.Components == nil {
-		return false
+		return 0
 	}
 	enchantments, ok := stack.Components.Get("minecraft:enchantments").(*nbt.CompoundTag)
 	if !ok {
-		return false
+		return 0
 	}
 	levels, ok := enchantments.Get("levels").(*nbt.CompoundTag)
 	if !ok {
-		return false
+		return 0
 	}
-	switch value := levels.Get("minecraft:silk_touch").(type) {
+	switch value := levels.Get(enchantment).(type) {
 	case *nbt.ByteTag:
-		return value.Value > 0
+		return max(0, int(value.Value))
 	case *nbt.ShortTag:
-		return value.Value > 0
+		return max(0, int(value.Value))
 	case *nbt.IntTag:
-		return value.Value > 0
+		return max(0, int(value.Value))
 	case *nbt.LongTag:
-		return value.Value > 0
+		if value.Value <= 0 {
+			return 0
+		}
+		return min(3, int(value.Value))
+	default:
+		return 0
+	}
+}
+
+func fortuneAffectsBlock(blockState int32) bool {
+	blockID := inventory.BlockItemForState(blockState)
+	if definition, ok := inventory.ExtendedBlockByID(blockID); ok && strings.HasSuffix(definition.Name, "_ore") {
+		return true
+	}
+	switch blockID {
+	case 14, 15, 16, 56, 73, 74, 129:
+		return true
 	default:
 		return false
 	}
+}
+
+func fortuneDropMultiplier(level int, roll uint64) int {
+	level = min(max(level, 0), 3)
+	if level == 0 {
+		return 1
+	}
+	bonus := int(roll%uint64(level+2)) - 1
+	return max(1, bonus+1)
 }
 
 // silkTouchBlockDrop returns the block item preserved by Silk Touch for the
