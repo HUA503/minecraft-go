@@ -2563,6 +2563,10 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 			dropItem = inventory.ItemLapisLazuli
 		case 129: // Emerald Ore -> Emerald
 			dropItem = inventory.ItemEmerald
+		case inventory.ItemGlowstoneBlock:
+			dropItem = inventory.ItemGlowstoneDust
+		case inventory.ItemMelon:
+			dropItem = inventory.ItemMelonSlice
 		case 58: // Crafting Table
 			dropItem = inventory.ItemCraftingTable
 		case 61, 62: // Furnace, Lit Furnace -> drops Furnace (61)
@@ -2576,7 +2580,7 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 			} else if inventory.IsSwordItem(toolID) {
 				dropItem = inventory.ItemString
 			}
-		case 37, 38, 45, 49, 50, 87, 89, 121, 150:
+		case 37, 38, 45, 49, 50, 87, 121, 150:
 			dropItem = origBlock
 		}
 		if inventory.IsFarmland(origBlock) {
@@ -2652,14 +2656,23 @@ func (e *Engine) BreakBlockWithToolStack(playerID int32, pos world.BlockPos, too
 
 		if dropItem != inventory.ItemAir {
 			dropPos := Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}
-			dropCount := e.rollBlockDropCount(origBlock)
+			fortuneLevel := itemEnchantmentLevel(tool, "minecraft:fortune")
+			dropCount := 1
 			if silkTouchDrop {
 				dropCount = 1
-			} else if fortuneLevel := itemEnchantmentLevel(tool, "minecraft:fortune"); fortuneLevel > 0 && fortuneAffectsBlock(origBlock) {
+			} else if fortuneLevel > 0 && fortuneUsesDiscreteBlockDrops(origBlock) {
 				e.mu.Lock()
 				fortuneRoll := e.nextRandomTickValueLocked()
 				e.mu.Unlock()
-				dropCount *= fortuneDropMultiplier(fortuneLevel, fortuneRoll)
+				dropCount, _ = fortuneDiscreteBlockDrop(origBlock, fortuneLevel, fortuneRoll)
+			} else {
+				dropCount = e.rollBlockDropCount(origBlock)
+				if fortuneLevel > 0 && fortuneAffectsBlock(origBlock) {
+					e.mu.Lock()
+					fortuneRoll := e.nextRandomTickValueLocked()
+					e.mu.Unlock()
+					dropCount *= fortuneDropMultiplier(fortuneLevel, fortuneRoll)
+				}
 			}
 			if inventory.IsTallGrassOrLargeFern(inventory.BlockItemForState(origBlock)) {
 				// Their seed drop is selected separately; their block definition has
@@ -2769,6 +2782,30 @@ func fortuneAffectsBlock(blockState int32) bool {
 	}
 }
 
+func fortuneUsesDiscreteBlockDrops(blockState int32) bool {
+	switch inventory.BlockItemForState(blockState) {
+	case inventory.ItemGlowstoneBlock, inventory.ItemMelon:
+		return true
+	default:
+		return false
+	}
+}
+
+func fortuneDiscreteBlockDrop(blockState int32, level int, roll uint64) (int, bool) {
+	level = min(max(level, 0), 3)
+	minCount, maxCount, capCount := 0, 0, 0
+	switch inventory.BlockItemForState(blockState) {
+	case inventory.ItemGlowstoneBlock:
+		minCount, maxCount, capCount = 2, 4+level, 4
+	case inventory.ItemMelon:
+		minCount, maxCount, capCount = 3, 7+level, 9
+	default:
+		return 0, false
+	}
+	count := minCount + int(roll%uint64(maxCount-minCount+1))
+	return min(count, capCount), true
+}
+
 func fortuneDropMultiplier(level int, roll uint64) int {
 	level = min(max(level, 0), 3)
 	if level == 0 {
@@ -2867,6 +2904,8 @@ func silkTouchBlockDrop(blockState int32) (int32, bool) {
 		inventory.ItemCobweb,
 		inventory.ItemGlowLichen,
 		inventory.ItemVines,
+		inventory.ItemGlowstoneBlock,
+		inventory.ItemMelon,
 		16,  // Coal ore
 		14,  // Gold ore
 		15,  // Iron ore

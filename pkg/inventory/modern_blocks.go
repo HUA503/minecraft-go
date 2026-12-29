@@ -2187,6 +2187,10 @@ func BlockDropCountRange(blockID int32) (int, int) {
 		return 2, 2
 	}
 	switch blockID {
+	case 89: // Glowstone
+		return 2, 4
+	case 103: // Melon
+		return 3, 7
 	case 73: // Redstone ore
 		return 4, 5
 	case 74: // Lapis lazuli ore

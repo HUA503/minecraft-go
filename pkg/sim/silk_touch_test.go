@@ -196,6 +196,84 @@ func TestFortuneMultipliesOreDropsAndSilkTouchTakesPrecedence(t *testing.T) {
 	}
 }
 
+func TestGlowstoneAndMelonMiningDrops(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		block    int32
+		drop     int32
+		min, max int
+		fortune3 int
+	}{
+		{name: "glowstone", block: inventory.ItemGlowstoneBlock, drop: inventory.ItemGlowstoneDust, min: 2, max: 4, fortune3: 4},
+		{name: "melon", block: inventory.ItemMelon, drop: inventory.ItemMelonSlice, min: 3, max: 7, fortune3: 9},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, mode := range []struct {
+				name string
+				tool inventory.ItemStack
+			}{
+				{name: "ordinary", tool: inventory.ItemStack{ItemID: inventory.ItemDiamondPickaxe, Count: 1}},
+				{name: "fortune III", tool: enchantedPickaxe(3, false)},
+				{name: "silk touch", tool: silkTouchPickaxe()},
+			} {
+				t.Run(mode.name, func(t *testing.T) {
+					engine := NewEngine()
+					chunk := world.NewChunk(world.ChunkPos{})
+					pos := world.BlockPos{X: 8, Y: 64, Z: 8}
+					chunk.SetBlock(pos.X, pos.Y, pos.Z, test.block)
+					engine.LoadChunk(world.ChunkPos{}, chunk)
+					player := engine.AddPlayer("special-block-drop", [16]byte{8}, Vec3{X: 8.5, Y: 65, Z: 10.5})
+					player.Inventory.Slots[player.Inventory.SelectedHotbar] = mode.tool
+					if _, broken := engine.BreakBlockWithToolStack(player.ID, pos, mode.tool); !broken {
+						t.Fatal("block was not broken")
+					}
+					drops := engine.GetItemDrops()
+					wantItem := test.drop
+					if mode.name == "silk touch" {
+						wantItem = test.block
+					}
+					if len(drops) != 1 || drops[0].ItemID != wantItem {
+						t.Fatalf("drops = %+v, want one item %d", drops, wantItem)
+					}
+					if mode.name == "silk touch" {
+						if drops[0].Count != 1 {
+							t.Fatalf("Silk Touch count=%d, want 1", drops[0].Count)
+						}
+					} else {
+						low, high := test.min, test.max
+						if mode.name == "fortune III" {
+							high = test.fortune3
+						}
+						if drops[0].Count < low || drops[0].Count > high {
+							t.Fatalf("%s count=%d, want %d..%d", mode.name, drops[0].Count, low, high)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestFortuneDiscreteGlowstoneAndMelonDistributions(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		block int32
+		want  []int
+	}{
+		{name: "glowstone fortune III", block: inventory.ItemGlowstoneBlock, want: []int{2, 3, 4, 4, 4, 4}},
+		{name: "melon fortune III", block: inventory.ItemMelon, want: []int{3, 4, 5, 6, 7, 8, 9, 9}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for roll, want := range test.want {
+				got, ok := fortuneDiscreteBlockDrop(test.block, 3, uint64(roll))
+				if !ok || got != want {
+					t.Errorf("roll %d got (%d,%v), want (%d,true)", roll, got, ok, want)
+				}
+			}
+		})
+	}
+}
+
 func TestFortuneAppliesToRegisteredOreBlocks(t *testing.T) {
 	for _, name := range []string{
 		"minecraft:copper_ore", "minecraft:deepslate_copper_ore",
