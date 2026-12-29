@@ -36,6 +36,7 @@ func TestBlockStateNBTPropertyRoundTrip(t *testing.T) {
 		{"falling lava", FluidBlockState(true, 8)},
 		{"maximum-level lava", FluidBlockState(true, 15)},
 		{"carrot age", CropBlockState(CropCarrot, 3)},
+		{"nether wart age", CropBlockState(CropNetherWart, 3)},
 		{"stair facing and half", stair},
 		{"slab half", slab},
 		{"fence gate", gate},

@@ -41,8 +41,8 @@ func (e *Engine) PlantWheat(playerID int32, soilPos world.BlockPos) bool {
 	return e.PlantCrop(playerID, soilPos, inventory.CropWheat)
 }
 
-// PlantCrop consumes the selected crop item only after a supported farmland
-// placement succeeds.
+// PlantCrop consumes the selected crop item only after placement on the
+// correct soil succeeds.
 func (e *Engine) PlantCrop(playerID int32, soilPos world.BlockPos, kind inventory.CropKind) bool {
 	plantPos := world.BlockPos{X: soilPos.X, Y: soilPos.Y + 1, Z: soilPos.Z}
 	if !world.ValidBlockCoordinates(soilPos.X, soilPos.Y, soilPos.Z) || !world.ValidBlockCoordinates(plantPos.X, plantPos.Y, plantPos.Z) {
@@ -51,9 +51,9 @@ func (e *Engine) PlantCrop(playerID int32, soilPos world.BlockPos, kind inventor
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	player := e.Players[playerID]
-	if player == nil || player.Inventory == nil || e.CurrentDimension != 0 ||
+	if player == nil || player.Inventory == nil || (kind != inventory.CropNetherWart && e.CurrentDimension != 0) ||
 		e.World[soilPos.ToChunkPos()] == nil || e.World[plantPos.ToChunkPos()] == nil ||
-		!inventory.IsFarmland(e.getBlockLocked(soilPos.X, soilPos.Y, soilPos.Z)) ||
+		!cropSupportedBySoil(kind, e.getBlockLocked(soilPos.X, soilPos.Y, soilPos.Z)) ||
 		!inventory.IsReplaceableBlock(e.getBlockLocked(plantPos.X, plantPos.Y, plantPos.Z)) {
 		return false
 	}
@@ -92,7 +92,7 @@ func (e *Engine) UseBoneMealOnCrop(playerID int32, pos world.BlockPos) (int32, b
 	if !ok || age >= inventory.CropMaxAge(kind) {
 		return 0, false
 	}
-	if !inventory.IsFarmland(e.getBlockLocked(pos.X, pos.Y-1, pos.Z)) {
+	if kind == inventory.CropNetherWart || !cropSupportedBySoil(kind, e.getBlockLocked(pos.X, pos.Y-1, pos.Z)) {
 		return 0, false
 	}
 	slotIndex := player.Inventory.SelectedHotbar
@@ -153,8 +153,13 @@ func (e *Engine) randomTickCropLocked(pos world.BlockPos, state int32) {
 		return
 	}
 	soil := e.getBlockLocked(pos.X, pos.Y-1, pos.Z)
-	_, farmland := inventory.FarmlandMoisture(soil)
-	if !farmland {
+	if !cropSupportedBySoil(kind, soil) {
+		return
+	}
+	if kind == inventory.CropNetherWart {
+		if age < inventory.CropMaxAge(kind) && e.nextRandomTickValueLocked()%10 == 0 {
+			e.setCropAgeLocked(pos, kind, age+1)
+		}
 		return
 	}
 	if age >= inventory.CropMaxAge(kind) {
@@ -237,6 +242,9 @@ func canStemFruitGrowOn(blockID int32) bool {
 }
 
 func (e *Engine) cropGrowthSpeedLocked(cropPos world.BlockPos, kind inventory.CropKind) float64 {
+	if kind == inventory.CropNetherWart {
+		return 1
+	}
 	speed := 1.0
 	for dx := int32(-1); dx <= 1; dx++ {
 		for dz := int32(-1); dz <= 1; dz++ {
@@ -300,13 +308,22 @@ func (e *Engine) breakCropBlockWithTool(playerID int32, pos world.BlockPos, stat
 
 func (e *Engine) removeUnsupportedCropAbove(playerID int32, supportPos world.BlockPos, collect bool) {
 	cropPos := world.BlockPos{X: supportPos.X, Y: supportPos.Y + 1, Z: supportPos.Z}
-	if !world.ValidBlockCoordinates(cropPos.X, cropPos.Y, cropPos.Z) ||
-		!inventory.IsCrop(e.GetBlock(cropPos.X, cropPos.Y, cropPos.Z)) ||
-		inventory.IsFarmland(e.GetBlock(supportPos.X, supportPos.Y, supportPos.Z)) {
+	if !world.ValidBlockCoordinates(cropPos.X, cropPos.Y, cropPos.Z) {
+		return
+	}
+	kind, _, isCrop := inventory.CropStateProperties(e.GetBlock(cropPos.X, cropPos.Y, cropPos.Z))
+	if !isCrop || cropSupportedBySoil(kind, e.GetBlock(supportPos.X, supportPos.Y, supportPos.Z)) {
 		return
 	}
 	state := e.GetBlock(cropPos.X, cropPos.Y, cropPos.Z)
 	_, _ = e.breakCropBlock(playerID, cropPos, state, collect)
+}
+
+func cropSupportedBySoil(kind inventory.CropKind, soil int32) bool {
+	if kind == inventory.CropNetherWart {
+		return soil == inventory.ItemSoulSand
+	}
+	return inventory.IsFarmland(soil)
 }
 
 func (e *Engine) removeUnsupportedFarmlandAbove(playerID int32, supportPos world.BlockPos, collect bool) {
@@ -336,6 +353,13 @@ func (e *Engine) rollCropDrops(kind inventory.CropKind, age, fortuneLevel int) [
 	}
 	if kind == inventory.CropTorchflower {
 		return []inventory.ItemStack{{ItemID: plantingItem, Count: 1}}
+	}
+	if kind == inventory.CropNetherWart {
+		if age < inventory.CropMaxAge(kind) {
+			return []inventory.ItemStack{{ItemID: plantingItem, Count: 1}}
+		}
+		maxDrops := min(4+fortuneLevel, 7)
+		return []inventory.ItemStack{{ItemID: product, Count: 2 + int(e.nextRandomTickValueLocked()%uint64(maxDrops-1))}}
 	}
 	if age < inventory.CropMaxAge(kind) {
 		if kind == inventory.CropCarrot || kind == inventory.CropPotato {

@@ -679,3 +679,9 @@
 
 - Successfully waxing an unwaxed copper chest or copper golem statue with honeycomb now unlocks `minecraft:husbandry/wax_on`; using an axe to remove wax from a waxed chest/statue unlocks `minecraft:husbandry/wax_off`. Scraping an unwaxed oxidation stage and unchanged states do not award `wax_off`.
 - Client interaction regression coverage checks chest and statue paths, already-waxed/no-op cases, and survival/creative honeycomb consumption. Multiplayer advancement authority and full Java advancement criterion parity remain unverified.
+
+# 2026-12-29 Nether wart farming
+
+- Added Nether wart as a stateful crop with ages 0–3, placement on soul sand in all dimensions, 10% growth chance per random block tick, no light/farmland speed requirement, and no bone-meal acceleration. Removing the soul-sand support now drops the plant through the same unsupported-crop path as other crops.
+- Harvesting an immature crop returns one wart; mature crops yield 2–4, with Fortune increasing the maximum by one per level up to 7. Crop state NBT round-trips and all four ages render with official stage textures (ages 2 and 3 use the shared mature texture). Planting, growth, bone-meal rejection, support loss, drop bounds, texture registration and chunk save/load have regressions.
+- Growth/drop behavior reference: [Minecraft Wiki: Nether Wart](https://minecraft.wiki/w/Nether_wart). Broader Nether ecology, exact random-tick scheduling, all crop block-state protocol details, multiplayer interactions and full Java 26.3 parity remain incomplete.

@@ -1247,6 +1247,7 @@ func initOfficialBlockTextures() {
 		{inventory.CropMelonStem, "melon_stem"},
 		{inventory.CropTorchflower, "torchflower_crop_stage"},
 		{inventory.CropPitcher, "pitcher_crop_bottom"},
+		{inventory.CropNetherWart, "nether_wart_stage"},
 	} {
 		for age := 0; age <= inventory.CropMaxAge(crop.kind); age++ {
 			texture := fmt.Sprintf("%s%d", crop.texture, age)
@@ -1258,6 +1259,9 @@ func initOfficialBlockTextures() {
 				if age > 0 {
 					texture = fmt.Sprintf("pitcher_crop_bottom_stage_%d", age)
 				}
+			}
+			if crop.kind == inventory.CropNetherWart && age > 2 {
+				texture = "nether_wart_stage2"
 			}
 			loadSingle(inventory.CropBlockState(crop.kind, age), texture)
 		}

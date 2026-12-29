@@ -1660,6 +1660,8 @@ func cropKindForName(name string) (CropKind, bool) {
 		return CropTorchflower, true
 	case "minecraft:pitcher_crop":
 		return CropPitcher, true
+	case "minecraft:nether_wart":
+		return CropNetherWart, true
 	default:
 		return 0, false
 	}
@@ -1683,6 +1685,8 @@ func cropNameForKind(kind CropKind) string {
 		return "minecraft:torchflower_crop"
 	case CropPitcher:
 		return "minecraft:pitcher_crop"
+	case CropNetherWart:
+		return "minecraft:nether_wart"
 	default:
 		return ""
 	}
