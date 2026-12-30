@@ -118,6 +118,12 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 		origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
 		spread := enchantmentLevel(selected, "minecraft:multishot") > 0
 		piercing := max(0, min(4, enchantmentLevel(selected, "minecraft:piercing")))
+		shotID := c.crossbowShotID + 1
+		if shotID <= 0 {
+			shotID = 1
+		}
+		c.crossbowShotID = shotID
+		c.crossbowShotKills = make(map[sim.MobType]bool)
 		angles := []float64{0}
 		if spread {
 			angles = []float64{-10, 0, 10}
@@ -128,7 +134,7 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 			shotZ := lx*math.Sin(angle) + lz*math.Cos(angle)
 			velocity := sim.Vec3{X: shotX * 3.15, Y: ly * 3.15, Z: shotZ * 3.15}
 			velocity = velocity.Add(sim.Vec3{X: float64(c.player.Velocity.X) * .05, Y: float64(c.player.Velocity.Y) * .05, Z: float64(c.player.Velocity.Z) * .05})
-			if c.engine.SpawnArrowProjectileStack(c.player.ID, charged, origin, velocity, !c.isCreative && degrees == 0, piercing) == nil {
+			if c.engine.SpawnArrowProjectileStack(c.player.ID, charged, origin, velocity, !c.isCreative && degrees == 0, piercing, int(shotID)) == nil {
 				return true
 			}
 		}

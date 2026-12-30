@@ -20,6 +20,7 @@ type ArrowProjectile struct {
 	Recoverable   bool
 	PiercingLevel int
 	PiercedCount  int
+	ShotID        int32
 	HitMobIDs     []int32
 	HitPlayerIDs  []int32
 }
@@ -32,8 +33,12 @@ func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, re
 // flight and block pickup. Each entity always carries exactly one projectile.
 func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool, piercingLevel ...int) *ArrowProjectile {
 	piercing := 0
+	shotID := int32(0)
 	if len(piercingLevel) > 0 {
 		piercing = piercingLevel[0]
+	}
+	if len(piercingLevel) > 1 {
+		shotID = int32(piercingLevel[1])
 	}
 	if piercing < 0 || piercing > 4 {
 		return nil
@@ -51,7 +56,7 @@ func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemSt
 	}
 	id := e.nextArrowID
 	e.nextArrowID++
-	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Stack: stack.Clone(), Position: position, Velocity: velocity, Recoverable: recoverable, PiercingLevel: piercing}
+	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Stack: stack.Clone(), Position: position, Velocity: velocity, Recoverable: recoverable, PiercingLevel: piercing, ShotID: shotID}
 	e.ArrowProjectiles[id] = p
 	return p
 }
@@ -157,7 +162,7 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 				}
 			}
 			select {
-			case e.Events <- WorldEvent{Type: "arrow_hit_entity", PlayerID: p.OwnerID, Position: pos, MobType: mobType, Killed: killed}:
+			case e.Events <- WorldEvent{Type: "arrow_hit_entity", PlayerID: p.OwnerID, Position: pos, MobType: mobType, Killed: killed, ShotID: p.ShotID}:
 			default:
 			}
 			if p.PiercedCount < p.PiercingLevel {

@@ -201,6 +201,7 @@ type WorldEvent struct {
 	Health   float32
 	MobType  MobType
 	Killed   bool
+	ShotID   int32
 }
 
 // Engine manages the authoritative 20 TPS game simulation.

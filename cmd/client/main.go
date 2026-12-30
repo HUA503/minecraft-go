@@ -272,6 +272,8 @@ type Client struct {
 	bowUseStarted           time.Time
 	bowUseItem              int32
 	crossbowUseStarted      time.Time
+	crossbowShotID          int32
+	crossbowShotKills       map[sim.MobType]bool
 	windChargeCooldown      float64
 	windChargeLaunchActive  bool
 	windChargeLaunchStartY  float64
@@ -7186,6 +7188,16 @@ func (c *Client) processLocalWorldEvents() {
 			}
 			if event.Type == "arrow_hit_entity" && event.PlayerID == c.player.ID && event.Killed {
 				c.recordKilledMobAt(event.MobType, event.Position)
+				if event.ShotID != 0 && event.ShotID == c.crossbowShotID {
+					if c.crossbowShotKills == nil {
+						c.crossbowShotKills = make(map[sim.MobType]bool)
+					}
+					c.crossbowShotKills[event.MobType] = true
+					if len(c.crossbowShotKills) >= 5 {
+						c.UnlockAdvancement("minecraft:adventure/arbalistic", "劲弩手")
+						c.crossbowShotKills = nil
+					}
+				}
 			}
 			if event.Type == "ice_ball_hit" && event.PlayerID == c.player.ID && event.Killed {
 				c.recordKilledMobAt(event.MobType, event.Position)

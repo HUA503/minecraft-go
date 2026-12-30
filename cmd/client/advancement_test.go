@@ -1094,3 +1094,22 @@ func TestQuickCraftStonePickaxeRecordsObtainedItemAdvancement(t *testing.T) {
 		t.Fatal("crafted stone pickaxe was not inserted into inventory")
 	}
 }
+
+func TestArbalisticRequiresFiveDistinctKillsFromOneCrossbowShot(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("arbalistic", [16]byte{90}, sim.Vec3{})
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool), crossbowShotID: 17}
+	for _, mobType := range []sim.MobType{sim.MobZombie, sim.MobSkeleton, sim.MobSpider, sim.MobCreeper} {
+		engine.Events <- sim.WorldEvent{Type: "arrow_hit_entity", PlayerID: player.ID, MobType: mobType, Killed: true, ShotID: 17}
+	}
+	engine.Events <- sim.WorldEvent{Type: "arrow_hit_entity", PlayerID: player.ID, MobType: sim.MobCow, Killed: true, ShotID: 16}
+	client.processLocalWorldEvents()
+	if client.advancements["minecraft:adventure/arbalistic"] {
+		t.Fatal("four kills plus a kill from another shot unlocked Arbalistic")
+	}
+	engine.Events <- sim.WorldEvent{Type: "arrow_hit_entity", PlayerID: player.ID, MobType: sim.MobCow, Killed: true, ShotID: 17}
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:adventure/arbalistic"] {
+		t.Fatal("five distinct kills from one crossbow shot did not unlock Arbalistic")
+	}
+}

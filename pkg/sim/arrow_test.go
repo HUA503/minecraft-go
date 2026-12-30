@@ -67,6 +67,26 @@ func TestArrowPiercingLevelRejectsOutOfRange(t *testing.T) {
 	}
 }
 
+func TestArrowHitEventPreservesCrossbowShotID(t *testing.T) {
+	e := NewEngine()
+	mob := e.SpawnMob(MobZombie, Vec3{X: 2, Y: 64, Z: 0})
+	mob.Health = 1
+	if e.SpawnArrowProjectileStack(9, inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, Vec3{X: 0, Y: 64.8}, Vec3{X: 3}, false, 0, 42) == nil {
+		t.Fatal("failed to spawn shot-tagged arrow")
+	}
+	e.mu.Lock()
+	e.tickArrowProjectilesLocked(func(int32, int32, int32) int32 { return 0 })
+	e.mu.Unlock()
+	select {
+	case event := <-e.Events:
+		if event.Type != "arrow_hit_entity" || event.ShotID != 42 || !event.Killed {
+			t.Fatalf("arrow hit event=%+v, want killed event with shot ID 42", event)
+		}
+	default:
+		t.Fatal("arrow hit did not emit an event")
+	}
+}
+
 func TestSpectralArrowAppliesAndExpiresGlowingOnMob(t *testing.T) {
 	e := NewEngine()
 	mob := e.SpawnMob(MobZombie, Vec3{X: 2, Y: 64, Z: 0})
