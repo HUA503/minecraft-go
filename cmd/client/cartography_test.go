@@ -51,6 +51,26 @@ func TestCartographyScaleDoesNotMergeDifferentMapIDs(t *testing.T) {
 	}
 }
 
+func TestCartographyHidesScaleResultAtMaximumOrMissingMap(t *testing.T) {
+	engine := sim.NewEngine()
+	maximum, err := engine.CreateMap(0, 0, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapStack, _ := inventory.FilledMapStack(maximum.ID)
+	client := &Client{engine: engine, cartographyInputs: [2]inventory.ItemStack{mapStack, {ItemID: inventory.ItemPaper, Count: 1}}}
+	client.updateCartographyResult()
+	if !client.cartographyResult.IsEmpty() || client.cartographyOperation != inventory.CartographyNoOperation {
+		t.Fatalf("maximum-scale map showed an impossible result: %#v op=%d", client.cartographyResult, client.cartographyOperation)
+	}
+	missing, _ := inventory.FilledMapStack(99)
+	client.cartographyInputs = [2]inventory.ItemStack{missing, {ItemID: inventory.ItemMap, Count: 1}}
+	client.updateCartographyResult()
+	if !client.cartographyResult.IsEmpty() {
+		t.Fatalf("missing map ID showed a copy result: %#v", client.cartographyResult)
+	}
+}
+
 func TestCartographyCopyConsumesInputsAndKeepsSharedMapID(t *testing.T) {
 	engine := sim.NewEngine()
 	data, err := engine.CreateMap(0, 0, 0)

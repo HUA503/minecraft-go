@@ -16,6 +16,17 @@ func (c *Client) updateCartographyResult() {
 		materialSlot := 1 - mapSlot
 		result, operation, ok := inventory.CartographyResult(c.cartographyInputs[mapSlot], c.cartographyInputs[materialSlot])
 		if ok {
+			mapID, hasMapID := inventory.FilledMapID(c.cartographyInputs[mapSlot])
+			if !hasMapID {
+				mapID, hasMapID = inventory.FilledMapID(c.cartographyInputs[materialSlot])
+			}
+			if !hasMapID || c.engine == nil {
+				return
+			}
+			data, exists, err := c.engine.MapSnapshot(mapID)
+			if err != nil || !exists || operation == inventory.CartographyScaleMap && data.Scale >= 4 {
+				return
+			}
 			c.cartographyResult = result
 			c.cartographyOperation = operation
 			return
