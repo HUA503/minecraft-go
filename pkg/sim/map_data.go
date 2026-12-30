@@ -81,7 +81,11 @@ func (e *Engine) CreateMapForPlayer(playerID int32, scale uint8) (world.MapData,
 func mapCenterCoordinate(position int32, scale uint8) int32 {
 	step := int32(1 << scale)
 	region := int32(world.MapDataSide) * step
-	return int32(math.Floor(float64(position)/float64(region)))*region + region/2
+	// Java's map grid is offset by 64 blocks before choosing the region. The
+	// stored center is the region midpoint minus that same 64-block offset;
+	// at scale 0 this makes map pixel 64 correspond to the player's block.
+	area := int32(math.Floor((float64(position) + world.MapDataSide/2) / float64(region)))
+	return area*region + region/2 - world.MapDataSide/2
 }
 
 // ScaleMap creates a new map at twice the source map's block scale while

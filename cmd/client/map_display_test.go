@@ -82,7 +82,7 @@ func TestEmptyMapUseCreatesFilledMapWithoutLosingItems(t *testing.T) {
 	if !ok {
 		t.Fatalf("selected stack did not become filled map: %#v", player.Inventory.Slots[0])
 	}
-	if data, exists, err := engine.MapSnapshot(filledID); err != nil || !exists || data.CenterX != 64 || data.CenterZ != 64 {
+	if data, exists, err := engine.MapSnapshot(filledID); err != nil || !exists || data.CenterX != 0 || data.CenterZ != 0 {
 		t.Fatalf("created map = %+v exists=%v err=%v", data, exists, err)
 	}
 
