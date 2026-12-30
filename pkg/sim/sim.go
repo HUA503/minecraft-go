@@ -34,6 +34,7 @@ type PlayerEntity struct {
 	OnGround                 bool
 	Sneaking                 bool
 	TurtleEggFallTrampleTick int64
+	SlidingOnHoney           bool    // transient edge detector for honey-slide advancement events
 	Health                   float32 // 0.0 to 20.0
 	Hunger                   int     // 0 to 20
 	Saturation               float32 // 0.0 to 20.0 (canonical vanilla saturation)
@@ -6151,6 +6152,7 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	_, _, inLiquid := inventory.FluidStateProperties(bFeet)
 	inPowderSnow := entityTouchesPowderSnow(resolvedPos, 0.6, 1.8, environmentBlockReader)
 	fallingOntoEggs := !wasOnGround && ground && movingDown && !inLiquid && !inCobweb && !slidingOnHoney && !inPowderSnow
+	honeySlideStarted := false
 
 	e.mu.Lock()
 	if p, ok := e.Players[id]; ok && p.IsAlive {
@@ -6180,6 +6182,8 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 		p.Pitch = pitch
 		p.OnGround = ground
 		p.Sneaking = sneaking
+		honeySlideStarted = slidingOnHoney && !p.SlidingOnHoney
+		p.SlidingOnHoney = slidingOnHoney
 		if fallingOntoEggs && impactFallDistance > 0 {
 			_, attempted := e.trampleTurtleEggsUnderPlayerLocked(p, 3)
 			if attempted {
@@ -6207,6 +6211,12 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 		Pitch:    pitch,
 	}:
 	default:
+	}
+	if honeySlideStarted {
+		select {
+		case e.Events <- WorldEvent{Type: "player_honey_slide", PlayerID: id, Position: resolvedPos}:
+		default:
+		}
 	}
 
 	return resolvedPos, ground, hitCeiling

@@ -798,6 +798,24 @@ func TestProjectileKillsNearSculkCatalystUnlockAdvancement(t *testing.T) {
 	}
 }
 
+func TestHoneyBlockSlideUnlocksAdvancementFromRealMovement(t *testing.T) {
+	engine := sim.NewEngine()
+	engine.SetBlock(9, 65, 8, inventory.ItemHoneyBlock)
+	player := engine.AddPlayer("honey slider", [16]byte{}, sim.Vec3{X: 8.7, Y: 65, Z: 8.5})
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+	engine.MovePlayerRelative(player.ID, sim.Vec3{Y: -1}, 0, 0)
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:adventure/honey_block_slide"] {
+		t.Fatal("sliding down a honey-block wall did not unlock Sticky Situation")
+	}
+	client.advancements = make(map[string]bool)
+	engine.MovePlayerRelative(player.ID, sim.Vec3{X: 1}, 0, 0)
+	client.processLocalWorldEvents()
+	if client.advancements["minecraft:adventure/honey_block_slide"] {
+		t.Fatal("ordinary movement away from honey unlocked Sticky Situation")
+	}
+}
+
 func TestPlantSeedAdvancementIsRecorded(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	client.recordCropPlanted()

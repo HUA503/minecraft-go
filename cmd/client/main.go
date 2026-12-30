@@ -7160,6 +7160,9 @@ func (c *Client) processLocalWorldEvents() {
 			if event.Type == "player_totem_used" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:adventure/totem_of_undying", "死而复生")
 			}
+			if event.Type == "player_honey_slide" && event.PlayerID == c.player.ID {
+				c.UnlockAdvancement("minecraft:adventure/honey_block_slide", "胶着状态")
+			}
 			if event.Type == "shield_blocked_arrow" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:story/deflect_arrow", "今天不行，谢谢")
 			}
