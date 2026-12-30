@@ -701,3 +701,7 @@
 
 - Item frames now render the saved 128×128 raster when holding a filled map, instead of showing the generic map item icon. A regression test checks the raster dimensions and a known water palette pixel.
 - Targeted item-frame tests pass. Maps still lack vanilla frame rotation/decoration behavior beyond the existing sprite rotation, player markers, map scale handling, and network synchronization; full visual parity has not been verified in a GUI.
+
+# 2026-12-29 Avoid redundant map writes
+
+- Replacing a map raster with identical colors now returns without writing map data again. This avoids needless save-file churn when a loaded-world refresh finds no visible change.

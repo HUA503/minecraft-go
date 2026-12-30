@@ -126,6 +126,17 @@ func (e *Engine) UpdateMapColors(id int32, colors []byte) error {
 		e.mu.Unlock()
 		return fmt.Errorf("map %d disappeared during update", id)
 	}
+	unchanged := true
+	for i, color := range colors {
+		if data.Colors[i] != color {
+			unchanged = false
+			break
+		}
+	}
+	if unchanged {
+		e.mu.Unlock()
+		return nil
+	}
 	copy(data.Colors[:], colors)
 	storage := e.Storage
 	if storage != nil {
