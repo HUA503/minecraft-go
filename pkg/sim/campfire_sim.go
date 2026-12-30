@@ -232,7 +232,7 @@ func (e *Engine) tickCampfireContactDamageLocked() {
 			}
 		}
 		for id, mob := range e.Mobs {
-			if mob == nil || mob.Dimension != key.Dimension || !validMobState(mob) || !campfireContactPosition(mob.Position, key.Position) || mob.HurtTime > 0 {
+			if mob == nil || mob.Dimension != key.Dimension || !validMobState(mob) || !campfireContactPosition(mob.Position, key.Position) || mob.HurtTime > 0 || mobHasFireResistance(mob) {
 				continue
 			}
 			damage := mobDamageAfterResistance(mob, 1)

@@ -31,3 +31,16 @@ func TestMobResistanceVBlocksDamageWithoutSettingHurtCooldown(t *testing.T) {
 		t.Fatalf("fully resisted hit changed mob: health %.2f/%.2f, hurt %d", mob.Health, mob.MaxHealth, mob.HurtTime)
 	}
 }
+
+func TestMobFireResistancePreventsDaylightBurning(t *testing.T) {
+	engine := NewEngine()
+	engine.WorldTime = 6000
+	engine.SetBlock(0, 63, 0, inventory.ItemStone)
+	mob := engine.SpawnMob(MobZombie, Vec3{X: 0.5, Y: 64, Z: 0.5})
+	mob.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 100})
+
+	mob.TickMob(engine)
+	if mob.BurningTicks != 0 || mob.Health != mob.MaxHealth {
+		t.Fatalf("fire-resistant mob in daylight: burning=%d health=%.1f, want no burning or damage", mob.BurningTicks, mob.Health)
+	}
+}

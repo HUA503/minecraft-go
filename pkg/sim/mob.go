@@ -285,6 +285,19 @@ func mobDamageAfterResistance(mob *MobEntity, damage float32) float32 {
 	return damage
 }
 
+func mobHasFireResistance(mob *MobEntity) bool {
+	if mob == nil {
+		return false
+	}
+	for i := 0; i < mob.EffectCount && i < len(mob.ActiveEffects); i++ {
+		effect := mob.ActiveEffects[i]
+		if effect.ID == inventory.EffectFireResistance && effect.DurationTicks > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // NewMobEntity creates an initialized mob.
 func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 	maxHP := float32(20.0)
@@ -499,7 +512,7 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 			}
 		}
 		inLiquid := inventory.IsWaterBlock(getBlock(footX, footY, footZ))
-		if underSky && !inLiquid {
+		if underSky && !inLiquid && !mobHasFireResistance(m) {
 			m.BurningTicks = 20
 			if engine.TickCount%20 == 0 {
 				m.Health -= 1.0
