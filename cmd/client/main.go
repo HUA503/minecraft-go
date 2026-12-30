@@ -6198,6 +6198,24 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					}
 					return
 				}
+				if inventory.BlockItemForState(targetID) == inventory.ItemCartographyTable {
+					c.showInventoryGUI = true
+					c.isCraftingTableOpen = false
+					c.isLoomOpen = false
+					c.isGrindstoneOpen = false
+					c.isCartographyOpen = true
+					c.isFurnaceOpen = false
+					c.isBrewingStandOpen = false
+					c.isHopperOpen = false
+					c.isCrafterOpen = false
+					c.closeChest()
+					c.updateCartographyResult()
+					if c.wndRef != nil {
+						c.wndRef.SetMouseCaptured(false)
+					}
+					c.placeCooldown = 0.3
+					return
+				}
 				if _, _, isGrindstone := inventory.GrindstoneStateProperties(targetID); isGrindstone {
 					c.showInventoryGUI = true
 					c.isCraftingTableOpen = false
@@ -6845,7 +6863,9 @@ func (c *Client) RenderFrame() {
 		if c.wndRef != nil {
 			mx, my = c.wndRef.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 		}
-		if c.isGrindstoneOpen {
+		if c.isCartographyOpen {
+			c.framebuf.DrawCartographyGUI(c.player.Inventory, c.cartographyInputs, c.cartographyResult, c.cursorItem, mx, my)
+		} else if c.isGrindstoneOpen {
 			c.framebuf.DrawGrindstoneGUI(c.player.Inventory, c.grindstoneInputs, c.grindstoneResult, c.cursorItem, mx, my)
 		} else if c.isLoomOpen {
 			pattern := ""
@@ -10528,6 +10548,25 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				case render.SlotNone:
 					if btn == 1 || btn == 2 {
 						c.cursorItem = inventory.ItemStack{}
+					}
+				}
+				return
+			}
+			if c.isCartographyOpen {
+				hit := render.HitTestCartographyGUI(c.framebuf.Width, c.framebuf.Height, mx, my)
+				switch hit.Type {
+				case render.SlotCartographyInput:
+					c.clickCartographyInput(hit.Index, btn)
+				case render.SlotCartographyOutput:
+					c.takeCartographyOutput()
+				case render.SlotInventory:
+					if hit.Index >= 0 && hit.Index < len(c.player.Inventory.Slots) {
+						slot := &c.player.Inventory.Slots[hit.Index]
+						if btn == 1 {
+							handleSlotLeftClick(&c.cursorItem, slot)
+						} else if btn == 2 {
+							handleSlotRightClick(&c.cursorItem, slot)
+						}
 					}
 				}
 				return
