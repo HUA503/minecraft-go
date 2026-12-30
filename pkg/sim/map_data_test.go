@@ -83,6 +83,45 @@ func TestCreateMapForPlayerUsesCurrentPositionAndDimension(t *testing.T) {
 	}
 }
 
+func TestScaleMapCreatesHigherResolutionCopyAndKeepsSource(t *testing.T) {
+	engine := NewEngine()
+	source, err := engine.CreateMap(-128, 256, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	colors := make([]byte, world.MapDataSide*world.MapDataSide)
+	colors[64*world.MapDataSide+64] = 57
+	if err := engine.UpdateMapColors(source.ID, colors); err != nil {
+		t.Fatal(err)
+	}
+	scaled, err := engine.ScaleMap(source.ID)
+	if err != nil {
+		t.Fatalf("scale map: %v", err)
+	}
+	if scaled.ID == source.ID || scaled.Scale != 2 || scaled.CenterX != source.CenterX || scaled.CenterZ != source.CenterZ {
+		t.Fatalf("scaled map metadata = %+v, source=%+v", scaled, source)
+	}
+	for _, index := range []int{64*world.MapDataSide + 64, 64*world.MapDataSide + 65, 65*world.MapDataSide + 64, 65*world.MapDataSide + 65} {
+		if scaled.Colors[index] != 57 {
+			t.Fatalf("expanded pixel %d = %d, want 57", index, scaled.Colors[index])
+		}
+	}
+	original, ok, err := engine.MapSnapshot(source.ID)
+	if err != nil || !ok || original.Scale != 1 || original.Colors[64*world.MapDataSide+64] != 57 {
+		t.Fatalf("source map changed after scaling: %+v present=%v err=%v", original, ok, err)
+	}
+	if _, err := engine.ScaleMap(scaled.ID); err != nil {
+		t.Fatalf("second scale: %v", err)
+	}
+	max, err := engine.ScaleMap(2)
+	if err != nil || max.Scale != 4 {
+		t.Fatalf("final supported scale = %+v err=%v", max, err)
+	}
+	if _, err := engine.ScaleMap(max.ID); err == nil {
+		t.Fatal("scaled map beyond vanilla maximum")
+	}
+}
+
 func TestMapSamplingUsesLoadedSurfaceAndPreservesUnloadedPixels(t *testing.T) {
 	engine := NewEngine()
 	chunkPos := world.ChunkPos{}

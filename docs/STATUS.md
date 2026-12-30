@@ -705,3 +705,8 @@
 # 2026-12-29 Avoid redundant map writes
 
 - Replacing a map raster with identical colors now returns without writing map data again. This avoids needless save-file churn when a loaded-world refresh finds no visible change.
+
+# 2026-12-29 Map scale data operation
+
+- Added a simulation operation that creates the next map scale (up to vanilla scale 4), preserves the source map, and expands explored pixels into the higher-resolution raster. Tests cover metadata, pixel expansion, source preservation, and the maximum scale.
+- The operation is not yet connected to a cartography-table screen or item recipe, and its pixel expansion is a data-preserving approximation pending comparison with Java's exact map scaling behavior.
