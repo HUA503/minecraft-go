@@ -4,18 +4,21 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
 
 // ArrowProjectile is a fired arrow. Velocity is measured in blocks per tick.
 type ArrowProjectile struct {
-	ID       int32
-	OwnerID  int32
-	Position Vec3
-	Velocity Vec3
-	AgeTicks int
+	ID          int32
+	OwnerID     int32
+	Position    Vec3
+	Velocity    Vec3
+	AgeTicks    int
+	Recoverable bool
 }
 
-func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3) *ArrowProjectile {
+func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, recoverable bool) *ArrowProjectile {
 	if !validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) || velocity.Length() == 0 || velocity.Length() > 128 {
 		return nil
 	}
@@ -26,7 +29,7 @@ func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3) *A
 	}
 	id := e.nextArrowID
 	e.nextArrowID++
-	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Position: position, Velocity: velocity}
+	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Position: position, Velocity: velocity, Recoverable: recoverable}
 	e.ArrowProjectiles[id] = p
 	return p
 }
@@ -120,6 +123,9 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 			continue
 		}
 		if blockHit.Hit {
+			if p.Recoverable {
+				e.spawnItemDropStackLocked(inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, blockHit.HitPos, Vec3{}, .5)
+			}
 			delete(e.ArrowProjectiles, id)
 			continue
 		}

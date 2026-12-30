@@ -775,7 +775,7 @@ func TestSculkCatalystKillAdvancementUsesDeathLocation(t *testing.T) {
 }
 
 func TestProjectileKillsNearSculkCatalystUnlockAdvancement(t *testing.T) {
-	for _, projectile := range []string{"trident", "ice ball"} {
+	for _, projectile := range []string{"trident", "ice ball", "arrow"} {
 		t.Run(projectile, func(t *testing.T) {
 			engine := sim.NewEngine()
 			engine.SetBlock(0, 64, 0, inventory.ItemSculkCatalyst)
@@ -784,9 +784,12 @@ func TestProjectileKillsNearSculkCatalystUnlockAdvancement(t *testing.T) {
 			mob.Health = 8
 			if projectile == "trident" {
 				engine.SpawnTridentProjectile(player.ID, inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, sim.Vec3{Y: 65}, sim.Vec3{Z: 3}, true)
-			} else {
+			} else if projectile == "ice ball" {
 				mob.Health = 1
 				engine.SpawnIceBallProjectile(player.ID, sim.Vec3{Y: 65}, sim.Vec3{Z: 3})
+			} else {
+				mob.Health = 1
+				engine.SpawnArrowProjectile(player.ID, sim.Vec3{Y: 65}, sim.Vec3{Z: 3}, true)
 			}
 			client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
 			engine.Tick()

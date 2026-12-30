@@ -7180,6 +7180,9 @@ func (c *Client) processLocalWorldEvents() {
 					c.recordKilledMobAt(event.MobType, event.Position)
 				}
 			}
+			if event.Type == "arrow_hit_entity" && event.PlayerID == c.player.ID && event.Killed {
+				c.recordKilledMobAt(event.MobType, event.Position)
+			}
 			if event.Type == "ice_ball_hit" && event.PlayerID == c.player.ID && event.Killed {
 				c.recordKilledMobAt(event.MobType, event.Position)
 				if event.MobType == sim.MobFrostbite {

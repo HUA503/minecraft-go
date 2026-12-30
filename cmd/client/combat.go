@@ -62,7 +62,7 @@ func (c *Client) updateBowUse(isRightDown bool) bool {
 	velocity := sim.Vec3{X: lx * 3 * power, Y: ly * 3 * power, Z: lz * 3 * power}
 	velocity = velocity.Add(sim.Vec3{X: float64(c.player.Velocity.X) * .05, Y: float64(c.player.Velocity.Y) * .05, Z: float64(c.player.Velocity.Z) * .05})
 	origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
-	if c.engine.SpawnArrowProjectile(c.player.ID, origin, velocity) == nil {
+	if c.engine.SpawnArrowProjectile(c.player.ID, origin, velocity, !c.isCreative) == nil {
 		return true
 	}
 	if !c.isCreative {
