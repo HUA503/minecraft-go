@@ -257,80 +257,84 @@ type Client struct {
 	lastChunkZ               int32
 	lastChunkStreamTime      time.Time
 	// Authentic Minecraft Mining State
-	isMining               bool
-	breakProgress          float64 // 0.0 to 1.0
-	miningPos              world.BlockPos
-	hasMiningBlock         bool
-	swingProgress          float64 // 0.0 to 1.0
-	isSwinging             bool
-	isUsingSpyglass        bool
-	spearNextAttack        time.Time
-	spearChargeStarted     time.Time
-	spearChargeItem        int32
-	tridentUseStarted      time.Time
-	tridentUseItem         int32
-	windChargeCooldown     float64
-	iceBallCooldown        float64
-	lastHitSoundTime       time.Time
-	placeCooldown          float64
-	mapRefreshCooldown     float64
-	campfireSmokeTimer     float64
-	particles              []render.Particle
-	showInventoryGUI       bool
-	lecternBookOpen        bool
-	lecternBookPos         world.BlockPos
-	lecternBookPages       []string
-	lecternBookPage        int
-	creativeTab            inventory.CreativeCategory
-	creativeKeyboardFocus  render.GUISlotHit
-	creativeSearch         string
-	creativeSearchCursor   int
-	creativeSearchAnchor   int
-	creativeSearchActive   bool
-	creativeSearchDragging bool
-	creativeScrollRow      int
-	creativeScrollDrag     bool
-	creativeScrollOffset   int
-	creativeWheelRemainder int
-	creativeDrag           creativeInventoryDrag
-	creativeHotbars        inventory.CreativeHotbarPresets
-	showAdvancementsGUI    bool
-	advancementTab         int
-	advancementScroll      int
-	advancementToast       *advancementToast
-	advancementToastQueue  []advancementToast
-	showPauseMenu          bool
-	backBtnRect            [4]int
-	quitBtnRect            [4]int
-	isEating               bool
-	eatTimer               float64
-	lastMunchSound         time.Time
-	showDebugF3            bool
-	lastStepTime           time.Time
-	fpsCounter             int
-	currentFPS             int
-	fpsTimer               time.Time
-	lastFrameDuration      float64
-	isChatOpen             bool
-	chatInput              string
-	chatMessages           []render.ChatMessage
-	isSignEditorOpen       bool
-	currentSignPos         world.BlockPos
-	signEditorLines        [4]string
-	signEditorActiveLine   int
-	signEditorBack         bool
-	advancements           map[string]bool
-	isCreative             bool
-	isFlying               bool
-	perspectiveMode        int // 0: 1st person, 1: 3rd person back, 2: 3rd person front
-	lastPlayerHealth       float32
-	hurtFlashTimer         float64
-	currentEyeHeight       float64
-	targetFov              float64
-	equipProgress          float64
-	lastSelectedSlot       int
-	respawnBtnRect         [4]int
-	deathTitleBtnRect      [4]int
+	isMining                bool
+	breakProgress           float64 // 0.0 to 1.0
+	miningPos               world.BlockPos
+	hasMiningBlock          bool
+	swingProgress           float64 // 0.0 to 1.0
+	isSwinging              bool
+	isUsingSpyglass         bool
+	spearNextAttack         time.Time
+	spearChargeStarted      time.Time
+	spearChargeItem         int32
+	tridentUseStarted       time.Time
+	tridentUseItem          int32
+	windChargeCooldown      float64
+	windChargeLaunchActive  bool
+	windChargeLaunchStartY  float64
+	windChargeLaunchPeakY   float64
+	windChargeLaunchStarted time.Time
+	iceBallCooldown         float64
+	lastHitSoundTime        time.Time
+	placeCooldown           float64
+	mapRefreshCooldown      float64
+	campfireSmokeTimer      float64
+	particles               []render.Particle
+	showInventoryGUI        bool
+	lecternBookOpen         bool
+	lecternBookPos          world.BlockPos
+	lecternBookPages        []string
+	lecternBookPage         int
+	creativeTab             inventory.CreativeCategory
+	creativeKeyboardFocus   render.GUISlotHit
+	creativeSearch          string
+	creativeSearchCursor    int
+	creativeSearchAnchor    int
+	creativeSearchActive    bool
+	creativeSearchDragging  bool
+	creativeScrollRow       int
+	creativeScrollDrag      bool
+	creativeScrollOffset    int
+	creativeWheelRemainder  int
+	creativeDrag            creativeInventoryDrag
+	creativeHotbars         inventory.CreativeHotbarPresets
+	showAdvancementsGUI     bool
+	advancementTab          int
+	advancementScroll       int
+	advancementToast        *advancementToast
+	advancementToastQueue   []advancementToast
+	showPauseMenu           bool
+	backBtnRect             [4]int
+	quitBtnRect             [4]int
+	isEating                bool
+	eatTimer                float64
+	lastMunchSound          time.Time
+	showDebugF3             bool
+	lastStepTime            time.Time
+	fpsCounter              int
+	currentFPS              int
+	fpsTimer                time.Time
+	lastFrameDuration       float64
+	isChatOpen              bool
+	chatInput               string
+	chatMessages            []render.ChatMessage
+	isSignEditorOpen        bool
+	currentSignPos          world.BlockPos
+	signEditorLines         [4]string
+	signEditorActiveLine    int
+	signEditorBack          bool
+	advancements            map[string]bool
+	isCreative              bool
+	isFlying                bool
+	perspectiveMode         int // 0: 1st person, 1: 3rd person back, 2: 3rd person front
+	lastPlayerHealth        float32
+	hurtFlashTimer          float64
+	currentEyeHeight        float64
+	targetFov               float64
+	equipProgress           float64
+	lastSelectedSlot        int
+	respawnBtnRect          [4]int
+	deathTitleBtnRect       [4]int
 }
 
 type advancementToast struct {
@@ -7116,6 +7120,9 @@ func (c *Client) processLocalWorldEvents() {
 	for {
 		select {
 		case event := <-c.engine.Events:
+			if event.Type == "wind_charge_burst" && event.PlayerID == c.player.ID {
+				c.beginWindChargeLaunchTracking(event.Position.Y)
+			}
 			if event.Type == "mooshroom_milked" && event.PlayerID == c.player.ID {
 				sound.PlayHardwareFeedback("minecraft:entity.mooshroom.milk")
 			}
@@ -11587,6 +11594,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 
 		c.PhysicsStep(fwdInput, strafeInput, spaceDown, dt)
+		c.recordWindChargeLaunchProgress()
 		c.recordPowderSnowBootsAdvancement()
 		c.publishPlayerSnapshot()
 

@@ -480,6 +480,46 @@ func TestObtainingCryingObsidianUnlocksNetherAdvancement(t *testing.T) {
 	}
 }
 
+func TestWindChargeUpliftUnlocksWhoNeedsRockets(t *testing.T) {
+	engine := sim.NewEngine()
+	engine.SetWorldTime(18000)
+	engine.SetBlock(0, 65, 1, inventory.ItemStone)
+	player := engine.AddPlayer("wind-charge-advancement", [16]byte{}, sim.Vec3{Y: 64})
+	client := &Client{engine: engine, player: player, isLocal: true, advancements: make(map[string]bool)}
+	if engine.SpawnWindChargeProjectile(player.ID, sim.Vec3{Y: 65}, sim.Vec3{Z: 2}) == nil {
+		t.Fatal("wind charge projectile did not spawn")
+	}
+	engine.Tick()
+	client.processLocalWorldEvents()
+	if !client.windChargeLaunchActive {
+		t.Fatal("local wind charge burst did not start uplift tracking")
+	}
+	startY := client.windChargeLaunchStartY
+	player.Position.Y = startY + windChargeAdvancementHeight - 0.01
+	client.recordWindChargeLaunchProgress()
+	if client.advancements["minecraft:adventure/who_needs_rockets"] {
+		t.Fatal("wind-charge uplift below eight blocks unlocked the advancement")
+	}
+	player.Position.Y = startY + windChargeAdvancementHeight
+	client.recordWindChargeLaunchProgress()
+	if !client.advancements["minecraft:adventure/who_needs_rockets"] || client.windChargeLaunchActive {
+		t.Fatalf("eight-block wind-charge uplift did not unlock and finish tracking: advancements=%v active=%t", client.advancements, client.windChargeLaunchActive)
+	}
+}
+
+func TestWindChargeUpliftTrackingExpires(t *testing.T) {
+	player := &sim.PlayerEntity{Position: sim.Vec3{Y: 72}}
+	client := &Client{
+		player: player, isLocal: true, advancements: make(map[string]bool),
+		windChargeLaunchActive: true, windChargeLaunchStartY: 64,
+		windChargeLaunchPeakY: 64, windChargeLaunchStarted: time.Now().Add(-windChargeAdvancementWindow - time.Second),
+	}
+	client.recordWindChargeLaunchProgress()
+	if client.advancements["minecraft:adventure/who_needs_rockets"] || client.windChargeLaunchActive {
+		t.Fatalf("expired uplift tracking unlocked advancement or remained active: advancements=%v active=%t", client.advancements, client.windChargeLaunchActive)
+	}
+}
+
 func TestSleepingInVanillaBedUnlocksAdventureAdvancement(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("sleep-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})

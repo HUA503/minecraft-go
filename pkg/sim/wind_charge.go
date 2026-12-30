@@ -127,7 +127,14 @@ func (e *Engine) applyWindBurstLocked(center Vec3) {
 	}
 	for id, player := range e.Players {
 		if player != nil && player.IsAlive && validPlayerKinematics(player.Position, player.Yaw, player.Pitch) {
-			player.Velocity = knockback(player.Position.Add(Vec3{Y: .9}), player.Velocity)
+			before := player.Velocity
+			player.Velocity = knockback(player.Position.Add(Vec3{Y: .9}), before)
+			if player.Velocity != before {
+				select {
+				case e.Events <- WorldEvent{Type: "wind_charge_burst", PlayerID: id, Position: player.Position}:
+				default:
+				}
+			}
 			if snapshot, ok := e.clientPlayers[id]; ok {
 				snapshot.Velocity = player.Velocity
 				e.clientPlayers[id] = snapshot
