@@ -11,13 +11,17 @@ import (
 
 // ArrowProjectile is a fired arrow. Velocity is measured in blocks per tick.
 type ArrowProjectile struct {
-	ID          int32
-	OwnerID     int32
-	Stack       inventory.ItemStack
-	Position    Vec3
-	Velocity    Vec3
-	AgeTicks    int
-	Recoverable bool
+	ID            int32
+	OwnerID       int32
+	Stack         inventory.ItemStack
+	Position      Vec3
+	Velocity      Vec3
+	AgeTicks      int
+	Recoverable   bool
+	PiercingLevel int
+	PiercedCount  int
+	HitMobIDs     []int32
+	HitPlayerIDs  []int32
 }
 
 func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, recoverable bool) *ArrowProjectile {
@@ -26,7 +30,14 @@ func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, re
 
 // SpawnArrowProjectileStack retains tipped/spectral arrow components through
 // flight and block pickup. Each entity always carries exactly one projectile.
-func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool) *ArrowProjectile {
+func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool, piercingLevel ...int) *ArrowProjectile {
+	piercing := 0
+	if len(piercingLevel) > 0 {
+		piercing = piercingLevel[0]
+	}
+	if piercing < 0 || piercing > 4 {
+		return nil
+	}
 	if (stack.ItemID != inventory.ItemArrow && stack.ItemID != inventory.ItemSpectralArrow && stack.ItemID != inventory.ItemTippedArrow) || stack.Count != 1 {
 		return nil
 	}
@@ -40,7 +51,7 @@ func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemSt
 	}
 	id := e.nextArrowID
 	e.nextArrowID++
-	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Stack: stack.Clone(), Position: position, Velocity: velocity, Recoverable: recoverable}
+	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Stack: stack.Clone(), Position: position, Velocity: velocity, Recoverable: recoverable, PiercingLevel: piercing}
 	e.ArrowProjectiles[id] = p
 	return p
 }
@@ -58,6 +69,8 @@ func (e *Engine) GetArrowProjectiles() []ArrowProjectile {
 		if p := e.ArrowProjectiles[int32(id)]; p != nil {
 			snapshot := *p
 			snapshot.Stack = p.Stack.Clone()
+			snapshot.HitMobIDs = append([]int32(nil), p.HitMobIDs...)
+			snapshot.HitPlayerIDs = append([]int32(nil), p.HitPlayerIDs...)
 			out = append(out, snapshot)
 		}
 	}
@@ -66,7 +79,7 @@ func (e *Engine) GetArrowProjectiles() []ArrowProjectile {
 
 func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) int32) {
 	for id, p := range e.ArrowProjectiles {
-		if p == nil || p.AgeTicks < 0 || p.Stack.Count != 1 || (p.Stack.ItemID != inventory.ItemArrow && p.Stack.ItemID != inventory.ItemSpectralArrow && p.Stack.ItemID != inventory.ItemTippedArrow) || !validPlayerKinematics(p.Position, 0, 0) || !finiteMovementDelta(p.Velocity) || p.Velocity.Length() > 128 || p.AgeTicks >= 1200 {
+		if p == nil || p.AgeTicks < 0 || p.PiercingLevel < 0 || p.PiercingLevel > 4 || p.PiercedCount < 0 || p.PiercedCount > p.PiercingLevel || p.Stack.Count != 1 || (p.Stack.ItemID != inventory.ItemArrow && p.Stack.ItemID != inventory.ItemSpectralArrow && p.Stack.ItemID != inventory.ItemTippedArrow) || !validPlayerKinematics(p.Position, 0, 0) || !finiteMovementDelta(p.Velocity) || p.Velocity.Length() > 128 || p.AgeTicks >= 1200 {
 			delete(e.ArrowProjectiles, id)
 			continue
 		}
@@ -82,7 +95,7 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 		nearest := 2.0
 		var hitMob *MobEntity
 		for _, mob := range e.Mobs {
-			if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
+			if !validMobState(mob) || mob.Dimension != e.CurrentDimension || containsProjectileTarget(p.HitMobIDs, mob.ID) {
 				continue
 			}
 			h := mobProjectileHeightForMob(mob)
@@ -94,7 +107,7 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 		}
 		var hitPlayer *PlayerEntity
 		for _, player := range e.Players {
-			if player == nil || !player.IsAlive || player.ID == p.OwnerID || !validPlayerKinematics(player.Position, player.Yaw, player.Pitch) {
+			if player == nil || !player.IsAlive || player.ID == p.OwnerID || containsProjectileTarget(p.HitPlayerIDs, player.ID) || !validPlayerKinematics(player.Position, player.Yaw, player.Pitch) {
 				continue
 			}
 			box := NewPlayerAABB(player.Position)
@@ -143,6 +156,17 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 			case e.Events <- WorldEvent{Type: "arrow_hit_entity", PlayerID: p.OwnerID, Position: pos, MobType: mobType, Killed: killed}:
 			default:
 			}
+			if p.PiercedCount < p.PiercingLevel {
+				if hitMob != nil {
+					p.HitMobIDs = append(p.HitMobIDs, hitMob.ID)
+				}
+				if hitPlayer != nil {
+					p.HitPlayerIDs = append(p.HitPlayerIDs, hitPlayer.ID)
+				}
+				p.PiercedCount++
+				p.Position = pos.Add(v.Normalize().Scale(.36))
+				continue
+			}
 			delete(e.ArrowProjectiles, id)
 			continue
 		}
@@ -156,6 +180,15 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 		p.Position = end
 		p.Velocity = Vec3{X: v.X * .99, Y: v.Y*.99 - .05, Z: v.Z * .99}
 	}
+}
+
+func containsProjectileTarget(ids []int32, id int32) bool {
+	for _, candidate := range ids {
+		if candidate == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) applyTippedArrowToPlayerLocked(player *PlayerEntity, stack inventory.ItemStack) {

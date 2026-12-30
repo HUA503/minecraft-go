@@ -27,6 +27,46 @@ func TestArrowProjectileDamagesMobAndExpiresOnHit(t *testing.T) {
 	}
 }
 
+func TestPiercingArrowContinuesThroughDistinctMobsAndStopsAtLevel(t *testing.T) {
+	e := NewEngine()
+	first := e.SpawnMob(MobZombie, Vec3{X: 0, Y: 64, Z: 2})
+	second := e.SpawnMob(MobSkeleton, Vec3{X: 0, Y: 64, Z: 5})
+	if first == nil || second == nil {
+		t.Fatal("failed to spawn targets")
+	}
+	if e.SpawnArrowProjectileStack(1, inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, Vec3{Y: 64.8}, Vec3{Z: 3}, true, 1) == nil {
+		t.Fatal("failed to spawn piercing arrow")
+	}
+	getAir := func(int32, int32, int32) int32 { return 0 }
+	e.mu.Lock()
+	e.tickArrowProjectilesLocked(getAir)
+	e.mu.Unlock()
+	if first.Health >= 20 || second.Health != 20 {
+		t.Fatalf("after first impact healths=(%v,%v)", first.Health, second.Health)
+	}
+	active := e.GetArrowProjectiles()
+	if len(active) != 1 || active[0].PiercedCount != 1 || len(active[0].HitMobIDs) != 1 || active[0].HitMobIDs[0] != first.ID {
+		t.Fatalf("piercing state after first target=%+v", active)
+	}
+	e.mu.Lock()
+	e.tickArrowProjectilesLocked(getAir)
+	e.mu.Unlock()
+	if second.Health >= 20 {
+		t.Fatalf("piercing arrow did not damage second mob: %v", second.Health)
+	}
+	if active = e.GetArrowProjectiles(); len(active) != 0 {
+		t.Fatalf("level-one piercing arrow remained after its second hit: %+v", active)
+	}
+}
+
+func TestArrowPiercingLevelRejectsOutOfRange(t *testing.T) {
+	e := NewEngine()
+	stack := inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}
+	if e.SpawnArrowProjectileStack(1, stack, Vec3{}, Vec3{Z: 1}, true, 5) != nil {
+		t.Fatal("accepted piercing level above IV")
+	}
+}
+
 func TestSpectralArrowAppliesAndExpiresGlowingOnMob(t *testing.T) {
 	e := NewEngine()
 	mob := e.SpawnMob(MobZombie, Vec3{X: 2, Y: 64, Z: 0})

@@ -232,6 +232,27 @@ func TestCrossbowMultishotFiresThreeArrowsWithOnlyCenterRecoverable(t *testing.T
 	}
 }
 
+func TestCrossbowPiercingEnchantReachesProjectile(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	stack := inventory.ItemStack{ItemID: inventory.ItemCrossbow, Count: 1, Components: nbt.NewCompound()}
+	levels := nbt.NewCompound()
+	levels.Put("minecraft:piercing", &nbt.IntTag{Value: 3})
+	enchantments := nbt.NewCompound()
+	enchantments.Put("levels", levels)
+	stack.Components.Put("minecraft:enchantments", enchantments)
+	setCrossbowChargedProjectile(&stack, inventory.ItemArrow)
+	inv.Slots[inv.SelectedHotbar] = stack
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 5, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true}
+	if !client.updateCrossbowUse(true) {
+		t.Fatal("piercing crossbow was not handled")
+	}
+	shots := engine.GetArrowProjectiles()
+	if len(shots) != 1 || shots[0].PiercingLevel != 3 {
+		t.Fatalf("crossbow piercing projectile=%+v", shots)
+	}
+}
+
 func TestTridentReleaseBeforeChargeThresholdDoesNotThrow(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}
