@@ -74,10 +74,10 @@ func (e *Engine) CreateMapForPlayer(playerID int32, scale uint8) (world.MapData,
 	return e.CreateMap(x, z, scale)
 }
 
-// ScaleMap creates a new map at twice the source map's block resolution while
-// preserving its already explored raster. Each source pixel expands to a 2×2
-// area on the new map; subsequent terrain sampling fills in the additional
-// detail. The source map remains unchanged.
+// ScaleMap creates a new map at twice the source map's block scale while
+// preserving explored colors in the corresponding central quarter. Each new
+// pixel covers a 2×2 area of the source raster; subsequent terrain sampling
+// fills in the expanded area. The source map remains unchanged.
 func (e *Engine) ScaleMap(id int32) (world.MapData, error) {
 	source, exists, err := e.MapSnapshot(id)
 	if err != nil {
@@ -96,17 +96,16 @@ func (e *Engine) ScaleMap(id int32) (world.MapData, error) {
 	colors := make([]byte, world.MapDataSide*world.MapDataSide)
 	for y := 0; y < world.MapDataSide; y++ {
 		for x := 0; x < world.MapDataSide; x++ {
-			color := source.Colors[y*world.MapDataSide+x]
-			if color == 0 {
-				continue
-			}
-			baseX := world.MapDataSide/2 + (x-world.MapDataSide/2)*2
-			baseY := world.MapDataSide/2 + (y-world.MapDataSide/2)*2
-			for dy := 0; dy < 2; dy++ {
+			sourceX := world.MapDataSide/2 + (x-world.MapDataSide/2)*2
+			sourceY := world.MapDataSide/2 + (y-world.MapDataSide/2)*2
+			for dy := 0; dy < 2 && colors[y*world.MapDataSide+x] == 0; dy++ {
 				for dx := 0; dx < 2; dx++ {
-					targetX, targetY := baseX+dx, baseY+dy
-					if targetX >= 0 && targetX < world.MapDataSide && targetY >= 0 && targetY < world.MapDataSide {
-						colors[targetY*world.MapDataSide+targetX] = color
+					readX, readY := sourceX+dx, sourceY+dy
+					if readX >= 0 && readX < world.MapDataSide && readY >= 0 && readY < world.MapDataSide {
+						colors[y*world.MapDataSide+x] = source.Colors[readY*world.MapDataSide+readX]
+						if colors[y*world.MapDataSide+x] != 0 {
+							break
+						}
 					}
 				}
 			}

@@ -101,10 +101,11 @@ func TestScaleMapCreatesHigherResolutionCopyAndKeepsSource(t *testing.T) {
 	if scaled.ID == source.ID || scaled.Scale != 2 || scaled.CenterX != source.CenterX || scaled.CenterZ != source.CenterZ {
 		t.Fatalf("scaled map metadata = %+v, source=%+v", scaled, source)
 	}
-	for _, index := range []int{64*world.MapDataSide + 64, 64*world.MapDataSide + 65, 65*world.MapDataSide + 64, 65*world.MapDataSide + 65} {
-		if scaled.Colors[index] != 57 {
-			t.Fatalf("expanded pixel %d = %d, want 57", index, scaled.Colors[index])
-		}
+	if scaled.Colors[64*world.MapDataSide+64] != 57 {
+		t.Fatalf("scaled center pixel = %d, want 57", scaled.Colors[64*world.MapDataSide+64])
+	}
+	if scaled.Colors[64*world.MapDataSide+96] != 0 {
+		t.Fatalf("old map filled too much of expanded map at x=96: %d", scaled.Colors[64*world.MapDataSide+96])
 	}
 	original, ok, err := engine.MapSnapshot(source.ID)
 	if err != nil || !ok || original.Scale != 1 || original.Colors[64*world.MapDataSide+64] != 57 {
