@@ -273,6 +273,7 @@ type Client struct {
 	iceBallCooldown        float64
 	lastHitSoundTime       time.Time
 	placeCooldown          float64
+	mapRefreshCooldown     float64
 	campfireSmokeTimer     float64
 	particles              []render.Particle
 	showInventoryGUI       bool
@@ -5402,18 +5403,27 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return
 	}
-	if c.isSignEditorOpen {
-		return
-	}
-	if isRightDown && c.isLocal && c.conn == nil && c.placeCooldown <= 0 {
+	if c.isLocal && c.conn == nil {
 		if mapID, filled := inventory.FilledMapID(c.player.Inventory.GetSelectedItem()); filled {
-			if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {
+			c.mapRefreshCooldown -= max(dt, 0)
+			if c.mapRefreshCooldown <= 0 {
+				if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {
+					c.mapRefreshCooldown = 1
+				} else {
+					c.mapRefreshCooldown = 0.25
+				}
+			}
+			if isRightDown && c.placeCooldown <= 0 {
 				c.placeCooldown = 0.3
 				c.isSwinging = true
 				c.swingProgress = 0
 			}
 			return
 		}
+		c.mapRefreshCooldown = 0
+	}
+	if c.isSignEditorOpen {
+		return
 	}
 	targetLoaded := c.blockTargetChunkLoaded()
 	if isRightDown && c.placeCooldown <= 0 && targetLoaded {

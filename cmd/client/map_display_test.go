@@ -6,6 +6,7 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 func TestHeldFilledMapDrawsSavedMapRaster(t *testing.T) {
@@ -35,5 +36,36 @@ func TestHeldFilledMapDrawsSavedMapRaster(t *testing.T) {
 	}
 	if got := client.framebuf.Color[mapY*client.framebuf.Width+mapX+2]; got != 0xFF7FB238 {
 		t.Fatalf("filled map pixel = %#08X, want grass", got)
+	}
+}
+
+func TestHeldFilledMapRefreshesAutomaticallyAtInterval(t *testing.T) {
+	engine := sim.NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 64, 8, inventory.ItemGrass)
+	engine.World[world.ChunkPos{}] = chunk
+	player := engine.AddPlayer("map explorer", [16]byte{}, sim.Vec3{X: 8, Y: 65, Z: 8})
+	data, err := engine.CreateMap(8, 8, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stack, _ := inventory.FilledMapStack(data.ID)
+	player.Inventory.Slots[0] = stack
+	client := &Client{engine: engine, player: player, isLocal: true}
+	client.UpdateRightClick(false, 0)
+	first, _, err := engine.MapSnapshot(data.ID)
+	if err != nil || first.Colors[64*128+64] != 5 {
+		t.Fatalf("initial held-map refresh = %d err=%v", first.Colors[64*128+64], err)
+	}
+	chunk.SetBlock(8, 64, 8, 9)
+	client.UpdateRightClick(false, .5)
+	unchanged, _, _ := engine.MapSnapshot(data.ID)
+	if unchanged.Colors[64*128+64] != 5 {
+		t.Fatal("map refreshed before its interval elapsed")
+	}
+	client.UpdateRightClick(false, .5)
+	updated, _, _ := engine.MapSnapshot(data.ID)
+	if updated.Colors[64*128+64] != 49 {
+		t.Fatalf("map did not refresh after interval: color=%d", updated.Colors[64*128+64])
 	}
 }
