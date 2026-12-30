@@ -57,6 +57,9 @@ func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
 	if image == nil || data.Scale > 4 {
 		return image
 	}
+	if math.IsNaN(yaw) || math.IsInf(yaw, 0) {
+		return image
+	}
 	step := float64(int32(1) << data.Scale)
 	px := int(math.Floor(64 + (x-float64(data.CenterX))/step))
 	py := int(math.Floor(64 + (z-float64(data.CenterZ))/step))
@@ -69,7 +72,11 @@ func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
 	for _, p := range [][2]int{{0, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}, {-1, 1}, {0, 1}, {1, 1}, {0, 2}} {
 		set(p[0], p[1], 0xFF202020)
 	}
-	direction := int(math.Round(math.Mod(yaw+360, 360)/90)) % 4
+	normalizedYaw := math.Mod(yaw, 360)
+	if normalizedYaw < 0 {
+		normalizedYaw += 360
+	}
+	direction := int(math.Round(normalizedYaw/90)) % 4
 	arrow := [4][][2]int{
 		{{0, 1}},  // yaw 0 faces south
 		{{-1, 0}}, // yaw 90 faces west

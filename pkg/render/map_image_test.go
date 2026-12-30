@@ -1,6 +1,7 @@
 package render
 
 import (
+	"math"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -43,6 +44,15 @@ func TestMapDataImageWithPlayerOverlaysDirectionMarker(t *testing.T) {
 	}
 	if marked.Pixels[65*128+64] != 0xFFFF5555 {
 		t.Fatalf("south-facing arrow tip = %#08X", marked.Pixels[65*128+64])
+	}
+	westMarker := MapDataImageWithPlayer(data, 0, 0, -90)
+	if westMarker.Pixels[64*128+65] != 0xFFFF5555 {
+		t.Fatalf("negative-yaw arrow tip = %#08X", westMarker.Pixels[64*128+65])
+	}
+	for _, invalidYaw := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if got := MapDataImageWithPlayer(data, 0, 0, invalidYaw); got == nil || got.Pixels[center] != base.Pixels[center] {
+			t.Fatalf("invalid yaw %v should omit the arrow", invalidYaw)
+		}
 	}
 	outside := MapDataImageWithPlayer(data, 1000, 1000, 0)
 	if outside.Pixels[center] != base.Pixels[center] {
