@@ -735,7 +735,7 @@ func (m *MobEntity) tickFreezingEffect(engine *Engine, getBlock func(int32, int3
 			m.FreezingDamageTicks++
 			if m.FreezingDamageTicks >= 40 {
 				m.FreezingDamageTicks = 0
-				if engine.damageMobDuringTick(m, 1.5) {
+				if engine.damageMobDuringTickWithResistance(m, 1.5, true) {
 					return true
 				}
 			}

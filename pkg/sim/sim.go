@@ -6770,6 +6770,10 @@ func (e *Engine) tickPlayerAirLocked(player *PlayerEntity) {
 // damageMobDuringTick updates a mob from TickMob. Engine.Tick holds mobMu while
 // mob AI runs outside Engine.mu, so only the engine state lock is acquired here.
 func (e *Engine) damageMobDuringTick(mob *MobEntity, damage float32) bool {
+	return e.damageMobDuringTickWithResistance(mob, damage, false)
+}
+
+func (e *Engine) damageMobDuringTickWithResistance(mob *MobEntity, damage float32, resistanceApplies bool) bool {
 	if mob == nil || damage <= 0 {
 		return false
 	}
@@ -6777,6 +6781,12 @@ func (e *Engine) damageMobDuringTick(mob *MobEntity, damage float32) bool {
 	defer e.mu.Unlock()
 	if e.Mobs[mob.ID] != mob || !mob.IsAlive || mob.HurtTime > 5 {
 		return false
+	}
+	if resistanceApplies {
+		damage = mobDamageAfterResistance(mob, damage)
+		if damage <= 0 {
+			return false
+		}
 	}
 	mob.Health -= damage
 	mob.HurtTime = 10
