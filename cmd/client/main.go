@@ -214,6 +214,7 @@ type Client struct {
 	meshJobsRunning          map[[3]int32]sectionMeshJob
 	meshJobsWake             chan struct{}
 	meshWorkerStopped        bool // protected by meshJobsMu
+	meshWorkerRestartCount   int  // protected by meshJobsMu
 	meshWorkerOnce           sync.Once
 	bellSwingMu              sync.Mutex
 	bellSwingStarted         map[world.BlockPos]time.Time
@@ -2807,6 +2808,7 @@ func (c *Client) enqueueMeshJobs(jobs []sectionMeshJob) {
 }
 
 const maxPendingSectionMeshJobs = 128
+const maxMeshWorkerRestarts = 3
 
 // queuePrioritizedSectionMeshJob keeps the bounded queue biased toward sections
 // nearest the camera. A full queue must not let distant stale work exclude a
@@ -2952,22 +2954,55 @@ func (c *Client) processMeshJobSafely(job sectionMeshJob) {
 func (c *Client) runMeshUpdateWorker(worker func()) {
 	if err := runClientTaskWithPanicLog("mesh update worker", worker); err != nil {
 		c.meshJobsMu.Lock()
+		c.meshWorkerStopped = true
+		stranded := make(map[[3]int32]sectionMeshJob, len(c.meshJobsPending)+len(c.meshJobsRunning))
+		for key, job := range c.meshJobsPending {
+			if job.key == ([3]int32{}) {
+				job.key = key
+			}
+			stranded[job.key] = job
+		}
+		for key, job := range c.meshJobsRunning {
+			if job.key == ([3]int32{}) {
+				job.key = key
+			}
+			if previous, exists := stranded[job.key]; !exists || job.generation > previous.generation ||
+				(job.generation == previous.generation && job.revision > previous.revision) {
+				stranded[job.key] = job
+			}
+		}
 		c.meshJobsPending = make(map[[3]int32]sectionMeshJob)
 		c.meshJobsRunning = make(map[[3]int32]sectionMeshJob)
-		c.meshWorkerStopped = true
+		jobs := make([]sectionMeshJob, 0, len(stranded))
+		for _, job := range stranded {
+			jobs = append(jobs, job)
+		}
+		sort.Slice(jobs, func(i, j int) bool { return sectionMeshJobLess(jobs[i], jobs[j]) })
+		for _, job := range jobs {
+			queuePrioritizedSectionMeshJob(c.meshJobsPending, job, maxPendingSectionMeshJobs)
+		}
+		restart := c.meshWorkerRestartCount < maxMeshWorkerRestarts && c.meshJobsWake != nil
+		if restart {
+			c.meshWorkerRestartCount++
+			c.meshWorkerStopped = false
+		}
+		wake := c.meshJobsWake
 		c.meshJobsMu.Unlock()
 		c.chunkStreamFailed.Store(true)
+		if restart {
+			go c.runMeshUpdateWorker(worker)
+			if len(jobs) > 0 {
+				select {
+				case wake <- struct{}{}:
+				default:
+				}
+			}
+		}
 	}
 }
 
 func (c *Client) processMeshJob(job sectionMeshJob) {
 	defer func() {
-		if recovered := recover(); recovered != nil {
-			stack := debug.Stack()
-			msg := fmt.Sprintf("CLIENT MESH WORKER PANIC at section %v: %v\n\nStack:\n%s", job.key, recovered, stack)
-			log.Print(msg)
-			writeCrashLog(msg)
-		}
 		c.meshJobsMu.Lock()
 		if running, exists := c.meshJobsRunning[job.key]; exists && running.generation == job.generation && running.revision == job.revision {
 			delete(c.meshJobsRunning, job.key)

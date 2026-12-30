@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
@@ -39,31 +41,62 @@ func TestChunkStreamWorkerPanicIsContainedAndReleasesWaiters(t *testing.T) {
 	assertWorkerPanicLogged(t, filepath.Join(configRoot, "minecraft-go", "crash.log"), "injected chunk dispatch panic")
 }
 
-func TestMeshUpdateWorkerPanicIsContainedAndClearsQueue(t *testing.T) {
+func TestMeshUpdateWorkerPanicRestartsAndRequeuesJobs(t *testing.T) {
 	configRoot := t.TempDir()
 	setTestUserConfigDir(t, configRoot)
+	restarted := make(chan struct{})
+	var calls atomic.Int32
 	client := &Client{
-		meshJobsPending: map[[3]int32]sectionMeshJob{{1, 2, 3}: {}},
-		meshJobsRunning: map[[3]int32]sectionMeshJob{{4, 5, 6}: {}},
+		meshJobsPending: map[[3]int32]sectionMeshJob{{1, 2, 3}: {key: [3]int32{1, 2, 3}, generation: 2, revision: 1}},
+		meshJobsRunning: map[[3]int32]sectionMeshJob{{4, 5, 6}: {key: [3]int32{4, 5, 6}, generation: 2, revision: 3}},
+		meshJobsWake:    make(chan struct{}, 1),
 	}
-	client.meshWorkerOnce.Do(func() {}) // Keep the failure test from starting a live worker.
-
-	client.runMeshUpdateWorker(func() { panic("injected mesh dispatch panic") })
+	client.runMeshUpdateWorker(func() {
+		if calls.Add(1) == 1 {
+			panic("injected mesh dispatch panic")
+		}
+		close(restarted)
+	})
 
 	if !client.chunkStreamFailed.Load() {
 		t.Fatal("mesh worker panic was not surfaced to gameplay")
 	}
-	if !client.meshWorkerStopped {
-		t.Fatal("mesh worker was not marked stopped after panic")
+	select {
+	case <-restarted:
+	case <-time.After(time.Second):
+		t.Fatal("mesh worker did not restart after a contained panic")
 	}
-	if len(client.meshJobsPending) != 0 || len(client.meshJobsRunning) != 0 {
-		t.Fatalf("stranded mesh jobs remain after worker panic: pending=%d running=%d", len(client.meshJobsPending), len(client.meshJobsRunning))
+	client.meshJobsMu.Lock()
+	if client.meshWorkerStopped || len(client.meshJobsPending) != 2 || len(client.meshJobsRunning) != 0 {
+		client.meshJobsMu.Unlock()
+		t.Fatalf("mesh worker recovery state: stopped=%v pending=%d running=%d", client.meshWorkerStopped, len(client.meshJobsPending), len(client.meshJobsRunning))
 	}
-	client.enqueueMeshJobs([]sectionMeshJob{{key: [3]int32{7, 8, 9}}})
-	if len(client.meshJobsPending) != 0 {
-		t.Fatal("jobs were queued for a mesh worker that had stopped")
+	client.meshJobsMu.Unlock()
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("mesh worker callback calls=%d, want original and one restart", got)
 	}
 	assertWorkerPanicLogged(t, filepath.Join(configRoot, "minecraft-go", "crash.log"), "injected mesh dispatch panic")
+}
+
+func TestMeshUpdateWorkerStopsAfterRestartLimitWithoutDroppingJobs(t *testing.T) {
+	configRoot := t.TempDir()
+	setTestUserConfigDir(t, configRoot)
+	key := [3]int32{2, 4, 6}
+	client := &Client{
+		meshJobsPending:        map[[3]int32]sectionMeshJob{key: {key: key, generation: 5, revision: 7}},
+		meshJobsRunning:        make(map[[3]int32]sectionMeshJob),
+		meshJobsWake:           make(chan struct{}, 1),
+		meshWorkerRestartCount: maxMeshWorkerRestarts,
+	}
+	client.runMeshUpdateWorker(func() { panic("injected repeated mesh dispatch panic") })
+	client.meshJobsMu.Lock()
+	defer client.meshJobsMu.Unlock()
+	if !client.meshWorkerStopped {
+		t.Fatal("mesh worker stayed enabled after exhausting its restart limit")
+	}
+	if len(client.meshJobsPending) != 1 || client.meshJobsPending[key].revision != 7 || len(client.meshJobsRunning) != 0 {
+		t.Fatalf("restart limit lost queued mesh job: pending=%v running=%v", client.meshJobsPending, client.meshJobsRunning)
+	}
 }
 
 func assertWorkerPanicLogged(t *testing.T, path, message string) {
