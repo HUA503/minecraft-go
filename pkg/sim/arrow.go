@@ -208,25 +208,14 @@ func (e *Engine) applyTippedArrowToMobLocked(mob *MobEntity, stack inventory.Ite
 	if potion := contents.GetString("potion"); potion != "" {
 		if properties, found := drinkablePotionProperties[potion]; found {
 			if properties.instantHeal > 0 {
-				mob.Health = min(mob.MaxHealth, mob.Health+float32(max(1, properties.instantHeal/8)))
+				properties.instantHeal = max(1, properties.instantHeal/8)
 			}
 			if properties.instantHarm > 0 {
-				mob.Health -= float32(max(1, properties.instantHarm/8))
-				if mob.Health <= 0 {
-					mob.Health = 0
-					mob.IsAlive = false
-					for _, dropped := range e.resolveMobDeathLocked(mob) {
-						e.spawnItemDropStackLocked(dropped, mob.Position.Add(Vec3{Y: .5}), Vec3{Y: .15}, .2)
-					}
-					delete(e.Mobs, mob.ID)
-					return
-				}
+				properties.instantHarm = max(1, properties.instantHarm/8)
 			}
-			for _, effect := range []inventory.FoodStatusEffect{properties.effect, properties.extraEffect} {
-				if effect.ID != "" {
-					effect.DurationTicks = max(1, effect.DurationTicks/8)
-					mob.addStatusEffect(effect)
-				}
+			e.applyPotionPropertiesToMobLocked(mob, properties, 1, .125)
+			if !mob.IsAlive {
+				return
 			}
 		}
 	}

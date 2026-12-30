@@ -98,7 +98,7 @@ func (e *Engine) tickLingeringPotionCloudsLocked() {
 			if !ok {
 				continue
 			}
-			e.applyPotionPropertiesToMobLocked(mob, properties, 1, .25)
+			e.applyPotionPropertiesToMobLocked(mob, properties, .25, 1)
 			cloud.ReapplyAtMobTick[mob.ID] = cloud.AgeTicks + 20
 		}
 	}
