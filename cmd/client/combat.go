@@ -134,7 +134,7 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 			shotZ := lx*math.Sin(angle) + lz*math.Cos(angle)
 			velocity := sim.Vec3{X: shotX * 3.15, Y: ly * 3.15, Z: shotZ * 3.15}
 			velocity = velocity.Add(sim.Vec3{X: float64(c.player.Velocity.X) * .05, Y: float64(c.player.Velocity.Y) * .05, Z: float64(c.player.Velocity.Z) * .05})
-			if c.engine.SpawnArrowProjectileStack(c.player.ID, charged, origin, velocity, !c.isCreative && degrees == 0, piercing, int(shotID)) == nil {
+			if c.engine.SpawnArrowProjectileStackWithOptions(c.player.ID, charged, origin, velocity, !c.isCreative && degrees == 0, sim.ArrowProjectileOptions{PiercingLevel: piercing, ShotID: shotID}) == nil {
 				return true
 			}
 		}

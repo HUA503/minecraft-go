@@ -65,13 +65,16 @@ func TestArrowPiercingLevelRejectsOutOfRange(t *testing.T) {
 	if e.SpawnArrowProjectileStack(1, stack, Vec3{}, Vec3{Z: 1}, true, 5) != nil {
 		t.Fatal("accepted piercing level above IV")
 	}
+	if e.SpawnArrowProjectileStackWithOptions(1, stack, Vec3{}, Vec3{Z: 1}, true, ArrowProjectileOptions{ShotID: -1}) != nil {
+		t.Fatal("accepted negative crossbow shot ID")
+	}
 }
 
 func TestArrowHitEventPreservesCrossbowShotID(t *testing.T) {
 	e := NewEngine()
 	mob := e.SpawnMob(MobZombie, Vec3{X: 2, Y: 64, Z: 0})
 	mob.Health = 1
-	if e.SpawnArrowProjectileStack(9, inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, Vec3{X: 0, Y: 64.8}, Vec3{X: 3}, false, 0, 42) == nil {
+	if e.SpawnArrowProjectileStackWithOptions(9, inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, Vec3{X: 0, Y: 64.8}, Vec3{X: 3}, false, ArrowProjectileOptions{ShotID: 42}) == nil {
 		t.Fatal("failed to spawn shot-tagged arrow")
 	}
 	e.mu.Lock()

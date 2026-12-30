@@ -25,6 +25,12 @@ type ArrowProjectile struct {
 	HitPlayerIDs  []int32
 }
 
+// ArrowProjectileOptions contains optional metadata that belongs to one fired arrow.
+type ArrowProjectileOptions struct {
+	PiercingLevel int
+	ShotID        int32
+}
+
 func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, recoverable bool) *ArrowProjectile {
 	return e.SpawnArrowProjectileStack(ownerID, inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, position, velocity, recoverable)
 }
@@ -32,15 +38,15 @@ func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, re
 // SpawnArrowProjectileStack retains tipped/spectral arrow components through
 // flight and block pickup. Each entity always carries exactly one projectile.
 func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool, piercingLevel ...int) *ArrowProjectile {
-	piercing := 0
-	shotID := int32(0)
+	options := ArrowProjectileOptions{}
 	if len(piercingLevel) > 0 {
-		piercing = piercingLevel[0]
+		options.PiercingLevel = piercingLevel[0]
 	}
-	if len(piercingLevel) > 1 {
-		shotID = int32(piercingLevel[1])
-	}
-	if piercing < 0 || piercing > 4 {
+	return e.SpawnArrowProjectileStackWithOptions(ownerID, stack, position, velocity, recoverable, options)
+}
+
+func (e *Engine) SpawnArrowProjectileStackWithOptions(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool, options ArrowProjectileOptions) *ArrowProjectile {
+	if options.PiercingLevel < 0 || options.PiercingLevel > 4 || options.ShotID < 0 {
 		return nil
 	}
 	if (stack.ItemID != inventory.ItemArrow && stack.ItemID != inventory.ItemSpectralArrow && stack.ItemID != inventory.ItemTippedArrow) || stack.Count != 1 {
@@ -56,7 +62,7 @@ func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemSt
 	}
 	id := e.nextArrowID
 	e.nextArrowID++
-	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Stack: stack.Clone(), Position: position, Velocity: velocity, Recoverable: recoverable, PiercingLevel: piercing, ShotID: shotID}
+	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Stack: stack.Clone(), Position: position, Velocity: velocity, Recoverable: recoverable, PiercingLevel: options.PiercingLevel, ShotID: options.ShotID}
 	e.ArrowProjectiles[id] = p
 	return p
 }
