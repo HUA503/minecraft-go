@@ -794,7 +794,9 @@ func (e *Engine) mobDeathDrops(mob *MobEntity) []inventory.ItemStack {
 func (e *Engine) applyMobDeathWorldEffects(mob *MobEntity) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.sculkCatalystBloomLocked(mob)
+	// Some deaths intentionally skip ordinary drops, but still run every
+	// death-triggered status effect and world effect.
+	e.resolveMobDeathLocked(mob)
 }
 
 // resolveMobDeathLocked collects ordinary drops and applies death-triggered

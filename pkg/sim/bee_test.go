@@ -63,6 +63,26 @@ func TestBeeDiesAfterStingingAndTimerSurvivesSave(t *testing.T) {
 	}
 }
 
+func TestBeeStingDeathRunsOozingEffect(t *testing.T) {
+	engine := NewEngine()
+	bee := engine.SpawnMob(MobBee, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	bee.BeeStingDeathTicks = 1
+	bee.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectOozing, DurationTicks: 1200})
+	bee.tickBeeAI(engine, nil, 0, engine.GetBlock)
+	if bee.IsAlive {
+		t.Fatal("bee survived final post-sting tick")
+	}
+	slimes := 0
+	for _, mob := range engine.GetMobs() {
+		if mob.Type == MobSlime {
+			slimes++
+		}
+	}
+	if slimes != 2 {
+		t.Fatalf("bee with Oozing spawned %d slimes on sting death, want 2", slimes)
+	}
+}
+
 func TestBeeFlightUsesControlledVerticalMovement(t *testing.T) {
 	bee := NewMobEntity(4, MobBee, Vec3{X: 0.5, Y: 65, Z: 0.5})
 	bee.BatTargetY = 67

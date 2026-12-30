@@ -782,6 +782,9 @@ func (m *MobEntity) tickBeeAI(engine *Engine, player *PlayerEntity, distance flo
 		if m.BeeStingDeathTicks == 0 {
 			m.Health = 0
 			m.IsAlive = false
+			if engine != nil {
+				engine.applyMobDeathWorldEffects(m)
+			}
 			return
 		}
 	}
