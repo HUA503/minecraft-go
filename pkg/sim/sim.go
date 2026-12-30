@@ -743,7 +743,8 @@ func validMobType(mobType MobType) bool {
 }
 
 func validMobState(mob *MobEntity) bool {
-	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) && mob.GlowingTicks >= 0 && mob.GlowingTicks <= 9600 &&
+	return mob != nil && mob.IsAlive && mob.Dimension >= 0 && mob.Dimension < 3 && validMobType(mob.Type) && mob.GlowingTicks >= 0 && mob.GlowingTicks <= 9600 && mob.EffectCount >= 0 && mob.EffectCount <= len(mob.ActiveEffects) &&
+		validMobEffects(mob) &&
 		mob.FreezingEffectTicks >= 0 && mob.FreezingEffectTicks <= 9600 && mob.FreezingTicks >= 0 && mob.FreezingTicks <= 140 && mob.FreezingDamageTicks >= 0 && mob.FreezingDamageTicks < 40 &&
 		((mob.Type == MobFrostbite && mob.IceBallAmmo >= 0 && mob.IceBallAmmo <= 3 && mob.UnderwaterTicks >= 0 && mob.UnderwaterTicks <= 1200 && mob.WaterConversionTicks >= 0 && mob.WaterConversionTicks < 300 && (mob.WaterConversionStarted || mob.WaterConversionTicks == 0)) ||
 			(mob.Type != MobFrostbite && mob.IceBallAmmo == 0 && mob.UnderwaterTicks == 0 && mob.WaterConversionTicks == 0 && !mob.WaterConversionStarted)) &&

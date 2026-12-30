@@ -3,6 +3,7 @@ package sim
 import (
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
@@ -38,6 +39,7 @@ func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	mob.Yaw = 123.5
 	mob.Pitch = -5.25
 	mob.GlowingTicks = 157
+	mob.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectPoison, DurationTicks: 83, Amplifier: 1})
 	if err := engine.SaveAll(); err != nil {
 		t.Fatalf("save mob chunk: %v", err)
 	}
@@ -56,7 +58,8 @@ func TestMobsPersistAcrossSaveUnloadAndReload(t *testing.T) {
 	}
 	got := mobs[0]
 	if got.ID != mob.ID || got.Dimension != 0 || got.Type != MobRabbit || got.RabbitVariant != RabbitToast || got.IsBaby != mob.IsBaby ||
-		got.Position != mob.Position || got.Velocity != mob.Velocity || got.Yaw != mob.Yaw || got.Pitch != mob.Pitch || got.Health != mob.Health || got.GlowingTicks != mob.GlowingTicks {
+		got.Position != mob.Position || got.Velocity != mob.Velocity || got.Yaw != mob.Yaw || got.Pitch != mob.Pitch || got.Health != mob.Health || got.GlowingTicks != mob.GlowingTicks ||
+		got.EffectCount != 1 || got.ActiveEffects[0] != mob.ActiveEffects[0] {
 		t.Fatalf("restored mob = %+v, want ID/type/state from %+v", got, *mob)
 	}
 	reloaded := engine.GetChunk(chunk.Pos)

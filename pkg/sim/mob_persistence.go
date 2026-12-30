@@ -83,6 +83,18 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	entity.Put("MinecraftGoMobDimension", &nbt.IntTag{Value: int32(mob.Dimension)})
 	entity.Put("MinecraftGoMobMaxHealth", &nbt.FloatTag{Value: mob.MaxHealth})
 	entity.Put("MinecraftGoMobGlowingTicks", &nbt.IntTag{Value: int32(mob.GlowingTicks)})
+	if mob.EffectCount > 0 {
+		effects := &nbt.ListTag{ElementType: nbt.TagCompound, Elements: make([]nbt.Tag, 0, mob.EffectCount)}
+		for index := 0; index < mob.EffectCount; index++ {
+			effect := mob.ActiveEffects[index]
+			entry := nbt.NewCompound()
+			entry.Put("id", &nbt.StringTag{Value: effect.ID})
+			entry.Put("duration", &nbt.IntTag{Value: int32(effect.DurationTicks)})
+			entry.Put("amplifier", &nbt.IntTag{Value: int32(effect.Amplifier)})
+			effects.Elements = append(effects.Elements, entry)
+		}
+		entity.Put("MinecraftGoMobActiveEffects", effects)
+	}
 	baby := int8(0)
 	if mob.IsBaby {
 		baby = 1
@@ -207,6 +219,26 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 			return nil, true, fmt.Errorf("invalid saved mob glowing timer")
 		}
 		mob.GlowingTicks = int(glowingTag.Value)
+	}
+	if rawEffects := entity.Get("MinecraftGoMobActiveEffects"); rawEffects != nil {
+		list, ok := rawEffects.(*nbt.ListTag)
+		if !ok || list.ElementType != nbt.TagCompound || len(list.Elements) > len(mob.ActiveEffects) {
+			return nil, true, fmt.Errorf("invalid saved mob effects")
+		}
+		for _, raw := range list.Elements {
+			entry, ok := raw.(*nbt.CompoundTag)
+			if !ok {
+				return nil, true, fmt.Errorf("invalid saved mob effect entry")
+			}
+			id := entry.GetString("id")
+			duration := int(entry.GetInt("duration"))
+			amplifier := int(entry.GetInt("amplifier"))
+			if id == "" || duration <= 0 || duration > 96000 || amplifier < 0 || amplifier > 255 {
+				return nil, true, fmt.Errorf("invalid saved mob effect values")
+			}
+			mob.ActiveEffects[mob.EffectCount] = world.PlayerStatusEffect{ID: id, DurationTicks: duration, Amplifier: amplifier}
+			mob.EffectCount++
+		}
 	}
 	if rawBaby := entity.Get("MinecraftGoMobIsBaby"); rawBaby != nil {
 		babyTag, ok := rawBaby.(*nbt.ByteTag)

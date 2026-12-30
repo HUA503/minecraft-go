@@ -121,6 +121,53 @@ func TestTippedPoisonArrowAppliesScaledPotionEffectToPlayer(t *testing.T) {
 	}
 }
 
+func TestTippedPoisonArrowAppliesScaledPotionEffectToMob(t *testing.T) {
+	e := NewEngine()
+	mob := e.SpawnMob(MobZombie, Vec3{X: 2, Y: 64, Z: 0})
+	contents := nbt.NewCompound()
+	contents.Put("potion", &nbt.StringTag{Value: "minecraft:poison"})
+	components := nbt.NewCompound()
+	components.Put("minecraft:potion_contents", contents)
+	stack := inventory.ItemStack{ItemID: inventory.ItemTippedArrow, Count: 1, Components: components}
+	if e.SpawnArrowProjectileStack(99, stack, Vec3{X: 0, Y: 64.8, Z: 0}, Vec3{X: 3, Y: 0, Z: 0}, false) == nil {
+		t.Fatal("failed to spawn tipped arrow")
+	}
+	e.mu.Lock()
+	e.tickArrowProjectilesLocked(func(int32, int32, int32) int32 { return 0 })
+	e.mu.Unlock()
+	if mob.EffectCount != 1 || mob.ActiveEffects[0].ID != inventory.EffectPoison || mob.ActiveEffects[0].DurationTicks != 112 {
+		t.Fatalf("tipped mob effects=%+v, want poison scaled to 112 ticks", mob.ActiveEffects[:mob.EffectCount])
+	}
+	mob.Health = 20
+	mob.HurtTime = 0
+	beforePoison := mob.Health
+	for i := 0; i < 87; i++ {
+		mob.HurtTime = 0
+		if mob.tickStatusEffects(e) {
+			t.Fatal("poison unexpectedly killed target")
+		}
+	}
+	if mob.Health != beforePoison-4 {
+		t.Fatalf("poison tick health=%v, want four poison ticks below %v", mob.Health, beforePoison)
+	}
+}
+
+func TestMobWitherEffectCanKillAndRemovesMob(t *testing.T) {
+	e := NewEngine()
+	mob := e.SpawnMob(MobZombie, Vec3{X: 2, Y: 64, Z: 0})
+	mob.Health = 1
+	mob.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectWither, DurationTicks: 41})
+	for i := 0; i < 40; i++ {
+		if mob.tickStatusEffects(e) {
+			if _, ok := e.Mobs[mob.ID]; ok {
+				t.Fatal("dead mob remains in engine")
+			}
+			return
+		}
+	}
+	t.Fatal("wither did not kill mob at its damage interval")
+}
+
 func TestArrowProjectileRejectsInvalidVelocity(t *testing.T) {
 	e := NewEngine()
 	if e.SpawnArrowProjectile(1, Vec3{}, Vec3{}, true) != nil {

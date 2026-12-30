@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
 // MobType categorizes Minecraft entities.
@@ -104,6 +105,84 @@ func (m MobType) String() string {
 	}
 }
 
+func validMobEffects(mob *MobEntity) bool {
+	if mob == nil || mob.EffectCount < 0 || mob.EffectCount > len(mob.ActiveEffects) {
+		return false
+	}
+	seen := make(map[string]struct{}, mob.EffectCount)
+	for i := 0; i < mob.EffectCount; i++ {
+		effect := mob.ActiveEffects[i]
+		if effect.ID == "" || effect.DurationTicks <= 0 || effect.DurationTicks > 96000 || effect.Amplifier < 0 || effect.Amplifier > 255 {
+			return false
+		}
+		if _, ok := seen[effect.ID]; ok {
+			return false
+		}
+		seen[effect.ID] = struct{}{}
+	}
+	for i := mob.EffectCount; i < len(mob.ActiveEffects); i++ {
+		if mob.ActiveEffects[i] != (world.PlayerStatusEffect{}) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *MobEntity) addStatusEffect(effect inventory.FoodStatusEffect) {
+	if m == nil || effect.ID == "" || effect.DurationTicks <= 0 || effect.DurationTicks > 96000 || effect.Amplifier < 0 || effect.Amplifier > 255 {
+		return
+	}
+	for i := 0; i < m.EffectCount; i++ {
+		current := m.ActiveEffects[i]
+		if current.ID != effect.ID {
+			continue
+		}
+		if effect.Amplifier > current.Amplifier || (effect.Amplifier == current.Amplifier && effect.DurationTicks > current.DurationTicks) {
+			m.ActiveEffects[i] = world.PlayerStatusEffect{ID: effect.ID, DurationTicks: effect.DurationTicks, Amplifier: effect.Amplifier}
+		}
+		return
+	}
+	if m.EffectCount < len(m.ActiveEffects) {
+		m.ActiveEffects[m.EffectCount] = world.PlayerStatusEffect{ID: effect.ID, DurationTicks: effect.DurationTicks, Amplifier: effect.Amplifier}
+		m.EffectCount++
+	}
+}
+
+func (m *MobEntity) tickStatusEffects(engine *Engine) bool {
+	for i := 0; i < m.EffectCount; {
+		effect := &m.ActiveEffects[i]
+		effect.DurationTicks--
+		interval := 0
+		switch effect.ID {
+		case inventory.EffectPoison:
+			interval = max(1, 25>>min(8, effect.Amplifier))
+			if effect.DurationTicks > 0 && effect.DurationTicks%interval == 0 && m.Health > 1 {
+				if engine.damageMobDuringTick(m, min(float32(1), m.Health-1)) {
+					return true
+				}
+			}
+		case inventory.EffectWither:
+			interval = max(1, 40>>min(8, effect.Amplifier))
+			if effect.DurationTicks > 0 && effect.DurationTicks%interval == 0 && engine.damageMobDuringTick(m, 1) {
+				return true
+			}
+		case inventory.EffectRegeneration:
+			interval = max(1, 50>>min(8, effect.Amplifier))
+			if effect.DurationTicks > 0 && effect.DurationTicks%interval == 0 && m.Health < m.MaxHealth {
+				m.Health = min(m.MaxHealth, m.Health+1)
+			}
+		}
+		if effect.DurationTicks <= 0 {
+			copy(m.ActiveEffects[i:], m.ActiveEffects[i+1:m.EffectCount])
+			m.EffectCount--
+			m.ActiveEffects[m.EffectCount] = world.PlayerStatusEffect{}
+			continue
+		}
+		i++
+	}
+	return false
+}
+
 // MobEntity represents an active biological entity in the simulation.
 type MobEntity struct {
 	ID             int32
@@ -116,6 +195,8 @@ type MobEntity struct {
 	Pitch          float32
 	Health         float32
 	MaxHealth      float32
+	ActiveEffects  [16]world.PlayerStatusEffect
+	EffectCount    int
 	TargetPlayerID int32
 	AttackCooldown int
 	HopCooldown    int
@@ -301,6 +382,9 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 	}
 	if m.GlowingTicks > 0 {
 		m.GlowingTicks--
+	}
+	if m.tickStatusEffects(engine) {
+		return
 	}
 	if m.Type == MobArmorStand {
 		m.Velocity = Vec3{}

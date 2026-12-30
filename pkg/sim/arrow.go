@@ -144,6 +144,10 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 			if hitPlayer != nil && p.Stack.ItemID == inventory.ItemTippedArrow {
 				e.applyTippedArrowToPlayerLocked(hitPlayer, p.Stack)
 			}
+			if hitMob != nil && hitMob.IsAlive && p.Stack.ItemID == inventory.ItemTippedArrow {
+				e.applyTippedArrowToMobLocked(hitMob, p.Stack)
+				killed = killed || !hitMob.IsAlive
+			}
 			if p.Stack.ItemID == inventory.ItemSpectralArrow {
 				if hitMob != nil {
 					hitMob.GlowingTicks = max(hitMob.GlowingTicks, 200)
@@ -180,6 +184,51 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 		p.Position = end
 		p.Velocity = Vec3{X: v.X * .99, Y: v.Y*.99 - .05, Z: v.Z * .99}
 	}
+}
+
+func (e *Engine) applyTippedArrowToMobLocked(mob *MobEntity, stack inventory.ItemStack) {
+	if mob == nil || !mob.IsAlive || e.Mobs[mob.ID] != mob || stack.Components == nil {
+		return
+	}
+	contents, ok := stack.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
+	if !ok {
+		return
+	}
+	if potion := contents.GetString("potion"); potion != "" {
+		if properties, found := drinkablePotionProperties[potion]; found {
+			if properties.instantHeal > 0 {
+				mob.Health = min(mob.MaxHealth, mob.Health+float32(max(1, properties.instantHeal/8)))
+			}
+			if properties.instantHarm > 0 {
+				mob.Health -= float32(max(1, properties.instantHarm/8))
+				if mob.Health <= 0 {
+					mob.Health = 0
+					mob.IsAlive = false
+					for _, dropped := range e.resolveMobDeathLocked(mob) {
+						e.spawnItemDropStackLocked(dropped, mob.Position.Add(Vec3{Y: .5}), Vec3{Y: .15}, .2)
+					}
+					delete(e.Mobs, mob.ID)
+					return
+				}
+			}
+			for _, effect := range []inventory.FoodStatusEffect{properties.effect, properties.extraEffect} {
+				if effect.ID != "" {
+					effect.DurationTicks = max(1, effect.DurationTicks/8)
+					mob.addStatusEffect(effect)
+				}
+			}
+		}
+	}
+	if custom, ok := contents.Get("custom_effects").(*nbt.ListTag); ok {
+		for _, raw := range custom.Elements {
+			entry, ok := raw.(*nbt.CompoundTag)
+			if !ok || entry.GetString("id") == "" || entry.GetInt("duration") <= 0 {
+				continue
+			}
+			mob.addStatusEffect(inventory.FoodStatusEffect{ID: entry.GetString("id"), DurationTicks: max(1, int(entry.GetInt("duration"))/8), Amplifier: max(0, int(entry.GetInt("amplifier")))})
+		}
+	}
+	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 }
 
 func containsProjectileTarget(ids []int32, id int32) bool {
