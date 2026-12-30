@@ -52,6 +52,9 @@ func (c *Client) takeCartographyOutput() {
 	if c == nil || c.cartographyResult.IsEmpty() || c.engine == nil {
 		return
 	}
+	if c.cartographyOperation == inventory.CartographyScaleMap && !c.cursorItem.IsEmpty() {
+		return
+	}
 	if !c.cursorItem.IsEmpty() && (c.cursorItem.ItemID != c.cartographyResult.ItemID || c.cursorItem.Damage != c.cartographyResult.Damage || !reflect.DeepEqual(c.cursorItem.Components, c.cartographyResult.Components) || c.cursorItem.Count+c.cartographyResult.Count > inventory.GetMaxStackSize(c.cartographyResult.ItemID)) {
 		return
 	}

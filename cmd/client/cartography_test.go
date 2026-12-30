@@ -33,6 +33,24 @@ func TestCartographyScaleConsumesInputsAndReturnsNewMap(t *testing.T) {
 	}
 }
 
+func TestCartographyScaleDoesNotMergeDifferentMapIDs(t *testing.T) {
+	engine := sim.NewEngine()
+	data, err := engine.CreateMap(12, -8, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapStack, _ := inventory.FilledMapStack(data.ID)
+	client := &Client{engine: engine, cursorItem: mapStack, cartographyInputs: [2]inventory.ItemStack{mapStack, {ItemID: inventory.ItemPaper, Count: 1}}}
+	client.updateCartographyResult()
+	client.takeCartographyOutput()
+	if cursorID, ok := inventory.FilledMapID(client.cursorItem); !ok || cursorID != data.ID {
+		t.Fatalf("cursor changed during rejected merge: %#v", client.cursorItem)
+	}
+	if scaled, ok, err := engine.MapSnapshot(1); err != nil || ok || scaled.ID != 0 {
+		t.Fatalf("rejected output created a scaled map: %+v present=%v err=%v", scaled, ok, err)
+	}
+}
+
 func TestCartographyCopyConsumesInputsAndKeepsSharedMapID(t *testing.T) {
 	engine := sim.NewEngine()
 	data, err := engine.CreateMap(0, 0, 0)
