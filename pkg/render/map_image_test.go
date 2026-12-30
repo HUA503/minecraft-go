@@ -42,12 +42,16 @@ func TestMapDataImageWithPlayerOverlaysDirectionMarker(t *testing.T) {
 	if marked.Pixels[center] == base.Pixels[center] || marked.Pixels[center] != 0xFFFFFFFF {
 		t.Fatalf("player marker center = %#08X, base=%#08X", marked.Pixels[center], base.Pixels[center])
 	}
-	if marked.Pixels[65*128+64] != 0xFFFF5555 {
-		t.Fatalf("south-facing arrow tip = %#08X", marked.Pixels[65*128+64])
+	if marked.Pixels[66*128+64] != 0xFFFF5555 {
+		t.Fatalf("south-facing arrow tip = %#08X", marked.Pixels[66*128+64])
 	}
 	westMarker := MapDataImageWithPlayer(data, 0, 0, -90)
-	if westMarker.Pixels[64*128+65] != 0xFFFF5555 {
-		t.Fatalf("negative-yaw arrow tip = %#08X", westMarker.Pixels[64*128+65])
+	if westMarker.Pixels[64*128+66] != 0xFFFF5555 {
+		t.Fatalf("negative-yaw arrow tip = %#08X", westMarker.Pixels[64*128+66])
+	}
+	diagonalMarker := MapDataImageWithPlayer(data, 0, 0, 45)
+	if diagonalMarker.Pixels[65*128+63] != 0xFFFF5555 {
+		t.Fatalf("diagonal arrow tip = %#08X", diagonalMarker.Pixels[65*128+63])
 	}
 	for _, invalidYaw := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
 		if got := MapDataImageWithPlayer(data, 0, 0, invalidYaw); got == nil || got.Pixels[center] != base.Pixels[center] {

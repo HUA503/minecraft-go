@@ -76,18 +76,12 @@ func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
 	if normalizedYaw < 0 {
 		normalizedYaw += 360
 	}
-	direction := int(math.Round(normalizedYaw/90)) % 4
-	arrow := [4][][2]int{
-		{{0, 1}},  // yaw 0 faces south
-		{{-1, 0}}, // yaw 90 faces west
-		{{0, -1}}, // yaw 180 faces north
-		{{1, 0}},  // yaw 270 faces east
-	}
 	for _, p := range [][2]int{{0, 0}, {0, -1}, {-1, 0}, {1, 0}, {0, 1}} {
 		set(p[0], p[1], 0xFFFFFFFF)
 	}
-	for _, p := range arrow[direction] {
-		set(p[0], p[1], 0xFFFF5555)
-	}
+	angle := normalizedYaw * math.Pi / 180
+	tipX := int(math.Round(-math.Sin(angle) * 2))
+	tipY := int(math.Round(math.Cos(angle) * 2))
+	set(tipX, tipY, 0xFFFF5555)
 	return image
 }
