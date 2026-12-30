@@ -106,6 +106,45 @@ func TestTridentChargeReleaseLaunchesAndWearsRecoverableItem(t *testing.T) {
 	}
 }
 
+func TestBowChargeReleaseLaunchesArrowConsumesAmmoAndWearsBow(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemBow, Count: 1}
+	inv.Slots[inv.SelectedHotbar+1] = inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 2}
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, bowUseStarted: time.Now().Add(-time.Second), bowUseItem: inventory.ItemBow}
+	if !client.updateBowUse(false) {
+		t.Fatal("bow release was not consumed")
+	}
+	if got := inv.Slots[inv.SelectedHotbar]; got.Damage != 1 {
+		t.Fatalf("bow stack = %+v, want one durability used", got)
+	}
+	if got := inv.Slots[inv.SelectedHotbar+1].Count; got != 1 {
+		t.Fatalf("arrow count = %d, want 1", got)
+	}
+	if got := engine.GetArrowProjectiles(); len(got) != 1 || got[0].OwnerID != 1 {
+		t.Fatalf("arrow projectiles = %+v", got)
+	}
+	if !client.advancements["minecraft:adventure/shoot_arrow"] {
+		t.Fatal("firing bow did not unlock shoot arrow advancement")
+	}
+}
+
+func TestBowNeedsChargeAndArrow(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemBow, Count: 1}
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, bowUseStarted: time.Now().Add(-20 * time.Millisecond), bowUseItem: inventory.ItemBow}
+	if !client.updateBowUse(false) || len(engine.GetArrowProjectiles()) != 0 {
+		t.Fatal("unloaded bow should not fire")
+	}
+	client.bowUseStarted = time.Now().Add(-time.Second)
+	client.bowUseItem = inventory.ItemBow
+	inv.Slots[inv.SelectedHotbar+1] = inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}
+	if !client.updateBowUse(false) || len(engine.GetArrowProjectiles()) != 1 {
+		t.Fatal("charged bow with an arrow did not fire")
+	}
+}
+
 func TestTridentReleaseBeforeChargeThresholdDoesNotThrow(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}

@@ -1,0 +1,129 @@
+package sim
+
+import (
+	"math"
+	"sort"
+	"time"
+)
+
+// ArrowProjectile is a fired arrow. Velocity is measured in blocks per tick.
+type ArrowProjectile struct {
+	ID       int32
+	OwnerID  int32
+	Position Vec3
+	Velocity Vec3
+	AgeTicks int
+}
+
+func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3) *ArrowProjectile {
+	if !validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) || velocity.Length() == 0 || velocity.Length() > 128 {
+		return nil
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.ArrowProjectiles == nil {
+		e.ArrowProjectiles = make(map[int32]*ArrowProjectile)
+	}
+	id := e.nextArrowID
+	e.nextArrowID++
+	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Position: position, Velocity: velocity}
+	e.ArrowProjectiles[id] = p
+	return p
+}
+
+func (e *Engine) GetArrowProjectiles() []ArrowProjectile {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	ids := make([]int, 0, len(e.ArrowProjectiles))
+	for id := range e.ArrowProjectiles {
+		ids = append(ids, int(id))
+	}
+	sort.Ints(ids)
+	out := make([]ArrowProjectile, 0, len(ids))
+	for _, id := range ids {
+		if p := e.ArrowProjectiles[int32(id)]; p != nil {
+			out = append(out, *p)
+		}
+	}
+	return out
+}
+
+func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) int32) {
+	for id, p := range e.ArrowProjectiles {
+		if p == nil || p.AgeTicks < 0 || !validPlayerKinematics(p.Position, 0, 0) || !finiteMovementDelta(p.Velocity) || p.Velocity.Length() > 128 || p.AgeTicks >= 1200 {
+			delete(e.ArrowProjectiles, id)
+			continue
+		}
+		p.AgeTicks++
+		v := p.Velocity
+		speed := v.Length()
+		if speed <= 1e-9 {
+			delete(e.ArrowProjectiles, id)
+			continue
+		}
+		start, end := p.Position, p.Position.Add(v)
+		blockHit := RaycastBlocks(start, v.Scale(1/speed), speed, getBlock)
+		nearest := 2.0
+		var hitMob *MobEntity
+		for _, mob := range e.Mobs {
+			if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
+				continue
+			}
+			h := mobProjectileHeightForMob(mob)
+			min := Vec3{mob.Position.X - .35, mob.Position.Y, mob.Position.Z - .35}
+			max := Vec3{mob.Position.X + .35, mob.Position.Y + h, mob.Position.Z + .35}
+			if t, ok := segmentIntersectsAABB(start, end, min, max); ok && t < nearest {
+				nearest, hitMob = t, mob
+			}
+		}
+		var hitPlayer *PlayerEntity
+		for _, player := range e.Players {
+			if player == nil || !player.IsAlive || player.ID == p.OwnerID || !validPlayerKinematics(player.Position, player.Yaw, player.Pitch) {
+				continue
+			}
+			box := NewPlayerAABB(player.Position)
+			if t, ok := segmentIntersectsAABB(start, end, box.Min, box.Max); ok && t < nearest {
+				nearest, hitMob, hitPlayer = t, nil, player
+			}
+		}
+		if (hitMob != nil || hitPlayer != nil) && (!blockHit.Hit || nearest*speed < blockHit.Distance) {
+			pos := start.Add(v.Scale(nearest))
+			damage := float32(math.Ceil(speed * 2.0))
+			mobType := MobType(0)
+			killed := false
+			if hitMob != nil && hitMob.HurtTime <= 5 {
+				mobType = hitMob.Type
+				hitMob.Velocity = hitMob.Velocity.Add(v.Normalize().Scale(.25))
+				hitMob.Health -= damage
+				hitMob.HurtTime = 10
+				hitMob.LastHurtTime = time.Now()
+				e.silverfishCallForHelpLocked(hitMob)
+				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
+				if hitMob.Health <= 0 {
+					killed = true
+					hitMob.Health = 0
+					hitMob.IsAlive = false
+					for _, stack := range e.resolveMobDeathLocked(hitMob) {
+						e.spawnItemDropStackLocked(stack, hitMob.Position.Add(Vec3{Y: .5}), Vec3{Y: .15}, .2)
+					}
+					delete(e.Mobs, hitMob.ID)
+				}
+			} else if hitPlayer != nil && hitPlayer.HurtTimer <= 5 {
+				hitPlayer.Velocity = hitPlayer.Velocity.Add(v.Normalize().Scale(.25))
+				e.applyPlayerDamageLocked(hitPlayer, damage, "projectile")
+			}
+			select {
+			case e.Events <- WorldEvent{Type: "arrow_hit_entity", PlayerID: p.OwnerID, Position: pos, MobType: mobType, Killed: killed}:
+			default:
+			}
+			delete(e.ArrowProjectiles, id)
+			continue
+		}
+		if blockHit.Hit {
+			delete(e.ArrowProjectiles, id)
+			continue
+		}
+		p.Position = end
+		p.Velocity = Vec3{X: v.X * .99, Y: v.Y*.99 - .05, Z: v.Z * .99}
+	}
+}

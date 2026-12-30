@@ -40,6 +40,7 @@ type ToolProperties struct {
 // Tool Registry for Minecraft standard tools.
 var ToolRegistry = map[int32]ToolProperties{
 	ItemShield: {Type: ToolNone, Tier: TierIron, MaxDurability: 336},
+	ItemBow:    {Type: ToolNone, Tier: TierIron, MaxDurability: 384},
 
 	// Pickaxes
 	ItemWoodenPickaxe:  {Type: ToolPickaxe, Tier: TierWood, MaxDurability: 59, MiningSpeed: 2.0, HarvestLevel: 0, AttackDamage: 2.0},

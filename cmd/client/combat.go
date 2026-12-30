@@ -5,10 +5,94 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/sound"
 )
+
+// updateBowUse charges while held and releases a standard arrow projectile.
+func (c *Client) updateBowUse(isRightDown bool) bool {
+	selected := c.player.Inventory.GetSelectedItem()
+	if selected.ItemID != inventory.ItemBow || selected.Count == 0 {
+		c.bowUseStarted, c.bowUseItem = time.Time{}, 0
+		return false
+	}
+	if !c.isLocal {
+		return true
+	}
+	if c.showInventoryGUI || c.isCraftingTableOpen || c.isFurnaceOpen || c.isHopperOpen || c.isCrafterOpen || c.showPauseMenu || c.showAdvancementsGUI {
+		c.bowUseStarted, c.bowUseItem = time.Time{}, 0
+		return true
+	}
+	if isRightDown {
+		if c.bowUseItem == 0 {
+			c.bowUseStarted, c.bowUseItem = time.Now(), inventory.ItemBow
+		}
+		return true
+	}
+	if c.bowUseItem != inventory.ItemBow || c.bowUseStarted.IsZero() {
+		return true
+	}
+	started := c.bowUseStarted
+	c.bowUseStarted, c.bowUseItem = time.Time{}, 0
+	if c.camera == nil {
+		return true
+	}
+	charge := min(1.0, float64(time.Since(started))/float64(20*(time.Second/20)))
+	power := (charge*charge + 2*charge) / 3
+	if power < .1 {
+		return true
+	}
+	arrowSlot := -1
+	for i := range c.player.Inventory.Slots {
+		if c.player.Inventory.Slots[i].ItemID == inventory.ItemArrow && c.player.Inventory.Slots[i].Count > 0 {
+			arrowSlot = i
+			break
+		}
+	}
+	if arrowSlot < 0 && c.player.Inventory.Offhand.ItemID == inventory.ItemArrow && c.player.Inventory.Offhand.Count > 0 {
+		arrowSlot = -2
+	}
+	infinity := hasInfinity(selected)
+	if arrowSlot < 0 && !infinity {
+		return true
+	}
+	lx, ly, lz := c.camera.GetLookVector()
+	velocity := sim.Vec3{X: lx * 3 * power, Y: ly * 3 * power, Z: lz * 3 * power}
+	velocity = velocity.Add(sim.Vec3{X: float64(c.player.Velocity.X) * .05, Y: float64(c.player.Velocity.Y) * .05, Z: float64(c.player.Velocity.Z) * .05})
+	origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
+	if c.engine.SpawnArrowProjectile(c.player.ID, origin, velocity) == nil {
+		return true
+	}
+	if !c.isCreative {
+		if !infinity && arrowSlot >= 0 {
+			_ = c.player.Inventory.RemoveItem(arrowSlot, 1)
+		} else if !infinity && arrowSlot == -2 {
+			c.player.Inventory.Offhand.Count--
+			if c.player.Inventory.Offhand.Count <= 0 {
+				c.player.Inventory.Offhand = inventory.ItemStack{}
+			}
+		}
+		_ = inventory.ApplyToolWearAmount(&c.player.Inventory.Slots[c.player.Inventory.SelectedHotbar], 1)
+	}
+	c.isSwinging, c.swingProgress = true, 0
+	c.UnlockAdvancement("minecraft:adventure/shoot_arrow", "用弓箭射点什么")
+	sound.PlayHardwareFeedback("minecraft:entity.arrow.shoot")
+	return true
+}
+
+func hasInfinity(stack inventory.ItemStack) bool {
+	if stack.Components == nil {
+		return false
+	}
+	component, ok := stack.Components.Get("minecraft:enchantments").(*nbt.CompoundTag)
+	if !ok {
+		return false
+	}
+	levels, ok := component.Get("levels").(*nbt.CompoundTag)
+	return ok && levels.GetInt("minecraft:infinity") > 0
+}
 
 // updateShieldUse owns held secondary-button input while a shield is in either
 // hand, preventing the same press from also activating or placing a target.

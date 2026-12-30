@@ -269,6 +269,8 @@ type Client struct {
 	spearChargeItem         int32
 	tridentUseStarted       time.Time
 	tridentUseItem          int32
+	bowUseStarted           time.Time
+	bowUseItem              int32
 	windChargeCooldown      float64
 	windChargeLaunchActive  bool
 	windChargeLaunchStartY  float64
@@ -5497,6 +5499,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.updateSpyglass(isRightDown) {
 		return
 	}
+	if c.updateBowUse(isRightDown) {
+		return
+	}
 	if c.updateTridentUse(isRightDown) {
 		return
 	}
@@ -6745,6 +6750,9 @@ func (c *Client) RenderFrame() {
 		}
 		for _, projectile := range c.engine.GetTridentProjectiles() {
 			c.drawTridentProjectile(projectile)
+		}
+		for _, projectile := range c.engine.GetArrowProjectiles() {
+			c.drawArrowProjectile(projectile)
 		}
 		for _, projectile := range c.engine.GetWindChargeProjectiles() {
 			c.drawWindChargeProjectile(projectile)
@@ -8880,6 +8888,20 @@ func (c *Client) drawTridentProjectile(projectile sim.TridentProjectile) {
 	c.render3DBox(position.X, position.Y, position.Z, 0.025, 0.025, 0.34, yaw, pitch, shaft[0], shaft[1], shaft[2])
 	forward := velocity.Scale(0.15 / speed)
 	c.render3DBox(position.X+forward.X, position.Y+forward.Y, position.Z+forward.Z, 0.045, 0.045, 0.06, yaw, pitch, tip[0], tip[1], tip[2])
+}
+
+func (c *Client) drawArrowProjectile(projectile sim.ArrowProjectile) {
+	v := projectile.Velocity
+	speed := v.Length()
+	if speed <= 1e-9 {
+		return
+	}
+	yaw := math.Atan2(v.X, v.Z) * 180 / math.Pi
+	pitch := math.Asin(max(-1.0, min(1.0, v.Y/speed))) * 180 / math.Pi
+	p := projectile.Position
+	c.render3DBox(p.X, p.Y, p.Z, .012, .012, .3, yaw, pitch, 0xFF79543A, 0xFF493323, 0xFF9B724D)
+	front := v.Scale(.14 / speed)
+	c.render3DBox(p.X+front.X, p.Y+front.Y, p.Z+front.Z, .025, .025, .045, yaw, pitch, 0xFFC8C8C8, 0xFF777777, 0xFFE4E4E4)
 }
 
 func (c *Client) drawWindChargeProjectile(projectile sim.WindChargeProjectile) {

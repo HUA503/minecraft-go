@@ -221,6 +221,8 @@ type Engine struct {
 	nextItemDropID          int32
 	TridentProjectiles      map[int32]*TridentProjectile
 	nextTridentID           int32
+	ArrowProjectiles        map[int32]*ArrowProjectile
+	nextArrowID             int32
 	WindChargeProjectiles   map[int32]*WindChargeProjectile
 	nextWindChargeID        int32
 	IceBallProjectiles      map[int32]*IceBallProjectile
@@ -317,10 +319,12 @@ func NewEngine() *Engine {
 		ItemDrops:               make(map[int32]*ItemDrop),
 		nextItemDropID:          1,
 		TridentProjectiles:      make(map[int32]*TridentProjectile),
+		ArrowProjectiles:        make(map[int32]*ArrowProjectile),
 		WindChargeProjectiles:   make(map[int32]*WindChargeProjectile),
 		SplashPotionProjectiles: make(map[int32]*SplashPotionProjectile),
 		LingeringPotionClouds:   make(map[int32]*LingeringPotionCloud),
 		nextTridentID:           1,
+		nextArrowID:             1,
 		EndCrystals:             make(map[int32]*EndCrystal),
 		nextCrystalID:           1,
 		WorldTime:               6000, // Canonical Minecraft noon daylight
@@ -6520,6 +6524,7 @@ func (e *Engine) Tick() {
 	e.mergeNearbyItemDropsLocked()
 	e.tickHoppersLocked()
 	e.tickTridentProjectilesLocked(getBlock)
+	e.tickArrowProjectilesLocked(getBlock)
 	e.tickWindChargeProjectilesLocked(getBlock)
 	e.tickIceBallProjectilesLocked(getBlock)
 	e.tickSplashPotionProjectilesLocked(getBlock)
