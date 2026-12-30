@@ -204,6 +204,7 @@ type Client struct {
 	craftingMgr              *inventory.CraftingManager
 	isLocal                  bool
 	meshCache                map[[3]int32]*render.Mesh
+	meshCacheRevisions       map[[3]int32]uint64
 	translucentScratch       []translucentTriangle // RenderFrame-owned; reused to avoid per-frame sort-buffer allocation.
 	meshGeneration           uint64
 	meshRevisions            map[[3]int32]uint64
@@ -1699,6 +1700,7 @@ func NewClient(serverAddr, username string, isSingleplayer bool, width, height i
 		craftingMgr:        inventory.NewCraftingManager(),
 		isLocal:            isSingleplayer,
 		meshCache:          make(map[[3]int32]*render.Mesh),
+		meshCacheRevisions: make(map[[3]int32]uint64),
 		bellSwingStarted:   make(map[world.BlockPos]time.Time),
 		meshRevisions:      make(map[[3]int32]uint64),
 		meshJobsPending:    make(map[[3]int32]sectionMeshJob),
@@ -2016,6 +2018,7 @@ func (c *Client) switchDimensionAndTakeChunks(engine *sim.Engine, dimension int)
 	c.currentDim = gen.Dimension(dimension)
 	c.meshGeneration++
 	c.meshCache = make(map[[3]int32]*render.Mesh)
+	c.meshCacheRevisions = make(map[[3]int32]uint64)
 	c.meshRevisions = make(map[[3]int32]uint64)
 	c.loadedChunks = make(map[world.ChunkPos]bool)
 	return chunks
@@ -2557,6 +2560,7 @@ func (c *Client) EnsureChunksAroundPlayer(playerX, playerZ float64, radius int32
 		}
 		if diffX > radius+1 || diffZ > radius+1 {
 			delete(c.meshCache, key)
+			delete(c.meshCacheRevisions, key)
 		}
 	}
 	var distantChunks []world.ChunkPos
@@ -2632,11 +2636,14 @@ func (c *Client) EnsureChunksAroundPlayer(playerX, playerZ float64, radius int32
 		if c.meshCache == nil {
 			c.meshCache = make(map[[3]int32]*render.Mesh)
 		}
+		if c.meshCacheRevisions == nil {
+			c.meshCacheRevisions = make(map[[3]int32]uint64)
+		}
 		dx, dz := int64(cp.X-pcx), int64(cp.Z-pcz)
 		horizontalPriority := (dx*dx + dz*dz) * int64(world.NumSections+1)
 		for verticalPriority, sy := range orderedSY {
 			key := [3]int32{cp.X, sy, cp.Z}
-			if c.meshCache[key] != nil {
+			if !sectionMeshNeedsRebuild(c.meshCache[key], c.meshCacheRevisions[key], c.meshRevisions[key]) {
 				continue
 			}
 			sectionIndex := int(sy - world.MinSectionY)
@@ -2645,6 +2652,7 @@ func (c *Client) EnsureChunksAroundPlayer(playerX, playerZ float64, radius int32
 			}
 			if !nonEmptySections[sectionIndex] {
 				c.meshCache[key] = &render.Mesh{}
+				c.meshCacheRevisions[key] = c.meshRevisions[key]
 				continue
 			}
 			job := sectionMeshJob{
@@ -2671,6 +2679,10 @@ meshesSelected:
 	}
 
 	c.enqueueMeshJobs(unmeshed)
+}
+
+func sectionMeshNeedsRebuild(mesh *render.Mesh, cachedRevision, currentRevision uint64) bool {
+	return mesh == nil || cachedRevision != currentRevision
 }
 
 // nearbyChunkPositions returns a deterministic nearest-first square around the
@@ -2736,6 +2748,7 @@ func (c *Client) InvalidateBlockMesh(pos world.BlockPos) {
 	for _, key := range affectedMeshSections(pos) {
 		c.meshRevisions[key]++
 		delete(c.meshCache, key)
+		delete(c.meshCacheRevisions, key)
 	}
 }
 
@@ -2980,7 +2993,11 @@ func (c *Client) processMeshJob(job sectionMeshJob) {
 		}
 		c.meshMu.Lock()
 		if c.meshGeneration == job.generation && c.meshRevisions[job.key] == job.revision {
+			if c.meshCacheRevisions == nil {
+				c.meshCacheRevisions = make(map[[3]int32]uint64)
+			}
 			c.meshCache[job.key] = &render.Mesh{}
+			c.meshCacheRevisions[job.key] = job.revision
 		}
 		c.meshMu.Unlock()
 		return
@@ -2994,7 +3011,11 @@ func (c *Client) processMeshJob(job sectionMeshJob) {
 	}
 	c.meshMu.Lock()
 	if c.meshGeneration == job.generation && c.meshRevisions[job.key] == job.revision {
+		if c.meshCacheRevisions == nil {
+			c.meshCacheRevisions = make(map[[3]int32]uint64)
+		}
 		c.meshCache[job.key] = mesh
+		c.meshCacheRevisions[job.key] = job.revision
 	}
 	c.meshMu.Unlock()
 }
@@ -3019,6 +3040,7 @@ func (c *Client) pruneMeshRevisions() {
 		}
 		delete(c.meshRevisions, key)
 		delete(c.meshCache, key)
+		delete(c.meshCacheRevisions, key)
 	}
 }
 
@@ -3036,6 +3058,7 @@ func (c *Client) invalidateChunkMeshNeighborhoodLocked(pos world.ChunkPos) {
 				key := [3]int32{pos.X + dx, sy, pos.Z + dz}
 				c.meshRevisions[key]++
 				delete(c.meshCache, key)
+				delete(c.meshCacheRevisions, key)
 			}
 		}
 	}
@@ -3081,6 +3104,7 @@ func (c *Client) resetMeshCache(resetLoadedChunks bool) {
 	c.meshMu.Lock()
 	c.meshGeneration++
 	c.meshCache = make(map[[3]int32]*render.Mesh)
+	c.meshCacheRevisions = make(map[[3]int32]uint64)
 	c.meshRevisions = make(map[[3]int32]uint64)
 	if resetLoadedChunks {
 		c.loadedChunks = make(map[world.ChunkPos]bool)

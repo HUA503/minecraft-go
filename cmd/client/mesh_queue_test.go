@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/HUA503/minecraft-go/pkg/render"
+)
 
 func TestPrioritizedMeshQueueKeepsNearSectionsWhenFull(t *testing.T) {
 	pending := make(map[[3]int32]sectionMeshJob, maxPendingSectionMeshJobs)
@@ -40,5 +44,22 @@ func TestPrioritizedMeshQueueRefreshesExistingKey(t *testing.T) {
 	}
 	if got := pending[key]; got.revision != 2 || got.priority != 1 {
 		t.Fatalf("queued job = %+v, want refreshed job %+v", got, updated)
+	}
+}
+
+func TestDroppedMeshRebuildRemainsEligibleAfterCacheRevisionChanges(t *testing.T) {
+	queued := [3]int32{1, 0, 1}
+	key := [3]int32{8, 0, 8}
+	pending := map[[3]int32]sectionMeshJob{
+		queued: {key: queued, priority: 1},
+	}
+	if queuePrioritizedSectionMeshJob(pending, sectionMeshJob{key: key, priority: 20}, 1) {
+		t.Fatal("distant rebuild unexpectedly displaced the nearer queued section")
+	}
+	if !sectionMeshNeedsRebuild(&render.Mesh{}, 4, 5) {
+		t.Fatal("rejected rebuild was treated as current because an older mesh remains cached")
+	}
+	if sectionMeshNeedsRebuild(&render.Mesh{}, 5, 5) {
+		t.Fatal("mesh with a current revision was marked stale")
 	}
 }
