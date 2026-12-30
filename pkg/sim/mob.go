@@ -136,6 +136,7 @@ type MobEntity struct {
 	IsAggro                bool      // Hostile aggro state (e.g. Enderman stared at)
 	TeleportTimer          int       // Enderman teleport cooldown
 	WitherEffectTicks      int       // Remaining ticks for wither-rose contact damage
+	GlowingTicks           int       // Remaining spectral-arrow glowing effect ticks
 	FreezingEffectTicks    int
 	FreezingTicks          int
 	FreezingDamageTicks    int
@@ -297,6 +298,9 @@ func (m *MobEntity) tickMobWithBlockReader(engine *Engine, getBlock func(int32, 
 func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int32, int32, int32) int32, breedingTarget *Vec3) {
 	if !m.IsAlive {
 		return
+	}
+	if m.GlowingTicks > 0 {
+		m.GlowingTicks--
 	}
 	if m.Type == MobArmorStand {
 		m.Velocity = Vec3{}

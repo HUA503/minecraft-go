@@ -7475,6 +7475,8 @@ func (c *Client) drawMob(m *sim.MobEntity) {
 	tint := uint32(0)
 	if hurtFlash {
 		tint = 0xFFFF2222
+	} else if m.GlowingTicks > 0 {
+		tint = 0xFF79F6FF
 	}
 
 	switch m.Type {
@@ -8906,9 +8908,18 @@ func (c *Client) drawArrowProjectile(projectile sim.ArrowProjectile) {
 	yaw := math.Atan2(v.X, v.Z) * 180 / math.Pi
 	pitch := math.Asin(max(-1.0, min(1.0, v.Y/speed))) * 180 / math.Pi
 	p := projectile.Position
-	c.render3DBox(p.X, p.Y, p.Z, .012, .012, .3, yaw, pitch, 0xFF79543A, 0xFF493323, 0xFF9B724D)
+	shaft := [3]uint32{0xFF79543A, 0xFF493323, 0xFF9B724D}
+	tip := [3]uint32{0xFFC8C8C8, 0xFF777777, 0xFFE4E4E4}
+	if projectile.Stack.ItemID == inventory.ItemSpectralArrow {
+		shaft = [3]uint32{0xFFE0CF70, 0xFF958642, 0xFFFFEA8A}
+		tip = [3]uint32{0xFFFFFFB0, 0xFFC7B852, 0xFFFFFFD6}
+	} else if projectile.Stack.ItemID == inventory.ItemTippedArrow {
+		shaft = [3]uint32{0xFF82639B, 0xFF4C365F, 0xFFAD8DCA}
+		tip = [3]uint32{0xFFD7B8F2, 0xFF8661B3, 0xFFE9D5FF}
+	}
+	c.render3DBox(p.X, p.Y, p.Z, .012, .012, .3, yaw, pitch, shaft[0], shaft[1], shaft[2])
 	front := v.Scale(.14 / speed)
-	c.render3DBox(p.X+front.X, p.Y+front.Y, p.Z+front.Z, .025, .025, .045, yaw, pitch, 0xFFC8C8C8, 0xFF777777, 0xFFE4E4E4)
+	c.render3DBox(p.X+front.X, p.Y+front.Y, p.Z+front.Z, .025, .025, .045, yaw, pitch, tip[0], tip[1], tip[2])
 }
 
 func (c *Client) drawWindChargeProjectile(projectile sim.WindChargeProjectile) {

@@ -82,6 +82,7 @@ func mobEntityNBT(mob *MobEntity) (*nbt.CompoundTag, error) {
 	entity.Put("MinecraftGoMobType", &nbt.IntTag{Value: int32(mob.Type)})
 	entity.Put("MinecraftGoMobDimension", &nbt.IntTag{Value: int32(mob.Dimension)})
 	entity.Put("MinecraftGoMobMaxHealth", &nbt.FloatTag{Value: mob.MaxHealth})
+	entity.Put("MinecraftGoMobGlowingTicks", &nbt.IntTag{Value: int32(mob.GlowingTicks)})
 	baby := int8(0)
 	if mob.IsBaby {
 		baby = 1
@@ -200,6 +201,13 @@ func parseMobEntity(entity *nbt.CompoundTag, dimension int) (*MobEntity, bool, e
 	mob.Pitch = pitchTag.Value
 	mob.Health = healthTag.Value
 	mob.MaxHealth = maxHealthTag.Value
+	if rawGlowing := entity.Get("MinecraftGoMobGlowingTicks"); rawGlowing != nil {
+		glowingTag, ok := rawGlowing.(*nbt.IntTag)
+		if !ok || glowingTag == nil || glowingTag.Value < 0 || glowingTag.Value > 9600 {
+			return nil, true, fmt.Errorf("invalid saved mob glowing timer")
+		}
+		mob.GlowingTicks = int(glowingTag.Value)
+	}
 	if rawBaby := entity.Get("MinecraftGoMobIsBaby"); rawBaby != nil {
 		babyTag, ok := rawBaby.(*nbt.ByteTag)
 		if !ok || babyTag == nil || (babyTag.Value != 0 && babyTag.Value != 1) {

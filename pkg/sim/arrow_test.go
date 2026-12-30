@@ -27,6 +27,60 @@ func TestArrowProjectileDamagesMobAndExpiresOnHit(t *testing.T) {
 	}
 }
 
+func TestSpectralArrowAppliesAndExpiresGlowingOnMob(t *testing.T) {
+	e := NewEngine()
+	mob := e.SpawnMob(MobZombie, Vec3{X: 2, Y: 64, Z: 0})
+	if mob == nil {
+		t.Fatal("failed to spawn target")
+	}
+	if e.SpawnArrowProjectileStack(1, inventory.ItemStack{ItemID: inventory.ItemSpectralArrow, Count: 1}, Vec3{X: 0, Y: 64.8, Z: 0}, Vec3{X: 3, Y: 0, Z: 0}, true) == nil {
+		t.Fatal("failed to spawn spectral arrow")
+	}
+	e.mu.Lock()
+	e.tickArrowProjectilesLocked(func(int32, int32, int32) int32 { return 0 })
+	e.mu.Unlock()
+	if mob.GlowingTicks != 200 {
+		t.Fatalf("spectral arrow glowing timer=%d, want 200 ticks", mob.GlowingTicks)
+	}
+	mob.tickMobWithBlockReader(e, func(int32, int32, int32) int32 { return 0 })
+	if mob.GlowingTicks != 199 {
+		t.Fatalf("glowing timer after one tick=%d, want 199", mob.GlowingTicks)
+	}
+}
+
+func TestSpectralArrowAppliesGlowingToPlayer(t *testing.T) {
+	e := NewEngine()
+	player := e.AddPlayer("spectral target", [16]byte{8}, Vec3{X: 2, Y: 64, Z: 0})
+	if e.SpawnArrowProjectileStack(99, inventory.ItemStack{ItemID: inventory.ItemSpectralArrow, Count: 1}, Vec3{X: 0, Y: 64.8, Z: 0}, Vec3{X: 3, Y: 0, Z: 0}, false) == nil {
+		t.Fatal("failed to spawn spectral arrow")
+	}
+	e.mu.Lock()
+	e.tickArrowProjectilesLocked(func(int32, int32, int32) int32 { return 0 })
+	e.mu.Unlock()
+	if player.EffectCount != 1 || player.ActiveEffects[0].ID != inventory.EffectGlowing || player.ActiveEffects[0].DurationTicks != 200 {
+		t.Fatalf("spectral player effects=%+v", player.ActiveEffects[:player.EffectCount])
+	}
+}
+
+func TestTippedPoisonArrowAppliesScaledPotionEffectToPlayer(t *testing.T) {
+	e := NewEngine()
+	player := e.AddPlayer("potion arrow target", [16]byte{9}, Vec3{X: 2, Y: 64, Z: 0})
+	contents := nbt.NewCompound()
+	contents.Put("potion", &nbt.StringTag{Value: "minecraft:poison"})
+	components := nbt.NewCompound()
+	components.Put("minecraft:potion_contents", contents)
+	stack := inventory.ItemStack{ItemID: inventory.ItemTippedArrow, Count: 1, Components: components}
+	if e.SpawnArrowProjectileStack(99, stack, Vec3{X: 0, Y: 64.8, Z: 0}, Vec3{X: 3, Y: 0, Z: 0}, false) == nil {
+		t.Fatal("failed to spawn tipped arrow")
+	}
+	e.mu.Lock()
+	e.tickArrowProjectilesLocked(func(int32, int32, int32) int32 { return 0 })
+	e.mu.Unlock()
+	if player.EffectCount != 1 || player.ActiveEffects[0].ID != inventory.EffectPoison || player.ActiveEffects[0].DurationTicks != 112 {
+		t.Fatalf("tipped arrow effects=%+v, want poison scaled to 112 ticks", player.ActiveEffects[:player.EffectCount])
+	}
+}
+
 func TestArrowProjectileRejectsInvalidVelocity(t *testing.T) {
 	e := NewEngine()
 	if e.SpawnArrowProjectile(1, Vec3{}, Vec3{}, true) != nil {

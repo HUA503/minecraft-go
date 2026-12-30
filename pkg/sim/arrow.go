@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
 // ArrowProjectile is a fired arrow. Velocity is measured in blocks per tick.
@@ -127,6 +128,17 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 				hitPlayer.Velocity = hitPlayer.Velocity.Add(v.Normalize().Scale(.25))
 				e.applyPlayerDamageLocked(hitPlayer, damage, "projectile")
 			}
+			if hitPlayer != nil && p.Stack.ItemID == inventory.ItemTippedArrow {
+				e.applyTippedArrowToPlayerLocked(hitPlayer, p.Stack)
+			}
+			if p.Stack.ItemID == inventory.ItemSpectralArrow {
+				if hitMob != nil {
+					hitMob.GlowingTicks = max(hitMob.GlowingTicks, 200)
+					e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
+				} else if hitPlayer != nil {
+					e.addPlayerEffectLocked(hitPlayer, inventory.FoodStatusEffect{ID: inventory.EffectGlowing, DurationTicks: 200})
+				}
+			}
 			select {
 			case e.Events <- WorldEvent{Type: "arrow_hit_entity", PlayerID: p.OwnerID, Position: pos, MobType: mobType, Killed: killed}:
 			default:
@@ -143,5 +155,49 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 		}
 		p.Position = end
 		p.Velocity = Vec3{X: v.X * .99, Y: v.Y*.99 - .05, Z: v.Z * .99}
+	}
+}
+
+func (e *Engine) applyTippedArrowToPlayerLocked(player *PlayerEntity, stack inventory.ItemStack) {
+	if player == nil || stack.Components == nil {
+		return
+	}
+	contents, ok := stack.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag)
+	if !ok {
+		return
+	}
+	if potion := contents.GetString("potion"); potion != "" {
+		if properties, found := drinkablePotionProperties[potion]; found {
+			if properties.instantHeal > 0 {
+				player.Health = min(float32(20), player.Health+float32(max(1, properties.instantHeal/8)))
+				e.syncClientPlayerEffectsLocked(player)
+			}
+			if properties.instantHarm > 0 {
+				e.applyPlayerDamageLocked(player, float32(max(1, properties.instantHarm/8)), "magic")
+			}
+			for _, effect := range []inventory.FoodStatusEffect{properties.effect, properties.extraEffect} {
+				if effect.ID == "" {
+					continue
+				}
+				effect.DurationTicks = max(1, effect.DurationTicks/8)
+				e.addPlayerEffectLocked(player, effect)
+			}
+		}
+	}
+	custom, ok := contents.Get("custom_effects").(*nbt.ListTag)
+	if !ok {
+		return
+	}
+	for _, raw := range custom.Elements {
+		entry, ok := raw.(*nbt.CompoundTag)
+		if !ok {
+			continue
+		}
+		effectID := entry.GetString("id")
+		duration := int(entry.GetInt("duration"))
+		if effectID == "" || duration <= 0 {
+			continue
+		}
+		e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: effectID, DurationTicks: max(1, duration/8), Amplifier: max(0, int(entry.GetInt("amplifier")))})
 	}
 }
