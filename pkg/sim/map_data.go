@@ -88,10 +88,8 @@ func mapCenterCoordinate(position int32, scale uint8) int32 {
 	return area*region + region/2 - world.MapDataSide/2
 }
 
-// ScaleMap creates a new map at twice the source map's block scale while
-// preserving explored colors in the corresponding central quarter. Each new
-// pixel covers a 2×2 area of the source raster; subsequent terrain sampling
-// fills in the expanded area. The source map remains unchanged.
+// ScaleMap creates a blank map at twice the source map's block scale. Java's
+// scaled map data starts unexplored; the source map remains unchanged.
 func (e *Engine) ScaleMap(id int32) (world.MapData, error) {
 	source, exists, err := e.MapSnapshot(id)
 	if err != nil {
@@ -107,29 +105,6 @@ func (e *Engine) ScaleMap(id int32) (world.MapData, error) {
 	if err != nil {
 		return world.MapData{}, err
 	}
-	colors := make([]byte, world.MapDataSide*world.MapDataSide)
-	for y := 0; y < world.MapDataSide; y++ {
-		for x := 0; x < world.MapDataSide; x++ {
-			sourceX := world.MapDataSide/2 + (x-world.MapDataSide/2)*2
-			sourceY := world.MapDataSide/2 + (y-world.MapDataSide/2)*2
-			for dy := 0; dy < 2 && colors[y*world.MapDataSide+x] == 0; dy++ {
-				for dx := 0; dx < 2; dx++ {
-					readX, readY := sourceX+dx, sourceY+dy
-					if readX >= 0 && readX < world.MapDataSide && readY >= 0 && readY < world.MapDataSide {
-						colors[y*world.MapDataSide+x] = source.Colors[readY*world.MapDataSide+readX]
-						if colors[y*world.MapDataSide+x] != 0 {
-							break
-						}
-					}
-				}
-			}
-		}
-	}
-	if err := e.UpdateMapColors(scaled.ID, colors); err != nil {
-		return world.MapData{}, err
-	}
-	scaled.Colors = [world.MapDataSide * world.MapDataSide]byte{}
-	copy(scaled.Colors[:], colors)
 	return scaled, nil
 }
 

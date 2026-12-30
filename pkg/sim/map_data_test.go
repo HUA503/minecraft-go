@@ -101,7 +101,7 @@ func TestMapCenterCoordinateAlignsScaleGridIncludingNegatives(t *testing.T) {
 	}
 }
 
-func TestScaleMapCreatesHigherResolutionCopyAndKeepsSource(t *testing.T) {
+func TestScaleMapCreatesBlankHigherResolutionMapAndKeepsSource(t *testing.T) {
 	engine := NewEngine()
 	source, err := engine.CreateMap(-128, 256, 1)
 	if err != nil {
@@ -119,8 +119,8 @@ func TestScaleMapCreatesHigherResolutionCopyAndKeepsSource(t *testing.T) {
 	if scaled.ID == source.ID || scaled.Scale != 2 || scaled.CenterX != source.CenterX || scaled.CenterZ != source.CenterZ {
 		t.Fatalf("scaled map metadata = %+v, source=%+v", scaled, source)
 	}
-	if scaled.Colors[64*world.MapDataSide+64] != 57 {
-		t.Fatalf("scaled center pixel = %d, want 57", scaled.Colors[64*world.MapDataSide+64])
+	if scaled.Colors[64*world.MapDataSide+64] != 0 {
+		t.Fatalf("scaled map should start unexplored, center pixel = %d", scaled.Colors[64*world.MapDataSide+64])
 	}
 	if scaled.Colors[64*world.MapDataSide+96] != 0 {
 		t.Fatalf("old map filled too much of expanded map at x=96: %d", scaled.Colors[64*world.MapDataSide+96])
