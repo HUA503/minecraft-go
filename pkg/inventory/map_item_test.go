@@ -48,3 +48,34 @@ func TestFilledMapIDRejectsInvalidStackAndComponent(t *testing.T) {
 		t.Fatal("accepted non-integer map id component")
 	}
 }
+
+func TestCartographyScaleAndCopyResults(t *testing.T) {
+	filled, ok := FilledMapStack(42)
+	if !ok {
+		t.Fatal("create filled map")
+	}
+	for _, tc := range []struct {
+		name      string
+		material  ItemStack
+		operation CartographyOperation
+		count     int
+	}{
+		{"scale", ItemStack{ItemID: ItemPaper, Count: 1}, CartographyScaleMap, 1},
+		{"copy", ItemStack{ItemID: ItemMap, Count: 1}, CartographyCopyMap, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, operation, valid := CartographyResult(filled, tc.material)
+			id, hasID := FilledMapID(result)
+			if !valid || operation != tc.operation || !hasID || id != 42 || result.Count != tc.count {
+				t.Fatalf("cartography result = %#v, operation=%d valid=%v", result, operation, valid)
+			}
+		})
+	}
+	filledMaterial, _ := FilledMapStack(91)
+	if _, operation, valid := CartographyResult(filled, filledMaterial); valid || operation != CartographyNoOperation {
+		t.Fatal("accepted two filled maps as cartography inputs")
+	}
+	if _, operation, valid := CartographyResult(filled, ItemStack{ItemID: ItemPaper}); valid || operation != CartographyNoOperation {
+		t.Fatal("accepted empty paper stack")
+	}
+}

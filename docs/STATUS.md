@@ -710,3 +710,4 @@
 
 - Added a simulation operation that creates the next map scale (up to vanilla scale 4), preserves the source map, and carries explored colors into the corresponding central quarter of the wider-area raster. Tests cover metadata, central color preservation, source preservation, and the maximum scale.
 - The operation is not yet connected to a cartography-table screen or item recipe, and its 2×2 color selection still needs comparison with Java's exact map scaling behavior.
+- Added cartography recipe evaluation for a filled map plus paper (scale) and a filled map plus an empty map (copy). Copy results retain the same map ID and yield two map items; filled-map inputs are rejected. These results are not yet wired to the cartography-table GUI.

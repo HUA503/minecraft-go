@@ -4,6 +4,39 @@ import "github.com/HUA503/minecraft-go/pkg/nbt"
 
 const mapIDComponent = "minecraft:map_id"
 
+type CartographyOperation uint8
+
+const (
+	CartographyNoOperation CartographyOperation = iota
+	CartographyCopyMap
+	CartographyScaleMap
+)
+
+// CartographyResult returns the preview stack and operation for the two
+// supported filled-map recipes. Scaling is finalized by the world engine when
+// the player takes the result; copying reuses the same saved map ID.
+func CartographyResult(mapStack, material ItemStack) (ItemStack, CartographyOperation, bool) {
+	mapID, filled := FilledMapID(mapStack)
+	if !filled || mapStack.Count < 1 || material.Count < 1 {
+		return ItemStack{}, CartographyNoOperation, false
+	}
+	if material.ItemID == ItemPaper {
+		result, ok := FilledMapStack(mapID)
+		return result, CartographyScaleMap, ok
+	}
+	if material.ItemID == ItemMap {
+		if _, materialFilled := FilledMapID(material); materialFilled {
+			return ItemStack{}, CartographyNoOperation, false
+		}
+		result, ok := FilledMapStack(mapID)
+		if ok {
+			result.Count = 2
+		}
+		return result, CartographyCopyMap, ok
+	}
+	return ItemStack{}, CartographyNoOperation, false
+}
+
 // FilledMapID returns the saved map id carried by a map item stack. Empty map
 // items and malformed component values have no associated map.
 func FilledMapID(stack ItemStack) (int32, bool) {
