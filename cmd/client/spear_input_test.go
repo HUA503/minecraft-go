@@ -145,6 +145,16 @@ func TestBowNeedsChargeAndArrow(t *testing.T) {
 	}
 }
 
+func TestCreativeBowFiresWithoutArrow(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemBow, Count: 1}
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 1, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, isCreative: true, bowUseStarted: time.Now().Add(-time.Second), bowUseItem: inventory.ItemBow}
+	if !client.updateBowUse(false) || len(engine.GetArrowProjectiles()) != 1 || inv.Slots[inv.SelectedHotbar].Damage != 0 {
+		t.Fatal("creative bow did not fire freely without consuming durability")
+	}
+}
+
 func TestTridentReleaseBeforeChargeThresholdDoesNotThrow(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}

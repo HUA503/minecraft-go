@@ -55,7 +55,7 @@ func (c *Client) updateBowUse(isRightDown bool) bool {
 		arrowSlot = -2
 	}
 	infinity := hasInfinity(selected)
-	if arrowSlot < 0 && !infinity {
+	if arrowSlot < 0 && !infinity && !c.isCreative {
 		return true
 	}
 	lx, ly, lz := c.camera.GetLookVector()
