@@ -235,7 +235,11 @@ func (e *Engine) tickCampfireContactDamageLocked() {
 			if mob == nil || mob.Dimension != key.Dimension || !validMobState(mob) || !campfireContactPosition(mob.Position, key.Position) || mob.HurtTime > 0 {
 				continue
 			}
-			mob.Health -= 1
+			damage := mobDamageAfterResistance(mob, 1)
+			if damage <= 0 {
+				continue
+			}
+			mob.Health -= damage
 			mob.HurtTime = 10
 			mob.LastHurtTime = time.Now()
 			e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)

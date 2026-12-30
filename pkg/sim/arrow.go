@@ -134,12 +134,15 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 			if hitMob != nil && hitMob.HurtTime <= 5 {
 				mobType = hitMob.Type
 				hitMob.Velocity = hitMob.Velocity.Add(v.Normalize().Scale(.25))
-				hitMob.Health -= damage
-				hitMob.HurtTime = 10
-				hitMob.LastHurtTime = time.Now()
-				e.silverfishCallForHelpLocked(hitMob)
-				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
-				if hitMob.Health <= 0 {
+				effectiveDamage := mobDamageAfterResistance(hitMob, damage)
+				if effectiveDamage > 0 {
+					hitMob.Health -= effectiveDamage
+					hitMob.HurtTime = 10
+					hitMob.LastHurtTime = time.Now()
+					e.silverfishCallForHelpLocked(hitMob)
+					e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
+				}
+				if effectiveDamage > 0 && hitMob.Health <= 0 {
 					killed = true
 					hitMob.Health = 0
 					hitMob.IsAlive = false

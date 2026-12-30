@@ -859,6 +859,10 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 	if mob.HurtTime > 5 {
 		return nil, false
 	}
+	damage = mobDamageAfterResistance(mob, damage)
+	if damage <= 0 {
+		return nil, false
+	}
 	mob.Health -= damage
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
@@ -1033,6 +1037,10 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 	mobType := closestMob.Type
 	targetPosition := closestMob.Position
 
+	damage = mobDamageAfterResistance(closestMob, damage)
+	if damage <= 0 {
+		return closestMob.ID, false, false, targetPosition, mobType
+	}
 	closestMob.Health -= damage
 	closestMob.HurtTime = 10
 	closestMob.LastHurtTime = time.Now()
@@ -1163,6 +1171,10 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 		damage, knockbackStrength, shouldDamage := damageFor(mob)
 		if !validMobState(mob) || !shouldDamage || !validDamageAmount(damage) || math.IsNaN(knockbackStrength) ||
 			math.IsInf(knockbackStrength, 0) || knockbackStrength < 0 {
+			continue
+		}
+		damage = mobDamageAfterResistance(mob, damage)
+		if damage <= 0 {
 			continue
 		}
 		mob.Health -= damage

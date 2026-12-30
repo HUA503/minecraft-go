@@ -100,12 +100,15 @@ func (e *Engine) tickIceBallProjectilesLocked(getBlock func(int32, int32, int32)
 			if hitMob != nil && hitMob.HurtTime <= 5 {
 				hitMobType = hitMob.Type
 				hitMob.Velocity = hitMob.Velocity.Add(velocity.Normalize().Scale(0.25))
-				hitMob.Health -= damage
-				hitMob.HurtTime = 10
-				hitMob.LastHurtTime = time.Now()
-				e.silverfishCallForHelpLocked(hitMob)
-				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
-				if hitMob.Health <= 0 {
+				effectiveDamage := mobDamageAfterResistance(hitMob, damage)
+				if effectiveDamage > 0 {
+					hitMob.Health -= effectiveDamage
+					hitMob.HurtTime = 10
+					hitMob.LastHurtTime = time.Now()
+					e.silverfishCallForHelpLocked(hitMob)
+					e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
+				}
+				if effectiveDamage > 0 && hitMob.Health <= 0 {
 					killedMob = true
 					hitMob.Health = 0
 					hitMob.IsAlive = false

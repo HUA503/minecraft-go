@@ -116,14 +116,17 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 		if hitMob != nil && (!blockHit.Hit || nearestT*speed < blockHit.Distance) {
 			projectile.Position = start.Add(velocity.Scale(nearestT))
 			if hitMob.HurtTime <= 5 {
-				hitMob.Health -= 8
-				hitMob.HurtTime = 10
-				hitMob.LastHurtTime = time.Now()
-				e.silverfishCallForHelpLocked(hitMob)
-				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
+				effectiveDamage := mobDamageAfterResistance(hitMob, 8)
+				if effectiveDamage > 0 {
+					hitMob.Health -= effectiveDamage
+					hitMob.HurtTime = 10
+					hitMob.LastHurtTime = time.Now()
+					e.silverfishCallForHelpLocked(hitMob)
+					e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
+				}
 				hitMob.Velocity = hitMob.Velocity.Add(look.Scale(0.3)).Add(Vec3{Y: 0.1})
 				killedMob := false
-				if hitMob.Health <= 0 {
+				if effectiveDamage > 0 && hitMob.Health <= 0 {
 					killedMob = true
 					hitMob.Health = 0
 					hitMob.IsAlive = false

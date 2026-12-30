@@ -267,6 +267,24 @@ func (m *MobEntity) IsHurt() bool {
 	return true
 }
 
+// mobDamageAfterResistance applies the vanilla 20% damage reduction per
+// Resistance level. Damage-over-time effects such as poison and wither do not
+// use this helper because those damage types bypass Resistance.
+func mobDamageAfterResistance(mob *MobEntity, damage float32) float32 {
+	if mob == nil || damage <= 0 {
+		return damage
+	}
+	for i := 0; i < mob.EffectCount && i < len(mob.ActiveEffects); i++ {
+		effect := mob.ActiveEffects[i]
+		if effect.ID != inventory.EffectResistance || effect.DurationTicks <= 0 || effect.Amplifier < 0 {
+			continue
+		}
+		reduction := min(1.0, 0.2*float64(effect.Amplifier+1))
+		return damage * float32(1-reduction)
+	}
+	return damage
+}
+
 // NewMobEntity creates an initialized mob.
 func NewMobEntity(id int32, mobType MobType, pos Vec3) *MobEntity {
 	maxHP := float32(20.0)
@@ -1535,9 +1553,12 @@ func (m *MobEntity) tickEndermanAI(engine *Engine, player *PlayerEntity, dist fl
 	footZ := int32(math.Floor(m.Position.Z))
 	b := getBlock(footX, footY, footZ)
 	if inventory.IsWaterBlock(b) {
-		m.Health -= 2.0
-		m.HurtTime = 10
-		m.LastHurtTime = time.Now()
+		damage := mobDamageAfterResistance(m, 2)
+		if damage > 0 {
+			m.Health -= damage
+			m.HurtTime = 10
+			m.LastHurtTime = time.Now()
+		}
 		m.teleportRandomly(engine, getBlock)
 		return
 	}

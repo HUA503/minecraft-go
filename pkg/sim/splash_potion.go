@@ -196,10 +196,13 @@ func (e *Engine) applyPotionPropertiesToMobLocked(mob *MobEntity, properties pot
 		mob.Health = min(mob.MaxHealth, mob.Health+float32(float64(heal)*intensity))
 	}
 	if harm > 0 && mob.HurtTime <= 5 {
-		mob.Health -= float32(float64(harm) * intensity)
-		mob.HurtTime = 10
-		mob.LastHurtTime = time.Now()
-		if mob.Health <= 0 {
+		damage := mobDamageAfterResistance(mob, float32(float64(harm)*intensity))
+		if damage > 0 {
+			mob.Health -= damage
+			mob.HurtTime = 10
+			mob.LastHurtTime = time.Now()
+		}
+		if damage > 0 && mob.Health <= 0 {
 			mob.Health = 0
 			mob.IsAlive = false
 			for _, dropped := range e.resolveMobDeathLocked(mob) {

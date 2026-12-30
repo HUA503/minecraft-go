@@ -198,7 +198,11 @@ func (e *Engine) conduitAttackHostilesLocked(center world.BlockPos) {
 	}
 	// A complete conduit picks one eligible wet hostile per pulse.
 	mob := targets[int(e.nextRandomTickValueLocked()%uint64(len(targets)))]
-	mob.Health -= 4
+	damage := mobDamageAfterResistance(mob, 4)
+	if damage <= 0 {
+		return
+	}
+	mob.Health -= damage
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
 	e.silverfishCallForHelpLocked(mob)
