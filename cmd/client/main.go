@@ -530,6 +530,7 @@ func (c *Client) openChest(pos world.BlockPos) {
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
 	c.isGrindstoneOpen = false
+	c.isCartographyOpen = false
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
@@ -653,6 +654,7 @@ func (c *Client) CloseCurrentGUI() {
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
 	c.isGrindstoneOpen = false
+	c.isCartographyOpen = false
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
@@ -1225,6 +1227,7 @@ func (c *Client) discardFailedWorldStart() error {
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
 	c.isGrindstoneOpen = false
+	c.isCartographyOpen = false
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
@@ -1391,6 +1394,7 @@ func (c *Client) SaveAndQuitToTitle() error {
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
 	c.isGrindstoneOpen = false
+	c.isCartographyOpen = false
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
@@ -1513,6 +1517,7 @@ func (c *Client) discardFailedWorldToTitle() error {
 	c.isCraftingTableOpen = false
 	c.isLoomOpen = false
 	c.isGrindstoneOpen = false
+	c.isCartographyOpen = false
 	c.isFurnaceOpen = false
 	c.isBrewingStandOpen = false
 	c.isHopperOpen = false
@@ -6203,6 +6208,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = false
 					c.isLoomOpen = false
 					c.isGrindstoneOpen = false
+					c.isCartographyOpen = false
 					c.isCartographyOpen = true
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
@@ -6320,6 +6326,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 					c.isCraftingTableOpen = false
 					c.isLoomOpen = false
 					c.isGrindstoneOpen = false
+					c.isCartographyOpen = false
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = false
@@ -11045,6 +11052,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.isCraftingTableOpen = false
 					c.isLoomOpen = false
 					c.isGrindstoneOpen = false
+					c.isCartographyOpen = false
 					c.isFurnaceOpen = false
 					c.isBrewingStandOpen = false
 					c.isHopperOpen = false
