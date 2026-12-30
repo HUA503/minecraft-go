@@ -755,6 +755,49 @@ func TestMonsterHunterAdvancementOnlyTriggersForHostileMobs(t *testing.T) {
 	}
 }
 
+func TestSculkCatalystKillAdvancementUsesDeathLocation(t *testing.T) {
+	engine := sim.NewEngine()
+	engine.SetBlock(0, 64, 0, inventory.ItemSculkCatalyst)
+	client := &Client{engine: engine, advancements: make(map[string]bool)}
+	client.recordKilledMobAt(sim.MobCow, sim.Vec3{X: 0.5, Y: 64.5, Z: 0.5})
+	if !client.advancements["minecraft:adventure/kill_mob_near_sculk_catalyst"] {
+		t.Fatal("killing a mob at the catalyst did not unlock It Spreads")
+	}
+	if !client.advancements["minecraft:adventure/root"] {
+		t.Fatal("catalyst kill did not unlock the adventure root")
+	}
+
+	outside := &Client{engine: engine, advancements: make(map[string]bool)}
+	outside.recordKilledMobAt(sim.MobCow, sim.Vec3{X: 9, Y: 64.5, Z: 0.5})
+	if outside.advancements["minecraft:adventure/kill_mob_near_sculk_catalyst"] {
+		t.Fatal("distant mob kill unlocked It Spreads")
+	}
+}
+
+func TestProjectileKillsNearSculkCatalystUnlockAdvancement(t *testing.T) {
+	for _, projectile := range []string{"trident", "ice ball"} {
+		t.Run(projectile, func(t *testing.T) {
+			engine := sim.NewEngine()
+			engine.SetBlock(0, 64, 0, inventory.ItemSculkCatalyst)
+			player := engine.AddPlayer("catalyst hunter", [16]byte{}, sim.Vec3{Y: 64})
+			mob := engine.SpawnMob(sim.MobZombie, sim.Vec3{Y: 64, Z: 3})
+			mob.Health = 8
+			if projectile == "trident" {
+				engine.SpawnTridentProjectile(player.ID, inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}, sim.Vec3{Y: 65}, sim.Vec3{Z: 3}, true)
+			} else {
+				mob.Health = 1
+				engine.SpawnIceBallProjectile(player.ID, sim.Vec3{Y: 65}, sim.Vec3{Z: 3})
+			}
+			client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+			engine.Tick()
+			client.processLocalWorldEvents()
+			if !client.advancements["minecraft:adventure/kill_mob_near_sculk_catalyst"] {
+				t.Fatalf("%s kill did not unlock It Spreads: %v", projectile, client.advancements)
+			}
+		})
+	}
+}
+
 func TestPlantSeedAdvancementIsRecorded(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	client.recordCropPlanted()

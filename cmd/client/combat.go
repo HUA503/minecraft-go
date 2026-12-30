@@ -95,7 +95,7 @@ func (c *Client) updateSpearCharge(isRightDown bool) bool {
 		c.swingProgress = 0
 		for _, hit := range hits {
 			if hit.Killed {
-				c.recordKilledMob(hit.Type)
+				c.recordKilledMobAt(hit.Type, hit.Position)
 			}
 			sound.PlayHardwareFeedback("minecraft:entity.generic.hurt")
 			for i := 0; i < 8; i++ {

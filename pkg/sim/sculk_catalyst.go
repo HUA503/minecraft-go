@@ -7,6 +7,40 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
+// MobKilledNearSculkCatalyst reports whether a mob death location is within
+// eight blocks of a loaded sculk catalyst. It is the location predicate used
+// by the advancement criterion and does not require the catalyst to bloom.
+func (e *Engine) MobKilledNearSculkCatalyst(position Vec3) bool {
+	if e == nil || !finiteVec3(position) {
+		return false
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	center := world.BlockPos{
+		X: int32(math.Floor(position.X)),
+		Y: int32(math.Floor(position.Y)),
+		Z: int32(math.Floor(position.Z)),
+	}
+	for dy := int32(-8); dy <= 8; dy++ {
+		for dz := int32(-8); dz <= 8; dz++ {
+			for dx := int32(-8); dx <= 8; dx++ {
+				candidate := world.BlockPos{X: center.X + dx, Y: center.Y + dy, Z: center.Z + dz}
+				if !world.ValidBlockCoordinates(candidate.X, candidate.Y, candidate.Z) ||
+					e.getBlockLocked(candidate.X, candidate.Y, candidate.Z) != inventory.ItemSculkCatalyst {
+					continue
+				}
+				dxWorld := position.X - (float64(candidate.X) + 0.5)
+				dyWorld := position.Y - (float64(candidate.Y) + 0.5)
+				dzWorld := position.Z - (float64(candidate.Z) + 0.5)
+				if dxWorld*dxWorld+dyWorld*dyWorld+dzWorld*dzWorld <= 64 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // sculkCatalystBloomLocked handles the first block conversion of a sculk
 // bloom. Its caller holds Engine.mu (and, for combat kills, Engine.mobMu).
 func (e *Engine) sculkCatalystBloomLocked(mob *MobEntity) {

@@ -1,12 +1,33 @@
 package sim
 
 import (
+	"math"
 	"sort"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
+
+func TestMobKilledNearSculkCatalystUsesExactEightBlockRadius(t *testing.T) {
+	engine := NewEngine()
+	if engine.MobKilledNearSculkCatalyst(Vec3{X: 0.5, Y: 64.5, Z: 0.5}) {
+		t.Fatal("reported catalyst proximity when the world contains none")
+	}
+	engine.SetBlock(0, 64, 0, inventory.ItemSculkCatalyst)
+	if !engine.MobKilledNearSculkCatalyst(Vec3{X: 0.5, Y: 64.5, Z: 0.5}) {
+		t.Fatal("mob death at catalyst was not near it")
+	}
+	if !engine.MobKilledNearSculkCatalyst(Vec3{X: 8.5, Y: 64.5, Z: 0.5}) {
+		t.Fatal("mob death exactly eight blocks away was not near catalyst")
+	}
+	if engine.MobKilledNearSculkCatalyst(Vec3{X: 8.501, Y: 64.5, Z: 0.5}) {
+		t.Fatal("mob death outside eight-block radius was near catalyst")
+	}
+	if engine.MobKilledNearSculkCatalyst(Vec3{X: math.NaN(), Y: 64.5, Z: 0.5}) {
+		t.Fatal("invalid mob position was treated as near catalyst")
+	}
+}
 
 func TestSculkCatalystBloomsOnNearbyMobDeath(t *testing.T) {
 	engine := NewEngine()

@@ -122,11 +122,9 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 				e.silverfishCallForHelpLocked(hitMob)
 				e.markMobChunkDirtyLocked(hitMob.Dimension, hitMob.Position)
 				hitMob.Velocity = hitMob.Velocity.Add(look.Scale(0.3)).Add(Vec3{Y: 0.1})
-				select {
-				case e.Events <- WorldEvent{Type: "trident_hit_entity", PlayerID: projectile.OwnerID}:
-				default:
-				}
+				killedMob := false
 				if hitMob.Health <= 0 {
+					killedMob = true
 					hitMob.Health = 0
 					hitMob.IsAlive = false
 					drops := e.resolveMobDeathLocked(hitMob)
@@ -134,6 +132,10 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 						e.spawnItemDropStackLocked(stack, hitMob.Position.Add(Vec3{Y: 0.5}), Vec3{Y: 0.15}, 0.2)
 					}
 					delete(e.Mobs, hitMob.ID)
+				}
+				select {
+				case e.Events <- WorldEvent{Type: "trident_hit_entity", PlayerID: projectile.OwnerID, Position: hitMob.Position, MobType: hitMob.Type, Killed: killedMob}:
+				default:
 				}
 			}
 			if projectile.Recoverable {

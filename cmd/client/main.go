@@ -4567,6 +4567,17 @@ func (c *Client) recordKilledMob(mobType sim.MobType) {
 	}
 }
 
+func (c *Client) recordKilledMobAt(mobType sim.MobType, position sim.Vec3) {
+	if c == nil || c.engine == nil || mobType < sim.MobZombie ||
+		(mobType > sim.MobBee && mobType != sim.MobFrostbite && mobType != sim.MobSulfurCube) {
+		return
+	}
+	c.recordKilledMob(mobType)
+	if c.engine.MobKilledNearSculkCatalyst(position) {
+		c.UnlockAdvancement("minecraft:adventure/kill_mob_near_sculk_catalyst", "它蔓延了")
+	}
+}
+
 func mobCountsForMonsterHunter(mobType sim.MobType) bool {
 	switch mobType {
 	case sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman,
@@ -7154,9 +7165,15 @@ func (c *Client) processLocalWorldEvents() {
 			}
 			if event.Type == "trident_hit_entity" && event.PlayerID == c.player.ID {
 				c.UnlockAdvancement("minecraft:adventure/throw_trident", "抖包袱")
+				if event.Killed {
+					c.recordKilledMobAt(event.MobType, event.Position)
+				}
 			}
-			if event.Type == "ice_ball_hit" && event.PlayerID == c.player.ID && event.MobType == sim.MobFrostbite && event.Killed {
-				c.UnlockAdvancement("minecraft:adventure/what_goes_around_comes_around", "还掷其身")
+			if event.Type == "ice_ball_hit" && event.PlayerID == c.player.ID && event.Killed {
+				c.recordKilledMobAt(event.MobType, event.Position)
+				if event.MobType == sim.MobFrostbite {
+					c.UnlockAdvancement("minecraft:adventure/what_goes_around_comes_around", "还掷其身")
+				}
 			}
 			if event.Type == "player_teleport" && event.PlayerID == c.player.ID {
 				c.camera.X = event.Position.X
@@ -8446,7 +8463,7 @@ func (c *Client) AttackMob() bool {
 		c.swingProgress = 0
 		for _, hit := range hits {
 			if hit.Killed {
-				c.recordKilledMob(hit.Type)
+				c.recordKilledMobAt(hit.Type, hit.Position)
 			}
 			sound.PlayHardwareFeedback("minecraft:entity.generic.hurt")
 			for i := 0; i < 6; i++ {
@@ -8517,7 +8534,7 @@ func (c *Client) AttackMob() bool {
 				c.UnlockAdvancement("minecraft:end/root", "末地")
 				c.UnlockAdvancement("minecraft:end/kill_dragon", "解放末地")
 			} else {
-				c.recordKilledMob(mobType)
+				c.recordKilledMobAt(mobType, mobPosition)
 			}
 			sound.PlayHardwareFeedback("minecraft:entity.generic.death")
 			// Mob death puff particles
