@@ -62,6 +62,10 @@ func NewBlockAABB(x, y, z int32) AABB {
 }
 
 func movementThroughCobweb(pos, delta Vec3, radius, height float64, getBlock func(int32, int32, int32) int32) (Vec3, bool) {
+	return movementThroughCobwebWithScale(pos, delta, radius, height, getBlock, 0.25, 0.05)
+}
+
+func movementThroughCobwebWithScale(pos, delta Vec3, radius, height float64, getBlock func(int32, int32, int32) int32, horizontalScale, verticalScale float64) (Vec3, bool) {
 	if getBlock == nil {
 		return delta, false
 	}
@@ -77,7 +81,7 @@ func movementThroughCobweb(pos, delta Vec3, radius, height float64, getBlock fun
 			for z := minZ; z <= maxZ; z++ {
 				for x := minX; x <= maxX; x++ {
 					if getBlock(x, y, z) == inventory.ItemCobweb {
-						return Vec3{X: delta.X * 0.25, Y: delta.Y * 0.05, Z: delta.Z * 0.25}, true
+						return Vec3{X: delta.X * horizontalScale, Y: delta.Y * verticalScale, Z: delta.Z * horizontalScale}, true
 					}
 				}
 			}

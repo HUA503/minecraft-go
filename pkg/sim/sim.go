@@ -6237,7 +6237,13 @@ func (e *Engine) movePlayerRelativeWithSneaking(id int32, delta Vec3, yaw, pitch
 	if leatherBoots {
 		getBlock = powderSnowBootMovementReader(oldPos, delta, sneaking, getBlock)
 	}
-	delta, inCobweb := movementThroughCobweb(oldPos, delta, 0.3, 1.8, getBlock)
+	webScale := 0.25
+	verticalWebScale := 0.05
+	if activeEffectIndex(p, inventory.EffectWeaving) >= 0 {
+		webScale = 0.5
+		verticalWebScale = 0.5
+	}
+	delta, inCobweb := movementThroughCobwebWithScale(oldPos, delta, 0.3, 1.8, getBlock, webScale, verticalWebScale)
 	delta, slidingOnHoney := movementOnHoneyBlock(oldPos, delta, 0.3, 1.8, getBlock)
 	resolvedPos, ground, hitCeiling := ResolveMovementCollisionForBlocks(oldPos, delta, getBlock)
 	shelfBounce := ground && !sneaking && impactVelocityY < -0.5 &&

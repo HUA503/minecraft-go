@@ -655,7 +655,13 @@ func (m *MobEntity) tickMobWithBreedingTarget(engine *Engine, getBlock func(int3
 		radius *= 0.5
 		height *= 0.5
 	}
-	m.Velocity, _ = movementThroughCobweb(m.Position, m.Velocity, radius, height, getBlock)
+	webScale := 0.25
+	verticalWebScale := 0.05
+	if mobEffectIndex(m, inventory.EffectWeaving) >= 0 {
+		webScale = 0.5
+		verticalWebScale = 0.5
+	}
+	m.Velocity, _ = movementThroughCobwebWithScale(m.Position, m.Velocity, radius, height, getBlock, webScale, verticalWebScale)
 	m.Velocity, _ = movementOnHoneyBlock(m.Position, m.Velocity, radius, height, getBlock)
 	footX := int32(math.Floor(m.Position.X))
 	footY := int32(math.Floor(m.Position.Y - 0.1))

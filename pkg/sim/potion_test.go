@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -230,6 +231,17 @@ func TestWeavingEffectSpreadsCobwebsOnMobDeath(t *testing.T) {
 	}
 	if webs < 2 || webs > 3 {
 		t.Fatalf("Weaving death placed %d cobwebs, want 2-3", webs)
+	}
+}
+
+func TestWeavingEffectSpeedsMovementThroughCobwebs(t *testing.T) {
+	engine := NewEngine()
+	engine.SetBlock(8, 64, 8, inventory.ItemCobweb)
+	player := engine.AddPlayer("weaving-cobweb", [16]byte{}, Vec3{X: 8.5, Y: 64, Z: 8.5})
+	engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectWeaving, DurationTicks: 3600})
+	position, _, _ := engine.MovePlayerRelative(player.ID, Vec3{X: 1, Y: -1}, 0, 0)
+	if math.Abs(position.X-9.0) > 1e-6 || math.Abs(position.Y-63.5) > 1e-6 {
+		t.Fatalf("movement with Weaving through cobweb ended at %+v, want x=9.0 y=63.5", position)
 	}
 }
 
