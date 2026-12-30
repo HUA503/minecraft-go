@@ -80,6 +80,31 @@ func TestItemFrameFacingNormalMapping(t *testing.T) {
 	}
 }
 
+func TestFilledMapItemFrameUsesSavedMapRaster(t *testing.T) {
+	engine := sim.NewEngine()
+	data, err := engine.CreateMap(0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	colors := make([]byte, 128*128)
+	colors[17] = 50 // water at full brightness
+	if err := engine.UpdateMapColors(data.ID, colors); err != nil {
+		t.Fatal(err)
+	}
+	stack, ok := inventory.FilledMapStack(data.ID)
+	if !ok {
+		t.Fatal("create filled map stack")
+	}
+	client := &Client{engine: engine}
+	image := client.itemFrameDisplayImage(stack)
+	if image == nil || image.Width != 128 || image.Height != 128 {
+		t.Fatalf("map frame image = %#v", image)
+	}
+	if image.Pixels[17] != 0xFF4040FF {
+		t.Fatalf("map frame water pixel = %#08X", image.Pixels[17])
+	}
+}
+
 func TestItemFrameSpriteRotationStaysInFramePlane(t *testing.T) {
 	image := &render.RawImage{Width: 16, Height: 16, Pixels: make([]uint32, 16*16)}
 	for y := 0; y < image.Height; y++ {

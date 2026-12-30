@@ -695,4 +695,9 @@
 # 2026-12-29 Loaded terrain map sampling
 
 - Added base map-color classification for common terrain, fluids, wood, foliage and Nether blocks. Right-clicking a filled map in a local world samples the visible surface from loaded chunks only; pixels outside loaded chunks retain their prior color, and map use does not trigger chunk generation. Height changes choose palette shades, and the updated raster is persisted before display.
-- Regression covers common material colors, a sampled grass pixel and preservation of unexplored pixels. Map coverage remains partial: some modern block map colors/biome tints and vanilla height/water shading are approximate, map scale currently samples one block per pixel, and map creation/crafting, automatic held-map ticking, markers, frames and multiplayer updates remain unfinished.
+- Regression covers common material colors, a sampled grass pixel and preservation of unexplored pixels. Map coverage remains partial: some modern block map colors/biome tints and vanilla height/water shading are approximate, map scale currently samples one block per pixel, and map creation/crafting, automatic held-map ticking, markers and multiplayer updates remain unfinished.
+
+# 2026-12-29 Filled maps in item frames
+
+- Item frames now render the saved 128×128 raster when holding a filled map, instead of showing the generic map item icon. A regression test checks the raster dimensions and a known water palette pixel.
+- Targeted item-frame tests pass. Maps still lack vanilla frame rotation/decoration behavior beyond the existing sprite rotation, player markers, map scale handling, and network synchronization; full visual parity has not been verified in a GUI.

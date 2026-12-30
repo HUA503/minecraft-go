@@ -8637,7 +8637,7 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 	placeBar(-.385, 0, 0, .045, .32, .04, highlight, wood, wood)
 	placeBar(.385, 0, 0, .045, .32, .04, wood, wood, wood)
 	if !frame.Item.IsEmpty() {
-		if image, ok := render.GetOfficialItemImage(frame.Item.ItemID); ok {
+		if image := c.itemFrameDisplayImage(frame.Item); image != nil {
 			c.renderItemFrameSprite(center.X, center.Y, center.Z, .18, .18, yaw, pitch, frame.Rotation, image)
 		} else {
 			top := render.SampleBlockColor(frame.Item.ItemID, 2, .5, .5, 1)
@@ -8647,6 +8647,18 @@ func (c *Client) drawItemFrame(frame sim.ItemFrameEntity) {
 				float64(frame.Rotation)*45, 0, top, bottom, side)
 		}
 	}
+}
+
+func (c *Client) itemFrameDisplayImage(stack inventory.ItemStack) *render.RawImage {
+	if c != nil && c.engine != nil {
+		if mapID, filled := inventory.FilledMapID(stack); filled {
+			if data, ok, err := c.engine.MapSnapshot(mapID); err == nil && ok {
+				return render.MapDataImage(data)
+			}
+		}
+	}
+	image, _ := render.GetOfficialItemImage(stack.ItemID)
+	return image
 }
 
 func itemFrameFacingAngles(facing uint8) (yaw, pitch float64) {
