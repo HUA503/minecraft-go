@@ -11580,6 +11580,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 
 		c.PhysicsStep(fwdInput, strafeInput, spaceDown, dt)
+		c.recordPowderSnowBootsAdvancement()
 		c.publishPlayerSnapshot()
 
 		// Synchronize crosshair raycast target with current position & orientation

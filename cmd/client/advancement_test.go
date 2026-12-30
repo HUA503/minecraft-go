@@ -440,6 +440,34 @@ func TestKillingEnderDragonWithPlayerAttackUnlocksAdvancement(t *testing.T) {
 	}
 }
 
+func TestPowderSnowWithLeatherBootsUnlocksAdventureAdvancement(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("powder-snow-advancement", [16]byte{}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	engine.SetBlock(8, 64, 8, inventory.ItemPowderSnow)
+	player.OnGround = true
+	client := &Client{engine: engine, player: player, isLocal: true, advancements: make(map[string]bool)}
+
+	client.recordPowderSnowBootsAdvancement()
+	if client.advancements["minecraft:adventure/walk_on_powder_snow_with_leather_boots"] {
+		t.Fatal("powder snow advancement unlocked without leather boots")
+	}
+	player.Inventory.Armor[0] = inventory.ItemStack{ItemID: inventory.ItemLeatherBoots, Count: 1}
+	client.recordPowderSnowBootsAdvancement()
+	if !client.advancements["minecraft:adventure/root"] || !client.advancements["minecraft:adventure/walk_on_powder_snow_with_leather_boots"] {
+		t.Fatalf("grounded leather-boot player on powder snow did not unlock advancement: %v", client.advancements)
+	}
+
+	unsupported := sim.NewEngine()
+	other := unsupported.AddPlayer("not-powder-snow", [16]byte{}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	other.OnGround = true
+	other.Inventory.Armor[0] = inventory.ItemStack{ItemID: inventory.ItemLeatherBoots, Count: 1}
+	otherClient := &Client{engine: unsupported, player: other, isLocal: true, advancements: make(map[string]bool)}
+	otherClient.recordPowderSnowBootsAdvancement()
+	if len(otherClient.advancements) != 0 {
+		t.Fatalf("leather boots on ordinary ground unlocked an advancement: %v", otherClient.advancements)
+	}
+}
+
 func TestSleepingInVanillaBedUnlocksAdventureAdvancement(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("sleep-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})
