@@ -183,6 +183,15 @@ func (m *MobEntity) tickStatusEffects(engine *Engine) bool {
 	return false
 }
 
+func mobIsUndead(mobType MobType) bool {
+	switch mobType {
+	case MobZombie, MobSkeleton, MobStray, MobHusk, MobZombieVillager:
+		return true
+	default:
+		return false
+	}
+}
+
 // MobEntity represents an active biological entity in the simulation.
 type MobEntity struct {
 	ID             int32

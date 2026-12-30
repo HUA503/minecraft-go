@@ -2,6 +2,7 @@ package sim
 
 import (
 	"sort"
+	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 )
@@ -158,25 +159,70 @@ func (e *Engine) applySplashPotionLocked(potion string, center Vec3) {
 			effect.DurationTicks = max(1, int(float64(effect.DurationTicks)*scale))
 			e.addPlayerEffectLocked(player, effect)
 		}
-	}
-	if properties.effect.ID == inventory.EffectFreezing {
-		for _, mob := range e.Mobs {
-			if !validMobState(mob) || mob.Dimension != e.CurrentDimension || mobImmuneToFreezing(mob.Type) {
-				continue
-			}
-			distance := mob.Position.Add(Vec3{Y: mobProjectileHeightForMob(mob) * .5}).DistanceTo(center)
-			if distance > 4 {
-				continue
-			}
-			scale := max(.5, 1-distance/4)
-			duration := max(1, int(float64(properties.effect.DurationTicks)*scale))
-			if duration > mob.FreezingEffectTicks {
-				mob.FreezingEffectTicks = duration
-			}
+		if properties.extraEffect.ID != "" {
+			effect := properties.extraEffect
+			effect.DurationTicks = max(1, int(float64(effect.DurationTicks)*scale))
+			e.addPlayerEffectLocked(player, effect)
 		}
+	}
+	for _, mob := range e.Mobs {
+		if !validMobState(mob) || mob.Dimension != e.CurrentDimension {
+			continue
+		}
+		distance := mob.Position.Add(Vec3{Y: mobProjectileHeightForMob(mob) * .5}).DistanceTo(center)
+		if distance > 4 {
+			continue
+		}
+		scale := max(.5, 1-distance/4)
+		e.applyPotionPropertiesToMobLocked(mob, properties, scale, 1)
 	}
 	select {
 	case e.Events <- WorldEvent{Type: "potion_splash"}:
 	default:
 	}
+}
+
+func (e *Engine) applyPotionPropertiesToMobLocked(mob *MobEntity, properties potionDrinkProperties, intensity, durationScale float64) {
+	if mob == nil || !mob.IsAlive || e.Mobs[mob.ID] != mob || intensity <= 0 || durationScale <= 0 {
+		return
+	}
+	undead := mobIsUndead(mob.Type)
+	heal := properties.instantHeal
+	harm := properties.instantHarm
+	if undead {
+		heal, harm = harm, heal
+	}
+	if heal > 0 {
+		mob.Health = min(mob.MaxHealth, mob.Health+float32(float64(heal)*intensity))
+	}
+	if harm > 0 && mob.HurtTime <= 5 {
+		mob.Health -= float32(float64(harm) * intensity)
+		mob.HurtTime = 10
+		mob.LastHurtTime = time.Now()
+		if mob.Health <= 0 {
+			mob.Health = 0
+			mob.IsAlive = false
+			for _, dropped := range e.resolveMobDeathLocked(mob) {
+				e.spawnItemDropStackLocked(dropped, mob.Position.Add(Vec3{Y: .5}), Vec3{Y: .15}, .2)
+			}
+			delete(e.Mobs, mob.ID)
+			e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
+			return
+		}
+	}
+	for _, source := range []inventory.FoodStatusEffect{properties.effect, properties.extraEffect} {
+		if source.ID == "" {
+			continue
+		}
+		effect := source
+		effect.DurationTicks = max(1, int(float64(effect.DurationTicks)*intensity*durationScale))
+		if effect.ID == inventory.EffectFreezing {
+			if !mobImmuneToFreezing(mob.Type) {
+				mob.FreezingEffectTicks = max(mob.FreezingEffectTicks, effect.DurationTicks)
+			}
+			continue
+		}
+		mob.addStatusEffect(effect)
+	}
+	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)
 }

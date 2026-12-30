@@ -81,6 +81,49 @@ func TestSplashPotionProjectileAppliesScaledTimedEffectAndExpiresAtImpact(t *tes
 	}
 }
 
+func TestSplashPotionAppliesTimedAndSecondaryEffectsToMobs(t *testing.T) {
+	engine := NewEngine()
+	cow := engine.SpawnMob(MobCow, Vec3{X: .5, Y: 64, Z: .5})
+	player := engine.AddPlayer("turtle-master-target", [16]byte{3}, cow.Position)
+	engine.mu.Lock()
+	engine.applySplashPotionLocked("minecraft:long_turtle_master", cow.Position.Add(Vec3{Y: mobProjectileHeightForMob(cow) * .5}))
+	engine.mu.Unlock()
+	if cow.EffectCount != 2 {
+		t.Fatalf("turtle master mob effects=%+v, want slowness and resistance", cow.ActiveEffects[:cow.EffectCount])
+	}
+	if cow.ActiveEffects[0].ID != inventory.EffectSlowness || cow.ActiveEffects[1].ID != inventory.EffectResistance {
+		t.Fatalf("turtle master mob effects=%+v", cow.ActiveEffects[:cow.EffectCount])
+	}
+	if player.EffectCount != 2 || player.ActiveEffects[0].ID != inventory.EffectSlowness || player.ActiveEffects[1].ID != inventory.EffectResistance {
+		t.Fatalf("turtle master player effects=%+v", player.ActiveEffects[:player.EffectCount])
+	}
+
+	poisoned := engine.SpawnMob(MobCow, Vec3{X: 1.5, Y: 64, Z: .5})
+	engine.mu.Lock()
+	engine.applySplashPotionLocked("minecraft:poison", poisoned.Position.Add(Vec3{Y: mobProjectileHeightForMob(poisoned) * .5}))
+	engine.mu.Unlock()
+	if poisoned.EffectCount != 1 || poisoned.ActiveEffects[0].ID != inventory.EffectPoison {
+		t.Fatalf("splash poison mob effects=%+v", poisoned.ActiveEffects[:poisoned.EffectCount])
+	}
+}
+
+func TestInstantPotionHealingAndHarmingFollowUndeadRules(t *testing.T) {
+	engine := NewEngine()
+	cow := engine.SpawnMob(MobCow, Vec3{X: .5, Y: 64, Z: .5})
+	zombie := engine.SpawnMob(MobZombie, Vec3{X: 10.5, Y: 64, Z: .5})
+	cow.Health, zombie.Health = 2, 10
+	engine.mu.Lock()
+	engine.applySplashPotionLocked("minecraft:healing", cow.Position.Add(Vec3{Y: mobProjectileHeightForMob(cow) * .5}))
+	engine.applySplashPotionLocked("minecraft:harming", zombie.Position.Add(Vec3{Y: mobProjectileHeightForMob(zombie) * .5}))
+	engine.mu.Unlock()
+	if cow.Health != 6 {
+		t.Fatalf("healing potion cow health=%v, want 6", cow.Health)
+	}
+	if zombie.Health != 16 {
+		t.Fatalf("harming potion zombie health=%v, want 16", zombie.Health)
+	}
+}
+
 func TestSplashPotionProjectileDoesNotCollideWithThrowerAtSpawn(t *testing.T) {
 	engine := NewEngine()
 	owner := engine.AddPlayer("splash-owner-clear", [16]byte{}, Vec3{Y: 64})
@@ -98,6 +141,7 @@ func TestLingeringPotionImpactCreatesDecayingEffectCloud(t *testing.T) {
 	engine := NewEngine()
 	owner := engine.AddPlayer("lingering-owner", [16]byte{}, Vec3{Y: 64})
 	target := engine.AddPlayer("lingering-target", [16]byte{}, Vec3{Y: 64, Z: 2})
+	mob := engine.SpawnMob(MobCow, Vec3{Y: 64, Z: 2})
 	stack := inventory.PotionStack(inventory.ItemLingeringPotion, "minecraft:long_poison")
 	if engine.SpawnLingeringPotionProjectile(owner.ID, stack, Vec3{Y: 65, Z: 0}, Vec3{Z: 3}) == nil {
 		t.Fatal("valid lingering potion projectile was rejected")
@@ -110,9 +154,16 @@ func TestLingeringPotionImpactCreatesDecayingEffectCloud(t *testing.T) {
 	if target.EffectCount == 0 || target.ActiveEffects[0].ID != inventory.EffectPoison || target.ActiveEffects[0].DurationTicks <= 0 {
 		t.Fatalf("cloud did not apply poison: %+v", target.ActiveEffects[:target.EffectCount])
 	}
+	if mob.EffectCount == 0 || mob.ActiveEffects[0].ID != inventory.EffectPoison || mob.ActiveEffects[0].DurationTicks <= 0 {
+		t.Fatalf("cloud did not apply poison to mob: %+v", mob.ActiveEffects[:mob.EffectCount])
+	}
 	clouds[0].ReapplyAtTick[target.ID] = 0
 	if got := engine.GetLingeringPotionClouds()[0].ReapplyAtTick[target.ID]; got == 0 {
 		t.Fatal("cloud snapshot exposed mutable reapplication state")
+	}
+	clouds[0].ReapplyAtMobTick[mob.ID] = 0
+	if got := engine.GetLingeringPotionClouds()[0].ReapplyAtMobTick[mob.ID]; got == 0 {
+		t.Fatal("cloud snapshot exposed mutable mob reapplication state")
 	}
 }
 

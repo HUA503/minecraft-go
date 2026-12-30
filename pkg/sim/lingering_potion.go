@@ -5,13 +5,14 @@ import "sort"
 // LingeringPotionCloud applies its potion repeatedly to nearby players while
 // its radius and remaining lifetime decay.
 type LingeringPotionCloud struct {
-	ID            int32
-	Potion        string
-	Position      Vec3
-	Radius        float64
-	DurationTicks int
-	AgeTicks      int
-	ReapplyAtTick map[int32]int
+	ID               int32
+	Potion           string
+	Position         Vec3
+	Radius           float64
+	DurationTicks    int
+	AgeTicks         int
+	ReapplyAtTick    map[int32]int
+	ReapplyAtMobTick map[int32]int
 }
 
 func (e *Engine) spawnLingeringPotionCloudLocked(potion string, position Vec3) {
@@ -24,7 +25,7 @@ func (e *Engine) spawnLingeringPotionCloudLocked(potion string, position Vec3) {
 	e.nextLingeringCloudID++
 	e.LingeringPotionClouds[e.nextLingeringCloudID] = &LingeringPotionCloud{
 		ID: e.nextLingeringCloudID, Potion: potion, Position: position,
-		Radius: 3, DurationTicks: 600, ReapplyAtTick: make(map[int32]int),
+		Radius: 3, DurationTicks: 600, ReapplyAtTick: make(map[int32]int), ReapplyAtMobTick: make(map[int32]int),
 	}
 	select {
 	case e.Events <- WorldEvent{Type: "potion_cloud"}:
@@ -34,7 +35,7 @@ func (e *Engine) spawnLingeringPotionCloudLocked(potion string, position Vec3) {
 
 func validLingeringPotionCloud(cloud *LingeringPotionCloud) bool {
 	if cloud == nil || cloud.DurationTicks < 0 || cloud.AgeTicks < 0 || cloud.Radius < 0 ||
-		!validPlayerKinematics(cloud.Position, 0, 0) || cloud.ReapplyAtTick == nil {
+		!validPlayerKinematics(cloud.Position, 0, 0) || cloud.ReapplyAtTick == nil || cloud.ReapplyAtMobTick == nil {
 		return false
 	}
 	_, ok := drinkablePotionProperties[cloud.Potion]
@@ -56,6 +57,10 @@ func (e *Engine) GetLingeringPotionClouds() []LingeringPotionCloud {
 			snapshot.ReapplyAtTick = make(map[int32]int, len(cloud.ReapplyAtTick))
 			for playerID, tick := range cloud.ReapplyAtTick {
 				snapshot.ReapplyAtTick[playerID] = tick
+			}
+			snapshot.ReapplyAtMobTick = make(map[int32]int, len(cloud.ReapplyAtMobTick))
+			for mobID, tick := range cloud.ReapplyAtMobTick {
+				snapshot.ReapplyAtMobTick[mobID] = tick
 			}
 			clouds = append(clouds, snapshot)
 		}
@@ -84,6 +89,18 @@ func (e *Engine) tickLingeringPotionCloudsLocked() {
 			e.applyLingeringPotionToPlayerLocked(player, cloud.Potion)
 			cloud.ReapplyAtTick[player.ID] = cloud.AgeTicks + 20
 		}
+		for _, mob := range e.Mobs {
+			if !validMobState(mob) || mob.Dimension != e.CurrentDimension || cloud.AgeTicks < cloud.ReapplyAtMobTick[mob.ID] ||
+				mob.Position.Add(Vec3{Y: mobProjectileHeightForMob(mob) * .5}).DistanceTo(cloud.Position) > cloud.Radius {
+				continue
+			}
+			properties, ok := drinkablePotionProperties[cloud.Potion]
+			if !ok {
+				continue
+			}
+			e.applyPotionPropertiesToMobLocked(mob, properties, 1, .25)
+			cloud.ReapplyAtMobTick[mob.ID] = cloud.AgeTicks + 20
+		}
 	}
 }
 
@@ -100,6 +117,11 @@ func (e *Engine) applyLingeringPotionToPlayerLocked(player *PlayerEntity, potion
 	}
 	if properties.effect.ID != "" {
 		effect := properties.effect
+		effect.DurationTicks = max(1, effect.DurationTicks/4)
+		e.addPlayerEffectLocked(player, effect)
+	}
+	if properties.extraEffect.ID != "" {
+		effect := properties.extraEffect
 		effect.DurationTicks = max(1, effect.DurationTicks/4)
 		e.addPlayerEffectLocked(player, effect)
 	}
