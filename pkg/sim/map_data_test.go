@@ -78,8 +78,24 @@ func TestCreateMapForPlayerUsesCurrentPositionAndDimension(t *testing.T) {
 	player := engine.AddPlayer("mapper", [16]byte{}, Vec3{X: -12.4, Y: 70, Z: 34.9})
 	engine.SwitchDimension(1)
 	data, err := engine.CreateMapForPlayer(player.ID, 1)
-	if err != nil || data.ID != 0 || data.Dimension != world.MapDimensionNether || data.CenterX != -13 || data.CenterZ != 34 {
+	if err != nil || data.ID != 0 || data.Dimension != world.MapDimensionNether || data.CenterX != -128 || data.CenterZ != 128 {
 		t.Fatalf("player map = %+v err=%v", data, err)
+	}
+}
+
+func TestMapCenterCoordinateAlignsScaleGridIncludingNegatives(t *testing.T) {
+	for _, test := range []struct {
+		position int32
+		scale    uint8
+		want     int32
+	}{
+		{0, 0, 64}, {127, 0, 64}, {128, 0, 192},
+		{-1, 0, -64}, {-128, 0, -64}, {-129, 0, -192},
+		{0, 1, 128}, {255, 1, 128}, {256, 1, 384},
+	} {
+		if got := mapCenterCoordinate(test.position, test.scale); got != test.want {
+			t.Errorf("map center for x=%d scale=%d = %d, want %d", test.position, test.scale, got, test.want)
+		}
 	}
 }
 
