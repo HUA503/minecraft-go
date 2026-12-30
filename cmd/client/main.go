@@ -147,6 +147,10 @@ type Client struct {
 	isGrindstoneOpen         bool
 	grindstoneInputs         [2]inventory.ItemStack
 	grindstoneResult         inventory.ItemStack
+	isCartographyOpen        bool
+	cartographyInputs        [2]inventory.ItemStack
+	cartographyResult        inventory.ItemStack
+	cartographyOperation     inventory.CartographyOperation
 	isFurnaceOpen            bool
 	currentFurnacePos        world.BlockPos
 	isBrewingStandOpen       bool

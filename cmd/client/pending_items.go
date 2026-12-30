@@ -12,11 +12,11 @@ import (
 // Reserve signed slots -128 through -114 for temporary items in local saves.
 // Output previews still belong to the inputs and must never be saved twice.
 const firstPendingSlot = -128
-const pendingSlotCount = 1 + len(Client{}.craftGrid) + len(Client{}.loomInputs) + len(Client{}.grindstoneInputs)
+const pendingSlotCount = 1 + len(Client{}.craftGrid) + len(Client{}.loomInputs) + len(Client{}.grindstoneInputs) + len(Client{}.cartographyInputs)
 
 func (c *Client) pendingItems() []inventory.ItemStack {
 	var items []inventory.ItemStack
-	for _, group := range [][]inventory.ItemStack{c.craftGrid[:], c.loomInputs[:], c.grindstoneInputs[:], {c.cursorItem}} {
+	for _, group := range [][]inventory.ItemStack{c.craftGrid[:], c.loomInputs[:], c.grindstoneInputs[:], c.cartographyInputs[:], {c.cursorItem}} {
 		for _, stack := range group {
 			if !stack.IsEmpty() {
 				items = append(items, stack)
@@ -30,10 +30,13 @@ func (c *Client) clearPendingItems() {
 	clear(c.craftGrid[:])
 	clear(c.loomInputs[:])
 	clear(c.grindstoneInputs[:])
+	clear(c.cartographyInputs[:])
 	c.cursorItem = inventory.ItemStack{}
 	c.craftResult = inventory.ItemStack{}
 	c.loomResult = inventory.ItemStack{}
 	c.grindstoneResult = inventory.ItemStack{}
+	c.cartographyResult = inventory.ItemStack{}
+	c.cartographyOperation = inventory.CartographyNoOperation
 	c.loomPatternIndex = 0
 }
 
