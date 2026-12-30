@@ -253,14 +253,28 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 }
 
 func (e *Engine) mapSurfaceColorLocked(x, z int32) (byte, int32, bool) {
-	if !world.ValidBlockCoordinates(x, world.MinWorldY, z) || e.World[world.BlockPos{X: x, Y: world.MinWorldY, Z: z}.ToChunkPos()] == nil {
+	if !world.ValidBlockCoordinates(x, world.MinWorldY, z) {
 		return 0, 0, false
 	}
-	for y := int32(world.MaxWorldY); y >= world.MinWorldY; y-- {
-		state := e.getBlockLocked(x, y, z)
-		base := inventory.MapColorBaseID(state)
-		if base != 0 {
-			return base, y, true
+	chunk := e.World[world.BlockPos{X: x, Y: world.MinWorldY, Z: z}.ToChunkPos()]
+	if chunk == nil {
+		return 0, 0, false
+	}
+	localX, localZ := int(x&15), int(z&15)
+	// Empty sections are common above terrain and in caves. Skip them as a
+	// unit instead of asking the block lookup path about every Y coordinate.
+	for sectionIndex := world.NumSections - 1; sectionIndex >= 0; sectionIndex-- {
+		section := chunk.Sections[sectionIndex]
+		if section == nil || section.IsEmpty() {
+			continue
+		}
+		sectionBaseY := int32((sectionIndex + world.MinSectionY) * 16)
+		for localY := 15; localY >= 0; localY-- {
+			state := section.GetBlock(localX, localY, localZ)
+			base := inventory.MapColorBaseID(state)
+			if base != 0 {
+				return base, sectionBaseY + int32(localY), true
+			}
 		}
 	}
 	return 0, 0, false
