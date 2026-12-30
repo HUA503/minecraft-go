@@ -96,6 +96,10 @@ func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
 		{"minecraft:long_invisibility", inventory.EffectInvisibility, 9600, 0},
 		{"minecraft:freezing", inventory.EffectFreezing, 900, 0},
 		{"minecraft:long_freezing", inventory.EffectFreezing, 1800, 0},
+		{"minecraft:infested", inventory.EffectInfested, 3600, 0},
+		{"minecraft:oozing", inventory.EffectOozing, 3600, 0},
+		{"minecraft:weaving", inventory.EffectWeaving, 3600, 0},
+		{"minecraft:wind_charged", inventory.EffectWindCharged, 3600, 0},
 	} {
 		engine := NewEngine()
 		player := engine.AddPlayer("drink-"+tc.potion, [16]byte{}, Vec3{Y: 70})
@@ -105,6 +109,30 @@ func TestDrinkPotionAppliesSpeedSlownessAndStrengthVariants(t *testing.T) {
 		}
 		if player.EffectCount != 1 || player.ActiveEffects[0].ID != tc.effect || player.ActiveEffects[0].DurationTicks != tc.duration || player.ActiveEffects[0].Amplifier != tc.amplifier {
 			t.Errorf("%s applied %+v, want %s duration=%d amplifier=%d", tc.potion, player.ActiveEffects[:player.EffectCount], tc.effect, tc.duration, tc.amplifier)
+		}
+	}
+}
+
+func TestPlayerCanHoldAllSeventeenVanillaPotionEffects(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("all-potions", [16]byte{}, Vec3{Y: 70})
+	effects := []string{
+		inventory.EffectFireResistance, inventory.EffectInfested, inventory.EffectInvisibility,
+		inventory.EffectJumpBoost, inventory.EffectNightVision, inventory.EffectOozing,
+		inventory.EffectPoison, inventory.EffectRegeneration, inventory.EffectResistance,
+		inventory.EffectSlowFalling, inventory.EffectSlowness, inventory.EffectSpeed,
+		inventory.EffectStrength, inventory.EffectWaterBreathing, inventory.EffectWeakness,
+		inventory.EffectWeaving, inventory.EffectWindCharged,
+	}
+	for _, id := range effects {
+		engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: id, DurationTicks: 3600})
+	}
+	if player.EffectCount != len(effects) {
+		t.Fatalf("active effect count=%d, want all %d effects", player.EffectCount, len(effects))
+	}
+	for _, id := range effects {
+		if activeEffectIndex(player, id) < 0 {
+			t.Errorf("active effect list is missing %s", id)
 		}
 	}
 }

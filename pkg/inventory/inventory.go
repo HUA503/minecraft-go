@@ -292,6 +292,10 @@ const (
 	EffectConduitPower   = "minecraft:conduit_power"
 	EffectInvisibility   = "minecraft:invisibility"
 	EffectFreezing       = "minecraft:freezing"
+	EffectInfested       = "minecraft:infested"
+	EffectOozing         = "minecraft:oozing"
+	EffectWeaving        = "minecraft:weaving"
+	EffectWindCharged    = "minecraft:wind_charged"
 	EffectGlowing        = "minecraft:glowing"
 )
 

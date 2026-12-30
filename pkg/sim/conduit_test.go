@@ -49,7 +49,7 @@ func TestConduitPowerRequiresWaterFrameAndUnderwaterPlayer(t *testing.T) {
 		t.Fatal("underwater player did not receive conduit power from a valid 16-block frame")
 	}
 
-	player.ActiveEffects = [16]world.PlayerStatusEffect{}
+	player.ActiveEffects = [world.MaxActiveStatusEffects]world.PlayerStatusEffect{}
 	player.EffectCount = 0
 	e.SetBlock(8, 65, 8, 0)
 	e.TickCount = 39
@@ -61,7 +61,7 @@ func TestConduitPowerRequiresWaterFrameAndUnderwaterPlayer(t *testing.T) {
 	player.Position = Vec3{X: 8.5, Y: 64, Z: 8.5}
 	e.SetBlock(8, 65, 8, inventory.FluidBlockState(false, 0))
 	e.SetBlock(center.X+1, center.Y+1, center.Z+1, 0)
-	player.ActiveEffects = [16]world.PlayerStatusEffect{}
+	player.ActiveEffects = [world.MaxActiveStatusEffects]world.PlayerStatusEffect{}
 	player.EffectCount = 0
 	e.TickCount = 59
 	e.Tick()

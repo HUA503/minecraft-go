@@ -41,7 +41,7 @@ type PlayerEntity struct {
 	Absorption               float32
 	FreezingTicks            int
 	FreezingDamageTicks      int
-	ActiveEffects            [16]world.PlayerStatusEffect
+	ActiveEffects            [world.MaxActiveStatusEffects]world.PlayerStatusEffect
 	EffectCount              int
 	Exhaustion               float32 // 0.0 to 4.0
 	RegenTimer               int     // Tick counter for natural regeneration
@@ -6015,7 +6015,7 @@ func (e *Engine) RespawnPlayer(id int32, spawnPos Vec3) {
 		p.FallDistance = 0
 		p.OnGround = true
 		p.Absorption = 0
-		p.ActiveEffects = [16]world.PlayerStatusEffect{}
+		p.ActiveEffects = [world.MaxActiveStatusEffects]world.PlayerStatusEffect{}
 		p.EffectCount = 0
 		if snapshot, ok := e.clientPlayers[id]; ok {
 			snapshot.Position = spawnPos

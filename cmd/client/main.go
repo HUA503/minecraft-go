@@ -6613,6 +6613,7 @@ func renderFailureError(consecutivePanics int) error {
 
 // RenderFrame renders Minecraft sky, perspective-correct textured voxels, block outline, animated hand, and HUD.
 func (c *Client) RenderFrame() {
+	c.recordAllPotionsAdvancement()
 	c.processLocalWorldEvents()
 	c.UpdateRaycastTarget()
 

@@ -41,7 +41,7 @@ func TestBrewingStandRejectsInvalidSlotsAndDoesNotBurnWithoutRecipe(t *testing.T
 	if stand.InsertBottle(0, ItemStack{ItemID: ItemWaterPotion, Count: 1}) {
 		t.Fatal("accepted a potion item with no potion_contents component")
 	}
-	if stand.InsertIngredientOne(ItemStack{ItemID: ItemStone, Count: 1}) {
+	if stand.InsertIngredientOne(ItemStack{ItemID: ItemDirt, Count: 1}) {
 		t.Fatal("accepted a non-ingredient item")
 	}
 	if !stand.InsertBottle(0, WaterPotionStack()) || !stand.InsertIngredientOne(ItemStack{ItemID: ItemSugar, Count: 1}) {
@@ -80,6 +80,30 @@ func TestBrewingRecipeRegistryResolvesSupportedPotionPairs(t *testing.T) {
 	}
 	if _, ok := BrewingRecipeFor("minecraft:water", ItemSugar); ok {
 		t.Fatal("allowed sugar to make swiftness from a water bottle")
+	}
+}
+
+func TestBrewingRecipesForModernTrialEffects(t *testing.T) {
+	for _, tc := range []struct {
+		itemName, output string
+	}{
+		{"minecraft:stone", "minecraft:infested"},
+		{"minecraft:slime_block", "minecraft:oozing"},
+		{"minecraft:cobweb", "minecraft:weaving"},
+		{"minecraft:breeze_rod", "minecraft:wind_charged"},
+	} {
+		itemID, found := ItemIDByRegistryName(tc.itemName)
+		if !found {
+			t.Fatalf("modern potion ingredient %s is not registered", tc.itemName)
+		}
+		recipe, ok := BrewingRecipeFor("minecraft:awkward", itemID)
+		if !ok || recipe.OutputPotion != tc.output {
+			t.Errorf("brewing recipe awkward + %s = %+v, ok=%v; want %s", tc.itemName, recipe, ok, tc.output)
+		}
+		stand := BrewingStandBlockEntity{BottleSlots: [3]ItemStack{PotionStack(ItemWaterPotion, "minecraft:awkward")}}
+		if !stand.InsertIngredientOne(ItemStack{ItemID: itemID, Count: 1}) {
+			t.Errorf("brewing stand rejected ingredient %s", tc.itemName)
+		}
 	}
 }
 

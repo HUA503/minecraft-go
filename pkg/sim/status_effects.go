@@ -63,7 +63,7 @@ func (e *Engine) consumeTotemOfUndyingLocked(player *PlayerEntity) bool {
 	player.IsAlive = true
 	player.HurtTimer = 10
 	player.EffectCount = 0
-	player.ActiveEffects = [16]world.PlayerStatusEffect{}
+	player.ActiveEffects = [world.MaxActiveStatusEffects]world.PlayerStatusEffect{}
 	player.Absorption = 0
 	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectRegeneration, DurationTicks: 900, Amplifier: 1})
 	e.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectFireResistance, DurationTicks: 800})
@@ -117,7 +117,7 @@ func (e *Engine) addPlayerEffectLocked(player *PlayerEntity, effect inventory.Fo
 func (e *Engine) consumeFoodEffectsLocked(player *PlayerEntity, food inventory.FoodProperties) {
 	if food.ClearAllEffects {
 		player.EffectCount = 0
-		player.ActiveEffects = [16]world.PlayerStatusEffect{}
+		player.ActiveEffects = [world.MaxActiveStatusEffects]world.PlayerStatusEffect{}
 		player.Absorption = 0
 		e.syncClientPlayerEffectsLocked(player)
 	}

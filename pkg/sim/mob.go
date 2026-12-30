@@ -204,7 +204,7 @@ type MobEntity struct {
 	Pitch          float32
 	Health         float32
 	MaxHealth      float32
-	ActiveEffects  [16]world.PlayerStatusEffect
+	ActiveEffects  [world.MaxActiveStatusEffects]world.PlayerStatusEffect
 	EffectCount    int
 	TargetPlayerID int32
 	AttackCooldown int

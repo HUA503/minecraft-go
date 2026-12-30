@@ -61,6 +61,10 @@ var drinkablePotionProperties = map[string]potionDrinkProperties{
 	"minecraft:long_invisibility":    {effect: inventory.FoodStatusEffect{ID: inventory.EffectInvisibility, DurationTicks: 9600}},
 	"minecraft:freezing":             {effect: inventory.FoodStatusEffect{ID: inventory.EffectFreezing, DurationTicks: 900}},
 	"minecraft:long_freezing":        {effect: inventory.FoodStatusEffect{ID: inventory.EffectFreezing, DurationTicks: 1800}},
+	"minecraft:infested":             {effect: inventory.FoodStatusEffect{ID: inventory.EffectInfested, DurationTicks: 3600}},
+	"minecraft:oozing":               {effect: inventory.FoodStatusEffect{ID: inventory.EffectOozing, DurationTicks: 3600}},
+	"minecraft:weaving":              {effect: inventory.FoodStatusEffect{ID: inventory.EffectWeaving, DurationTicks: 3600}},
+	"minecraft:wind_charged":         {effect: inventory.FoodStatusEffect{ID: inventory.EffectWindCharged, DurationTicks: 3600}},
 }
 
 // ConsumePotion drinks a valid potion in a player inventory slot. It does not

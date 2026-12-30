@@ -34,6 +34,11 @@ var brewingRecipes = []BrewingRecipe{
 
 // BrewingRecipeFor resolves a base potion and ingredient to its result.
 func BrewingRecipeFor(potion string, ingredientID int32) (BrewingRecipe, bool) {
+	if potion == "minecraft:awkward" {
+		if output, ok := modernPotionRecipeOutput(ingredientID); ok {
+			return BrewingRecipe{InputPotion: potion, IngredientID: ingredientID, OutputPotion: output}, true
+		}
+	}
 	for _, recipe := range brewingRecipes {
 		if recipe.InputPotion == potion && recipe.IngredientID == ingredientID {
 			return recipe, true
@@ -64,6 +69,23 @@ func BrewingRecipeFor(potion string, ingredientID int32) (BrewingRecipe, bool) {
 		return BrewingRecipe{InputPotion: potion, IngredientID: ingredientID, OutputPotion: potion, OutputItemID: ItemLingeringPotion}, true
 	}
 	return BrewingRecipe{}, false
+}
+
+func modernPotionRecipeOutput(ingredientID int32) (string, bool) {
+	for _, recipe := range []struct {
+		itemName string
+		output   string
+	}{
+		{"minecraft:stone", "minecraft:infested"},
+		{"minecraft:slime_block", "minecraft:oozing"},
+		{"minecraft:cobweb", "minecraft:weaving"},
+		{"minecraft:breeze_rod", "minecraft:wind_charged"},
+	} {
+		if itemID, ok := ItemIDByRegistryName(recipe.itemName); ok && ingredientID == itemID {
+			return recipe.output, true
+		}
+	}
+	return "", false
 }
 
 // BrewingStandBlockEntity stores the station's three potion bottles, ingredient,
@@ -177,6 +199,9 @@ func isBrewingIngredient(itemID int32) bool {
 	if itemID == ItemRedstoneDust || itemID == ItemGlowstoneDust || itemID == ItemGunpowder || itemID == ItemDragonBreath {
 		return true
 	}
+	if _, ok := modernPotionRecipeOutput(itemID); ok {
+		return true
+	}
 	for _, recipe := range brewingRecipes {
 		if recipe.IngredientID == itemID {
 			return true
@@ -197,7 +222,7 @@ func brewingRecipeForBottle(bottle ItemStack, ingredientID int32) (BrewingRecipe
 
 func canExtendPotion(potion string) bool {
 	switch potion {
-	case "minecraft:swiftness", "minecraft:slowness", "minecraft:strength", "minecraft:healing", "minecraft:harming", "minecraft:leaping", "minecraft:regeneration", "minecraft:poison", "minecraft:turtle_master", "minecraft:freezing", "minecraft:wind_charged", "minecraft:weaving", "minecraft:oozing", "minecraft:infestation":
+	case "minecraft:swiftness", "minecraft:slowness", "minecraft:strength", "minecraft:healing", "minecraft:harming", "minecraft:leaping", "minecraft:regeneration", "minecraft:poison", "minecraft:turtle_master", "minecraft:freezing", "minecraft:wind_charged", "minecraft:weaving", "minecraft:oozing", "minecraft:infested":
 		return true
 	default:
 		return false

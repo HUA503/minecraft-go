@@ -16,6 +16,10 @@ import (
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
 
+// MaxActiveStatusEffects covers vanilla's current effect set while leaving
+// room for custom effects from commands or future data packs.
+const MaxActiveStatusEffects = 64
+
 // SavedItemStack holds an item stack for persistent storage.
 type SavedItemStack struct {
 	Slot               int

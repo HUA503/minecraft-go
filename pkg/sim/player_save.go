@@ -136,7 +136,7 @@ func (e *Engine) RestorePlayerSaveData(playerID int32, saved *world.PlayerSaveDa
 	p.GameMode = saved.GameMode
 	p.Inventory = &restored
 	p.EffectCount = len(saved.Effects)
-	p.ActiveEffects = [16]world.PlayerStatusEffect{}
+	p.ActiveEffects = [world.MaxActiveStatusEffects]world.PlayerStatusEffect{}
 	copy(p.ActiveEffects[:], saved.Effects)
 	protection := inventory.CalculateArmorProtection(restored.Armor)
 	p.ArmorDefense, p.ArmorToughness = protection.Defense, protection.Toughness

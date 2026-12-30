@@ -719,6 +719,26 @@ func TestAdvancementCatalogHasComplete26_4Trees(t *testing.T) {
 	}
 }
 
+func TestAllPotionsAdvancementRequiresAllSeventeenEffects(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	client.player = &sim.PlayerEntity{}
+	for index, id := range allPotionAdvancementEffects[:len(allPotionAdvancementEffects)-1] {
+		client.player.ActiveEffects[index] = world.PlayerStatusEffect{ID: id, DurationTicks: 100}
+	}
+	client.player.EffectCount = len(allPotionAdvancementEffects) - 1
+	client.recordAllPotionsAdvancement()
+	if client.advancements["minecraft:nether/all_potions"] {
+		t.Fatal("advancement unlocked without all 17 effects")
+	}
+	last := len(allPotionAdvancementEffects) - 1
+	client.player.ActiveEffects[last] = world.PlayerStatusEffect{ID: allPotionAdvancementEffects[last], DurationTicks: 100}
+	client.player.EffectCount++
+	client.recordAllPotionsAdvancement()
+	if !client.advancements["minecraft:nether/all_potions"] {
+		t.Fatal("advancement did not unlock with all 17 effects")
+	}
+}
+
 func TestMonsterHunterAdvancementOnlyTriggersForHostileMobs(t *testing.T) {
 	for _, mobType := range []sim.MobType{
 		sim.MobZombie, sim.MobSkeleton, sim.MobCreeper, sim.MobEnderman,
