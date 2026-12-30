@@ -44,8 +44,8 @@ func TestBrewingBottleSlotControlsAndLocalBreweryAdvancement(t *testing.T) {
 	if client.cursorItem.ItemID != inventory.ItemWaterPotion || !engine.BrewingStandSnapshot(pos).BottleSlots[0].IsEmpty() {
 		t.Fatalf("right-click transfer left cursor=%+v stand=%+v", client.cursorItem, engine.BrewingStandSnapshot(pos))
 	}
-	if !client.advancements["minecraft:nether/brew_potion"] {
-		t.Fatal("taking a potion bottle from a brewing slot did not unlock Local Brewery")
+	if client.advancements["minecraft:nether/brew_potion"] {
+		t.Fatal("taking an unbrewed water bottle incorrectly unlocked Local Brewery")
 	}
 
 	client.advancements = make(map[string]bool)
@@ -62,8 +62,28 @@ func TestBrewingBottleSlotControlsAndLocalBreweryAdvancement(t *testing.T) {
 	if !client.clickBrewingBottleSlot(pos, 1, 1) {
 		t.Fatal("left-click did not take the bottle back from the stand")
 	}
+	if client.advancements["minecraft:nether/brew_potion"] {
+		t.Fatal("taking an unbrewed water bottle with left-click incorrectly unlocked Local Brewery")
+	}
+	if client.advancementToast != nil {
+		t.Fatalf("unbrewed water bottle produced advancement toast: %+v", client.advancementToast)
+	}
+
+	engine.UpdateBrewingStand(pos, func(stand inventory.BrewingStandBlockEntity) inventory.BrewingStandBlockEntity {
+		stand.BottleSlots[2] = inventory.PotionStack(inventory.ItemWaterPotion, "minecraft:water")
+		stand.Ingredient = inventory.ItemStack{ItemID: inventory.ItemNetherWart, Count: 1}
+		stand.Fuel = 1
+		for range inventory.BrewingDurationTicks {
+			stand.Tick()
+		}
+		return stand
+	})
+	client.cursorItem = inventory.ItemStack{}
+	if !client.clickBrewingBottleSlot(pos, 2, 0) {
+		t.Fatal("taking the brewed awkward potion did not change the bottle slot")
+	}
 	if !client.advancements["minecraft:nether/brew_potion"] {
-		t.Fatal("left-click bottle removal did not unlock Local Brewery")
+		t.Fatal("taking a brewed potion did not unlock Local Brewery")
 	}
 	if client.advancementToast == nil || client.advancementToast.iconItemID != inventory.ItemWaterPotion {
 		t.Fatalf("Local Brewery toast = %+v", client.advancementToast)

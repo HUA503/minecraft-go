@@ -14,6 +14,7 @@ func (c *Client) clickBrewingBottleSlot(pos world.BlockPos, slot, button int) bo
 
 	changed := false
 	tookBottle := false
+	takenPotion := inventory.ItemStack{}
 	c.engine.UpdateBrewingStand(pos, func(stand inventory.BrewingStandBlockEntity) inventory.BrewingStandBlockEntity {
 		before := stand.BottleSlots[slot]
 		if button == 0 {
@@ -21,6 +22,9 @@ func (c *Client) clickBrewingBottleSlot(pos world.BlockPos, slot, button int) bo
 				handleSlotRightClick(&c.cursorItem, &stand.BottleSlots[slot])
 				changed = before != stand.BottleSlots[slot]
 				tookBottle = !before.IsEmpty() && changed
+				if tookBottle {
+					takenPotion = before
+				}
 				return stand
 			}
 			oneBottle := c.cursorItem
@@ -39,10 +43,13 @@ func (c *Client) clickBrewingBottleSlot(pos world.BlockPos, slot, button int) bo
 		handleSlotLeftClick(&c.cursorItem, &stand.BottleSlots[slot])
 		changed = before != stand.BottleSlots[slot]
 		tookBottle = !before.IsEmpty() && changed
+		if tookBottle {
+			takenPotion = before
+		}
 		return stand
 	})
 
-	if tookBottle {
+	if tookBottle && inventory.PotionType(takenPotion) != "minecraft:water" {
 		c.UnlockAdvancement("minecraft:nether/brew_potion", "本地酿造")
 	}
 	return changed
