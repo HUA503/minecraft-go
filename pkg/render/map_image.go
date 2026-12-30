@@ -50,21 +50,40 @@ func MapDataImage(data world.MapData) *RawImage {
 	return image
 }
 
-// MapDataImageWithPlayer draws a local player arrow over the saved map raster.
-// Callers must check that the player's dimension matches the map's dimension.
+// MapPlayerMarker is one map-carrying player's position and facing.
+type MapPlayerMarker struct {
+	X, Z float64
+	Yaw  float64
+}
+
+// MapDataImageWithPlayer draws one player's arrow over the saved map raster.
 func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
+	return MapDataImageWithPlayers(data, []MapPlayerMarker{{X: x, Z: z, Yaw: yaw}})
+}
+
+// MapDataImageWithPlayers draws the markers of all active carriers of this
+// map ID over the saved raster.
+func MapDataImageWithPlayers(data world.MapData, players []MapPlayerMarker) *RawImage {
 	image := MapDataImage(data)
-	if image == nil || data.Scale > 4 {
+	if image == nil || data.Scale > 4 || len(players) == 0 {
 		return image
 	}
-	if math.IsNaN(yaw) || math.IsInf(yaw, 0) {
-		return image
+	for _, player := range players {
+		drawMapPlayerMarker(image, data, player)
+	}
+	return image
+}
+
+func drawMapPlayerMarker(image *RawImage, data world.MapData, player MapPlayerMarker) {
+	if math.IsNaN(player.X) || math.IsInf(player.X, 0) || math.IsNaN(player.Z) || math.IsInf(player.Z, 0) ||
+		math.IsNaN(player.Yaw) || math.IsInf(player.Yaw, 0) {
+		return
 	}
 	step := float64(int32(1) << data.Scale)
-	px := int(math.Floor(64 + (x-float64(data.CenterX))/step))
-	py := int(math.Floor(64 + (z-float64(data.CenterZ))/step))
+	px := int(math.Floor(64 + (player.X-float64(data.CenterX))/step))
+	py := int(math.Floor(64 + (player.Z-float64(data.CenterZ))/step))
 	if px < 2 || py < 2 || px >= image.Width-2 || py >= image.Height-2 {
-		return image
+		return
 	}
 	// Black outline keeps the vanilla white direction arrow visible on bright
 	// terrain colors and transparent parchment alike.
@@ -72,7 +91,7 @@ func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
 	for _, p := range [][2]int{{0, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}, {-1, 1}, {0, 1}, {1, 1}, {0, 2}} {
 		set(p[0], p[1], 0xFF202020)
 	}
-	normalizedYaw := math.Mod(yaw, 360)
+	normalizedYaw := math.Mod(player.Yaw, 360)
 	if normalizedYaw < 0 {
 		normalizedYaw += 360
 	}
@@ -83,5 +102,4 @@ func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
 	tipX := int(math.Round(-math.Sin(angle) * 2))
 	tipY := int(math.Round(math.Cos(angle) * 2))
 	set(tipX, tipY, 0xFFFF5555)
-	return image
 }

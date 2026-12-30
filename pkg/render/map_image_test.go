@@ -63,3 +63,25 @@ func TestMapDataImageWithPlayerOverlaysDirectionMarker(t *testing.T) {
 		t.Fatal("out-of-map player unexpectedly drew a marker")
 	}
 }
+
+func TestMapDataImageWithPlayersDrawsEachCarrier(t *testing.T) {
+	data := world.MapData{ID: 1, CenterX: 0, CenterZ: 0, Scale: 0}
+	marked := MapDataImageWithPlayers(data, []MapPlayerMarker{
+		{X: 0, Z: 0, Yaw: 0},
+		{X: 32, Z: 0, Yaw: -90},
+		{X: math.NaN(), Z: 0, Yaw: 0},
+	})
+	if marked == nil {
+		t.Fatal("map with player markers is nil")
+	}
+	if got := marked.Pixels[64*128+64]; got != 0xFFFFFFFF {
+		t.Fatalf("first carrier center pixel = %#08X", got)
+	}
+	secondX := 96
+	if got := marked.Pixels[64*128+secondX]; got != 0xFFFFFFFF {
+		t.Fatalf("second carrier center pixel = %#08X", got)
+	}
+	if got := marked.Pixels[64*128+secondX+2]; got != 0xFFFF5555 {
+		t.Fatalf("second carrier west-facing tip = %#08X", got)
+	}
+}

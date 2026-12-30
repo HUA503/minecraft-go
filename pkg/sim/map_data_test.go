@@ -204,3 +204,34 @@ func TestMapSamplingClearsExploredPixelWhenLoadedColumnBecomesEmpty(t *testing.T
 		t.Fatalf("unloaded column should preserve its prior color, got %d (err=%v)", got.Colors[center], err)
 	}
 }
+
+func TestMapPlayerMarkersOnlyIncludesPlayersCarryingSameMap(t *testing.T) {
+	engine := NewEngine()
+	first := engine.AddPlayer("first map carrier", [16]byte{1}, Vec3{X: 4.5, Z: 8.5})
+	second := engine.AddPlayer("second map carrier", [16]byte{2}, Vec3{X: -10.5, Z: 3.5})
+	other := engine.AddPlayer("different map", [16]byte{3}, Vec3{X: 99, Z: 99})
+	data, err := engine.CreateMap(0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherMap, err := engine.CreateMap(0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstStack, _ := inventory.FilledMapStack(data.ID)
+	secondStack, _ := inventory.FilledMapStack(data.ID)
+	otherStack, _ := inventory.FilledMapStack(otherMap.ID)
+	first.Inventory.Slots[4] = firstStack
+	second.Inventory.Offhand = secondStack
+	other.Inventory.Slots[0] = otherStack
+	markers := engine.MapPlayerMarkers(data.ID)
+	if len(markers) != 2 {
+		t.Fatalf("same-map carriers = %+v, want two", markers)
+	}
+	if markers[0].PlayerID != first.ID || markers[1].PlayerID != second.ID {
+		t.Fatalf("map carrier order/IDs = %+v, want [%d %d]", markers, first.ID, second.ID)
+	}
+	if markers[0].X != first.Position.X || markers[0].Z != first.Position.Z || markers[1].Yaw != float64(second.Yaw) {
+		t.Fatalf("map carrier positions = %+v", markers)
+	}
+}

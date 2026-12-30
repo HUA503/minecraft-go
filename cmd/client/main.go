@@ -8770,8 +8770,13 @@ func (c *Client) itemFrameDisplayImage(stack inventory.ItemStack) *render.RawIma
 }
 
 func (c *Client) mapDataImage(data world.MapData) *render.RawImage {
-	if c != nil && c.player != nil && c.engine != nil && c.engine.GetDimension() == int(data.Dimension) {
-		return render.MapDataImageWithPlayer(data, c.player.Position.X, c.player.Position.Z, float64(c.player.Yaw))
+	if c != nil && c.engine != nil && c.engine.GetDimension() == int(data.Dimension) {
+		players := c.engine.MapPlayerMarkers(data.ID)
+		markers := make([]render.MapPlayerMarker, 0, len(players))
+		for _, player := range players {
+			markers = append(markers, render.MapPlayerMarker{X: player.X, Z: player.Z, Yaw: player.Yaw})
+		}
+		return render.MapDataImageWithPlayers(data, markers)
 	}
 	return render.MapDataImage(data)
 }

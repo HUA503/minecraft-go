@@ -3,10 +3,20 @@ package sim
 import (
 	"fmt"
 	"math"
+	"sort"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
+
+// MapPlayerMarker is the position and facing of one active player carrying a
+// copy of a filled map. Marker queries return detached values.
+type MapPlayerMarker struct {
+	PlayerID int32
+	X        float64
+	Z        float64
+	Yaw      float64
+}
 
 // CreateMap allocates a world-persistent filled map centered at the supplied
 // block position in the currently active dimension. Its color raster starts
@@ -139,6 +149,49 @@ func (e *Engine) MapSnapshot(id int32) (world.MapData, bool, error) {
 	}
 	e.mu.Unlock()
 	return *data, true, nil
+}
+
+// MapPlayerMarkers returns active players carrying this exact filled map in
+// their inventory or offhand. Java only adds a player's marker to map data
+// while that player carries the matching map ID.
+func (e *Engine) MapPlayerMarkers(id int32) []MapPlayerMarker {
+	if e == nil || id < 0 {
+		return nil
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	markers := make([]MapPlayerMarker, 0, len(e.Players))
+	for playerID, player := range e.Players {
+		if player == nil || player.Inventory == nil || !playerCarriesMap(player.Inventory, id) {
+			continue
+		}
+		position := player.Position
+		yaw := player.Yaw
+		if player.ClientDriven {
+			if snapshot, ok := e.clientPlayers[playerID]; ok {
+				position = snapshot.Position
+				yaw = snapshot.Yaw
+			}
+		}
+		if !finiteVec3(position) || math.IsNaN(float64(yaw)) || math.IsInf(float64(yaw), 0) {
+			continue
+		}
+		markers = append(markers, MapPlayerMarker{PlayerID: playerID, X: position.X, Z: position.Z, Yaw: float64(yaw)})
+	}
+	sort.Slice(markers, func(i, j int) bool { return markers[i].PlayerID < markers[j].PlayerID })
+	return markers
+}
+
+func playerCarriesMap(playerInventory *inventory.PlayerInventory, id int32) bool {
+	for _, stack := range playerInventory.Slots {
+		if mapID, ok := inventory.FilledMapID(stack); ok && mapID == id {
+			return true
+		}
+	}
+	if mapID, ok := inventory.FilledMapID(playerInventory.Offhand); ok && mapID == id {
+		return true
+	}
+	return false
 }
 
 // UpdateMapColors replaces a map's complete 128×128 palette raster and saves
