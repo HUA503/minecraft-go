@@ -29,3 +29,23 @@ func TestMapDataImageDecodesVanillaPaletteAndUnexploredPixels(t *testing.T) {
 		t.Fatalf("water shade = %#08X", image.Pixels[3])
 	}
 }
+
+func TestMapDataImageWithPlayerOverlaysDirectionMarker(t *testing.T) {
+	data := world.MapData{ID: 1, CenterX: 0, CenterZ: 0, Scale: 0}
+	base := MapDataImage(data)
+	marked := MapDataImageWithPlayer(data, 0, 0, 0)
+	if marked == nil || marked.Width != 128 {
+		t.Fatalf("marked map image = %#v", marked)
+	}
+	center := 64*128 + 64
+	if marked.Pixels[center] == base.Pixels[center] || marked.Pixels[center] != 0xFFFFFFFF {
+		t.Fatalf("player marker center = %#08X, base=%#08X", marked.Pixels[center], base.Pixels[center])
+	}
+	if marked.Pixels[65*128+64] != 0xFFFF5555 {
+		t.Fatalf("south-facing arrow tip = %#08X", marked.Pixels[65*128+64])
+	}
+	outside := MapDataImageWithPlayer(data, 1000, 1000, 0)
+	if outside.Pixels[center] != base.Pixels[center] {
+		t.Fatal("out-of-map player unexpectedly drew a marker")
+	}
+}

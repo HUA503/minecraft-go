@@ -8747,12 +8747,19 @@ func (c *Client) itemFrameDisplayImage(stack inventory.ItemStack) *render.RawIma
 	if c != nil && c.engine != nil {
 		if mapID, filled := inventory.FilledMapID(stack); filled {
 			if data, ok, err := c.engine.MapSnapshot(mapID); err == nil && ok {
-				return render.MapDataImage(data)
+				return c.mapDataImage(data)
 			}
 		}
 	}
 	image, _ := render.GetOfficialItemImage(stack.ItemID)
 	return image
+}
+
+func (c *Client) mapDataImage(data world.MapData) *render.RawImage {
+	if c != nil && c.player != nil && c.engine != nil && c.engine.GetDimension() == int(data.Dimension) {
+		return render.MapDataImageWithPlayer(data, c.player.Position.X, c.player.Position.Z, float64(c.player.Yaw))
+	}
+	return render.MapDataImage(data)
 }
 
 func itemFrameFacingAngles(facing uint8) (yaw, pitch float64) {
@@ -9110,7 +9117,7 @@ func (c *Client) drawHeldItem() {
 			mapX, mapY := hx-105, hy-145
 			c.framebuf.DrawRect(mapX-8, mapY-8, 272, 272, 0xFF604522)
 			c.framebuf.DrawRect(mapX-4, mapY-4, 264, 264, 0xFFB99B61)
-			c.framebuf.DrawRawImageScaled(mapX, mapY, 2, render.MapDataImage(data))
+			c.framebuf.DrawRawImageScaled(mapX, mapY, 2, c.mapDataImage(data))
 			c.framebuf.DrawRect(mapX+76, mapY+254, 48, 20, skinTone)
 			c.framebuf.DrawRect(mapX+75, mapY+270, 56, 10, cuffTone)
 			c.framebuf.DrawRect(mapX+78, mapY+278, 62, 46, sleeveTone)

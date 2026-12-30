@@ -1,6 +1,10 @@
 package render
 
-import "github.com/HUA503/minecraft-go/pkg/world"
+import (
+	"math"
+
+	"github.com/HUA503/minecraft-go/pkg/world"
+)
 
 var vanillaMapBaseColors = [64]uint32{
 	0: 0x00000000,
@@ -42,6 +46,41 @@ func MapDataImage(data world.MapData) *RawImage {
 		green := ((color >> 8) & 0xFF) * factor / 255
 		blue := (color & 0xFF) * factor / 255
 		image.Pixels[index] = 0xFF000000 | red<<16 | green<<8 | blue
+	}
+	return image
+}
+
+// MapDataImageWithPlayer draws a local player arrow over the saved map raster.
+// Callers must check that the player's dimension matches the map's dimension.
+func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
+	image := MapDataImage(data)
+	if image == nil || data.Scale > 4 {
+		return image
+	}
+	step := float64(int32(1) << data.Scale)
+	px := int(math.Floor(64 + (x-float64(data.CenterX))/step))
+	py := int(math.Floor(64 + (z-float64(data.CenterZ))/step))
+	if px < 2 || py < 2 || px >= image.Width-2 || py >= image.Height-2 {
+		return image
+	}
+	// Black outline keeps the vanilla white direction arrow visible on bright
+	// terrain colors and transparent parchment alike.
+	set := func(dx, dy int, color uint32) { image.Pixels[(py+dy)*image.Width+px+dx] = color }
+	for _, p := range [][2]int{{0, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}, {-1, 1}, {0, 1}, {1, 1}, {0, 2}} {
+		set(p[0], p[1], 0xFF202020)
+	}
+	direction := int(math.Round(math.Mod(yaw+360, 360)/90)) % 4
+	arrow := [4][][2]int{
+		{{0, 1}},  // yaw 0 faces south
+		{{-1, 0}}, // yaw 90 faces west
+		{{0, -1}}, // yaw 180 faces north
+		{{1, 0}},  // yaw 270 faces east
+	}
+	for _, p := range [][2]int{{0, 0}, {0, -1}, {-1, 0}, {1, 0}, {0, 1}} {
+		set(p[0], p[1], 0xFFFFFFFF)
+	}
+	for _, p := range arrow[direction] {
+		set(p[0], p[1], 0xFFFF5555)
 	}
 	return image
 }
