@@ -717,3 +717,4 @@
 - Added the vanilla 3×3 empty-map recipe (eight paper around a compass) to the crafting manager, with a regression for the full and incomplete patterns.
 - Using an empty map now creates a filled map centered on the player and samples loaded terrain immediately. Survival consumes one map; Creative preserves it and inserts the filled map separately. Full inventory checks prevent consuming a stacked map when its result cannot fit.
 - Held maps and maps in item frames now overlay the local player's position and cardinal facing arrow at render time, only when the player is in the map's dimension and within its raster. Marker tests cover center placement, direction, and out-of-bounds players; multiple-player decorations and finer-than-cardinal rotation remain incomplete.
+- Verified the existing client test harness redirects `APPDATA` and `XDG_CONFIG_HOME` to a temporary directory; running injected panic tests leaves the user's real `crash.log` unchanged.
