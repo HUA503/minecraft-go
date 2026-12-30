@@ -12,6 +12,7 @@ import (
 type ArrowProjectile struct {
 	ID          int32
 	OwnerID     int32
+	Stack       inventory.ItemStack
 	Position    Vec3
 	Velocity    Vec3
 	AgeTicks    int
@@ -19,6 +20,15 @@ type ArrowProjectile struct {
 }
 
 func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, recoverable bool) *ArrowProjectile {
+	return e.SpawnArrowProjectileStack(ownerID, inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, position, velocity, recoverable)
+}
+
+// SpawnArrowProjectileStack retains tipped/spectral arrow components through
+// flight and block pickup. Each entity always carries exactly one projectile.
+func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool) *ArrowProjectile {
+	if (stack.ItemID != inventory.ItemArrow && stack.ItemID != inventory.ItemSpectralArrow && stack.ItemID != inventory.ItemTippedArrow) || stack.Count != 1 {
+		return nil
+	}
 	if !validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) || velocity.Length() == 0 || velocity.Length() > 128 {
 		return nil
 	}
@@ -29,7 +39,7 @@ func (e *Engine) SpawnArrowProjectile(ownerID int32, position, velocity Vec3, re
 	}
 	id := e.nextArrowID
 	e.nextArrowID++
-	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Position: position, Velocity: velocity, Recoverable: recoverable}
+	p := &ArrowProjectile{ID: id, OwnerID: ownerID, Stack: stack.Clone(), Position: position, Velocity: velocity, Recoverable: recoverable}
 	e.ArrowProjectiles[id] = p
 	return p
 }
@@ -45,7 +55,9 @@ func (e *Engine) GetArrowProjectiles() []ArrowProjectile {
 	out := make([]ArrowProjectile, 0, len(ids))
 	for _, id := range ids {
 		if p := e.ArrowProjectiles[int32(id)]; p != nil {
-			out = append(out, *p)
+			snapshot := *p
+			snapshot.Stack = p.Stack.Clone()
+			out = append(out, snapshot)
 		}
 	}
 	return out
@@ -53,7 +65,7 @@ func (e *Engine) GetArrowProjectiles() []ArrowProjectile {
 
 func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) int32) {
 	for id, p := range e.ArrowProjectiles {
-		if p == nil || p.AgeTicks < 0 || !validPlayerKinematics(p.Position, 0, 0) || !finiteMovementDelta(p.Velocity) || p.Velocity.Length() > 128 || p.AgeTicks >= 1200 {
+		if p == nil || p.AgeTicks < 0 || p.Stack.Count != 1 || (p.Stack.ItemID != inventory.ItemArrow && p.Stack.ItemID != inventory.ItemSpectralArrow && p.Stack.ItemID != inventory.ItemTippedArrow) || !validPlayerKinematics(p.Position, 0, 0) || !finiteMovementDelta(p.Velocity) || p.Velocity.Length() > 128 || p.AgeTicks >= 1200 {
 			delete(e.ArrowProjectiles, id)
 			continue
 		}
@@ -124,7 +136,7 @@ func (e *Engine) tickArrowProjectilesLocked(getBlock func(int32, int32, int32) i
 		}
 		if blockHit.Hit {
 			if p.Recoverable {
-				e.spawnItemDropStackLocked(inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}, blockHit.HitPos, Vec3{}, .5)
+				e.spawnItemDropStackLocked(p.Stack, blockHit.HitPos, Vec3{}, .5)
 			}
 			delete(e.ArrowProjectiles, id)
 			continue

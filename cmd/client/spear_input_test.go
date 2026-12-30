@@ -159,7 +159,11 @@ func TestCreativeBowFiresWithoutArrow(t *testing.T) {
 func TestCrossbowLoadsPersistsAndFiresArrow(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemCrossbow, Count: 1}
-	inv.Slots[inv.SelectedHotbar+1] = inventory.ItemStack{ItemID: inventory.ItemSpectralArrow, Count: 2}
+	potionContents := nbt.NewCompound()
+	potionContents.Put("potion", &nbt.StringTag{Value: "minecraft:strong_poison"})
+	tippedArrow := inventory.ItemStack{ItemID: inventory.ItemTippedArrow, Count: 2, Components: nbt.NewCompound()}
+	tippedArrow.Components.Put("minecraft:potion_contents", potionContents)
+	inv.Slots[inv.SelectedHotbar+1] = tippedArrow
 	engine := sim.NewEngine()
 	client := &Client{player: &sim.PlayerEntity{ID: 4, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, advancements: make(map[string]bool)}
 	if !client.updateCrossbowUse(true) {
@@ -173,8 +177,9 @@ func TestCrossbowLoadsPersistsAndFiresArrow(t *testing.T) {
 		t.Fatalf("spectral arrows after loading=%d, want 1", got)
 	}
 	loaded := inv.Slots[inv.SelectedHotbar].Clone()
-	if got := crossbowChargedProjectile(loaded); got != inventory.ItemSpectralArrow {
-		t.Fatalf("saved charged projectile=%d, want spectral arrow", got)
+	charged := crossbowChargedStack(loaded)
+	if charged.ItemID != inventory.ItemTippedArrow || charged.Components == nil || charged.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag).GetString("potion") != "minecraft:strong_poison" {
+		t.Fatalf("saved charged projectile lost tipped arrow data: %+v", charged)
 	}
 	// Firing a restored inventory stack must use the persisted projectile data.
 	restored := inventory.NewPlayerInventory()
@@ -188,6 +193,8 @@ func TestCrossbowLoadsPersistsAndFiresArrow(t *testing.T) {
 	}
 	if got := engine.GetArrowProjectiles(); len(got) != 1 {
 		t.Fatalf("crossbow projectiles=%d, want 1", len(got))
+	} else if got[0].Stack.ItemID != inventory.ItemTippedArrow || got[0].Stack.Components.Get("minecraft:potion_contents").(*nbt.CompoundTag).GetString("potion") != "minecraft:strong_poison" {
+		t.Fatalf("fired tipped arrow lost potion data: %+v", got[0].Stack)
 	}
 	if !client.advancements["minecraft:adventure/ol_betsy"] {
 		t.Fatal("crossbow shot did not unlock Ol' Betsy")

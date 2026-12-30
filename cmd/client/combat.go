@@ -110,7 +110,7 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 		c.crossbowUseStarted = time.Time{}
 		return true
 	}
-	if charged := crossbowChargedProjectile(selected); charged != 0 {
+	if charged := crossbowChargedStack(selected); !charged.IsEmpty() {
 		if !isRightDown || c.camera == nil {
 			return true
 		}
@@ -127,7 +127,7 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 			shotZ := lx*math.Sin(angle) + lz*math.Cos(angle)
 			velocity := sim.Vec3{X: shotX * 3.15, Y: ly * 3.15, Z: shotZ * 3.15}
 			velocity = velocity.Add(sim.Vec3{X: float64(c.player.Velocity.X) * .05, Y: float64(c.player.Velocity.Y) * .05, Z: float64(c.player.Velocity.Z) * .05})
-			if c.engine.SpawnArrowProjectile(c.player.ID, origin, velocity, !c.isCreative && degrees == 0) == nil {
+			if c.engine.SpawnArrowProjectileStack(c.player.ID, charged, origin, velocity, !c.isCreative && degrees == 0) == nil {
 				return true
 			}
 		}
@@ -157,12 +157,12 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 	if time.Since(started) < loadTime {
 		return true
 	}
-	ammoSlot, ammoID := findArrowAmmo(inv)
+	ammoSlot, ammo := findArrowAmmo(inv)
 	if ammoSlot == -1 && !c.isCreative {
 		return true
 	}
-	if ammoID == 0 {
-		ammoID = inventory.ItemArrow
+	if ammo.IsEmpty() {
+		ammo = inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1}
 	}
 	if ammoSlot >= 0 && !c.isCreative {
 		_ = inv.RemoveItem(ammoSlot, 1)
@@ -172,21 +172,24 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 			inv.Offhand = inventory.ItemStack{}
 		}
 	}
-	setCrossbowChargedProjectile(&inv.Slots[inv.SelectedHotbar], ammoID)
+	setCrossbowChargedStack(&inv.Slots[inv.SelectedHotbar], ammo)
 	sound.PlayHardwareFeedback("minecraft:item.crossbow.loading_end")
 	return true
 }
 
-func findArrowAmmo(inv *inventory.PlayerInventory) (slot int, itemID int32) {
+func findArrowAmmo(inv *inventory.PlayerInventory) (slot int, ammo inventory.ItemStack) {
 	for i, stack := range inv.Slots {
 		if stack.Count > 0 && (stack.ItemID == inventory.ItemArrow || stack.ItemID == inventory.ItemSpectralArrow || stack.ItemID == inventory.ItemTippedArrow) {
-			return i, stack.ItemID
+			stack.Count = 1
+			return i, stack.Clone()
 		}
 	}
 	if inv.Offhand.Count > 0 && (inv.Offhand.ItemID == inventory.ItemArrow || inv.Offhand.ItemID == inventory.ItemSpectralArrow || inv.Offhand.ItemID == inventory.ItemTippedArrow) {
-		return -2, inv.Offhand.ItemID
+		stack := inv.Offhand
+		stack.Count = 1
+		return -2, stack.Clone()
 	}
-	return -1, 0
+	return -1, inventory.ItemStack{}
 }
 
 func enchantmentLevel(stack inventory.ItemStack, id string) int {
@@ -205,43 +208,69 @@ func enchantmentLevel(stack inventory.ItemStack, id string) int {
 }
 
 func crossbowChargedProjectile(stack inventory.ItemStack) int32 {
+	return crossbowChargedStack(stack).ItemID
+}
+
+func crossbowChargedStack(stack inventory.ItemStack) inventory.ItemStack {
 	if stack.Components == nil {
-		return 0
+		return inventory.ItemStack{}
 	}
 	list, ok := stack.Components.Get("minecraft:charged_projectiles").(*nbt.ListTag)
 	if !ok || len(list.Elements) == 0 {
-		return 0
+		return inventory.ItemStack{}
 	}
 	entry, ok := list.Elements[0].(*nbt.CompoundTag)
 	if !ok {
-		return 0
+		return inventory.ItemStack{}
 	}
 	id, ok := inventory.ItemIDByRegistryName(entry.GetString("id"))
 	if !ok || (id != inventory.ItemArrow && id != inventory.ItemSpectralArrow && id != inventory.ItemTippedArrow) {
-		return 0
+		return inventory.ItemStack{}
 	}
-	return id
+	charged := inventory.ItemStack{ItemID: id, Count: 1}
+	if components, ok := entry.Get("components").(*nbt.CompoundTag); ok {
+		charged.Components = cloneCrossbowTag(components)
+	}
+	return charged
 }
 
 func setCrossbowChargedProjectile(stack *inventory.ItemStack, itemID int32) {
+	if itemID == 0 {
+		setCrossbowChargedStack(stack, inventory.ItemStack{})
+		return
+	}
+	setCrossbowChargedStack(stack, inventory.ItemStack{ItemID: itemID, Count: 1})
+}
+
+func setCrossbowChargedStack(stack *inventory.ItemStack, ammo inventory.ItemStack) {
 	if stack == nil {
 		return
 	}
 	if stack.Components == nil {
 		stack.Components = nbt.NewCompound()
 	}
-	if itemID == 0 {
+	if ammo.IsEmpty() {
 		delete(stack.Components.Value, "minecraft:charged_projectiles")
 		return
 	}
-	name, ok := inventory.ItemRegistryName(itemID)
+	name, ok := inventory.ItemRegistryName(ammo.ItemID)
 	if !ok {
 		name = "minecraft:arrow"
 	}
 	entry := nbt.NewCompound()
 	entry.Put("id", &nbt.StringTag{Value: name})
 	entry.Put("count", &nbt.IntTag{Value: 1})
+	if ammo.Components != nil {
+		entry.Put("components", cloneCrossbowTag(ammo.Components))
+	}
 	stack.Components.Put("minecraft:charged_projectiles", &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{entry}})
+}
+
+func cloneCrossbowTag(source *nbt.CompoundTag) *nbt.CompoundTag {
+	if source == nil {
+		return nil
+	}
+	return (inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 1, Components: source}).Clone().Components
 }
 
 // updateShieldUse owns held secondary-button input while a shield is in either
