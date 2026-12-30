@@ -3,6 +3,7 @@ package sim
 import (
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -79,5 +80,31 @@ func TestCreateMapForPlayerUsesCurrentPositionAndDimension(t *testing.T) {
 	data, err := engine.CreateMapForPlayer(player.ID, 1)
 	if err != nil || data.ID != 0 || data.Dimension != world.MapDimensionNether || data.CenterX != -13 || data.CenterZ != 34 {
 		t.Fatalf("player map = %+v err=%v", data, err)
+	}
+}
+
+func TestMapSamplingUsesLoadedSurfaceAndPreservesUnloadedPixels(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	chunk := world.NewChunk(chunkPos)
+	engine.World[chunkPos] = chunk
+	chunk.SetBlock(8, 64, 8, inventory.ItemGrass)
+	data, err := engine.CreateMap(8, 8, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("sample map: %v", err)
+	}
+	got, ok, err := engine.MapSnapshot(data.ID)
+	if err != nil || !ok {
+		t.Fatalf("snapshot sampled map: present=%v err=%v", ok, err)
+	}
+	center := 64*world.MapDataSide + 64
+	if got.Colors[center] != 5 {
+		t.Fatalf("sampled grass color = %d, want grass normal shade 5", got.Colors[center])
+	}
+	if got.Colors[0] != 0 {
+		t.Fatalf("unloaded terrain pixel changed to %d", got.Colors[0])
 	}
 }

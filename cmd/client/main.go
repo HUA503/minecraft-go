@@ -5396,6 +5396,16 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.isSignEditorOpen {
 		return
 	}
+	if isRightDown && c.isLocal && c.conn == nil && c.placeCooldown <= 0 {
+		if mapID, filled := inventory.FilledMapID(c.player.Inventory.GetSelectedItem()); filled {
+			if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+			}
+			return
+		}
+	}
 	targetLoaded := c.blockTargetChunkLoaded()
 	if isRightDown && c.placeCooldown <= 0 && targetLoaded {
 		selected := c.player.Inventory.GetSelectedItem()

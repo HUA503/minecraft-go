@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -136,4 +137,65 @@ func (e *Engine) UpdateMapColors(id int32, colors []byte) error {
 	e.maps[id] = data
 	e.mu.Unlock()
 	return nil
+}
+
+// UpdateMapFromLoadedWorld samples the loaded surface in the map's current
+// dimension and updates only pixels whose source chunks are loaded. This keeps
+// map updates bounded and avoids synchronous world generation during rendering.
+func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
+	data, exists, err := e.MapSnapshot(id)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("map %d does not exist", id)
+	}
+	colors := data.Colors
+	step := int32(1 << data.Scale)
+	var heights [world.MapDataSide * world.MapDataSide]int32
+	var sampled [world.MapDataSide * world.MapDataSide]bool
+	e.mu.RLock()
+	if e.CurrentDimension != int(data.Dimension) {
+		e.mu.RUnlock()
+		return fmt.Errorf("map %d belongs to dimension %d", id, data.Dimension)
+	}
+	for pixelZ := 0; pixelZ < world.MapDataSide; pixelZ++ {
+		z := data.CenterZ + (int32(pixelZ)-world.MapDataSide/2)*step
+		for pixelX := 0; pixelX < world.MapDataSide; pixelX++ {
+			x := data.CenterX + (int32(pixelX)-world.MapDataSide/2)*step
+			base, height, ok := e.mapSurfaceColorLocked(x, z)
+			if !ok {
+				continue
+			}
+			index := pixelZ*world.MapDataSide + pixelX
+			shade := byte(1)
+			if pixelZ > 0 && sampled[index-world.MapDataSide] {
+				delta := height - heights[index-world.MapDataSide]
+				if delta > 0 {
+					shade = 2
+				} else if delta < 0 {
+					shade = 0
+				}
+			}
+			colors[index] = base*4 + shade
+			heights[index] = height
+			sampled[index] = true
+		}
+	}
+	e.mu.RUnlock()
+	return e.UpdateMapColors(id, colors[:])
+}
+
+func (e *Engine) mapSurfaceColorLocked(x, z int32) (byte, int32, bool) {
+	if !world.ValidBlockCoordinates(x, world.MinWorldY, z) || e.World[world.BlockPos{X: x, Y: world.MinWorldY, Z: z}.ToChunkPos()] == nil {
+		return 0, 0, false
+	}
+	for y := int32(world.MaxWorldY); y >= world.MinWorldY; y-- {
+		state := e.getBlockLocked(x, y, z)
+		base := inventory.MapColorBaseID(state)
+		if base != 0 {
+			return base, y, true
+		}
+	}
+	return 0, 0, false
 }
