@@ -155,6 +155,44 @@ func TestCreativeBowFiresWithoutArrow(t *testing.T) {
 	}
 }
 
+func TestCrossbowLoadsPersistsAndFiresArrow(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemCrossbow, Count: 1}
+	inv.Slots[inv.SelectedHotbar+1] = inventory.ItemStack{ItemID: inventory.ItemSpectralArrow, Count: 2}
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 4, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true, advancements: make(map[string]bool)}
+	if !client.updateCrossbowUse(true) {
+		t.Fatal("crossbow did not start loading")
+	}
+	client.crossbowUseStarted = time.Now().Add(-2 * time.Second)
+	if !client.updateCrossbowUse(false) {
+		t.Fatal("crossbow release was not consumed")
+	}
+	if got := inv.Slots[inv.SelectedHotbar+1].Count; got != 1 {
+		t.Fatalf("spectral arrows after loading=%d, want 1", got)
+	}
+	loaded := inv.Slots[inv.SelectedHotbar].Clone()
+	if got := crossbowChargedProjectile(loaded); got != inventory.ItemSpectralArrow {
+		t.Fatalf("saved charged projectile=%d, want spectral arrow", got)
+	}
+	// Firing a restored inventory stack must use the persisted projectile data.
+	restored := inventory.NewPlayerInventory()
+	restored.Slots = inv.Slots
+	client.player.Inventory = restored
+	if !client.updateCrossbowUse(true) {
+		t.Fatal("loaded crossbow did not fire")
+	}
+	if crossbowChargedProjectile(restored.Slots[restored.SelectedHotbar]) != 0 {
+		t.Fatal("charged state was not cleared after firing")
+	}
+	if got := engine.GetArrowProjectiles(); len(got) != 1 {
+		t.Fatalf("crossbow projectiles=%d, want 1", len(got))
+	}
+	if !client.advancements["minecraft:adventure/ol_betsy"] {
+		t.Fatal("crossbow shot did not unlock Ol' Betsy")
+	}
+}
+
 func TestTridentReleaseBeforeChargeThresholdDoesNotThrow(t *testing.T) {
 	inv := inventory.NewPlayerInventory()
 	inv.Slots[inv.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemTrident, Count: 1}

@@ -1587,10 +1587,15 @@ func TestSaveManagerStoresPlayersIndependently(t *testing.T) {
 
 	firstUUID := [16]byte{1, 2, 3}
 	secondUUID := [16]byte{4, 5, 6}
+	chargedArrow := nbt.NewCompound()
+	chargedArrow.Put("id", &nbt.StringTag{Value: "minecraft:spectral_arrow"})
+	chargedArrow.Put("count", &nbt.IntTag{Value: 1})
+	crossbowComponents := nbt.NewCompound()
+	crossbowComponents.Put("minecraft:charged_projectiles", &nbt.ListTag{ElementType: nbt.TagCompound, Elements: []nbt.Tag{chargedArrow}})
 	first := &PlayerSaveData{
 		X: 12.5, Y: 70, Z: -3.25, Yaw: 90, Health: 17, Air: 240, Hunger: 15,
 		Saturation: 4.5, GameMode: 1,
-		Inventory: []SavedItemStack{{Slot: 0, ItemID: inventory.ItemDiamond, Count: 12}},
+		Inventory: []SavedItemStack{{Slot: 0, ItemID: inventory.ItemCrossbow, Count: 1, Components: crossbowComponents}},
 	}
 	second := &PlayerSaveData{
 		X: -20, Y: 64, Z: 8, Health: 20, Air: 300, Hunger: 20,

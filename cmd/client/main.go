@@ -271,6 +271,7 @@ type Client struct {
 	tridentUseItem          int32
 	bowUseStarted           time.Time
 	bowUseItem              int32
+	crossbowUseStarted      time.Time
 	windChargeCooldown      float64
 	windChargeLaunchActive  bool
 	windChargeLaunchStartY  float64
@@ -5497,6 +5498,9 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if c.updateSpyglass(isRightDown) {
+		return
+	}
+	if c.updateCrossbowUse(isRightDown) {
 		return
 	}
 	if c.updateBowUse(isRightDown) {
