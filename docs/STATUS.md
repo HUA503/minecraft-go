@@ -690,7 +690,7 @@
 
 - Added a 128×128 map raster model, gzip-NBT persistence, durable unique map IDs and old-save read compatibility. New data follows the Java 26.1+ paths `data/minecraft/maps/<id>.dat` and `last_id.dat`; old `data/map_<id>.dat` and `idcounts.dat` are still read. The player item uses the `minecraft:map_id` component, which already round-trips through player save snapshots.
 - Map palette bytes now render to the vanilla palette and a held filled-map stack displays its saved raster in the first-person item view. Tests cover palette shades, transparent unexplored pixels, held display, player snapshot restore, map save/reopen, legacy migration, corrupted data rejection and concurrent ID allocation.
-- The game still has no player-facing cartography/crafting flow, automatic terrain sampling or exploration updates, zooming, decorations/player markers, item-frame map rendering, or multiplayer map-data packets. The current held-map view renders existing data only; it does not make the world map feature complete. Java 26.1 folder migration is documented by [Mojang's 26.1 release notes](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-1).
+- Later map batches added loaded-chunk terrain sampling and filled-map rendering in item frames. Remaining gaps include player-facing cartography/crafting, automatic exploration updates, zooming, decorations/player markers, and multiplayer map-data packets. Java 26.1 folder migration is documented by [Mojang's 26.1 release notes](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-1).
 
 # 2026-12-29 Loaded terrain map sampling
 
