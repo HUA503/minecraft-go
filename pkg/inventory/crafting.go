@@ -27,6 +27,16 @@ func NewCraftingManager() *CraftingManager {
 }
 
 func (cm *CraftingManager) registerDefaults() {
+	cm.Recipes = append(cm.Recipes, Recipe{
+		Width: 3, Height: 3,
+		Pattern: []int32{
+			ItemPaper, ItemPaper, ItemPaper,
+			ItemPaper, ItemCompass, ItemPaper,
+			ItemPaper, ItemPaper, ItemPaper,
+		},
+		Output: ItemStack{ItemID: ItemMap, Count: 1},
+	})
+
 	grindstonePlanks := make([]int32, 0, 20)
 	for _, item := range CreativeCatalog(CreativeAll) {
 		if strings.HasSuffix(creativeItemRegistryName(item.ID), "_planks") {

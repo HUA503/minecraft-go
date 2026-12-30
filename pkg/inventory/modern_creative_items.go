@@ -153,6 +153,7 @@ const (
 	ItemRecoveryCompass      int32 = 16412
 	ItemClock                int32 = 16413
 	ItemMap                  int32 = 16414
+	ItemCompass              int32 = 345
 	ItemWritableBook         int32 = 16415
 	ItemWrittenBook          int32 = 16465
 	ItemEnchantedBook        int32 = 16466
