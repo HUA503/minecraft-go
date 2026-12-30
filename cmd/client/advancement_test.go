@@ -468,6 +468,18 @@ func TestPowderSnowWithLeatherBootsUnlocksAdventureAdvancement(t *testing.T) {
 	}
 }
 
+func TestObtainingCryingObsidianUnlocksNetherAdvancement(t *testing.T) {
+	cryingObsidian, ok := inventory.ExtendedBlockByName("minecraft:crying_obsidian")
+	if !ok {
+		t.Fatal("crying obsidian is missing from the block registry")
+	}
+	client := &Client{advancements: make(map[string]bool)}
+	client.recordObtainedItem(cryingObsidian.RuntimeID)
+	if !client.advancements["minecraft:nether/obtain_crying_obsidian"] {
+		t.Fatalf("obtaining crying obsidian did not unlock its advancement: %v", client.advancements)
+	}
+}
+
 func TestSleepingInVanillaBedUnlocksAdventureAdvancement(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("sleep-advancement", [16]byte{}, sim.Vec3{X: 0.5, Y: 64, Z: 0.5})

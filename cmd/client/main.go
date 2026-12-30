@@ -5745,10 +5745,13 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			return
 		}
 		if _, isRespawnAnchor := inventory.RespawnAnchorStateProperties(oldState); isRespawnAnchor && sel.ItemID == inventory.ItemGlowstoneBlock {
-			if _, used := c.engine.ChargeRespawnAnchor(c.player.ID, c.targetedPos); used {
+			if state, used := c.engine.ChargeRespawnAnchor(c.player.ID, c.targetedPos); used {
 				c.RebuildAffectedMeshes(c.targetedPos)
 				if c.conn != nil {
 					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseRespawnAnchor})
+				}
+				if charges, valid := inventory.RespawnAnchorStateProperties(state); valid && charges == inventory.RespawnAnchorMaxCharge {
+					c.UnlockAdvancement("minecraft:nether/charge_respawn_anchor", "锚没有九条命")
 				}
 				sound.PlayHardwareFeedback("minecraft:block.respawn_anchor.charge")
 				c.placeCooldown = 0.3
@@ -7180,6 +7183,10 @@ func (c *Client) spawnLoveParticles(position sim.Vec3, count int) {
 }
 
 func (c *Client) recordObtainedItem(itemID int32) {
+	if cryingObsidian, ok := inventory.ExtendedBlockByName("minecraft:crying_obsidian"); ok && itemID == cryingObsidian.RuntimeID {
+		c.UnlockAdvancement("minecraft:nether/obtain_crying_obsidian", "谁在切洋葱？")
+		return
+	}
 	if enderEyeID, ok := inventory.ItemIDByRegistryName("minecraft:ender_eye"); ok && itemID == enderEyeID {
 		c.UnlockAdvancement("minecraft:story/follow_ender_eye", "追随末影之眼")
 		return

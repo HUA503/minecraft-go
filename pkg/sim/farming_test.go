@@ -390,6 +390,12 @@ func TestPumpkinAndMelonSeedsGrowStemsAndFruit(t *testing.T) {
 			if !grown {
 				t.Fatalf("mature stem did not grow adjacent fruit block %d", fruitID)
 			}
+			// Mature pumpkin and melon stems make three independent 8/15 seed
+			// drop attempts. Pin those rolls so this test checks the successful
+			// harvest path instead of intermittently expecting a seed on a miss.
+			engine.mu.Lock()
+			engine.randomTickState = seedForStemSeedAttempts(3, 8, true)
+			engine.mu.Unlock()
 			if got, harvested := engine.BreakBlockWithTool(player.ID, stem, inventory.ItemAir); !harvested || got != seed {
 				t.Fatalf("breaking the stem returned item %d (harvested=%v), want its seed %d", got, harvested, seed)
 			}
