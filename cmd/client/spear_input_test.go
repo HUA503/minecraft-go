@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/render"
 	"github.com/HUA503/minecraft-go/pkg/sim"
 	"github.com/HUA503/minecraft-go/pkg/world"
@@ -190,6 +191,37 @@ func TestCrossbowLoadsPersistsAndFiresArrow(t *testing.T) {
 	}
 	if !client.advancements["minecraft:adventure/ol_betsy"] {
 		t.Fatal("crossbow shot did not unlock Ol' Betsy")
+	}
+}
+
+func TestCrossbowMultishotFiresThreeArrowsWithOnlyCenterRecoverable(t *testing.T) {
+	inv := inventory.NewPlayerInventory()
+	stack := inventory.ItemStack{ItemID: inventory.ItemCrossbow, Count: 1}
+	levels := nbt.NewCompound()
+	levels.Put("minecraft:multishot", &nbt.IntTag{Value: 1})
+	enchantments := nbt.NewCompound()
+	enchantments.Put("levels", levels)
+	stack.Components = nbt.NewCompound()
+	stack.Components.Put("minecraft:enchantments", enchantments)
+	setCrossbowChargedProjectile(&stack, inventory.ItemArrow)
+	inv.Slots[inv.SelectedHotbar] = stack
+	engine := sim.NewEngine()
+	client := &Client{player: &sim.PlayerEntity{ID: 7, Inventory: inv}, engine: engine, camera: render.NewCamera(0, 65, 0), isLocal: true}
+	if !client.updateCrossbowUse(true) {
+		t.Fatal("multishot crossbow was not handled")
+	}
+	shots := engine.GetArrowProjectiles()
+	if len(shots) != 3 {
+		t.Fatalf("multishot projectiles=%d, want 3", len(shots))
+	}
+	recoverable := 0
+	for _, shot := range shots {
+		if shot.Recoverable {
+			recoverable++
+		}
+	}
+	if recoverable != 1 {
+		t.Fatalf("recoverable arrows=%d, want only center arrow", recoverable)
 	}
 }
 

@@ -115,11 +115,21 @@ func (c *Client) updateCrossbowUse(isRightDown bool) bool {
 			return true
 		}
 		lx, ly, lz := c.camera.GetLookVector()
-		velocity := sim.Vec3{X: lx * 3.15, Y: ly * 3.15, Z: lz * 3.15}
-		velocity = velocity.Add(sim.Vec3{X: float64(c.player.Velocity.X) * .05, Y: float64(c.player.Velocity.Y) * .05, Z: float64(c.player.Velocity.Z) * .05})
 		origin := sim.Vec3{X: c.camera.X + lx*.35, Y: c.camera.Y + ly*.35, Z: c.camera.Z + lz*.35}
-		if c.engine.SpawnArrowProjectile(c.player.ID, origin, velocity, !c.isCreative) == nil {
-			return true
+		spread := enchantmentLevel(selected, "minecraft:multishot") > 0
+		angles := []float64{0}
+		if spread {
+			angles = []float64{-10, 0, 10}
+		}
+		for _, degrees := range angles {
+			angle := degrees * math.Pi / 180
+			shotX := lx*math.Cos(angle) - lz*math.Sin(angle)
+			shotZ := lx*math.Sin(angle) + lz*math.Cos(angle)
+			velocity := sim.Vec3{X: shotX * 3.15, Y: ly * 3.15, Z: shotZ * 3.15}
+			velocity = velocity.Add(sim.Vec3{X: float64(c.player.Velocity.X) * .05, Y: float64(c.player.Velocity.Y) * .05, Z: float64(c.player.Velocity.Z) * .05})
+			if c.engine.SpawnArrowProjectile(c.player.ID, origin, velocity, !c.isCreative && degrees == 0) == nil {
+				return true
+			}
 		}
 		slot := &inv.Slots[inv.SelectedHotbar]
 		setCrossbowChargedProjectile(slot, 0)
