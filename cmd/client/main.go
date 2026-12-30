@@ -5404,7 +5404,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 		return
 	}
 	if c.isLocal && c.conn == nil {
-		if mapID, filled := inventory.FilledMapID(c.player.Inventory.GetSelectedItem()); filled {
+		selected := c.player.Inventory.GetSelectedItem()
+		if mapID, filled := inventory.FilledMapID(selected); filled {
 			c.mapRefreshCooldown -= max(dt, 0)
 			if c.mapRefreshCooldown <= 0 {
 				if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {
@@ -5418,6 +5419,10 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				c.isSwinging = true
 				c.swingProgress = 0
 			}
+			return
+		}
+		if selected.ItemID == inventory.ItemMap && selected.Count > 0 && isRightDown && c.placeCooldown <= 0 {
+			c.useEmptyMap()
 			return
 		}
 		c.mapRefreshCooldown = 0
@@ -6366,6 +6371,54 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 		}
 	}
+}
+
+func (c *Client) useEmptyMap() bool {
+	if c == nil || c.engine == nil || c.player == nil || c.player.Inventory == nil {
+		return false
+	}
+	selectedSlot := c.player.Inventory.SelectedHotbar
+	if selectedSlot < 0 || selectedSlot >= len(c.player.Inventory.Slots) {
+		return false
+	}
+	selected := c.player.Inventory.Slots[selectedSlot]
+	if selected.ItemID != inventory.ItemMap || selected.Count < 1 {
+		return false
+	}
+	creative := c.player.GameMode == 1
+	outputSlot := -1
+	if creative || selected.Count > 1 {
+		for i, slot := range c.player.Inventory.Slots {
+			if i != selectedSlot && slot.IsEmpty() {
+				outputSlot = i
+				break
+			}
+		}
+		if outputSlot < 0 {
+			return false
+		}
+	}
+	data, err := c.engine.CreateMapForPlayer(c.player.ID, 0)
+	if err != nil {
+		return false
+	}
+	_ = c.engine.UpdateMapFromLoadedWorld(data.ID)
+	filled, ok := inventory.FilledMapStack(data.ID)
+	if !ok {
+		return false
+	}
+	if creative || selected.Count > 1 {
+		if !creative {
+			c.player.Inventory.Slots[selectedSlot].Count--
+		}
+		c.player.Inventory.Slots[outputSlot] = filled
+	} else {
+		c.player.Inventory.Slots[selectedSlot] = filled
+	}
+	c.placeCooldown = 0.3
+	c.isSwinging = true
+	c.swingProgress = 0
+	return true
 }
 
 func canConsumeSelectedFood(itemID int32, hunger int) bool {

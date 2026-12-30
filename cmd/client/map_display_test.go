@@ -69,3 +69,45 @@ func TestHeldFilledMapRefreshesAutomaticallyAtInterval(t *testing.T) {
 		t.Fatalf("map did not refresh after interval: color=%d", updated.Colors[64*128+64])
 	}
 }
+
+func TestEmptyMapUseCreatesFilledMapWithoutLosingItems(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("map maker", [16]byte{}, sim.Vec3{X: 8, Y: 65, Z: 8})
+	client := &Client{engine: engine, player: player}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 1}
+	if !client.useEmptyMap() {
+		t.Fatal("single empty map use failed")
+	}
+	filledID, ok := inventory.FilledMapID(player.Inventory.Slots[0])
+	if !ok {
+		t.Fatalf("selected stack did not become filled map: %#v", player.Inventory.Slots[0])
+	}
+	if data, exists, err := engine.MapSnapshot(filledID); err != nil || !exists || data.CenterX != 64 || data.CenterZ != 64 {
+		t.Fatalf("created map = %+v exists=%v err=%v", data, exists, err)
+	}
+
+	player.Inventory.Slots[1] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 2}
+	player.Inventory.SelectedHotbar = 1
+	if !client.useEmptyMap() {
+		t.Fatal("stacked empty map use failed")
+	}
+	if player.Inventory.Slots[1].ItemID != inventory.ItemMap || player.Inventory.Slots[1].Count != 1 {
+		t.Fatalf("empty map stack after use = %#v", player.Inventory.Slots[1])
+	}
+}
+
+func TestEmptyMapUseRefusesFullInventoryStackOverflow(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("full map maker", [16]byte{}, sim.Vec3{})
+	client := &Client{engine: engine, player: player}
+	for slot := range player.Inventory.Slots {
+		player.Inventory.Slots[slot] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 64}
+	}
+	player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 2}
+	if client.useEmptyMap() {
+		t.Fatal("used map despite having no room for the filled map")
+	}
+	if player.Inventory.Slots[0].Count != 2 {
+		t.Fatal("empty map was consumed with a full inventory")
+	}
+}
