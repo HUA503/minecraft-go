@@ -114,6 +114,28 @@ func (e *Engine) addPlayerEffectLocked(player *PlayerEntity, effect inventory.Fo
 	e.syncClientPlayerEffectsLocked(player)
 }
 
+// trySpawnSilverfishFromInfestedHitLocked applies the Infested effect's
+// per-damage 10% silverfish spawn roll. The caller holds Engine.mu.
+func (e *Engine) trySpawnSilverfishFromInfestedHitLocked(position Vec3) {
+	roll := e.nextRandomTickValueLocked()
+	if roll%10 != 0 {
+		return
+	}
+	count := 1 + int((roll>>8)&1)
+	for index := 0; index < count; index++ {
+		random := e.nextRandomTickValueLocked()
+		offsetX := (float64(random&0xffff)/65535 - 0.5) * 1.2
+		offsetZ := (float64((random>>16)&0xffff)/65535 - 0.5) * 1.2
+		e.spawnMobLocked(MobSilverfish, position.Add(Vec3{X: offsetX, Y: .1, Z: offsetZ}))
+	}
+}
+
+func (e *Engine) trySpawnSilverfishFromInfestedMobHitLocked(mob *MobEntity) {
+	if mob != nil && mobEffectIndex(mob, inventory.EffectInfested) >= 0 {
+		e.trySpawnSilverfishFromInfestedHitLocked(mob.Position)
+	}
+}
+
 func (e *Engine) consumeFoodEffectsLocked(player *PlayerEntity, food inventory.FoodProperties) {
 	if food.ClearAllEffects {
 		player.EffectCount = 0

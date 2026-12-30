@@ -240,6 +240,7 @@ func (e *Engine) tickCampfireContactDamageLocked() {
 				continue
 			}
 			mob.Health -= damage
+			e.trySpawnSilverfishFromInfestedMobHitLocked(mob)
 			mob.HurtTime = 10
 			mob.LastHurtTime = time.Now()
 			e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)

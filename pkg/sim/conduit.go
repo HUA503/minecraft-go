@@ -203,6 +203,7 @@ func (e *Engine) conduitAttackHostilesLocked(center world.BlockPos) {
 		return
 	}
 	mob.Health -= damage
+	e.trySpawnSilverfishFromInfestedMobHitLocked(mob)
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
 	e.silverfishCallForHelpLocked(mob)

@@ -119,6 +119,7 @@ func (e *Engine) tickTridentProjectilesLocked(getBlock func(int32, int32, int32)
 				effectiveDamage := mobDamageAfterResistance(hitMob, 8)
 				if effectiveDamage > 0 {
 					hitMob.Health -= effectiveDamage
+					e.trySpawnSilverfishFromInfestedMobHitLocked(hitMob)
 					hitMob.HurtTime = 10
 					hitMob.LastHurtTime = time.Now()
 					e.silverfishCallForHelpLocked(hitMob)

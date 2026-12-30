@@ -199,6 +199,7 @@ func (e *Engine) applyPotionPropertiesToMobLocked(mob *MobEntity, properties pot
 		damage := mobDamageAfterResistance(mob, float32(float64(harm)*intensity))
 		if damage > 0 {
 			mob.Health -= damage
+			e.trySpawnSilverfishFromInfestedMobHitLocked(mob)
 			mob.HurtTime = 10
 			mob.LastHurtTime = time.Now()
 		}

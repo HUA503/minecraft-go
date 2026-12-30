@@ -109,6 +109,10 @@ func (e *Engine) tickWindChargeProjectilesLocked(getBlock func(int32, int32, int
 }
 
 func (e *Engine) applyWindBurstLocked(center Vec3) {
+	e.applyWindBurstLockedWithEvents(center, true)
+}
+
+func (e *Engine) applyWindBurstLockedWithEvents(center Vec3, emitPlayerEvents bool) {
 	const radius = 3.0
 	knockback := func(pos, velocity Vec3) Vec3 {
 		delta := pos.Sub(center)
@@ -129,7 +133,7 @@ func (e *Engine) applyWindBurstLocked(center Vec3) {
 		if player != nil && player.IsAlive && validPlayerKinematics(player.Position, player.Yaw, player.Pitch) {
 			before := player.Velocity
 			player.Velocity = knockback(player.Position.Add(Vec3{Y: .9}), before)
-			if player.Velocity != before {
+			if emitPlayerEvents && player.Velocity != before {
 				select {
 				case e.Events <- WorldEvent{Type: "wind_charge_burst", PlayerID: id, Position: player.Position}:
 				default:

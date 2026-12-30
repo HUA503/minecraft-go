@@ -137,6 +137,166 @@ func TestPlayerCanHoldAllSeventeenVanillaPotionEffects(t *testing.T) {
 	}
 }
 
+func TestInfestedEffectCanSpawnSilverfishWhenPlayerTakesDamage(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("infested-hit", [16]byte{}, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectInfested, DurationTicks: 3600})
+	seed := uint64(1)
+	for ; seed < 1000; seed++ {
+		state := seed
+		state ^= state << 13
+		state ^= state >> 7
+		state ^= state << 17
+		if state%10 == 0 {
+			break
+		}
+	}
+	if seed == 1000 {
+		t.Fatal("could not find deterministic seed for Infested spawn test")
+	}
+	engine.randomTickState = seed
+	engine.DamagePlayer(player.ID, 1, "test")
+	mobs := engine.GetMobs()
+	if len(mobs) < 1 || len(mobs) > 2 {
+		t.Fatalf("Infested damage spawned %d mobs, want one or two silverfish", len(mobs))
+	}
+	for _, mob := range mobs {
+		if mob.Type != MobSilverfish {
+			t.Fatalf("Infested damage spawned mob type %v, want silverfish", mob.Type)
+		}
+	}
+}
+
+func TestOozingEffectSpawnsTwoMediumSlimesOnMobDeath(t *testing.T) {
+	engine := NewEngine()
+	victim := engine.SpawnMob(MobCow, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	victim.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectOozing, DurationTicks: 3600})
+	if _, killed := engine.DamageMob(victim.ID, victim.Health); !killed {
+		t.Fatal("Oozing-affected mob survived lethal damage")
+	}
+	mobs := engine.GetMobs()
+	if len(mobs) != 2 {
+		t.Fatalf("Oozing spawned %d slimes, want 2", len(mobs))
+	}
+	for _, mob := range mobs {
+		if mob.Type != MobSlime || mob.SlimeSize != 2 || mob.Health != 4 || mob.MaxHealth != 4 {
+			t.Errorf("Oozing spawned unexpected slime: %+v", mob)
+		}
+	}
+}
+
+func TestOozingRespectsNearbySlimeCrammingLimit(t *testing.T) {
+	engine := NewEngine()
+	for index := 0; index < 24; index++ {
+		engine.SpawnMob(MobSlime, Vec3{X: 8.5 + float64(index%4)*.2, Y: 65, Z: 8.5})
+	}
+	victim := engine.SpawnMob(MobCow, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	victim.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectOozing, DurationTicks: 3600})
+	if _, killed := engine.DamageMob(victim.ID, victim.Health); !killed {
+		t.Fatal("Oozing-affected mob survived lethal damage")
+	}
+	slimes := 0
+	for _, mob := range engine.GetMobs() {
+		if mob.Type == MobSlime {
+			slimes++
+		}
+	}
+	if slimes != 24 {
+		t.Fatalf("nearby slime count after Oozing death=%d, want cap of 24", slimes)
+	}
+}
+
+func TestWeavingEffectSpreadsCobwebsOnMobDeath(t *testing.T) {
+	engine := NewEngine()
+	for z := int32(7); z <= 9; z++ {
+		for x := int32(7); x <= 9; x++ {
+			engine.SetBlock(x, 64, z, inventory.ItemStone)
+		}
+	}
+	victim := engine.SpawnMob(MobCow, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	victim.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectWeaving, DurationTicks: 3600})
+	if _, killed := engine.DamageMob(victim.ID, victim.Health); !killed {
+		t.Fatal("Weaving-affected mob survived lethal damage")
+	}
+	webs := 0
+	for z := int32(7); z <= 9; z++ {
+		for y := int32(64); y <= 66; y++ {
+			for x := int32(7); x <= 9; x++ {
+				if engine.GetBlock(x, y, z) == inventory.ItemCobweb {
+					webs++
+				}
+			}
+		}
+	}
+	if webs < 2 || webs > 3 {
+		t.Fatalf("Weaving death placed %d cobwebs, want 2-3", webs)
+	}
+}
+
+func TestWindChargedEffectBurstsAndOozingWorksOnPlayerDeath(t *testing.T) {
+	engine := NewEngine()
+	player := engine.AddPlayer("effect-death", [16]byte{}, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectOozing, DurationTicks: 3600})
+	engine.addPlayerEffectLocked(player, inventory.FoodStatusEffect{ID: inventory.EffectWindCharged, DurationTicks: 3600})
+	nearby := engine.SpawnMob(MobCow, Vec3{X: 9.5, Y: 65, Z: 8.5})
+	engine.DamagePlayer(player.ID, 100, "test")
+	if player.IsAlive {
+		t.Fatal("lethal damage did not kill player")
+	}
+	if nearby.Velocity.Length() == 0 {
+		t.Fatal("Wind Charged death did not burst nearby mob")
+	}
+	slimes := 0
+	for _, mob := range engine.GetMobs() {
+		if mob.Type == MobSlime {
+			slimes++
+		}
+	}
+	if slimes != 2 {
+		t.Fatalf("player Oozing death spawned %d slimes, want 2", slimes)
+	}
+}
+
+func TestInfestedEffectCanSpawnSilverfishWhenMobTakesDamage(t *testing.T) {
+	engine := NewEngine()
+	victim := engine.SpawnMob(MobCow, Vec3{X: 8.5, Y: 65, Z: 8.5})
+	victim.addStatusEffect(inventory.FoodStatusEffect{ID: inventory.EffectInfested, DurationTicks: 3600})
+	seed := uint64(1)
+	for ; seed < 1000; seed++ {
+		state := seed
+		state ^= state << 13
+		state ^= state >> 7
+		state ^= state << 17
+		if state%10 == 0 {
+			break
+		}
+	}
+	if seed == 1000 {
+		t.Fatal("could not find deterministic seed for Infested mob test")
+	}
+	engine.randomTickState = seed
+	if _, killed := engine.DamageMob(victim.ID, 1); killed {
+		t.Fatal("nonlethal damage killed the Infested mob")
+	}
+	mobs := engine.GetMobs()
+	if len(mobs) < 2 || len(mobs) > 3 {
+		t.Fatalf("Infested mob damage produced mob set %+v, want victim plus one or two silverfish", mobs)
+	}
+	victimPresent := false
+	silverfish := 0
+	for _, mob := range mobs {
+		if mob.ID == victim.ID {
+			victimPresent = true
+		}
+		if mob.Type == MobSilverfish {
+			silverfish++
+		}
+	}
+	if !victimPresent || silverfish < 1 || silverfish > 2 {
+		t.Fatalf("Infested mob damage spawned %d silverfish, want one or two", silverfish)
+	}
+}
+
 func TestFreezingEffectBuildsFrostSlowsAndDealsPeriodicDamage(t *testing.T) {
 	engine := NewEngine()
 	player := engine.AddPlayer("freezing-effect", [16]byte{}, Vec3{X: .5, Y: 64, Z: .5})

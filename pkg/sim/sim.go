@@ -802,6 +802,15 @@ func (e *Engine) applyMobDeathWorldEffects(mob *MobEntity) {
 func (e *Engine) resolveMobDeathLocked(mob *MobEntity) []inventory.ItemStack {
 	drops := e.mobDeathDropsLocked(mob)
 	e.sculkCatalystBloomLocked(mob)
+	if mob != nil && mobEffectIndex(mob, inventory.EffectOozing) >= 0 {
+		e.spawnOozingSlimesLocked(mob.Dimension, mob.Position)
+	}
+	if mob != nil && mobEffectIndex(mob, inventory.EffectWeaving) >= 0 {
+		e.spawnWeavingCobwebsLocked(mob.Position)
+	}
+	if mob != nil && mobEffectIndex(mob, inventory.EffectWindCharged) >= 0 && mob.Dimension == e.CurrentDimension {
+		e.applyWindBurstLockedWithEvents(mob.Position, false)
+	}
 	if mob != nil && mob.Type == MobSlime && mobSlimeSize(mob) > 1 {
 		seed := e.nextRandomTickValueLocked()
 		childSize := mobSlimeSize(mob) / 2
@@ -834,6 +843,65 @@ func (e *Engine) resolveMobDeathLocked(mob *MobEntity) []inventory.ItemStack {
 	return drops
 }
 
+func (e *Engine) spawnOozingSlimesLocked(dimension int, position Vec3) {
+	nearbySlimes := 0
+	for _, mob := range e.Mobs {
+		if mob != nil && mob.IsAlive && mob.Type == MobSlime && mob.Dimension == dimension &&
+			math.Abs(mob.Position.X-position.X) <= 2.5 && math.Abs(mob.Position.Y-position.Y) <= 2.5 && math.Abs(mob.Position.Z-position.Z) <= 2.5 {
+			nearbySlimes++
+		}
+	}
+	if nearbySlimes >= 24 {
+		return
+	}
+	for _, offset := range []Vec3{{X: -.2, Z: -.2}, {X: .2, Z: .2}} {
+		if nearbySlimes >= 24 {
+			break
+		}
+		slime := e.spawnMobLocked(MobSlime, position.Add(Vec3{X: offset.X, Y: .1, Z: offset.Z}))
+		if slime == nil {
+			continue
+		}
+		slime.SlimeSize = 2
+		slime.MaxHealth = 4
+		slime.Health = 4
+		e.markMobChunkDirtyLocked(slime.Dimension, slime.Position)
+		nearbySlimes++
+	}
+}
+
+func (e *Engine) spawnWeavingCobwebsLocked(position Vec3) {
+	center := world.BlockPos{X: int32(math.Floor(position.X)), Y: int32(math.Floor(position.Y)), Z: int32(math.Floor(position.Z))}
+	positions := make([]world.BlockPos, 0, 27)
+	for dy := int32(-1); dy <= 1; dy++ {
+		for dz := int32(-1); dz <= 1; dz++ {
+			for dx := int32(-1); dx <= 1; dx++ {
+				positions = append(positions, world.BlockPos{X: center.X + dx, Y: center.Y + dy, Z: center.Z + dz})
+			}
+		}
+	}
+	for index := len(positions) - 1; index > 0; index-- {
+		other := int(e.nextRandomTickValueLocked() % uint64(index+1))
+		positions[index], positions[other] = positions[other], positions[index]
+	}
+	want := 2 + int(e.nextRandomTickValueLocked()%2)
+	placed := 0
+	for _, pos := range positions {
+		if pos.Y <= world.MinWorldY || pos.Y >= world.MaxWorldY || e.getBlockLocked(pos.X, pos.Y, pos.Z) != inventory.ItemAir || !IsSolidBlock(e.getBlockLocked(pos.X, pos.Y-1, pos.Z)) {
+			continue
+		}
+		chunk, loaded := e.World[pos.ToChunkPos()]
+		if !loaded || chunk == nil {
+			continue
+		}
+		e.setBlockLocked(pos.X, pos.Y, pos.Z, inventory.ItemCobweb)
+		placed++
+		if placed == want {
+			return
+		}
+	}
+}
+
 func validDamageAmount(damage float32) bool {
 	return damage > 0 && !math.IsNaN(float64(damage)) && !math.IsInf(float64(damage), 0)
 }
@@ -864,6 +932,7 @@ func (e *Engine) DamageMob(mobID int32, damage float32) (drops []inventory.ItemS
 		return nil, false
 	}
 	mob.Health -= damage
+	e.trySpawnSilverfishFromInfestedMobHitLocked(mob)
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
 	if mob.Type == MobBee {
@@ -1042,6 +1111,7 @@ func (e *Engine) AttackMobInFront(origin, look Vec3, reach float64, damage float
 		return closestMob.ID, false, false, targetPosition, mobType
 	}
 	closestMob.Health -= damage
+	e.trySpawnSilverfishFromInfestedMobHitLocked(closestMob)
 	closestMob.HurtTime = 10
 	closestMob.LastHurtTime = time.Now()
 	e.silverfishCallForHelpLocked(closestMob)
@@ -1178,6 +1248,7 @@ func (e *Engine) attackMobsAlongRay(origin, look Vec3, minReach, maxReach, hitbo
 			continue
 		}
 		mob.Health -= damage
+		e.trySpawnSilverfishFromInfestedMobHitLocked(mob)
 		mob.HurtTime = 10
 		mob.LastHurtTime = time.Now()
 		e.silverfishCallForHelpLocked(mob)
@@ -5868,11 +5939,23 @@ func (e *Engine) applyPlayerDamageLocked(player *PlayerEntity, amount float32, r
 	}
 	player.Health -= amount
 	player.HurtTimer = 10
+	if activeEffectIndex(player, inventory.EffectInfested) >= 0 {
+		e.trySpawnSilverfishFromInfestedHitLocked(player.Position)
+	}
 	if player.Health > 0 {
 		return true
 	}
 	if reason != "void" && reason != "command" && reason != "fatal" && e.consumeTotemOfUndyingLocked(player) {
 		return true
+	}
+	if activeEffectIndex(player, inventory.EffectOozing) >= 0 {
+		e.spawnOozingSlimesLocked(e.CurrentDimension, player.Position)
+	}
+	if activeEffectIndex(player, inventory.EffectWeaving) >= 0 {
+		e.spawnWeavingCobwebsLocked(player.Position)
+	}
+	if activeEffectIndex(player, inventory.EffectWindCharged) >= 0 {
+		e.applyWindBurstLockedWithEvents(player.Position, false)
 	}
 	player.Health = 0
 	player.IsAlive = false
@@ -6789,6 +6872,7 @@ func (e *Engine) damageMobDuringTickWithResistance(mob *MobEntity, damage float3
 		}
 	}
 	mob.Health -= damage
+	e.trySpawnSilverfishFromInfestedMobHitLocked(mob)
 	mob.HurtTime = 10
 	mob.LastHurtTime = time.Now()
 	e.markMobChunkDirtyLocked(mob.Dimension, mob.Position)

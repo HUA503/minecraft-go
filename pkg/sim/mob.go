@@ -128,6 +128,18 @@ func validMobEffects(mob *MobEntity) bool {
 	return true
 }
 
+func mobEffectIndex(mob *MobEntity, id string) int {
+	if mob == nil || id == "" {
+		return -1
+	}
+	for index := 0; index < mob.EffectCount && index < len(mob.ActiveEffects); index++ {
+		if effect := mob.ActiveEffects[index]; effect.ID == id && effect.DurationTicks > 0 {
+			return index
+		}
+	}
+	return -1
+}
+
 func (m *MobEntity) addStatusEffect(effect inventory.FoodStatusEffect) {
 	if m == nil || effect.ID == "" || effect.DurationTicks <= 0 || effect.DurationTicks > 96000 || effect.Amplifier < 0 || effect.Amplifier > 255 {
 		return
