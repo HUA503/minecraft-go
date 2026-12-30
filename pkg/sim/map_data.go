@@ -238,6 +238,15 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 				continue
 			}
 			index := pixelZ*world.MapDataSide + pixelX
+			if base == 0 {
+				// A loaded column with no map-visible surface is blank. Clear a
+				// previously explored pixel instead of confusing it with an
+				// unloaded column (which mapSurfaceColorLocked reports as !ok).
+				colors[index] = 0
+				heights[index] = height
+				sampled[index] = false
+				continue
+			}
 			shade := byte(1)
 			if pixelZ > 0 && sampled[index-world.MapDataSide] {
 				delta := height - heights[index-world.MapDataSide]
@@ -281,5 +290,5 @@ func (e *Engine) mapSurfaceColorLocked(x, z int32) (byte, int32, bool) {
 			}
 		}
 	}
-	return 0, 0, false
+	return 0, world.MinWorldY, true
 }

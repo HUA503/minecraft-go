@@ -166,3 +166,41 @@ func TestMapSamplingUsesLoadedSurfaceAndPreservesUnloadedPixels(t *testing.T) {
 		t.Fatalf("unloaded terrain pixel changed to %d", got.Colors[0])
 	}
 }
+
+func TestMapSamplingClearsExploredPixelWhenLoadedColumnBecomesEmpty(t *testing.T) {
+	engine := NewEngine()
+	chunkPos := world.ChunkPos{}
+	engine.World[chunkPos] = world.NewChunk(chunkPos)
+	data, err := engine.CreateMap(8, 8, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	colors := make([]byte, world.MapDataSide*world.MapDataSide)
+	center := 64*world.MapDataSide + 64
+	colors[center] = 5
+	if err := engine.UpdateMapColors(data.ID, colors); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("sample empty loaded column: %v", err)
+	}
+	got, _, err := engine.MapSnapshot(data.ID)
+	if err != nil || got.Colors[center] != 0 {
+		t.Fatalf("loaded empty column left stale color %d (err=%v)", got.Colors[center], err)
+	}
+
+	engine.mu.Lock()
+	delete(engine.World, chunkPos)
+	engine.mu.Unlock()
+	colors[center] = 5
+	if err := engine.UpdateMapColors(data.ID, colors); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("sample unloaded column: %v", err)
+	}
+	got, _, err = engine.MapSnapshot(data.ID)
+	if err != nil || got.Colors[center] != 5 {
+		t.Fatalf("unloaded column should preserve its prior color, got %d (err=%v)", got.Colors[center], err)
+	}
+}
