@@ -633,6 +633,10 @@ func partitionMeshIndices(mesh *Mesh) {
 			opaqueIndices += 3
 		}
 	}
+	if opaqueIndices == len(mesh.Indices) {
+		mesh.OpaqueIndexCount = opaqueIndices
+		return
+	}
 	ordered := make([]uint32, len(mesh.Indices))
 	opaqueOffset, translucentOffset := 0, opaqueIndices
 	for i := 0; i+2 < len(mesh.Indices); i += 3 {

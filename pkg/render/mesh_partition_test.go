@@ -27,6 +27,21 @@ func TestPartitionMeshIndicesKeepsOpaqueBeforeTranslucentAndStable(t *testing.T)
 	}
 }
 
+func TestPartitionMeshIndicesDoesNotCopyOpaqueOnlyMesh(t *testing.T) {
+	mesh := &Mesh{
+		Vertices: []Vertex{{BlockID: inventory.ItemStone}, {BlockID: inventory.ItemStone}, {BlockID: inventory.ItemStone}},
+		Indices:  []uint32{0, 1, 2},
+	}
+	indicesStart := &mesh.Indices[0]
+	partitionMeshIndices(mesh)
+	if mesh.OpaqueIndexCount != len(mesh.Indices) {
+		t.Fatalf("opaque index count=%d, want %d", mesh.OpaqueIndexCount, len(mesh.Indices))
+	}
+	if &mesh.Indices[0] != indicesStart {
+		t.Fatal("opaque-only mesh indices were copied during partition")
+	}
+}
+
 func TestBuildSectionMeshPartitionsMixedTerrainIntoRenderPasses(t *testing.T) {
 	blocks := map[[3]int32]int32{
 		{1, 1, 1}: inventory.ItemStone,
