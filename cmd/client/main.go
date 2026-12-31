@@ -229,6 +229,7 @@ type Client struct {
 	streamJobsIdle           chan struct{}
 	streamJobsActive         int
 	streamWorkerStopped      bool // protected by streamJobsMu
+	streamWorkerRestartCount int  // protected by streamJobsMu
 	streamWorkerOnce         sync.Once
 	chunkStreamDrainTimeout  time.Duration
 	streamCenterChunkX       atomic.Int32
@@ -2208,23 +2209,82 @@ func (c *Client) chunkStreamLoop() {
 }
 
 // runChunkStreamWorker is the final panic boundary around the worker goroutine.
-// Individual jobs recover their own failures, but a panic in queue bookkeeping
-// or batch dispatch would otherwise escape the goroutine and terminate the
-// entire client process. Since this worker is one-shot, discard stranded jobs
-// and release waitForChunkStreamIdle callers after recording the failure.
+// Queue-level panics recover a bounded number of times and restore current
+// generation work so transient dispatch failures do not strand nearby chunks.
 func (c *Client) runChunkStreamWorker(worker func()) {
 	if err := runClientTaskWithPanicLog("chunk stream worker", worker); err != nil {
+		c.meshMu.RLock()
+		currentGeneration := c.meshGeneration
 		c.streamJobsMu.Lock()
+		stranded := make(map[chunkStreamKey]chunkStreamJob, len(c.streamJobsPending)+len(c.streamJobsRunning))
+		for key, job := range c.streamJobsRunning {
+			if job.generation == currentGeneration && job.engine != nil {
+				stranded[key] = job
+			}
+		}
+		for key, job := range c.streamJobsPending {
+			if job.generation == currentGeneration && job.engine != nil {
+				stranded[key] = job // Preserve queued reverse operations after the active batch.
+			}
+		}
 		c.streamJobsPending = make(map[chunkStreamKey]chunkStreamJob)
 		c.streamJobsRunning = make(map[chunkStreamKey]chunkStreamJob)
 		c.streamJobsActive = 0
-		c.streamWorkerStopped = true
-		select {
-		case c.streamJobsIdle <- struct{}{}:
-		default:
+		jobs := make([]chunkStreamJob, 0, len(stranded))
+		for _, job := range stranded {
+			jobs = append(jobs, job)
+		}
+		sort.Slice(jobs, func(i, j int) bool {
+			if jobs[i].unload != jobs[j].unload {
+				return !jobs[i].unload
+			}
+			if jobs[i].priority != jobs[j].priority {
+				return jobs[i].priority < jobs[j].priority
+			}
+			if jobs[i].pos.X != jobs[j].pos.X {
+				return jobs[i].pos.X < jobs[j].pos.X
+			}
+			if jobs[i].pos.Z != jobs[j].pos.Z {
+				return jobs[i].pos.Z < jobs[j].pos.Z
+			}
+			return jobs[i].dimension < jobs[j].dimension
+		})
+		restart := c.streamWorkerRestartCount < maxChunkStreamWorkerRestarts && c.streamJobsWake != nil
+		if restart {
+			loadCount := 0
+			for _, job := range jobs {
+				if job.unload {
+					c.streamJobsPending[chunkStreamKey{dimension: job.dimension, pos: job.pos}] = job
+					continue
+				}
+				if loadCount >= 24 {
+					continue
+				}
+				c.streamJobsPending[chunkStreamKey{dimension: job.dimension, pos: job.pos}] = job
+				loadCount++
+			}
+			c.streamWorkerRestartCount++
+			c.streamWorkerStopped = false
+		} else {
+			c.streamWorkerStopped = true
+		}
+		wake := c.streamJobsWake
+		c.meshMu.RUnlock()
+		if !restart {
+			select {
+			case c.streamJobsIdle <- struct{}{}:
+			default:
+			}
 		}
 		c.streamJobsMu.Unlock()
 		c.chunkStreamFailed.Store(true)
+		if restart {
+			go c.runChunkStreamWorker(worker)
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
 	}
 }
 
@@ -2371,6 +2431,7 @@ func (c *Client) waitForChunkStreamIdleUntil(deadline time.Time) bool {
 }
 
 const chunkStreamShutdownTimeout = 30 * time.Second
+const maxChunkStreamWorkerRestarts = 3
 
 // waitForChunkStreamBeforeStorageClose gives in-flight chunk reads and writes
 // time to finish. On timeout the caller must keep the engine and save handles
