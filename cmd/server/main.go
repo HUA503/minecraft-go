@@ -585,6 +585,20 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 		if used {
 			modified = []world.BlockPos{changedPos}
 		}
+	case protocol.BlockUseSignGlowInk, protocol.BlockUseSignInk:
+		if inventory.IsWoodSignBlock(state) {
+			glowing := action == protocol.BlockUseSignGlowInk
+			used = engine.UseSignInk(playerID, pos, faceIndex == 1, glowing)
+			if used {
+				sess.server.mu.Lock()
+				sess.server.modifiedBlocks[pos] = engine.GetBlock(pos.X, pos.Y, pos.Z)
+				sess.server.mu.Unlock()
+				sess.server.broadcastSignGlowUpdate(&protocol.SignGlowUpdatePacket{X: pos.X, Y: pos.Y, Z: pos.Z, PlayerID: playerID, Back: faceIndex == 1, Glowing: glowing})
+				if err := sess.sendAuthoritativeInventorySnapshot(); err != nil {
+					log.Printf("[Server] Could not sync sign ink inventory to session %d: %v", sess.ID, err)
+				}
+			}
+		}
 	default:
 		return
 	}
@@ -631,6 +645,31 @@ func (sess *ClientSession) handleInventoryClick(intent *protocol.InventoryClickI
 	}
 	sess.inventoryMu.Unlock()
 	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: intent.Sequence, Data: data})
+}
+
+func (sess *ClientSession) sendAuthoritativeInventorySnapshot() error {
+	if sess == nil || sess.server == nil || sess.server.simEngine == nil {
+		return nil
+	}
+	_, playerID, _, _ := sess.snapshot()
+	sess.inventoryMu.Lock()
+	defer sess.inventoryMu.Unlock()
+	saved, exists, err := sess.server.simEngine.SnapshotPlayerSaveData(playerID)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("player %d is not active", playerID)
+	}
+	if !sess.cursorItem.IsEmpty() {
+		cursor := sess.cursorItem
+		saved.Inventory = append(saved.Inventory, world.SavedItemStack{Slot: -107, ItemID: cursor.ItemID, Count: cursor.Count, Damage: cursor.Damage, Components: cursor.Components, BundleContents: cursor.BundleContents, BundleContentCount: cursor.BundleContentCount})
+	}
+	data, err := world.EncodePlayerSaveData(saved)
+	if err != nil {
+		return err
+	}
+	return sess.Send(&protocol.PlayerInventorySnapshotPacket{Sequence: sess.inventorySequence, Data: data})
 }
 
 func (sess *ClientSession) handleCreativeCatalogPick(intent *protocol.CreativeCatalogPickIntentPacket) error {
@@ -863,6 +902,26 @@ func (s *Server) broadcastSignTextUpdate(packet *protocol.SignTextUpdatePacket) 
 	for _, session := range sessions {
 		if err := session.Send(packet); err != nil {
 			log.Printf("[Server] Could not broadcast sign text to session %d: %v", session.ID, err)
+		}
+	}
+}
+
+func (s *Server) broadcastSignGlowUpdate(packet *protocol.SignGlowUpdatePacket) {
+	if s == nil || packet == nil {
+		return
+	}
+	s.mu.Lock()
+	sessions := make([]*ClientSession, 0, len(s.sessions))
+	for _, session := range s.sessions {
+		state, _, _, _ := session.snapshot()
+		if state == protocol.StatePlay {
+			sessions = append(sessions, session)
+		}
+	}
+	s.mu.Unlock()
+	for _, session := range sessions {
+		if err := session.Send(packet); err != nil {
+			log.Printf("[Server] Could not broadcast sign glow to session %d: %v", session.ID, err)
 		}
 	}
 }

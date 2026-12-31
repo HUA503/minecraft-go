@@ -3427,6 +3427,20 @@ func (c *Client) networkReceiveLoop() {
 					log.Printf("[Client] Ignoring sign text update at %v: %v", pos, err)
 				}
 			}
+		case 0x37: // SignGlowUpdatePacket
+			var update protocol.SignGlowUpdatePacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid sign glow update: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			pos := world.BlockPos{X: update.X, Y: update.Y, Z: update.Z}
+			if c.engine != nil && world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) && inventory.IsWoodSignBlock(c.engine.GetBlockIfLoaded(pos.X, pos.Y, pos.Z)) {
+				if err := c.engine.SetSignGlowingInDimension(c.engine.GetDimension(), pos, update.Back, update.Glowing); err == nil && update.Glowing && c.player != nil && c.player.ID == update.PlayerID {
+					c.UnlockAdvancement("minecraft:husbandry/make_a_sign_glow", "眼前一亮！")
+				}
+			}
 		case 0x2B: // BellRingPacket
 			var bell protocol.BellRingPacket
 			if err := bell.Decode(raw.Reader()); err != nil {
@@ -5669,7 +5683,17 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 						}
 					}
 				}
-				if wasGlowing != glowing && c.engine.SetSignGlowingInDimension(c.engine.GetDimension(), c.targetedPos, back, glowing) == nil {
+				if wasGlowing != glowing && c.conn != nil {
+					action := protocol.BlockUseSignInk
+					if glowing {
+						action = protocol.BlockUseSignGlowInk
+					}
+					face := uint8(0)
+					if back {
+						face = 1
+					}
+					_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: action, Face: face})
+				} else if wasGlowing != glowing && c.engine.SetSignGlowingInDimension(c.engine.GetDimension(), c.targetedPos, back, glowing) == nil {
 					if c.player.GameMode != 1 {
 						_ = c.player.Inventory.RemoveItem(c.player.Inventory.SelectedHotbar, 1)
 					}

@@ -381,7 +381,7 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 	if raw.ID != want.PacketID() || got != *want {
 		t.Fatalf("round trip packet ID=%X value=%+v, want ID=%X value=%+v", raw.ID, got, want.PacketID(), *want)
 	}
-	for _, action := range []BlockUseAction{0, BlockUsePowderSnowBucket + 1} {
+	for _, action := range []BlockUseAction{0, BlockUseSignInk + 1} {
 		if err := (&BlockUseIntentPacket{Action: action}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded invalid action %d", action)
 		}
@@ -412,6 +412,25 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 		if err := (&BlockUseIntentPacket{Action: BlockUsePowderSnowBucket, FaceX: invalidFace[0], FaceY: invalidFace[1], FaceZ: invalidFace[2]}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded powder-snow bucket intent with invalid face %+v", invalidFace)
 		}
+	}
+}
+
+func TestSignGlowUpdateRoundTripAndFlags(t *testing.T) {
+	want := &SignGlowUpdatePacket{X: -8, Y: 71, Z: 12, Back: true, Glowing: true}
+	var buf bytes.Buffer
+	if err := SendPacket(&buf, want); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := ReadRawPacket(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got SignGlowUpdatePacket
+	if raw.ID != want.PacketID() || got.Decode(raw.Reader()) != nil || got != *want {
+		t.Fatalf("sign glow round trip: id=%x got=%+v want=%+v", raw.ID, got, *want)
+	}
+	if err := got.Decode(bytes.NewReader([]byte{0x04})); err == nil {
+		t.Fatal("accepted invalid sign glow flags")
 	}
 }
 

@@ -53,6 +53,46 @@ func TestSignTextPersistsBothSidesAcrossChunkReload(t *testing.T) {
 	}
 }
 
+func TestUseSignInkValidatesHeldItemConsumesAndChangesRequestedSide(t *testing.T) {
+	engine := NewEngine()
+	pos := world.BlockPos{X: 2, Y: 70, Z: 2}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.SignBlockState(inventory.FirstSignItem, 0, 0, false, false))
+	player := engine.AddPlayer("sign-ink", [16]byte{3}, Vec3{X: 2.5, Y: 70, Z: 2.5})
+	glowInk, ok := inventory.ItemIDByRegistryName("minecraft:glow_ink_sac")
+	if !ok {
+		t.Fatal("glow ink sac item missing")
+	}
+	ink, ok := inventory.ItemIDByRegistryName("minecraft:ink_sac")
+	if !ok {
+		t.Fatal("ink sac item missing")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: glowInk, Count: 2}
+	if engine.UseSignInk(player.ID, pos, true, false) {
+		t.Fatal("accepted glow ink as a request to remove glow")
+	}
+	if player.Inventory.Slots[player.Inventory.SelectedHotbar].Count != 2 {
+		t.Fatal("rejected item use consumed inventory")
+	}
+	if !engine.UseSignInk(player.ID, pos, true, true) {
+		t.Fatal("glow ink did not light the sign back side")
+	}
+	if player.Inventory.Slots[player.Inventory.SelectedHotbar].Count != 1 {
+		t.Fatal("glow ink use did not consume one item")
+	}
+	snapshots, err := engine.SignSnapshotsInChunks(0, []world.ChunkPos{pos.ToChunkPos()})
+	if err != nil || len(snapshots) != 1 || !snapshots[0].BackGlowing || snapshots[0].FrontGlowing {
+		t.Fatalf("unexpected sign glow snapshot: %+v err=%v", snapshots, err)
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: ink, Count: 1}
+	if !engine.UseSignInk(player.ID, pos, true, false) {
+		t.Fatal("ink sac did not clear sign glow")
+	}
+	snapshots, err = engine.SignSnapshotsInChunks(0, []world.ChunkPos{pos.ToChunkPos()})
+	if err != nil || len(snapshots) != 1 || snapshots[0].BackGlowing {
+		t.Fatalf("sign glow did not clear: %+v err=%v", snapshots, err)
+	}
+}
+
 func TestSignGlowUpdatesOneFaceAndPreservesTextColorAndOtherFace(t *testing.T) {
 	pos := world.BlockPos{X: 2, Y: 66, Z: 3}
 	engine := NewEngine()

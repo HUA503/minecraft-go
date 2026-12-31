@@ -475,6 +475,8 @@ const (
 	BlockUseChiseledBookshelf
 	BlockUseJukebox
 	BlockUsePowderSnowBucket
+	BlockUseSignGlowInk
+	BlockUseSignInk
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -492,7 +494,7 @@ type BlockUseIntentPacket struct {
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	if p.Action < BlockUseToggleLever || p.Action > BlockUsePowderSnowBucket {
+	if p.Action < BlockUseToggleLever || p.Action > BlockUseSignInk {
 		return false
 	}
 	if p.Action == BlockUseCocoaBeans && p.Face >= 4 {
@@ -504,6 +506,9 @@ func (p *BlockUseIntentPacket) valid() bool {
 	if p.Action == BlockUsePowderSnowBucket {
 		x, y, z := int(p.FaceX), int(p.FaceY), int(p.FaceZ)
 		return absPacketAxis(x)+absPacketAxis(y)+absPacketAxis(z) == 1
+	}
+	if (p.Action == BlockUseSignGlowInk || p.Action == BlockUseSignInk) && p.Face > 1 {
+		return false
 	}
 	return true
 }
@@ -539,6 +544,9 @@ func (p *BlockUseIntentPacket) Encode(w io.Writer) error {
 			}
 		}
 	}
+	if p.Action == BlockUseSignGlowInk || p.Action == BlockUseSignInk {
+		return binary.Write(w, binary.BigEndian, p.Face)
+	}
 	return nil
 }
 func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
@@ -565,6 +573,10 @@ func (p *BlockUseIntentPacket) Decode(r io.Reader) error {
 			if err := binary.Read(r, binary.BigEndian, face); err != nil {
 				return err
 			}
+		}
+	} else if p.Action == BlockUseSignGlowInk || p.Action == BlockUseSignInk {
+		if err := binary.Read(r, binary.BigEndian, &p.Face); err != nil {
+			return err
 		}
 	}
 	if !p.valid() {
@@ -637,6 +649,51 @@ type SignTextUpdatePacket struct {
 	Z     int32
 	Back  bool
 	Lines [4]string
+}
+
+// SignGlowUpdatePacket replicates an authoritative glow-ink interaction.
+type SignGlowUpdatePacket struct {
+	X, Y, Z  int32
+	PlayerID int32
+	Back     bool
+	Glowing  bool
+}
+
+func (p *SignGlowUpdatePacket) PacketID() int32 { return 0x37 }
+func (p *SignGlowUpdatePacket) Encode(w io.Writer) error {
+	if err := WritePosition(w, p.X, p.Y, p.Z); err != nil {
+		return err
+	}
+	if err := binary.Write(w, binary.BigEndian, p.PlayerID); err != nil {
+		return err
+	}
+	var flags byte
+	if p.Back {
+		flags |= 1
+	}
+	if p.Glowing {
+		flags |= 2
+	}
+	return binary.Write(w, binary.BigEndian, flags)
+}
+func (p *SignGlowUpdatePacket) Decode(r io.Reader) error {
+	x, y, z, err := ReadPosition(r)
+	if err != nil {
+		return err
+	}
+	var flags byte
+	var playerID int32
+	if err := binary.Read(r, binary.BigEndian, &playerID); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &flags); err != nil {
+		return err
+	}
+	if flags&^byte(3) != 0 {
+		return fmt.Errorf("invalid sign glow flags %d", flags)
+	}
+	p.X, p.Y, p.Z, p.PlayerID, p.Back, p.Glowing = x, y, z, playerID, flags&1 != 0, flags&2 != 0
+	return nil
 }
 
 // BellRingPacket is a project-local request/event that plays a bell sound at

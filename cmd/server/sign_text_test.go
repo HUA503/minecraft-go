@@ -75,3 +75,46 @@ func TestSignTextUpdateRequiresNearbyPlayerAndBroadcastsSavedText(t *testing.T) 
 		t.Fatalf("out-of-range update was accepted: %q", got[0])
 	}
 }
+
+func TestSignGlowIntentIsAuthoritativeAndReplicated(t *testing.T) {
+	engine := sim.NewEngine()
+	pos := world.BlockPos{X: 1, Y: 65, Z: 1}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.SignBlockState(inventory.FirstSignItem, 0, 0, false, false))
+	player := engine.AddPlayer("glower", [16]byte{9}, sim.Vec3{X: 1.5, Y: 65, Z: 1.5})
+	glowInk, ok := inventory.ItemIDByRegistryName("minecraft:glow_ink_sac")
+	if !ok {
+		t.Fatal("glow ink sac item missing")
+	}
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: glowInk, Count: 2}
+	server := &Server{simEngine: engine, sessions: make(map[int32]*ClientSession), modifiedBlocks: make(map[world.BlockPos]int32)}
+	session := &ClientSession{ID: 1, server: server, state: protocol.StatePlay, playerID: player.ID, outbound: make(chan protocol.Packet, 4), done: make(chan struct{})}
+	server.sessions[session.ID] = session
+	intent := &protocol.BlockUseIntentPacket{X: pos.X, Y: pos.Y, Z: pos.Z, Action: protocol.BlockUseSignGlowInk, Face: 1}
+	var payload bytes.Buffer
+	if err := protocol.SendPacket(&payload, intent); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := protocol.ReadRawPacket(&payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(raw); err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := engine.SignSnapshotsInChunks(0, []world.ChunkPos{pos.ToChunkPos()})
+	if err != nil || len(snapshots) != 1 || !snapshots[0].BackGlowing {
+		t.Fatalf("sign was not lit: snapshots=%+v err=%v", snapshots, err)
+	}
+	if got := player.Inventory.Slots[player.Inventory.SelectedHotbar].Count; got != 1 {
+		t.Fatalf("glow ink count=%d want 1", got)
+	}
+	if got := server.modifiedBlocks[pos]; got != engine.GetBlock(pos.X, pos.Y, pos.Z) {
+		t.Fatal("sign block was not included in world sync snapshot")
+	}
+	if packet, ok := (<-session.outbound).(*protocol.SignGlowUpdatePacket); !ok || packet.PlayerID != player.ID || !packet.Back || !packet.Glowing {
+		t.Fatalf("unexpected sign glow broadcast: %#v", packet)
+	}
+	if packet, ok := (<-session.outbound).(*protocol.PlayerInventorySnapshotPacket); !ok {
+		t.Fatalf("missing inventory correction packet: %#v", packet)
+	}
+}
