@@ -2817,7 +2817,14 @@ func queuePrioritizedSectionMeshJob(pending map[[3]int32]sectionMeshJob, job sec
 	if pending == nil || limit <= 0 {
 		return false
 	}
-	if _, exists := pending[job.key]; exists {
+	if current, exists := pending[job.key]; exists {
+		if job.generation < current.generation ||
+			(job.generation == current.generation && job.revision < current.revision) {
+			return true // A newer version of this section is already queued.
+		}
+		if job.generation == current.generation && job.revision == current.revision && job.priority > current.priority {
+			return true // Keep the better camera priority for the same mesh version.
+		}
 		pending[job.key] = job
 		return true
 	}
