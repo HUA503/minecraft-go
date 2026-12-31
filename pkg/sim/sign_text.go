@@ -106,6 +106,68 @@ func (e *Engine) SetSignTextInDimension(dimension int, pos world.BlockPos, back 
 	return nil
 }
 
+// SetSignGlowingInDimension toggles the glow flag on one face of a loaded sign
+// while preserving its text, color, and other block-entity fields.
+func (e *Engine) SetSignGlowingInDimension(dimension int, pos world.BlockPos, back, glowing bool) error {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return fmt.Errorf("invalid sign position %v", pos)
+	}
+	chunk, err := e.GetChunkInDimensionWithError(dimension, pos.ToChunkPos())
+	if err != nil {
+		return fmt.Errorf("load sign chunk: %w", err)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) || chunk == nil || e.DimensionWorlds[dimension][pos.ToChunkPos()] != chunk || !inventory.IsWoodSignBlock(chunk.GetBlock(pos.X, pos.Y, pos.Z)) {
+		return fmt.Errorf("block at %v is not a loaded sign", pos)
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return fmt.Errorf("read sign block entities: %w", err)
+	}
+	sideName := "front_text"
+	if back {
+		sideName = "back_text"
+	}
+	found := false
+	for _, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if blockEntityPosition(entity) != pos || id == nil || id.Value != "minecraft:sign" {
+			continue
+		}
+		side, ok := entity.Get(sideName).(*nbt.CompoundTag)
+		if !ok || side == nil {
+			emptyMessages, _ := signMessages([4]string{})
+			side = defaultSignSide(emptyMessages)
+		}
+		value := int8(0)
+		if glowing {
+			value = 1
+		}
+		side.Put("has_glowing_text", &nbt.ByteTag{Value: value})
+		entity.Put(sideName, side)
+		found = true
+		break
+	}
+	if !found {
+		entity, err := makeSignBlockEntity(pos, [4]string{})
+		if err != nil {
+			return err
+		}
+		side, _ := entity.Get(sideName).(*nbt.CompoundTag)
+		value := int8(0)
+		if glowing {
+			value = 1
+		}
+		side.Put("has_glowing_text", &nbt.ByteTag{Value: value})
+		entities = append(entities, entity)
+	}
+	if err := chunk.SetBlockEntities(entities); err != nil {
+		return fmt.Errorf("write sign glowing state: %w", err)
+	}
+	return nil
+}
+
 func updateSignSideMessages(entity *nbt.CompoundTag, sideName string, messages *nbt.ListTag) {
 	side, ok := entity.Get(sideName).(*nbt.CompoundTag)
 	if !ok || side == nil {

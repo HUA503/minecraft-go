@@ -53,6 +53,36 @@ func TestSignTextPersistsBothSidesAcrossChunkReload(t *testing.T) {
 	}
 }
 
+func TestSignGlowUpdatesOneFaceAndPreservesTextColorAndOtherFace(t *testing.T) {
+	pos := world.BlockPos{X: 2, Y: 66, Z: 3}
+	engine := NewEngine()
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.SignBlockState(inventory.FirstSignItem, 0, 0, false, false))
+	if err := engine.SetSignText(pos, false, []string{"Front"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.SetSignText(pos, true, []string{"Back"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.SetSignGlowingInDimension(0, pos, false, true); err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := engine.SignSnapshotsInChunks(0, []world.ChunkPos{pos.ToChunkPos()})
+	if err != nil || len(snapshots) != 1 {
+		t.Fatalf("sign snapshots=%+v err=%v", snapshots, err)
+	}
+	got := snapshots[0]
+	if got.Front[0] != "Front" || got.Back[0] != "Back" || got.FrontColor != "black" || !got.FrontGlowing || got.BackGlowing {
+		t.Fatalf("glowing front changed unrelated sign data: %+v", got)
+	}
+	if err := engine.SetSignGlowingInDimension(0, pos, false, false); err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err = engine.SignSnapshotsInChunks(0, []world.ChunkPos{pos.ToChunkPos()})
+	if err != nil || len(snapshots) != 1 || snapshots[0].FrontGlowing {
+		t.Fatalf("cleared sign glow snapshots=%+v err=%v", snapshots, err)
+	}
+}
+
 func TestSignTextRejectsInvalidUpdatesWithoutChangingStoredText(t *testing.T) {
 	pos := world.BlockPos{X: 0, Y: 64, Z: 0}
 	engine := NewEngine()

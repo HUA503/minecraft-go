@@ -5568,6 +5568,16 @@ func (c *Client) placePaintingInFront() bool {
 }
 
 // UpdateRightClick handles eating food and placing blocks/interacting with blocks.
+func signFrontSideAtPlayer(state int32, pos world.BlockPos, player sim.Vec3) bool {
+	normal, ok := render.SignTextNormal(state, true)
+	if !ok {
+		return true
+	}
+	dx := player.X - (float64(pos.X) + .5)
+	dz := player.Z - (float64(pos.Z) + .5)
+	return dx*normal[0]+dz*normal[2] >= 0
+}
+
 func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return
@@ -5640,6 +5650,38 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		state := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
 		if inventory.IsWoodSignBlock(state) {
+			selected := c.player.Inventory.GetSelectedItem()
+			glowInkID, hasGlowInk := inventory.ItemIDByRegistryName("minecraft:glow_ink_sac")
+			inkID, hasInk := inventory.ItemIDByRegistryName("minecraft:ink_sac")
+			if selected.Count > 0 && ((hasGlowInk && selected.ItemID == glowInkID) || (hasInk && selected.ItemID == inkID)) {
+				glowing := hasGlowInk && selected.ItemID == glowInkID
+				back := !signFrontSideAtPlayer(state, c.targetedPos, c.player.Position)
+				wasGlowing := false
+				if signs, err := c.engine.SignSnapshotsInChunks(c.engine.GetDimension(), []world.ChunkPos{c.targetedPos.ToChunkPos()}); err == nil {
+					for _, sign := range signs {
+						if sign.Position == c.targetedPos {
+							if back {
+								wasGlowing = sign.BackGlowing
+							} else {
+								wasGlowing = sign.FrontGlowing
+							}
+							break
+						}
+					}
+				}
+				if wasGlowing != glowing && c.engine.SetSignGlowingInDimension(c.engine.GetDimension(), c.targetedPos, back, glowing) == nil {
+					if c.player.GameMode != 1 {
+						_ = c.player.Inventory.RemoveItem(c.player.Inventory.SelectedHotbar, 1)
+					}
+					if glowing {
+						c.UnlockAdvancement("minecraft:husbandry/make_a_sign_glow", "眼前一亮！")
+					}
+				}
+				c.placeCooldown = .3
+				c.isSwinging = true
+				c.swingProgress = 0
+				return
+			}
 			c.openSignEditor(c.targetedPos)
 			c.placeCooldown = .3
 			return
