@@ -48,7 +48,7 @@ func (fb *Framebuffer) DrawRect(x, y, w, h int, col uint32) {
 
 // DrawRawImage draws a RawImage at screen coordinate (x, y) with alpha transparency.
 func (fb *Framebuffer) DrawRawImage(x, y int, img *RawImage) {
-	if img == nil || img.Width <= 0 || img.Height <= 0 || img.Height > len(img.Pixels)/img.Width {
+	if !framebufferHasPixels(fb) || img == nil || img.Width <= 0 || img.Height <= 0 || img.Height > len(img.Pixels)/img.Width {
 		return
 	}
 	for iy := 0; iy < img.Height; iy++ {
