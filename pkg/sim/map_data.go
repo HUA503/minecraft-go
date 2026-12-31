@@ -88,6 +88,92 @@ func (e *Engine) CreateMapForPlayer(playerID int32, scale uint8) (world.MapData,
 	return e.CreateMap(centerX, centerZ, scale)
 }
 
+// UseEmptyMap atomically creates a filled map and applies the matching
+// authoritative inventory transfer for the selected empty-map stack.
+func (e *Engine) UseEmptyMap(playerID int32) (world.MapData, error) {
+	if e == nil {
+		return world.MapData{}, fmt.Errorf("missing simulation engine")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.Inventory == nil {
+		return world.MapData{}, fmt.Errorf("player %d is not active", playerID)
+	}
+	selectedSlot := player.Inventory.SelectedHotbar
+	if selectedSlot < 0 || selectedSlot >= len(player.Inventory.Slots) {
+		return world.MapData{}, fmt.Errorf("invalid selected map slot %d", selectedSlot)
+	}
+	selected := &player.Inventory.Slots[selectedSlot]
+	if selected.ItemID != inventory.ItemMap || selected.Count < 1 {
+		return world.MapData{}, fmt.Errorf("player %d is not holding an empty map", playerID)
+	}
+	creative := player.GameMode == 1
+	outputSlot := -1
+	if creative || selected.Count > 1 {
+		for slot, stack := range player.Inventory.Slots {
+			if slot != selectedSlot && stack.IsEmpty() {
+				outputSlot = slot
+				break
+			}
+		}
+		if outputSlot < 0 {
+			return world.MapData{}, fmt.Errorf("no inventory space for filled map")
+		}
+	}
+	position := player.Position
+	if player.ClientDriven {
+		if snapshot, ok := e.clientPlayers[playerID]; ok {
+			position = snapshot.Position
+		}
+	}
+	if !finiteVec3(position) {
+		return world.MapData{}, fmt.Errorf("player %d has invalid map creation position", playerID)
+	}
+	dimension := e.CurrentDimension
+	if dimension < 0 || dimension >= len(e.DimensionStorage) {
+		return world.MapData{}, fmt.Errorf("invalid map dimension %d", dimension)
+	}
+	storage := e.DimensionStorage[dimension]
+	var id int32
+	if storage == nil {
+		if e.nextMapID < 0 || e.nextMapID == int32(^uint32(0)>>1) {
+			return world.MapData{}, fmt.Errorf("map ID space exhausted")
+		}
+		id = e.nextMapID
+		e.nextMapID++
+	} else {
+		var err error
+		id, err = storage.NextMapID()
+		if err != nil {
+			return world.MapData{}, fmt.Errorf("reserve map ID: %w", err)
+		}
+	}
+	data := world.MapData{ID: id, Dimension: world.MapDimension(dimension), CenterX: mapCenterCoordinate(int32(math.Floor(position.X)), 0), CenterZ: mapCenterCoordinate(int32(math.Floor(position.Z)), 0)}
+	if storage != nil {
+		if err := storage.SaveMapData(data); err != nil {
+			return world.MapData{}, fmt.Errorf("save map %d: %w", id, err)
+		}
+	}
+	filled, ok := inventory.FilledMapStack(id)
+	if !ok {
+		return world.MapData{}, fmt.Errorf("could not create filled map stack for ID %d", id)
+	}
+	if e.maps == nil {
+		e.maps = make(map[int32]world.MapData)
+	}
+	e.maps[id] = data
+	if creative || selected.Count > 1 {
+		if !creative {
+			selected.Count--
+		}
+		player.Inventory.Slots[outputSlot] = filled
+	} else {
+		player.Inventory.Slots[selectedSlot] = filled
+	}
+	return cloneMapData(data), nil
+}
+
 func mapCenterCoordinate(position int32, scale uint8) int32 {
 	step := int32(1 << scale)
 	region := int32(world.MapDataSide) * step

@@ -5652,8 +5652,15 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 			return
 		}
-		if c.conn == nil && selected.ItemID == inventory.ItemMap && selected.Count > 0 && isRightDown && c.placeCooldown <= 0 {
-			c.useEmptyMap()
+		if selected.ItemID == inventory.ItemMap && selected.Count > 0 && isRightDown && c.placeCooldown <= 0 {
+			if c.conn != nil {
+				_ = c.sendPacket(&protocol.BlockUseIntentPacket{Action: protocol.BlockUseCreateMap})
+				c.placeCooldown = 0.3
+				c.isSwinging = true
+				c.swingProgress = 0
+			} else {
+				c.useEmptyMap()
+			}
 			return
 		}
 		if c.conn == nil {

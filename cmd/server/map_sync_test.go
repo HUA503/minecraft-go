@@ -48,3 +48,53 @@ func TestMapBannerIntentUsesHeldMapAndBroadcastsAuthoritativeSnapshot(t *testing
 		t.Fatalf("unexpected map update broadcast: %#v", packet)
 	}
 }
+
+func TestCreateMapIntentCreatesAuthoritativeMapAndInventorySnapshot(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("map-creator", [16]byte{16}, sim.Vec3{X: 137.5, Y: 70, Z: -18.5})
+	player.Inventory.Slots[player.Inventory.SelectedHotbar] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 2}
+	server := &Server{simEngine: engine, sessions: make(map[int32]*ClientSession)}
+	session := &ClientSession{ID: 5, server: server, state: protocol.StatePlay, playerID: player.ID, outbound: make(chan protocol.Packet, 4), done: make(chan struct{})}
+	server.sessions[session.ID] = session
+	intent := &protocol.BlockUseIntentPacket{Action: protocol.BlockUseCreateMap}
+	var payload bytes.Buffer
+	if err := protocol.SendPacket(&payload, intent); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := protocol.ReadRawPacket(&payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(raw); err != nil {
+		t.Fatal(err)
+	}
+	var mapSnapshot *protocol.MapDataUpdatePacket
+	var inventorySnapshot *protocol.PlayerInventorySnapshotPacket
+	for len(session.outbound) > 0 {
+		packet := <-session.outbound
+		switch value := packet.(type) {
+		case *protocol.MapDataUpdatePacket:
+			mapSnapshot = value
+		case *protocol.PlayerInventorySnapshotPacket:
+			inventorySnapshot = value
+		}
+	}
+	if mapSnapshot == nil || inventorySnapshot == nil {
+		t.Fatalf("missing map or inventory snapshot: map=%v inventory=%v", mapSnapshot, inventorySnapshot)
+	}
+	if mapSnapshot.CenterX != 128 || mapSnapshot.CenterZ != 0 {
+		t.Fatalf("map center=(%d,%d) not aligned to player position", mapSnapshot.CenterX, mapSnapshot.CenterZ)
+	}
+	if player.Inventory.Slots[player.Inventory.SelectedHotbar].Count != 1 {
+		t.Fatal("server did not consume exactly one empty map")
+	}
+	found := false
+	for _, stack := range player.Inventory.Slots {
+		if id, ok := inventory.FilledMapID(stack); ok && id == mapSnapshot.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("server inventory does not contain the newly filled map")
+	}
+}

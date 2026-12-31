@@ -478,6 +478,7 @@ const (
 	BlockUseSignGlowInk
 	BlockUseSignInk
 	BlockUseMapBannerMarker
+	BlockUseCreateMap
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -495,7 +496,7 @@ type BlockUseIntentPacket struct {
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	if p.Action < BlockUseToggleLever || p.Action > BlockUseMapBannerMarker {
+	if p.Action < BlockUseToggleLever || p.Action > BlockUseCreateMap {
 		return false
 	}
 	if p.Action == BlockUseCocoaBeans && p.Face >= 4 {

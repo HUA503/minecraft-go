@@ -192,8 +192,15 @@ func (s *Server) Start() error {
 	s.simEngine.StartTickLoop()
 	go s.broadcastLoop()
 	go s.itemDropReplicationLoop()
-	s.mapUpdateWG.Add(1)
-	go s.mapUpdateLoop()
+	s.mu.Lock()
+	startMapUpdates := s.running
+	if startMapUpdates {
+		s.mapUpdateWG.Add(1)
+	}
+	s.mu.Unlock()
+	if startMapUpdates {
+		go s.mapUpdateLoop()
+	}
 	go func() {
 		<-s.simEngine.TickLoopDone()
 		s.mu.Lock()
@@ -417,6 +424,26 @@ func (sess *ClientSession) breakBlockAuthoritatively(pos world.BlockPos) {
 }
 
 func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action protocol.BlockUseAction, faceIndex, slot uint8, faceX, faceY, faceZ int8) {
+	if action == protocol.BlockUseCreateMap {
+		if sess == nil || sess.server == nil || sess.server.simEngine == nil {
+			return
+		}
+		_, playerID, _, _ := sess.snapshot()
+		data, err := sess.server.simEngine.UseEmptyMap(playerID)
+		if err != nil {
+			return
+		}
+		if updateErr := sess.server.simEngine.UpdateMapFromLoadedWorld(data.ID); updateErr != nil {
+			log.Printf("[Server] Could not initialize map %d after creation: %v", data.ID, updateErr)
+		}
+		if snapshot, exists, snapshotErr := sess.server.simEngine.MapSnapshot(data.ID); snapshotErr == nil && exists {
+			sess.server.broadcastMapDataUpdate(snapshot)
+		}
+		if err := sess.sendAuthoritativeInventorySnapshot(); err != nil {
+			log.Printf("[Server] Could not sync filled-map inventory to session %d: %v", sess.ID, err)
+		}
+		return
+	}
 	if sess == nil || sess.server == nil || sess.server.simEngine == nil ||
 		!world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) || !sess.canInteractWithBlock(pos) {
 		return

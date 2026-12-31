@@ -177,6 +177,82 @@ func TestCarriedMapIDsAreUniqueAndIncludeOffhand(t *testing.T) {
 	}
 }
 
+func TestUseEmptyMapMatchesSurvivalAndCreativeInventoryRules(t *testing.T) {
+	t.Run("replace single map", func(t *testing.T) {
+		engine := NewEngine()
+		player := engine.AddPlayer("single", [16]byte{12}, Vec3{X: 4.5, Y: 65, Z: 8.5})
+		player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 1}
+		data, err := engine.UseEmptyMap(player.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id, ok := inventory.FilledMapID(player.Inventory.Slots[0]); !ok || id != data.ID {
+			t.Fatalf("selected slot=%+v mapID=%d", player.Inventory.Slots[0], data.ID)
+		}
+	})
+	t.Run("split stacked maps", func(t *testing.T) {
+		engine := NewEngine()
+		player := engine.AddPlayer("stacked", [16]byte{13}, Vec3{})
+		player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 3}
+		data, err := engine.UseEmptyMap(player.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if player.Inventory.Slots[0].Count != 2 {
+			t.Fatalf("empty map remainder=%d want 2", player.Inventory.Slots[0].Count)
+		}
+		found := false
+		for index, stack := range player.Inventory.Slots {
+			if index != 0 {
+				if id, ok := inventory.FilledMapID(stack); ok && id == data.ID {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Fatal("filled map was not placed in an empty slot")
+		}
+	})
+	t.Run("creative preserves source map", func(t *testing.T) {
+		engine := NewEngine()
+		player := engine.AddPlayer("creative", [16]byte{14}, Vec3{})
+		player.GameMode = 1
+		player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 1}
+		data, err := engine.UseEmptyMap(player.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if player.Inventory.Slots[0].ItemID != inventory.ItemMap || player.Inventory.Slots[0].Count != 1 {
+			t.Fatal("creative source map changed")
+		}
+		found := false
+		for index, stack := range player.Inventory.Slots {
+			if index != 0 {
+				if id, ok := inventory.FilledMapID(stack); ok && id == data.ID {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Fatal("creative filled map was not placed in an empty slot")
+		}
+	})
+	t.Run("no output slot refuses without consuming", func(t *testing.T) {
+		engine := NewEngine()
+		player := engine.AddPlayer("full", [16]byte{15}, Vec3{})
+		for index := range player.Inventory.Slots {
+			player.Inventory.Slots[index] = inventory.ItemStack{ItemID: inventory.ItemStone, Count: 64}
+		}
+		player.Inventory.Slots[0] = inventory.ItemStack{ItemID: inventory.ItemMap, Count: 2}
+		if _, err := engine.UseEmptyMap(player.ID); err == nil {
+			t.Fatal("used map with no output space")
+		}
+		if player.Inventory.Slots[0].Count != 2 {
+			t.Fatal("failed use consumed an empty map")
+		}
+	})
+}
+
 func TestMapRefreshRemovesBannerMarkersOnlyWhenTheirChunkIsLoaded(t *testing.T) {
 	engine := NewEngine()
 	mapData, err := engine.CreateMap(0, 0, 0)
