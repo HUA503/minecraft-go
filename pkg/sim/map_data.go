@@ -282,6 +282,11 @@ func (e *Engine) ToggleMapBannerMarker(id int32, marker world.MapBannerMarker) (
 	added := index < 0
 	if added {
 		data.Banners = append(data.Banners, marker)
+	} else if data.Banners[index] != marker {
+		// Recoloring or renaming an existing banner keeps its map position and
+		// updates the decoration instead of requiring a remove/add double click.
+		data.Banners[index] = marker
+		added = true
 	} else {
 		data.Banners = append(data.Banners[:index], data.Banners[index+1:]...)
 	}
@@ -295,6 +300,47 @@ func (e *Engine) ToggleMapBannerMarker(id int32, marker world.MapBannerMarker) (
 	e.maps[id] = data
 	e.mu.Unlock()
 	return added, nil
+}
+
+// RemoveMapBannerMarker removes a marker by block position without toggling a
+// newly added marker back into the map. Missing markers are an idempotent no-op.
+func (e *Engine) RemoveMapBannerMarker(id int32, pos world.BlockPos) (bool, error) {
+	if e == nil || id < 0 || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return false, fmt.Errorf("invalid map marker removal id=%d position=%v", id, pos)
+	}
+	if _, exists, err := e.MapSnapshot(id); err != nil {
+		return false, err
+	} else if !exists {
+		return false, fmt.Errorf("map %d does not exist", id)
+	}
+	e.mu.Lock()
+	data, exists := e.maps[id]
+	if !exists {
+		e.mu.Unlock()
+		return false, fmt.Errorf("map %d disappeared during marker removal", id)
+	}
+	data = cloneMapData(data)
+	index := -1
+	for i, marker := range data.Banners {
+		if marker.X == pos.X && marker.Y == pos.Y && marker.Z == pos.Z {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		e.mu.Unlock()
+		return false, nil
+	}
+	data.Banners = append(data.Banners[:index], data.Banners[index+1:]...)
+	if e.Storage != nil {
+		if err := e.Storage.SaveMapData(data); err != nil {
+			e.mu.Unlock()
+			return false, fmt.Errorf("save map %d banner marker removal: %w", id, err)
+		}
+	}
+	e.maps[id] = data
+	e.mu.Unlock()
+	return true, nil
 }
 
 // UpdateMapFromLoadedWorld samples the loaded surface in the map's current
@@ -331,6 +377,13 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 		}
 		if finiteVec3(position) {
 			carriers = append(carriers, position)
+		}
+	}
+	staleBanners := make([]world.BlockPos, 0)
+	for _, marker := range data.Banners {
+		pos := world.BlockPos{X: marker.X, Y: marker.Y, Z: marker.Z}
+		if chunk := e.World[pos.ToChunkPos()]; chunk != nil && !inventory.IsColoredBannerBlock(chunk.GetBlock(pos.X, pos.Y, pos.Z)) {
+			staleBanners = append(staleBanners, pos)
 		}
 	}
 	updateColumn := int(e.TickCount & 15)
@@ -392,6 +445,11 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 		}
 	}
 	e.mu.RUnlock()
+	for _, pos := range staleBanners {
+		if _, err := e.RemoveMapBannerMarker(id, pos); err != nil {
+			return err
+		}
+	}
 	return e.UpdateMapColors(id, colors[:])
 }
 

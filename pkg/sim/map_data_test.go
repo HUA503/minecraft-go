@@ -91,6 +91,14 @@ func TestMapBannerMarkerTogglePersistsAndRemoves(t *testing.T) {
 	if added, err := engine.ToggleMapBannerMarker(mapData.ID, marker); err != nil || !added {
 		t.Fatalf("add marker=(%v,%v), want true,nil", added, err)
 	}
+	marker.Color = "blue"
+	if added, err := engine.ToggleMapBannerMarker(mapData.ID, marker); err != nil || !added {
+		t.Fatalf("update marker color=(%v,%v), want true,nil", added, err)
+	}
+	updated, ok, err := engine.MapSnapshot(mapData.ID)
+	if err != nil || !ok || len(updated.Banners) != 1 || updated.Banners[0] != marker {
+		t.Fatalf("recolored markers=%+v present=%v err=%v", updated.Banners, ok, err)
+	}
 	if err := engine.CloseStorage(); err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +123,38 @@ func TestMapBannerMarkerTogglePersistsAndRemoves(t *testing.T) {
 	}
 	if err := engine2.CloseStorage(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMapRefreshRemovesBannerMarkersOnlyWhenTheirChunkIsLoaded(t *testing.T) {
+	engine := NewEngine()
+	mapData, err := engine.CreateMap(0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unloadedPos := world.BlockPos{X: 128, Y: 70, Z: 128}
+	if added, err := engine.ToggleMapBannerMarker(mapData.ID, world.MapBannerMarker{X: unloadedPos.X, Y: unloadedPos.Y, Z: unloadedPos.Z, Color: "blue"}); err != nil || !added {
+		t.Fatalf("add unloaded marker=(%v,%v)", added, err)
+	}
+	pos := world.BlockPos{X: 8, Y: 70, Z: 8}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.ColoredBannerBlockState(inventory.FirstColoredBannerItem+14, 0, false, 0))
+	if added, err := engine.ToggleMapBannerMarker(mapData.ID, world.MapBannerMarker{X: pos.X, Y: pos.Y, Z: pos.Z, Color: "red"}); err != nil || !added {
+		t.Fatalf("add marker=(%v,%v)", added, err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(mapData.ID); err != nil {
+		t.Fatal(err)
+	}
+	data, ok, err := engine.MapSnapshot(mapData.ID)
+	if err != nil || !ok || len(data.Banners) != 2 {
+		t.Fatalf("live banner markers=%+v present=%v err=%v", data.Banners, ok, err)
+	}
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.ItemAir)
+	if err := engine.UpdateMapFromLoadedWorld(mapData.ID); err != nil {
+		t.Fatal(err)
+	}
+	data, ok, err = engine.MapSnapshot(mapData.ID)
+	if err != nil || !ok || len(data.Banners) != 1 || data.Banners[0].Color != "blue" {
+		t.Fatalf("broken banner markers=%+v present=%v err=%v", data.Banners, ok, err)
 	}
 }
 
