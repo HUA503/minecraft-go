@@ -258,20 +258,30 @@ func TestNetherMapUsesVanillaCoordinatePatternInsteadOfTerrainColor(t *testing.T
 	engine := NewEngine()
 	engine.SwitchDimension(1)
 	chunk := world.NewChunk(world.ChunkPos{})
-	chunk.SetBlock(8, 64, 8, inventory.ItemGrass)
 	engine.World[world.ChunkPos{}] = chunk
 	data, err := engine.CreateMap(0, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	center := 64*world.MapDataSide + 64
 	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
-		t.Fatalf("refresh Nether map: %v", err)
+		t.Fatalf("refresh empty Nether map: %v", err)
 	}
 	got, ok, err := engine.MapSnapshot(data.ID)
 	if err != nil || !ok {
+		t.Fatalf("snapshot empty Nether map: present=%v err=%v", ok, err)
+	}
+	if got.Colors[center] != 0 {
+		t.Fatalf("empty Nether chunk produced map color %d", got.Colors[center])
+	}
+	chunk.SetBlock(8, 64, 8, inventory.ItemGrass)
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("refresh Nether map: %v", err)
+	}
+	got, ok, err = engine.MapSnapshot(data.ID)
+	if err != nil || !ok {
 		t.Fatalf("snapshot Nether map: present=%v err=%v", ok, err)
 	}
-	center := 64*world.MapDataSide + 64
 	want := netherMapColorBase(data.CenterX, data.CenterZ, 64, 64, 1)*4 + 1
 	if got.Colors[center] != want {
 		t.Fatalf("Nether center color = %d, want vanilla coordinate-pattern color %d", got.Colors[center], want)

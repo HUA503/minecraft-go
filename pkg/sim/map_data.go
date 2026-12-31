@@ -281,15 +281,23 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 				continue
 			}
 			x := data.CenterX + (int32(pixelX)-world.MapDataSide/2)*step
-			base, height, waterDepth, ok := e.mapSurfaceAreaLocked(x, z, areaSize)
-			if !ok {
-				continue
-			}
+			var base byte
+			var height int32
+			var waterDepth float64
 			if data.Dimension == world.MapDimensionNether {
+				if !e.mapAreaLoadedForNetherLocked(x, z, areaSize) {
+					continue
+				}
 				// Vanilla maps use a coordinate-derived stone/dirt pattern in
 				// ceiling dimensions instead of exposing the terrain below.
 				base = netherMapColorBase(data.CenterX, data.CenterZ, pixelX, pixelZ, step)
 				height = 100
+			} else {
+				var ok bool
+				base, height, waterDepth, ok = e.mapSurfaceAreaLocked(x, z, areaSize)
+				if !ok {
+					continue
+				}
 			}
 			index := pixelZ*world.MapDataSide + pixelX
 			if base == 0 {
@@ -325,6 +333,26 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 	}
 	e.mu.RUnlock()
 	return e.UpdateMapColors(id, colors[:])
+}
+
+func (e *Engine) mapAreaLoadedForNetherLocked(startX, startZ int32, size int) bool {
+	startChunk := (world.BlockPos{X: startX, Y: world.MinWorldY, Z: startZ}).ToChunkPos()
+	chunk := e.World[startChunk]
+	if chunk == nil || !chunk.HasPersistedContent() {
+		return false
+	}
+	for dz := 0; dz < size; dz++ {
+		for dx := 0; dx < size; dx++ {
+			pos := world.BlockPos{X: startX + int32(dx), Y: world.MinWorldY, Z: startZ + int32(dz)}
+			if !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+				return false
+			}
+			if e.World[pos.ToChunkPos()] == nil {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func netherMapColorBase(centerX, centerZ int32, pixelX, pixelZ int, scale int32) byte {
