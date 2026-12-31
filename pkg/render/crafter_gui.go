@@ -26,7 +26,7 @@ func (fb *Framebuffer) DrawDispenserGUI(dispenser *inventory.DispenserBlockEntit
 }
 
 func (fb *Framebuffer) drawNineSlotMachineGUI(title string, machineSlots [9]inventory.ItemStack, disabledSlots uint16, inv *inventory.PlayerInventory, cursor inventory.ItemStack, mouseX, mouseY int) {
-	if fb == nil || inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	scale := fb.CalculateGUIScale()

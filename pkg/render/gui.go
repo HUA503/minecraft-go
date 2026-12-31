@@ -572,7 +572,7 @@ func HitTestDoubleChestGUI(w, h, mouseX, mouseY int) GUISlotHit {
 
 // DrawCraftingGUI renders authentic Minecraft 2x2 player inventory or 3x3 crafting table GUI.
 func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid []inventory.ItemStack, craftResult inventory.ItemStack, is3x3 bool, cursorItem inventory.ItemStack, mouseX, mouseY int) {
-	if inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 
@@ -776,7 +776,7 @@ func (fb *Framebuffer) DrawCraftingGUI(inv *inventory.PlayerInventory, craftGrid
 
 // DrawFurnaceGUI renders authentic Minecraft furnace smelting dialog with flame and progress animations.
 func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
-	if inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 
@@ -962,7 +962,7 @@ func (fb *Framebuffer) DrawFurnaceGUI(furnace *inventory.FurnaceBlockEntity, inv
 // DrawHopperGUI renders the vanilla 176x133 hopper container arrangement with
 // the bundled slot sprite, a five-slot row, the player inventory and cursor.
 func (fb *Framebuffer) DrawHopperGUI(hopper *inventory.HopperBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
-	if fb == nil || inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	scale := fb.CalculateGUIScale()
@@ -1041,7 +1041,7 @@ func (fb *Framebuffer) DrawChestGUI(chest *inventory.ChestBlockEntity, inv *inve
 // DrawContainerGUI draws a single 27-slot Java container layout for storage
 // blocks that share the chest inventory screen geometry.
 func (fb *Framebuffer) DrawContainerGUI(title string, chest *inventory.ChestBlockEntity, inv *inventory.PlayerInventory, cursorItem inventory.ItemStack, mouseX, mouseY int) {
-	if fb == nil || inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	if title == "" {

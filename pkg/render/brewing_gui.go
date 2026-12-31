@@ -43,7 +43,7 @@ func HitTestBrewingStandGUI(w, h, mouseX, mouseY int) GUISlotHit {
 
 // DrawBrewingStandGUI draws a brewing stand and the player's inventory.
 func (fb *Framebuffer) DrawBrewingStandGUI(stand *inventory.BrewingStandBlockEntity, inv *inventory.PlayerInventory, cursor inventory.ItemStack, mouseX, mouseY int) {
-	if inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	s := fb.CalculateGUIScale()

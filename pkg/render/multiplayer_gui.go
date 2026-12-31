@@ -15,7 +15,7 @@ type MultiplayerScreenButtons struct {
 // DrawMultiplayerScreen renders a Java-style server list and its action rows.
 func (fb *Framebuffer) DrawMultiplayerScreen(servers []ServerListEntry, selected int, status string, mouseX, mouseY int) MultiplayerScreenButtons {
 	var buttons MultiplayerScreenButtons
-	if fb == nil || fb.Width < 1 || fb.Height < 1 {
+	if !framebufferHasPixels(fb) {
 		return buttons
 	}
 	drawTitlePanorama(fb)
@@ -86,7 +86,7 @@ func (fb *Framebuffer) DrawMultiplayerScreen(servers []ServerListEntry, selected
 // DrawServerEntryScreen draws direct-connect and add-server forms. A blank name
 // selects direct-connect mode; a non-empty title shows the saved-server form.
 func (fb *Framebuffer) DrawServerEntryScreen(title, name, address, status string, activeField int, mouseX, mouseY int) (nameField, addressField, primaryButton, cancelButton [4]int) {
-	if fb == nil || fb.Width < 1 || fb.Height < 1 {
+	if !framebufferHasPixels(fb) {
 		return nameField, addressField, primaryButton, cancelButton
 	}
 	drawTitlePanorama(fb)
