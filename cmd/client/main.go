@@ -3503,6 +3503,25 @@ func (c *Client) networkReceiveLoop() {
 					log.Printf("[Client] Ignoring container block entity update at %v: %v", pos, applyErr)
 				}
 			}
+		case 0x39: // MapDataUpdatePacket
+			var update protocol.MapDataUpdatePacket
+			if err := update.Decode(raw.Reader()); err != nil {
+				log.Printf("[Client] Invalid map snapshot: %v", err)
+				c.networkDisconnected.Store(true)
+				c.stopNetworkSender()
+				return
+			}
+			if c.engine != nil {
+				data := world.MapData{ID: update.ID, Dimension: world.MapDimension(update.Dimension), CenterX: update.CenterX, CenterZ: update.CenterZ, Scale: update.Scale}
+				copy(data.Colors[:], update.Colors)
+				data.Banners = make([]world.MapBannerMarker, 0, len(update.Banners))
+				for _, marker := range update.Banners {
+					data.Banners = append(data.Banners, world.MapBannerMarker{X: marker.X, Y: marker.Y, Z: marker.Z, Color: marker.Color, Name: marker.Name})
+				}
+				if err := c.engine.ApplyMapSnapshot(data); err != nil {
+					log.Printf("[Client] Could not apply map snapshot %d: %v", update.ID, err)
+				}
+			}
 		case 0x35: // PlayerInventorySnapshotPacket
 			var snapshot protocol.PlayerInventorySnapshotPacket
 			if err := snapshot.Decode(raw.Reader()); err != nil {
@@ -5596,7 +5615,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.player == nil || c.engine == nil || c.player.Inventory == nil {
 		return
 	}
-	if c.isLocal && c.conn == nil {
+	if c.isLocal {
 		selected := c.player.Inventory.GetSelectedItem()
 		if mapID, filled := inventory.FilledMapID(selected); filled {
 			if !isRightDown {
@@ -5606,18 +5625,24 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				if itemID, _, _, _, ok := inventory.ColoredBannerStateProperties(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)); ok {
 					if color, valid := inventory.ColoredBannerColorIndex(itemID); valid && color >= 0 && color < 16 {
 						bannerColors := [...]string{"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"}
-						name, _ := c.engine.BannerCustomNameInDimension(c.engine.GetDimension(), c.targetedPos)
-						_, _ = c.engine.ToggleMapBannerMarker(mapID, world.MapBannerMarker{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Color: bannerColors[color], Name: name})
+						if c.conn != nil {
+							_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseMapBannerMarker})
+						} else {
+							name, _ := c.engine.BannerCustomNameInDimension(c.engine.GetDimension(), c.targetedPos)
+							_, _ = c.engine.ToggleMapBannerMarker(mapID, world.MapBannerMarker{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Color: bannerColors[color], Name: name})
+						}
 						c.mapBannerClickLatched = true
 					}
 				}
 			}
-			c.mapRefreshCooldown -= max(dt, 0)
-			if c.mapRefreshCooldown <= 0 {
-				if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {
-					c.mapRefreshCooldown = 0.05
-				} else {
-					c.mapRefreshCooldown = 0.25
+			if c.conn == nil {
+				c.mapRefreshCooldown -= max(dt, 0)
+				if c.mapRefreshCooldown <= 0 {
+					if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {
+						c.mapRefreshCooldown = 0.05
+					} else {
+						c.mapRefreshCooldown = 0.25
+					}
 				}
 			}
 			if isRightDown && c.placeCooldown <= 0 {
@@ -5627,11 +5652,13 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			}
 			return
 		}
-		if selected.ItemID == inventory.ItemMap && selected.Count > 0 && isRightDown && c.placeCooldown <= 0 {
+		if c.conn == nil && selected.ItemID == inventory.ItemMap && selected.Count > 0 && isRightDown && c.placeCooldown <= 0 {
 			c.useEmptyMap()
 			return
 		}
-		c.mapRefreshCooldown = 0
+		if c.conn == nil {
+			c.mapRefreshCooldown = 0
+		}
 	}
 	if c.isSignEditorOpen {
 		return

@@ -154,6 +154,29 @@ func (e *Engine) MapSnapshot(id int32) (world.MapData, bool, error) {
 	return cloneMapData(*data), true, nil
 }
 
+// ApplyMapSnapshot installs a validated full map state received from an
+// authoritative multiplayer server and persists it in the local world cache.
+func (e *Engine) ApplyMapSnapshot(data world.MapData) error {
+	if e == nil {
+		return fmt.Errorf("missing simulation engine")
+	}
+	if err := world.ValidateMapData(data); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.Storage != nil {
+		if err := e.Storage.SaveMapData(data); err != nil {
+			return fmt.Errorf("save synchronized map %d: %w", data.ID, err)
+		}
+	}
+	if e.maps == nil {
+		e.maps = make(map[int32]world.MapData)
+	}
+	e.maps[data.ID] = cloneMapData(data)
+	return nil
+}
+
 func cloneMapData(data world.MapData) world.MapData {
 	data.Banners = append([]world.MapBannerMarker(nil), data.Banners...)
 	return data

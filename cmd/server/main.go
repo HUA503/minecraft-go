@@ -599,6 +599,23 @@ func (sess *ClientSession) useBlockAuthoritatively(pos world.BlockPos, action pr
 				}
 			}
 		}
+	case protocol.BlockUseMapBannerMarker:
+		if itemID, _, _, _, ok := inventory.ColoredBannerStateProperties(state); ok {
+			if selectedMapID, isMap := inventory.FilledMapID(engine.PlayerSelectedItemStack(playerID)); isMap {
+				if color, valid := inventory.ColoredBannerColorIndex(itemID); valid && color >= 0 && color < 16 {
+					colors := [...]string{"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"}
+					name, nameErr := engine.BannerCustomNameInDimension(engine.GetDimension(), pos)
+					if nameErr == nil {
+						_, err := engine.ToggleMapBannerMarker(selectedMapID, world.MapBannerMarker{X: pos.X, Y: pos.Y, Z: pos.Z, Color: colors[color], Name: name})
+						if err == nil {
+							if data, exists, mapErr := engine.MapSnapshot(selectedMapID); mapErr == nil && exists {
+								sess.server.broadcastMapDataUpdate(data)
+							}
+						}
+					}
+				}
+			}
+		}
 	default:
 		return
 	}
@@ -922,6 +939,36 @@ func (s *Server) broadcastSignGlowUpdate(packet *protocol.SignGlowUpdatePacket) 
 	for _, session := range sessions {
 		if err := session.Send(packet); err != nil {
 			log.Printf("[Server] Could not broadcast sign glow to session %d: %v", session.ID, err)
+		}
+	}
+}
+
+func mapDataUpdatePacket(data world.MapData) *protocol.MapDataUpdatePacket {
+	packet := &protocol.MapDataUpdatePacket{ID: data.ID, Dimension: uint8(data.Dimension), CenterX: data.CenterX, CenterZ: data.CenterZ, Scale: data.Scale, Colors: append([]byte(nil), data.Colors[:]...)}
+	packet.Banners = make([]protocol.MapBannerMarkerUpdate, 0, len(data.Banners))
+	for _, marker := range data.Banners {
+		packet.Banners = append(packet.Banners, protocol.MapBannerMarkerUpdate{X: marker.X, Y: marker.Y, Z: marker.Z, Color: marker.Color, Name: marker.Name})
+	}
+	return packet
+}
+
+func (s *Server) broadcastMapDataUpdate(data world.MapData) {
+	if s == nil {
+		return
+	}
+	packet := mapDataUpdatePacket(data)
+	s.mu.Lock()
+	sessions := make([]*ClientSession, 0, len(s.sessions))
+	for _, session := range s.sessions {
+		state, _, _, _ := session.snapshot()
+		if state == protocol.StatePlay {
+			sessions = append(sessions, session)
+		}
+	}
+	s.mu.Unlock()
+	for _, session := range sessions {
+		if err := session.Send(packet); err != nil {
+			log.Printf("[Server] Could not broadcast map %d to session %d: %v", data.ID, session.ID, err)
 		}
 	}
 }
@@ -1358,6 +1405,26 @@ func (sess *ClientSession) handlePacket(raw *protocol.RawPacket) error {
 			}
 			if err := sess.Send(&protocol.PlayerSnapshotPacket{Data: encodedSnapshot}); err != nil {
 				return fmt.Errorf("send player snapshot for %q: %w", ls.Username, err)
+			}
+			mapIDs := make(map[int32]struct{})
+			for _, savedStack := range playerSnapshot.Inventory {
+				mapID, filled := inventory.FilledMapID(inventory.ItemStack{ItemID: savedStack.ItemID, Count: savedStack.Count, Components: savedStack.Components})
+				if !filled {
+					continue
+				}
+				if _, alreadySent := mapIDs[mapID]; alreadySent {
+					continue
+				}
+				data, exists, mapErr := sess.server.simEngine.MapSnapshot(mapID)
+				if mapErr != nil {
+					return fmt.Errorf("load map %d for player %q: %w", mapID, ls.Username, mapErr)
+				}
+				if exists {
+					if err := sess.Send(mapDataUpdatePacket(data)); err != nil {
+						return fmt.Errorf("send map %d for player %q: %w", mapID, ls.Username, err)
+					}
+					mapIDs[mapID] = struct{}{}
+				}
 			}
 
 			// Snapshot shared state while locked, but never hold the global

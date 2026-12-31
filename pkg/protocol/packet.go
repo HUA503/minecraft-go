@@ -477,6 +477,7 @@ const (
 	BlockUsePowderSnowBucket
 	BlockUseSignGlowInk
 	BlockUseSignInk
+	BlockUseMapBannerMarker
 )
 
 // BlockUseIntentPacket identifies a supported interaction. The server reads
@@ -494,7 +495,7 @@ type BlockUseIntentPacket struct {
 
 func (p *BlockUseIntentPacket) PacketID() int32 { return 0x32 }
 func (p *BlockUseIntentPacket) valid() bool {
-	if p.Action < BlockUseToggleLever || p.Action > BlockUseSignInk {
+	if p.Action < BlockUseToggleLever || p.Action > BlockUseMapBannerMarker {
 		return false
 	}
 	if p.Action == BlockUseCocoaBeans && p.Face >= 4 {
@@ -714,6 +715,141 @@ type VaultBlockEntityPacket struct {
 }
 
 const maxVaultBlockEntityBytes = 64 * 1024
+
+type MapBannerMarkerUpdate struct {
+	X, Y, Z int32
+	Color   string
+	Name    string
+}
+
+// MapDataUpdatePacket carries the authoritative map raster and decorations.
+type MapDataUpdatePacket struct {
+	ID        int32
+	Dimension uint8
+	CenterX   int32
+	CenterZ   int32
+	Scale     uint8
+	Colors    []byte
+	Banners   []MapBannerMarkerUpdate
+}
+
+const (
+	mapDataPacketID       = 0x39
+	mapDataPacketRaster   = 128 * 128
+	mapDataPacketMaxMarks = 4096
+	mapDataPacketMaxName  = 256
+)
+
+func (p *MapDataUpdatePacket) PacketID() int32 { return mapDataPacketID }
+func (p *MapDataUpdatePacket) Encode(w io.Writer) error {
+	if p.ID < 0 || p.Dimension > 2 || p.Scale > 4 || len(p.Colors) != mapDataPacketRaster || len(p.Banners) > mapDataPacketMaxMarks {
+		return fmt.Errorf("invalid map snapshot id=%d dimension=%d scale=%d colors=%d banners=%d", p.ID, p.Dimension, p.Scale, len(p.Colors), len(p.Banners))
+	}
+	for _, value := range []int32{p.ID, p.CenterX, p.CenterZ} {
+		if err := binary.Write(w, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Dimension); err != nil {
+		return err
+	}
+	if err := binary.Write(w, binary.BigEndian, p.Scale); err != nil {
+		return err
+	}
+	if _, err := w.Write(p.Colors); err != nil {
+		return err
+	}
+	if _, err := WriteVarInt(w, int32(len(p.Banners))); err != nil {
+		return err
+	}
+	seen := make(map[[3]int32]struct{}, len(p.Banners))
+	for _, marker := range p.Banners {
+		if !validMapMarkerColor(marker.Color) || !utf8.ValidString(marker.Name) || len(marker.Name) > mapDataPacketMaxName {
+			return fmt.Errorf("invalid map marker color or name")
+		}
+		key := [3]int32{marker.X, marker.Y, marker.Z}
+		if _, exists := seen[key]; exists {
+			return fmt.Errorf("duplicate map marker position")
+		}
+		seen[key] = struct{}{}
+		for _, value := range key {
+			if err := binary.Write(w, binary.BigEndian, value); err != nil {
+				return err
+			}
+		}
+		if err := WriteString(w, marker.Color); err != nil {
+			return err
+		}
+		if err := WriteString(w, marker.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (p *MapDataUpdatePacket) Decode(r io.Reader) error {
+	for _, value := range []*int32{&p.ID, &p.CenterX, &p.CenterZ} {
+		if err := binary.Read(r, binary.BigEndian, value); err != nil {
+			return err
+		}
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.Dimension); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.BigEndian, &p.Scale); err != nil {
+		return err
+	}
+	if p.ID < 0 || p.Dimension > 2 || p.Scale > 4 {
+		return fmt.Errorf("invalid map snapshot id=%d dimension=%d scale=%d", p.ID, p.Dimension, p.Scale)
+	}
+	p.Colors = make([]byte, mapDataPacketRaster)
+	if _, err := io.ReadFull(r, p.Colors); err != nil {
+		return fmt.Errorf("read map raster: %w", err)
+	}
+	count, _, err := ReadVarInt(r)
+	if err != nil {
+		return err
+	}
+	if count < 0 || count > mapDataPacketMaxMarks {
+		return fmt.Errorf("invalid map marker count %d", count)
+	}
+	p.Banners = make([]MapBannerMarkerUpdate, 0, count)
+	seen := make(map[[3]int32]struct{}, count)
+	for index := int32(0); index < count; index++ {
+		marker := MapBannerMarkerUpdate{}
+		for _, value := range []*int32{&marker.X, &marker.Y, &marker.Z} {
+			if err := binary.Read(r, binary.BigEndian, value); err != nil {
+				return err
+			}
+		}
+		marker.Color, err = ReadString(r, 32)
+		if err != nil {
+			return fmt.Errorf("read map marker color: %w", err)
+		}
+		marker.Name, err = ReadString(r, mapDataPacketMaxName)
+		if err != nil {
+			return fmt.Errorf("read map marker name: %w", err)
+		}
+		if !validMapMarkerColor(marker.Color) {
+			return fmt.Errorf("invalid map marker color %q", marker.Color)
+		}
+		key := [3]int32{marker.X, marker.Y, marker.Z}
+		if _, exists := seen[key]; exists {
+			return fmt.Errorf("duplicate map marker position")
+		}
+		seen[key] = struct{}{}
+		p.Banners = append(p.Banners, marker)
+	}
+	return nil
+}
+
+func validMapMarkerColor(color string) bool {
+	switch color {
+	case "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black":
+		return true
+	default:
+		return false
+	}
+}
 
 func (p *VaultBlockEntityPacket) PacketID() int32 { return 0x2C }
 func (p *VaultBlockEntityPacket) Encode(w io.Writer) error {

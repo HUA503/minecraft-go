@@ -126,6 +126,35 @@ func TestMapBannerMarkerTogglePersistsAndRemoves(t *testing.T) {
 	}
 }
 
+func TestApplyMapSnapshotReplacesAndPersistsAuthoritativeState(t *testing.T) {
+	engine := NewEngine()
+	storage, err := world.NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	engine.Storage = storage
+	data := world.MapData{ID: 77, Dimension: world.MapDimensionNether, CenterX: -32, CenterZ: 64, Scale: 2, Banners: []world.MapBannerMarker{{X: 2, Y: 70, Z: 3, Color: "red", Name: "base"}}}
+	data.Colors[19] = 51
+	if err := engine.ApplyMapSnapshot(data); err != nil {
+		t.Fatal(err)
+	}
+	data.Banners[0].Name = "mutated caller copy"
+	got, exists, err := engine.MapSnapshot(77)
+	if err != nil || !exists || got.Banners[0].Name != "base" || got.Colors[19] != 51 || got.Dimension != world.MapDimensionNether || got.Scale != 2 {
+		t.Fatalf("applied map snapshot=%+v exists=%t err=%v", got, exists, err)
+	}
+	invalid := got
+	invalid.Banners = append(invalid.Banners, invalid.Banners[0])
+	if err := engine.ApplyMapSnapshot(invalid); err == nil {
+		t.Fatal("accepted duplicate banner marker")
+	}
+	unchanged, _, err := engine.MapSnapshot(77)
+	if err != nil || len(unchanged.Banners) != 1 || unchanged.Banners[0].Name != "base" {
+		t.Fatalf("invalid snapshot changed map: %+v err=%v", unchanged, err)
+	}
+}
+
 func TestMapRefreshRemovesBannerMarkersOnlyWhenTheirChunkIsLoaded(t *testing.T) {
 	engine := NewEngine()
 	mapData, err := engine.CreateMap(0, 0, 0)

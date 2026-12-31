@@ -381,7 +381,7 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 	if raw.ID != want.PacketID() || got != *want {
 		t.Fatalf("round trip packet ID=%X value=%+v, want ID=%X value=%+v", raw.ID, got, want.PacketID(), *want)
 	}
-	for _, action := range []BlockUseAction{0, BlockUseSignInk + 1} {
+	for _, action := range []BlockUseAction{0, BlockUseMapBannerMarker + 1} {
 		if err := (&BlockUseIntentPacket{Action: action}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded invalid action %d", action)
 		}
@@ -412,6 +412,36 @@ func TestBlockUseIntentPacketRoundTripAndActionBounds(t *testing.T) {
 		if err := (&BlockUseIntentPacket{Action: BlockUsePowderSnowBucket, FaceX: invalidFace[0], FaceY: invalidFace[1], FaceZ: invalidFace[2]}).Encode(&bytes.Buffer{}); err == nil {
 			t.Fatalf("encoded powder-snow bucket intent with invalid face %+v", invalidFace)
 		}
+	}
+}
+
+func TestMapDataUpdateRoundTripAndBounds(t *testing.T) {
+	want := &MapDataUpdatePacket{ID: 17, Dimension: 1, CenterX: -128, CenterZ: 256, Scale: 3, Colors: make([]byte, mapDataPacketRaster), Banners: []MapBannerMarkerUpdate{{X: 9, Y: 70, Z: -4, Color: "cyan", Name: "outpost"}}}
+	want.Colors[127] = 42
+	var buffer bytes.Buffer
+	if err := SendPacket(&buffer, want); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := ReadRawPacket(&buffer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got MapDataUpdatePacket
+	if err := got.Decode(raw.Reader()); err != nil {
+		t.Fatal(err)
+	}
+	if raw.ID != want.PacketID() || got.ID != want.ID || got.Dimension != want.Dimension || got.CenterX != want.CenterX || got.CenterZ != want.CenterZ || got.Scale != want.Scale || !bytes.Equal(got.Colors, want.Colors) || len(got.Banners) != 1 || got.Banners[0] != want.Banners[0] {
+		t.Fatalf("map snapshot round trip mismatch: got=%+v", got)
+	}
+	invalid := *want
+	invalid.Colors = invalid.Colors[:len(invalid.Colors)-1]
+	if err := invalid.Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded map snapshot with truncated color raster")
+	}
+	invalid = *want
+	invalid.Banners = []MapBannerMarkerUpdate{{Color: "not-a-dye"}}
+	if err := invalid.Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded map snapshot with invalid marker color")
 	}
 }
 
