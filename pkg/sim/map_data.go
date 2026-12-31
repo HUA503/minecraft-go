@@ -368,7 +368,7 @@ func (e *Engine) mapSurfaceSampleLocked(x, z int32) (byte, int32, float64, bool)
 				if inventory.IsWaterBlock(state) {
 					waterDepth = 1
 					for y := sectionBaseY + int32(localY) - 1; y >= world.MinWorldY; y-- {
-						if !inventory.IsWaterBlock(chunk.GetBlock(x, y, z)) {
+						if !inventory.IsWaterBlock(mapChunkBlockLocked(chunk, x, y, z)) {
 							break
 						}
 						waterDepth++
@@ -379,4 +379,19 @@ func (e *Engine) mapSurfaceSampleLocked(x, z int32) (byte, int32, float64, bool)
 		}
 	}
 	return 0, world.MinWorldY, 0, true
+}
+
+func mapChunkBlockLocked(chunk *world.Chunk, x, y, z int32) int32 {
+	if chunk == nil || !world.ValidBlockCoordinates(x, y, z) || (world.BlockPos{X: x, Y: y, Z: z}).ToChunkPos() != chunk.Pos {
+		return 0
+	}
+	sectionIndex := int(y>>4) - world.MinSectionY
+	if sectionIndex < 0 || sectionIndex >= world.NumSections {
+		return 0
+	}
+	section := chunk.Sections[sectionIndex]
+	if section == nil {
+		return 0
+	}
+	return section.GetBlock(int(x&15), int(y&15), int(z&15))
 }

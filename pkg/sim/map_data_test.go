@@ -223,6 +223,28 @@ func TestScaledMapSamplingShadesWaterByDepth(t *testing.T) {
 	}
 }
 
+func TestMapWaterDepthStopsAtMissingSection(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.Sections[3] = nil // section -1 below the water column is absent
+	chunk.SetBlock(0, 0, 0, inventory.FluidBlockState(false, 0))
+	engine.World[world.ChunkPos{}] = chunk
+	data, err := engine.CreateMap(0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("sample sparse water column: %v", err)
+	}
+	got, _, err := engine.MapSnapshot(data.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if color := got.Colors[64*world.MapDataSide+64]; color != 50 {
+		t.Fatalf("water over missing section color = %d, want shallow water shade 50", color)
+	}
+}
+
 func TestMapSamplingClearsExploredPixelWhenLoadedColumnBecomesEmpty(t *testing.T) {
 	engine := NewEngine()
 	chunkPos := world.ChunkPos{}
