@@ -148,7 +148,7 @@ func (fb *Framebuffer) DrawCreativeInventoryGUI(inv *inventory.PlayerInventory, 
 
 // DrawCreativeInventoryGUIWithSearchState renders the creative inventory and its editable search caret.
 func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.PlayerInventory, cursor inventory.ItemStack, category inventory.CreativeCategory, query string, scrollRow, mouseX, mouseY, searchCursor, searchAnchor int, searchFocused bool, presetValues ...inventory.CreativeHotbarPresets) {
-	if fb == nil || inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	var presets inventory.CreativeHotbarPresets
