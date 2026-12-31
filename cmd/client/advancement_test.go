@@ -270,6 +270,57 @@ func TestStoryAdvancementsFollowObtainedItems(t *testing.T) {
 
 }
 
+func TestInventoryChangedAdvancementsUnlockFromObtainedItems(t *testing.T) {
+	client := &Client{advancements: make(map[string]bool)}
+	for _, test := range []struct {
+		itemID int32
+		id     string
+	}{
+		{inventory.ItemWitherSkeletonSkull, "minecraft:nether/get_wither_skull"},
+		{inventory.ItemNetheriteHoe, "minecraft:husbandry/obtain_netherite_hoe"},
+		{inventory.ItemElytra, "minecraft:end/elytra"},
+		{inventory.ItemDragonBreath, "minecraft:end/dragon_breath"},
+	} {
+		client.recordObtainedItem(test.itemID)
+		if !client.advancements[test.id] {
+			t.Errorf("obtaining item %d did not unlock %s", test.itemID, test.id)
+		}
+	}
+
+	ancientDebris, ok := inventory.ExtendedBlockByName("minecraft:ancient_debris")
+	if !ok {
+		t.Fatal("ancient debris item definition is missing")
+	}
+	client.recordObtainedItem(ancientDebris.RuntimeID)
+	if !client.advancements["minecraft:nether/obtain_ancient_debris"] {
+		t.Fatal("obtaining ancient debris did not unlock its advancement")
+	}
+	dragonEgg, ok := inventory.ItemIDByRegistryName("minecraft:dragon_egg")
+	if !ok {
+		t.Fatal("dragon egg item definition is missing")
+	}
+	client.recordObtainedItem(dragonEgg)
+	if !client.advancements["minecraft:end/dragon_egg"] {
+		t.Fatal("obtaining the dragon egg did not unlock its advancement")
+	}
+}
+
+func TestNetheriteArmorAdvancementRequiresAllFourItemsInInventory(t *testing.T) {
+	client := &Client{player: &sim.PlayerEntity{}, advancements: make(map[string]bool)}
+	client.player.Inventory = inventory.NewPlayerInventory()
+	set := [...]int32{inventory.ItemNetheriteHelmet, inventory.ItemNetheriteChestplate, inventory.ItemNetheriteLeggings, inventory.ItemNetheriteBoots}
+	for index, itemID := range set {
+		client.player.Inventory.Slots[index] = inventory.ItemStack{ItemID: itemID, Count: 1}
+		client.recordObtainedItem(itemID)
+		if index < len(set)-1 && client.advancements["minecraft:nether/netherite_armor"] {
+			t.Fatalf("netherite armor advancement unlocked with only %d armor pieces", index+1)
+		}
+	}
+	if !client.advancements["minecraft:nether/netherite_armor"] {
+		t.Fatal("full netherite armor set did not unlock its advancement")
+	}
+}
+
 func TestEarlyStoryAdvancementsUseVanillaItemCriteriaAndParents(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
 	for _, itemID := range []int32{inventory.ItemOakLog, inventory.ItemOakPlanks, inventory.ItemOakSlab, inventory.ItemWoodenPickaxe} {

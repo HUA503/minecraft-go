@@ -7378,6 +7378,7 @@ func (c *Client) spawnLoveParticles(position sim.Vec3, count int) {
 }
 
 func (c *Client) recordObtainedItem(itemID int32) {
+	c.recordInventoryAdvancementsFor(itemID)
 	if cryingObsidian, ok := inventory.ExtendedBlockByName("minecraft:crying_obsidian"); ok && itemID == cryingObsidian.RuntimeID {
 		c.UnlockAdvancement("minecraft:nether/obtain_crying_obsidian", "谁在切洋葱？")
 		return
@@ -7414,6 +7415,63 @@ func (c *Client) recordObtainedItem(itemID int32) {
 			c.UnlockAdvancement("minecraft:story/mine_stone", "石器时代")
 		}
 	}
+}
+
+// recordInventoryAdvancementsFor handles vanilla inventory_changed criteria.
+// Keep these separate from the older story triggers so item acquisition can
+// unlock the complete 26.4 catalog without duplicating unrelated progression.
+func (c *Client) recordInventoryAdvancementsFor(itemID int32) {
+	if c == nil {
+		return
+	}
+	itemCriteria := []struct {
+		itemID int32
+		id     string
+	}{
+		{inventory.ItemWitherSkeletonSkull, "minecraft:nether/get_wither_skull"},
+		{inventory.ItemNetheriteHoe, "minecraft:husbandry/obtain_netherite_hoe"},
+		{inventory.ItemElytra, "minecraft:end/elytra"},
+		{inventory.ItemDragonBreath, "minecraft:end/dragon_breath"},
+	}
+	for _, criterion := range itemCriteria {
+		if itemID == criterion.itemID {
+			c.UnlockAdvancement(criterion.id, "")
+		}
+	}
+	if ancientDebris, ok := inventory.ExtendedBlockByName("minecraft:ancient_debris"); ok && itemID == ancientDebris.RuntimeID {
+		c.UnlockAdvancement("minecraft:nether/obtain_ancient_debris", "")
+	}
+	if dragonEgg, ok := inventory.ItemIDByRegistryName("minecraft:dragon_egg"); ok && itemID == dragonEgg {
+		c.UnlockAdvancement("minecraft:end/dragon_egg", "")
+	}
+	if c.player == nil || c.player.Inventory == nil {
+		return
+	}
+	needed := [...]int32{inventory.ItemNetheriteHelmet, inventory.ItemNetheriteChestplate, inventory.ItemNetheriteLeggings, inventory.ItemNetheriteBoots}
+	for _, required := range needed {
+		if !playerInventoryHasItem(c.player.Inventory, required) {
+			return
+		}
+	}
+	c.UnlockAdvancement("minecraft:nether/netherite_armor", "")
+}
+
+func playerInventoryHasItem(playerInventory *inventory.PlayerInventory, itemID int32) bool {
+	if playerInventory == nil || itemID <= 0 {
+		return false
+	}
+	for _, stack := range playerInventory.Slots {
+		if stack.ItemID == itemID && stack.Count > 0 {
+			return true
+		}
+	}
+	for _, stack := range playerInventory.Armor {
+		if stack.ItemID == itemID && stack.Count > 0 {
+			return true
+		}
+	}
+	stack := playerInventory.Offhand
+	return stack.ItemID == itemID && stack.Count > 0
 }
 
 func (c *Client) recordEnchantedItemInInventory() {
