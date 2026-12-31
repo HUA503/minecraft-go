@@ -280,6 +280,9 @@ func TestInventoryChangedAdvancementsUnlockFromObtainedItems(t *testing.T) {
 		{inventory.ItemNetheriteHoe, "minecraft:husbandry/obtain_netherite_hoe"},
 		{inventory.ItemElytra, "minecraft:end/elytra"},
 		{inventory.ItemDragonBreath, "minecraft:end/dragon_breath"},
+		{inventory.ItemAxolotlBucket, "minecraft:husbandry/axolotl_in_a_bucket"},
+		{inventory.ItemTadpoleBucket, "minecraft:husbandry/tadpole_in_a_bucket"},
+		{inventory.ItemSnifferEgg, "minecraft:husbandry/obtain_sniffer_egg"},
 	} {
 		client.recordObtainedItem(test.itemID)
 		if !client.advancements[test.id] {

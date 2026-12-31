@@ -7418,8 +7418,8 @@ func (c *Client) recordObtainedItem(itemID int32) {
 }
 
 // recordInventoryAdvancementsFor handles vanilla inventory_changed criteria.
-// Keep these separate from the older story triggers so item acquisition can
-// unlock the complete 26.4 catalog without duplicating unrelated progression.
+// Keep these separate from the older story triggers so inventory-based
+// criteria are evaluated against the item the player just obtained.
 func (c *Client) recordInventoryAdvancementsFor(itemID int32) {
 	if c == nil {
 		return
@@ -7432,6 +7432,9 @@ func (c *Client) recordInventoryAdvancementsFor(itemID int32) {
 		{inventory.ItemNetheriteHoe, "minecraft:husbandry/obtain_netherite_hoe"},
 		{inventory.ItemElytra, "minecraft:end/elytra"},
 		{inventory.ItemDragonBreath, "minecraft:end/dragon_breath"},
+		{inventory.ItemAxolotlBucket, "minecraft:husbandry/axolotl_in_a_bucket"},
+		{inventory.ItemTadpoleBucket, "minecraft:husbandry/tadpole_in_a_bucket"},
+		{inventory.ItemSnifferEgg, "minecraft:husbandry/obtain_sniffer_egg"},
 	}
 	for _, criterion := range itemCriteria {
 		if itemID == criterion.itemID {
