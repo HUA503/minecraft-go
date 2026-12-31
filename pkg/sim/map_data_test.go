@@ -216,6 +216,44 @@ func TestMapPixelRefreshUsesOneStripeNearCarriers(t *testing.T) {
 	}
 }
 
+func TestMapPixelRefreshMatchesVanillaRadiusAndNegativeCoordinateRounding(t *testing.T) {
+	data := world.MapData{CenterX: 0, CenterZ: 0, Scale: 4}
+	carriers := []Vec3{{X: -1, Z: 0}}
+	// Vanilla floors -1 first, then divides by 16 (integer division), so the
+	// carrier remains on map pixel 64. Its radius-8 diagonal corner is outside
+	// the circular refresh area even though it lies inside a square radius.
+	if !mapPixelDueForCarrier(64, 64, carriers, data, 0) {
+		t.Fatal("carrier pixel should refresh")
+	}
+	if !mapPixelDueForCarrier(71, 64, carriers, data, 7) {
+		t.Fatal("negative carrier delta used the wrong scale rounding")
+	}
+	if mapPixelDueForCarrier(71, 71, carriers, data, 7) {
+		t.Fatal("diagonal pixel outside the circular radius refreshed")
+	}
+	if !mapPixelDueForCarrier(70, 64, carriers, data, 6) {
+		t.Fatal("inner-radius pixel should refresh")
+	}
+	// The outer two-pixel band is dithered: one checkerboard parity updates.
+	if mapPixelDueForCarrier(71, 65, carriers, data, 7) {
+		t.Fatal("even-parity dither pixel should remain unchanged")
+	}
+	if !mapPixelDueForCarrier(71, 64, carriers, data, 7) {
+		t.Fatal("odd-parity dither pixel should update")
+	}
+}
+
+func TestNetherMapPixelRefreshUsesHalfRadius(t *testing.T) {
+	data := world.MapData{Scale: 4, Dimension: world.MapDimensionNether}
+	carriers := []Vec3{{X: 0, Z: 0}}
+	if !mapPixelDueForCarrier(66, 64, carriers, data, 2) {
+		t.Fatal("Nether inner-radius pixel should refresh")
+	}
+	if mapPixelDueForCarrier(68, 64, carriers, data, 4) {
+		t.Fatal("Nether pixel at radius boundary should not refresh")
+	}
+}
+
 func TestScaledMapSamplingUsesDominantColorAcrossPixelArea(t *testing.T) {
 	engine := NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})

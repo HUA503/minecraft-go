@@ -325,12 +325,23 @@ func mapPixelDueForCarrier(pixelX, pixelZ int, carriers []Vec3, data world.MapDa
 	if pixelX&15 != updateColumn {
 		return false
 	}
-	blockScale := float64(int32(1) << data.Scale)
-	radius := int(float64(128) / blockScale)
+	blockScale := int32(1) << data.Scale
+	radius := 128 / int(blockScale)
+	if data.Dimension == world.MapDimensionNether {
+		// The Nether has a ceiling, so vanilla samples a smaller map radius.
+		radius /= 2
+	}
+	radiusSquared := radius * radius
+	innerRadius := radius - 2
+	innerRadiusSquared := innerRadius * innerRadius
 	for _, carrier := range carriers {
-		mapX := int(math.Floor(64 + (carrier.X-float64(data.CenterX))/blockScale))
-		mapZ := int(math.Floor(64 + (carrier.Z-float64(data.CenterZ))/blockScale))
-		if math.Abs(float64(pixelX-mapX)) <= float64(radius) && math.Abs(float64(pixelZ-mapZ)) <= float64(radius) {
+		// Vanilla floors the block delta first, then divides by the map scale.
+		// Keeping that order matters for negative coordinates and scales > 1.
+		mapX := 64 + int(math.Floor(carrier.X-float64(data.CenterX)))/int(blockScale)
+		mapZ := 64 + int(math.Floor(carrier.Z-float64(data.CenterZ)))/int(blockScale)
+		dx, dz := pixelX-mapX, pixelZ-mapZ
+		distanceSquared := dx*dx + dz*dz
+		if distanceSquared < radiusSquared && (distanceSquared <= innerRadiusSquared || (pixelX+pixelZ)&1 != 0) {
 			return true
 		}
 	}
