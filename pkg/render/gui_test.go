@@ -1181,6 +1181,38 @@ func TestCreativePlayerSkinLoadsUserConfigAndNormalizesLegacyDimensions(t *testi
 	}
 }
 
+func TestCreativePlayerSkinModelSidecarAndArmGeometry(t *testing.T) {
+	configDir := t.TempDir()
+	if slim, err := loadCreativePlayerSkinModelFromConfig(configDir); err != nil || slim {
+		t.Fatalf("missing model sidecar=(%v,%v), want classic default", slim, err)
+	}
+	modelPath := filepath.Join(configDir, "minecraft-go", "skin_model.txt")
+	if err := os.MkdirAll(filepath.Dir(modelPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(modelPath, []byte(" Alex \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if slim, err := loadCreativePlayerSkinModelFromConfig(configDir); err != nil || !slim {
+		t.Fatalf("Alex model sidecar=(%v,%v), want slim", slim, err)
+	}
+	if err := os.WriteFile(modelPath, []byte("wide"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadCreativePlayerSkinModelFromConfig(configDir); err == nil {
+		t.Fatal("accepted unknown player model")
+	}
+
+	classic := creativePlayerArmPreviewBoxes(false)
+	slim := creativePlayerArmPreviewBoxes(true)
+	if classic[0].half[0] != .125 || classic[0].center[0] != -.375 || slim[0].half[0] != .09375 || slim[0].center[0] != -.34375 {
+		t.Fatalf("arm geometry classic=%+v slim=%+v", classic[0], slim[0])
+	}
+	if classic[0].uvs == slim[0].uvs {
+		t.Fatal("slim arm should use its narrower skin UV islands")
+	}
+}
+
 func TestCreativeSpecialTabsRenderAndHitPlayerInventory(t *testing.T) {
 	const width, height = 400, 300
 	scale, px, py := creativeGUIOrigin(width, height)

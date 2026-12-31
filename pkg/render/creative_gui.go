@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -456,6 +457,7 @@ type creativePreviewBox struct {
 var creativePlayerSkinCache struct {
 	sync.Once
 	texture *RawImage
+	slim    bool
 }
 
 func creativePlayerSkinTexture() *RawImage {
@@ -463,12 +465,38 @@ func creativePlayerSkinTexture() *RawImage {
 		if configDir, err := os.UserConfigDir(); err == nil {
 			if texture, err := loadCreativePlayerSkinFromConfig(configDir); err == nil {
 				creativePlayerSkinCache.texture = texture
+				creativePlayerSkinCache.slim, _ = loadCreativePlayerSkinModelFromConfig(configDir)
 				return
 			}
 		}
 		creativePlayerSkinCache.texture, _ = GetOfficialImage("entity/player/steve.png")
 	})
 	return creativePlayerSkinCache.texture
+}
+
+func creativePlayerSkinIsSlim() bool {
+	_ = creativePlayerSkinTexture()
+	return creativePlayerSkinCache.slim
+}
+
+// loadCreativePlayerSkinModelFromConfig reads the model sidecar used with the
+// configured skin. Missing files preserve the classic Steve default.
+func loadCreativePlayerSkinModelFromConfig(configDir string) (bool, error) {
+	data, err := os.ReadFile(filepath.Join(configDir, "minecraft-go", "skin_model.txt"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	switch strings.ToLower(strings.TrimSpace(string(data))) {
+	case "classic", "steve", "":
+		return false, nil
+	case "slim", "alex":
+		return true, nil
+	default:
+		return false, fmt.Errorf("player skin model must be classic or slim")
+	}
 }
 
 func loadCreativePlayerSkinFromConfig(configDir string) (*RawImage, error) {
@@ -510,6 +538,49 @@ func expandLegacyCreativeSkin(texture *RawImage) *RawImage {
 	return expanded
 }
 
+func creativePlayerArmPreviewBoxes(slim bool) [4]creativePreviewBox {
+	shirt := uint32(0xFF2E8690)
+	headSkin := uint32(0xFFD6A07E)
+	armCenter, armHalfWidth, sleeveHalfWidth := .375, .125, .127
+	right := [6][4]int{
+		{44, 20, 48, 32}, {52, 20, 56, 32}, {48, 20, 52, 32}, {40, 20, 44, 32}, {44, 16, 48, 20}, {48, 16, 52, 20},
+	}
+	left := [6][4]int{
+		{36, 52, 40, 64}, {44, 52, 48, 64}, {40, 52, 44, 64}, {32, 52, 36, 64}, {36, 48, 40, 52}, {40, 48, 44, 52},
+	}
+	rightSleeve := [6][4]int{
+		{44, 36, 48, 48}, {52, 36, 56, 48}, {48, 36, 52, 48}, {40, 36, 44, 48}, {44, 32, 48, 36}, {48, 32, 52, 36},
+	}
+	leftSleeve := [6][4]int{
+		{52, 52, 56, 64}, {60, 52, 64, 64}, {56, 52, 60, 64}, {48, 52, 52, 64}, {52, 48, 56, 52}, {56, 48, 60, 52},
+	}
+	if slim {
+		armCenter, armHalfWidth, sleeveHalfWidth = .34375, .09375, .096
+		right = [6][4]int{
+			{44, 20, 47, 32}, {52, 20, 55, 32}, {47, 20, 51, 32}, {40, 20, 43, 32}, {44, 16, 47, 20}, {47, 16, 50, 20},
+		}
+		left = [6][4]int{
+			{36, 52, 39, 64}, {44, 52, 47, 64}, {39, 52, 43, 64}, {32, 52, 35, 64}, {36, 48, 39, 52}, {39, 48, 42, 52},
+		}
+		rightSleeve = [6][4]int{
+			{44, 36, 47, 48}, {52, 36, 55, 48}, {47, 36, 51, 48}, {40, 36, 43, 48}, {44, 32, 47, 36}, {47, 32, 50, 36},
+		}
+		leftSleeve = [6][4]int{
+			{52, 52, 55, 64}, {60, 52, 63, 64}, {55, 52, 59, 64}, {48, 52, 51, 64}, {52, 48, 55, 52}, {55, 48, 58, 52},
+		}
+	}
+	uv := func(rects [6][4]int) [6][4][2]float32 {
+		return creativeSkinBoxUV(rects[0], rects[1], rects[2], rects[3], rects[4], rects[5])
+	}
+	colors := [6]uint32{shirt, headSkin, shirt, headSkin, shirt, shirt}
+	return [4]creativePreviewBox{
+		{[3]float64{-armCenter, 1.125, 0}, [3]float64{armHalfWidth, .375, .125}, colors, uv(right)},
+		{[3]float64{armCenter, 1.125, 0}, [3]float64{armHalfWidth, .375, .125}, colors, uv(left)},
+		{[3]float64{-armCenter, 1.125, 0}, [3]float64{sleeveHalfWidth, .377, .132}, colors, uv(rightSleeve)},
+		{[3]float64{armCenter, 1.125, 0}, [3]float64{sleeveHalfWidth, .377, .132}, colors, uv(leftSleeve)},
+	}
+}
+
 // drawCreativePlayerPreview draws the same six-part block model used by the
 // in-world player renderer into the open player-inventory viewport. The mouse
 // position controls the model's yaw, matching the original inventory preview
@@ -529,9 +600,10 @@ func drawCreativePlayerPreview(fb *Framebuffer, inv *inventory.PlayerInventory, 
 	pitch := pitchInput * 0.65
 	cosPitch, sinPitch := math.Cos(pitch), math.Sin(pitch)
 
-	// The model uses the official classic Steve skin as the local default. The
-	// six-part geometry remains the preview's existing software-rendered model.
+	// The classic model remains the default. Put "slim" in
+	// %APPDATA%/minecraft-go/skin_model.txt for an Alex-style 3-pixel arm skin.
 	skin := creativePlayerSkinTexture()
+	armBoxes := creativePlayerArmPreviewBoxes(creativePlayerSkinIsSlim())
 	const (
 		headSkin = uint32(0xFFD6A07E)
 		headHair = uint32(0xFF4D3B26)
@@ -542,8 +614,7 @@ func drawCreativePlayerPreview(fb *Framebuffer, inv *inventory.PlayerInventory, 
 	boxes := []creativePreviewBox{
 		{[3]float64{0, 1.67, 0}, [3]float64{.25, .25, .25}, [6]uint32{headHair, headSkin, headHair, headSkin, headSkin, headSkin}, creativeSkinBoxUV([4]int{8, 8, 16, 16}, [4]int{24, 8, 32, 16}, [4]int{0, 8, 8, 16}, [4]int{16, 8, 24, 16}, [4]int{8, 0, 16, 8}, [4]int{16, 0, 24, 8})},
 		{[3]float64{0, 1.125, 0}, [3]float64{.25, .375, .125}, [6]uint32{shirt, shirt, shirt, shirt, shirt, shirt}, creativeSkinBoxUV([4]int{20, 20, 28, 32}, [4]int{32, 20, 40, 32}, [4]int{28, 20, 32, 32}, [4]int{16, 20, 20, 32}, [4]int{20, 16, 28, 20}, [4]int{28, 16, 36, 20})},
-		{[3]float64{-.375, 1.125, 0}, [3]float64{.125, .375, .125}, [6]uint32{shirt, headSkin, shirt, headSkin, shirt, shirt}, creativeSkinBoxUV([4]int{44, 20, 48, 32}, [4]int{52, 20, 56, 32}, [4]int{48, 20, 52, 32}, [4]int{40, 20, 44, 32}, [4]int{44, 16, 48, 20}, [4]int{48, 16, 52, 20})},
-		{[3]float64{.375, 1.125, 0}, [3]float64{.125, .375, .125}, [6]uint32{shirt, headSkin, shirt, headSkin, shirt, shirt}, creativeSkinBoxUV([4]int{36, 52, 40, 64}, [4]int{44, 52, 48, 64}, [4]int{40, 52, 44, 64}, [4]int{32, 52, 36, 64}, [4]int{36, 48, 40, 52}, [4]int{40, 48, 44, 52})},
+		armBoxes[0], armBoxes[1],
 		{[3]float64{-.125, .375, 0}, [3]float64{.125, .375, .125}, [6]uint32{pants, shoes, pants, pants, pants, pants}, creativeSkinBoxUV([4]int{4, 20, 8, 32}, [4]int{12, 20, 16, 32}, [4]int{8, 20, 12, 32}, [4]int{0, 20, 4, 32}, [4]int{4, 16, 8, 20}, [4]int{8, 16, 12, 20})},
 		{[3]float64{.125, .375, 0}, [3]float64{.125, .375, .125}, [6]uint32{pants, shoes, pants, pants, pants, pants}, creativeSkinBoxUV([4]int{20, 52, 24, 64}, [4]int{28, 52, 32, 64}, [4]int{24, 52, 28, 64}, [4]int{16, 52, 20, 64}, [4]int{20, 48, 24, 52}, [4]int{24, 48, 28, 52})},
 	}
@@ -553,8 +624,7 @@ func drawCreativePlayerPreview(fb *Framebuffer, inv *inventory.PlayerInventory, 
 	boxes = append(boxes,
 		creativePreviewBox{[3]float64{0, 1.67, 0}, [3]float64{.257, .257, .257}, [6]uint32{headHair, headSkin, headHair, headSkin, headSkin, headSkin}, creativeSkinBoxUV([4]int{40, 8, 48, 16}, [4]int{56, 8, 64, 16}, [4]int{32, 8, 40, 16}, [4]int{48, 8, 56, 16}, [4]int{40, 0, 48, 8}, [4]int{48, 0, 56, 8})},
 		creativePreviewBox{[3]float64{0, 1.125, 0}, [3]float64{.257, .377, .132}, [6]uint32{shirt, shirt, shirt, shirt, shirt, shirt}, creativeSkinBoxUV([4]int{20, 36, 28, 48}, [4]int{32, 36, 40, 48}, [4]int{28, 36, 32, 48}, [4]int{16, 36, 20, 48}, [4]int{20, 32, 28, 36}, [4]int{28, 32, 36, 36})},
-		creativePreviewBox{[3]float64{-.375, 1.125, 0}, [3]float64{.127, .377, .132}, [6]uint32{shirt, headSkin, shirt, headSkin, shirt, shirt}, creativeSkinBoxUV([4]int{44, 36, 48, 48}, [4]int{52, 36, 56, 48}, [4]int{48, 36, 52, 48}, [4]int{40, 36, 44, 48}, [4]int{44, 32, 48, 36}, [4]int{48, 32, 52, 36})},
-		creativePreviewBox{[3]float64{.375, 1.125, 0}, [3]float64{.127, .377, .132}, [6]uint32{shirt, headSkin, shirt, headSkin, shirt, shirt}, creativeSkinBoxUV([4]int{52, 52, 56, 64}, [4]int{60, 52, 64, 64}, [4]int{56, 52, 60, 64}, [4]int{48, 52, 52, 64}, [4]int{52, 48, 56, 52}, [4]int{56, 48, 60, 52})},
+		armBoxes[2], armBoxes[3],
 		creativePreviewBox{[3]float64{-.125, .375, 0}, [3]float64{.127, .377, .132}, [6]uint32{pants, shoes, pants, pants, pants, pants}, creativeSkinBoxUV([4]int{4, 36, 8, 48}, [4]int{12, 36, 16, 48}, [4]int{8, 36, 12, 48}, [4]int{0, 36, 4, 48}, [4]int{4, 32, 8, 36}, [4]int{8, 32, 12, 36})},
 		creativePreviewBox{[3]float64{.125, .375, 0}, [3]float64{.127, .377, .132}, [6]uint32{pants, shoes, pants, pants, pants, pants}, creativeSkinBoxUV([4]int{4, 52, 8, 64}, [4]int{12, 52, 16, 64}, [4]int{8, 52, 12, 64}, [4]int{0, 52, 4, 64}, [4]int{4, 48, 8, 52}, [4]int{8, 48, 12, 52})},
 	)
