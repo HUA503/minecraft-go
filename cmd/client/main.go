@@ -407,6 +407,16 @@ func validateSectionMesh(mesh *render.Mesh) error {
 			return fmt.Errorf("index %d references vertex %d outside %d vertices", i, vertexIndex, len(mesh.Vertices))
 		}
 	}
+	for i, vertex := range mesh.Vertices {
+		for component, value := range [...]float32{vertex.X, vertex.Y, vertex.Z, vertex.U, vertex.V} {
+			if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
+				return fmt.Errorf("vertex %d contains non-finite component %d", i, component)
+			}
+		}
+		if vertex.FaceIndex > 6 {
+			return fmt.Errorf("vertex %d has invalid face index %d", i, vertex.FaceIndex)
+		}
+	}
 	return nil
 }
 
