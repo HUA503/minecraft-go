@@ -127,7 +127,7 @@ func (e *Engine) MapSnapshot(id int32) (world.MapData, bool, error) {
 	e.mu.RLock()
 	if data, ok := e.maps[id]; ok {
 		e.mu.RUnlock()
-		return data, true, nil
+		return cloneMapData(data), true, nil
 	}
 	storage := e.Storage
 	e.mu.RUnlock()
@@ -143,12 +143,20 @@ func (e *Engine) MapSnapshot(id int32) (world.MapData, bool, error) {
 		e.maps = make(map[int32]world.MapData)
 	}
 	if existing, ok := e.maps[id]; ok {
-		data = &existing
+		copy := cloneMapData(existing)
+		data = &copy
 	} else {
-		e.maps[id] = *data
+		copy := cloneMapData(*data)
+		e.maps[id] = copy
+		data = &copy
 	}
 	e.mu.Unlock()
-	return *data, true, nil
+	return cloneMapData(*data), true, nil
+}
+
+func cloneMapData(data world.MapData) world.MapData {
+	data.Banners = append([]world.MapBannerMarker(nil), data.Banners...)
+	return data
 }
 
 // MapPlayerMarkers returns active players carrying this exact filled map in
@@ -213,6 +221,7 @@ func (e *Engine) UpdateMapColors(id int32, colors []byte) error {
 		e.mu.Unlock()
 		return fmt.Errorf("map %d disappeared during update", id)
 	}
+	data = cloneMapData(data)
 	unchanged := true
 	for i, color := range colors {
 		if data.Colors[i] != color {
@@ -235,6 +244,57 @@ func (e *Engine) UpdateMapColors(id int32, colors []byte) error {
 	e.maps[id] = data
 	e.mu.Unlock()
 	return nil
+}
+
+// ToggleMapBannerMarker adds or removes the banner at its block position from
+// a map and persists the changed map before publishing it.
+func (e *Engine) ToggleMapBannerMarker(id int32, marker world.MapBannerMarker) (bool, error) {
+	if e == nil || id < 0 {
+		return false, fmt.Errorf("invalid map ID %d", id)
+	}
+	if err := world.ValidateMapData(world.MapData{ID: id, Banners: []world.MapBannerMarker{marker}}); err != nil {
+		return false, err
+	}
+	mapData, exists, err := e.MapSnapshot(id)
+	if err != nil {
+		return false, err
+	}
+	if !exists {
+		return false, fmt.Errorf("map %d does not exist", id)
+	}
+	if mapData.Dimension != world.MapDimension(e.GetDimension()) {
+		return false, fmt.Errorf("map %d belongs to dimension %d", id, mapData.Dimension)
+	}
+	e.mu.Lock()
+	data, exists := e.maps[id]
+	if !exists {
+		e.mu.Unlock()
+		return false, fmt.Errorf("map %d disappeared during update", id)
+	}
+	data = cloneMapData(data)
+	index := -1
+	for i, existing := range data.Banners {
+		if existing.X == marker.X && existing.Y == marker.Y && existing.Z == marker.Z {
+			index = i
+			break
+		}
+	}
+	added := index < 0
+	if added {
+		data.Banners = append(data.Banners, marker)
+	} else {
+		data.Banners = append(data.Banners[:index], data.Banners[index+1:]...)
+	}
+	storage := e.Storage
+	if storage != nil {
+		if err := storage.SaveMapData(data); err != nil {
+			e.mu.Unlock()
+			return false, fmt.Errorf("save map %d banner marker: %w", id, err)
+		}
+	}
+	e.maps[id] = data
+	e.mu.Unlock()
+	return added, nil
 }
 
 // UpdateMapFromLoadedWorld samples the loaded surface in the map's current

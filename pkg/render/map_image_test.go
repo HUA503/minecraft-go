@@ -85,3 +85,18 @@ func TestMapDataImageWithPlayersDrawsEachCarrier(t *testing.T) {
 		t.Fatalf("second carrier west-facing tip = %#08X", got)
 	}
 }
+
+func TestMapDataImageWithPlayersDrawsPersistentBannerMarker(t *testing.T) {
+	data := world.MapData{ID: 1, CenterX: 0, CenterZ: 0, Scale: 0, Banners: []world.MapBannerMarker{{X: 0, Y: 64, Z: 0, Color: "red"}}}
+	image := MapDataImageWithPlayers(data, nil)
+	if image == nil {
+		t.Fatal("map image is nil")
+	}
+	center := 64*128 + 64
+	if image.Pixels[center] != vanillaMapBaseColors[28] {
+		t.Fatalf("banner marker center=%#08X want %#08X", image.Pixels[center], vanillaMapBaseColors[28])
+	}
+	if image.Pixels[center-2] != 0xFF202020 {
+		t.Fatalf("banner marker outline=%#08X", image.Pixels[center-2])
+	}
+}

@@ -65,13 +65,43 @@ func MapDataImageWithPlayer(data world.MapData, x, z, yaw float64) *RawImage {
 // map ID over the saved raster.
 func MapDataImageWithPlayers(data world.MapData, players []MapPlayerMarker) *RawImage {
 	image := MapDataImage(data)
-	if image == nil || data.Scale > 4 || len(players) == 0 {
+	if image == nil || data.Scale > 4 {
 		return image
+	}
+	for _, banner := range data.Banners {
+		drawMapBannerMarker(image, data, banner)
 	}
 	for _, player := range players {
 		drawMapPlayerMarker(image, data, player)
 	}
 	return image
+}
+
+var mapBannerPalette = map[string]uint32{
+	"white": 8, "orange": 15, "magenta": 16, "light_blue": 17, "yellow": 18,
+	"lime": 19, "pink": 20, "gray": 21, "light_gray": 22, "cyan": 23,
+	"purple": 24, "blue": 25, "brown": 26, "green": 27, "red": 28, "black": 29,
+}
+
+func drawMapBannerMarker(image *RawImage, data world.MapData, marker world.MapBannerMarker) {
+	base, ok := mapBannerPalette[marker.Color]
+	if !ok {
+		return
+	}
+	step := float64(int32(1) << data.Scale)
+	px := int(math.Floor(64 + (float64(marker.X)-float64(data.CenterX))/step))
+	py := int(math.Floor(64 + (float64(marker.Z)-float64(data.CenterZ))/step))
+	if px < 2 || py < 2 || px >= image.Width-2 || py >= image.Height-2 {
+		return
+	}
+	color := vanillaMapBaseColors[base]
+	set := func(dx, dy int, rgba uint32) { image.Pixels[(py+dy)*image.Width+px+dx] = rgba }
+	for _, p := range [][2]int{{0, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}, {-1, 1}, {0, 1}, {1, 1}, {0, 2}} {
+		set(p[0], p[1], 0xFF202020)
+	}
+	for _, p := range [][2]int{{0, -1}, {-1, 0}, {0, 0}, {1, 0}, {0, 1}} {
+		set(p[0], p[1], color)
+	}
 }
 
 func drawMapPlayerMarker(image *RawImage, data world.MapData, player MapPlayerMarker) {

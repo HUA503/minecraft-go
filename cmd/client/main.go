@@ -293,6 +293,7 @@ type Client struct {
 	lastHitSoundTime        time.Time
 	placeCooldown           float64
 	mapRefreshCooldown      float64
+	mapBannerClickLatched   bool
 	campfireSmokeTimer      float64
 	particles               []render.Particle
 	showInventoryGUI        bool
@@ -5574,6 +5575,18 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if c.isLocal && c.conn == nil {
 		selected := c.player.Inventory.GetSelectedItem()
 		if mapID, filled := inventory.FilledMapID(selected); filled {
+			if !isRightDown {
+				c.mapBannerClickLatched = false
+			}
+			if isRightDown && !c.mapBannerClickLatched && c.placeCooldown <= 0 && c.blockTargetChunkLoaded() {
+				if itemID, _, _, _, ok := inventory.ColoredBannerStateProperties(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)); ok {
+					if color, valid := inventory.ColoredBannerColorIndex(itemID); valid && color >= 0 && color < 16 {
+						bannerColors := [...]string{"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"}
+						_, _ = c.engine.ToggleMapBannerMarker(mapID, world.MapBannerMarker{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Color: bannerColors[color]})
+						c.mapBannerClickLatched = true
+					}
+				}
+			}
 			c.mapRefreshCooldown -= max(dt, 0)
 			if c.mapRefreshCooldown <= 0 {
 				if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {

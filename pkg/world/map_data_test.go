@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"sync"
 	"testing"
@@ -19,7 +20,7 @@ func TestSaveManagerMapDataRoundTripAndVanillaFields(t *testing.T) {
 	}
 	defer manager.Close()
 
-	want := MapData{ID: 42, Dimension: MapDimensionNether, CenterX: -123456, CenterZ: 98765, Scale: 4}
+	want := MapData{ID: 42, Dimension: MapDimensionNether, CenterX: -123456, CenterZ: 98765, Scale: 4, Banners: []MapBannerMarker{{X: 12, Y: 64, Z: -9, Color: "cyan", Name: "home"}}}
 	for index := range want.Colors {
 		want.Colors[index] = byte((index*37 + index/128) % 256)
 	}
@@ -55,7 +56,7 @@ func TestSaveManagerMapDataRoundTripAndVanillaFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load map: %v", err)
 	}
-	if got == nil || *got != want {
+	if got == nil || !reflect.DeepEqual(*got, want) {
 		t.Fatalf("round-trip map = %#v, want %#v", got, want)
 	}
 
@@ -65,7 +66,7 @@ func TestSaveManagerMapDataRoundTripAndVanillaFields(t *testing.T) {
 		t.Fatalf("replace valid map: %v", err)
 	}
 	got, err = manager.LoadMapData(want.ID)
-	if err != nil || got == nil || *got != want {
+	if err != nil || got == nil || !reflect.DeepEqual(*got, want) {
 		t.Fatalf("updated map = %#v, error %v, want %#v", got, err, want)
 	}
 }
@@ -226,7 +227,7 @@ func TestSaveManagerLoadsLegacyMapAndWritesCurrentLayout(t *testing.T) {
 	}
 
 	got, err := manager.LoadMapData(want.ID)
-	if err != nil || got == nil || *got != want {
+	if err != nil || got == nil || !reflect.DeepEqual(*got, want) {
 		t.Fatalf("legacy map load = %#v, error %v, want %#v", got, err, want)
 	}
 	want.Colors[18] = 92
@@ -238,7 +239,7 @@ func TestSaveManagerLoadsLegacyMapAndWritesCurrentLayout(t *testing.T) {
 		t.Fatalf("save did not write current path: %v", err)
 	}
 	got, err = manager.LoadMapData(want.ID)
-	if err != nil || got == nil || *got != want {
+	if err != nil || got == nil || !reflect.DeepEqual(*got, want) {
 		t.Fatalf("current map after legacy migration = %#v, error %v, want %#v", got, err, want)
 	}
 }

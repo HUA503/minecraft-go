@@ -34,6 +34,21 @@ type MapData struct {
 	CenterZ   int32
 	Scale     uint8
 	Colors    [mapDataColorCount]byte
+	Banners   []MapBannerMarker
+}
+
+// MapBannerMarker records a banner shown as a persistent marker on a map.
+// Color uses the vanilla dye color name; Name is an optional custom banner name.
+type MapBannerMarker struct {
+	X, Y, Z int32
+	Color   string
+	Name    string
+}
+
+var mapBannerColors = map[string]struct{}{
+	"white": {}, "orange": {}, "magenta": {}, "light_blue": {}, "yellow": {},
+	"lime": {}, "pink": {}, "gray": {}, "light_gray": {}, "cyan": {},
+	"purple": {}, "blue": {}, "brown": {}, "green": {}, "red": {}, "black": {},
 }
 
 // ValidateMapData checks fields that are needed to address and decode a
@@ -47,6 +62,20 @@ func ValidateMapData(data MapData) error {
 	}
 	if data.Scale > 4 {
 		return fmt.Errorf("invalid map scale %d", data.Scale)
+	}
+	if len(data.Banners) > 4096 {
+		return fmt.Errorf("too many map banner markers: %d", len(data.Banners))
+	}
+	seen := make(map[[3]int32]struct{}, len(data.Banners))
+	for _, marker := range data.Banners {
+		if _, ok := mapBannerColors[marker.Color]; !ok {
+			return fmt.Errorf("invalid map banner color %q", marker.Color)
+		}
+		key := [3]int32{marker.X, marker.Y, marker.Z}
+		if _, ok := seen[key]; ok {
+			return fmt.Errorf("duplicate map banner marker at %d,%d,%d", marker.X, marker.Y, marker.Z)
+		}
+		seen[key] = struct{}{}
 	}
 	return nil
 }
@@ -295,6 +324,21 @@ func mapDataNBT(data MapData) *nbt.CompoundTag {
 	colors := make([]byte, len(data.Colors))
 	copy(colors, data.Colors[:])
 	contents.Put("colors", &nbt.ByteArrayTag{Value: colors})
+	banners := &nbt.ListTag{ElementType: nbt.TagCompound}
+	for _, marker := range data.Banners {
+		entry := nbt.NewCompound()
+		entry.Put("Color", &nbt.StringTag{Value: marker.Color})
+		if marker.Name != "" {
+			entry.Put("Name", &nbt.StringTag{Value: marker.Name})
+		}
+		pos := nbt.NewCompound()
+		pos.Put("X", &nbt.IntTag{Value: marker.X})
+		pos.Put("Y", &nbt.IntTag{Value: marker.Y})
+		pos.Put("Z", &nbt.IntTag{Value: marker.Z})
+		entry.Put("Pos", pos)
+		banners.Elements = append(banners.Elements, entry)
+	}
+	contents.Put("banners", banners)
 	root.Put("data", contents)
 	return root
 }
@@ -350,6 +394,38 @@ func readMapData(path string, expectedID int32) (*MapData, error) {
 	}
 	data := &MapData{ID: expectedID, Dimension: dimension, CenterX: xCenter.Value, CenterZ: zCenter.Value, Scale: uint8(scale.Value)}
 	copy(data.Colors[:], colors.Value)
+	if rawBanners := contents.Get("banners"); rawBanners != nil {
+		list, ok := rawBanners.(*nbt.ListTag)
+		if !ok || list == nil || list.ElementType != nbt.TagCompound || len(list.Elements) > 4096 {
+			return nil, fmt.Errorf("invalid map banners list")
+		}
+		for _, raw := range list.Elements {
+			entry, ok := raw.(*nbt.CompoundTag)
+			if !ok || entry == nil {
+				return nil, fmt.Errorf("invalid map banner entry")
+			}
+			color, ok := entry.Get("Color").(*nbt.StringTag)
+			pos, posOK := entry.Get("Pos").(*nbt.CompoundTag)
+			if !ok || color == nil || !posOK || pos == nil {
+				return nil, fmt.Errorf("map banner missing color or position")
+			}
+			x, xOK := pos.Get("X").(*nbt.IntTag)
+			y, yOK := pos.Get("Y").(*nbt.IntTag)
+			z, zOK := pos.Get("Z").(*nbt.IntTag)
+			if !xOK || x == nil || !yOK || y == nil || !zOK || z == nil {
+				return nil, fmt.Errorf("map banner has invalid position")
+			}
+			marker := MapBannerMarker{X: x.Value, Y: y.Value, Z: z.Value, Color: color.Value}
+			if rawName := entry.Get("Name"); rawName != nil {
+				name, ok := rawName.(*nbt.StringTag)
+				if !ok || name == nil {
+					return nil, fmt.Errorf("map banner has invalid name")
+				}
+				marker.Name = name.Value
+			}
+			data.Banners = append(data.Banners, marker)
+		}
+	}
 	if err := ValidateMapData(*data); err != nil {
 		return nil, err
 	}

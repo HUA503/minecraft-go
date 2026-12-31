@@ -73,6 +73,51 @@ func TestEngineMapsWorkWithoutStorageAndValidateRaster(t *testing.T) {
 	}
 }
 
+func TestMapBannerMarkerTogglePersistsAndRemoves(t *testing.T) {
+	dir := t.TempDir()
+	storage, err := world.NewSaveManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatal(err)
+	}
+	mapData, err := engine.CreateMap(0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := world.MapBannerMarker{X: 12, Y: 70, Z: -4, Color: "red"}
+	if added, err := engine.ToggleMapBannerMarker(mapData.ID, marker); err != nil || !added {
+		t.Fatalf("add marker=(%v,%v), want true,nil", added, err)
+	}
+	if err := engine.CloseStorage(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := world.NewSaveManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine2 := NewEngine()
+	if err := engine2.SetStorage(reopened); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := engine2.MapSnapshot(mapData.ID)
+	if err != nil || !ok || len(got.Banners) != 1 || got.Banners[0] != marker {
+		t.Fatalf("persisted markers=%+v present=%v err=%v", got.Banners, ok, err)
+	}
+	if added, err := engine2.ToggleMapBannerMarker(mapData.ID, marker); err != nil || added {
+		t.Fatalf("remove marker=(%v,%v), want false,nil", added, err)
+	}
+	got, ok, err = engine2.MapSnapshot(mapData.ID)
+	if err != nil || !ok || len(got.Banners) != 0 {
+		t.Fatalf("removed markers=%+v present=%v err=%v", got.Banners, ok, err)
+	}
+	if err := engine2.CloseStorage(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCreateMapForPlayerUsesCurrentPositionAndDimension(t *testing.T) {
 	engine := NewEngine()
 	player := engine.AddPlayer("mapper", [16]byte{}, Vec3{X: -12.4, Y: 70, Z: 34.9})
