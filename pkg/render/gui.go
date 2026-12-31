@@ -1384,6 +1384,7 @@ type AdvancementNode struct {
 	Title       string
 	Description string
 	IconItemID  int32
+	IconTexture string
 	ParentID    string
 	TabID       string
 	TabTitle    string
@@ -1535,7 +1536,11 @@ func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTa
 		}
 		labelX := cardX + 23
 		labelWidth := max(0, cardW-39)
-		if node.IconItemID > 0 && cardH >= 20 {
+		if node.IconTexture != "" && cardH >= 20 {
+			if !fb.DrawOfficialTextureIcon(cardX+4, cardY+(cardH-16)/2, "item", node.IconTexture) {
+				fb.DrawText5x7(cardX+5, cardY+(cardH-7)/2, mark, text, 1)
+			}
+		} else if node.IconItemID > 0 && cardH >= 20 {
 			fb.DrawItemIcon(cardX+4, cardY+(cardH-16)/2, node.IconItemID)
 		} else {
 			fb.DrawText5x7(cardX+5, cardY+(cardH-7)/2, mark, text, 1)

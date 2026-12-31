@@ -241,6 +241,25 @@ func (fb *Framebuffer) DrawItemIcon(x, y int, itemID int32) {
 	fb.DrawItemSprite16x16(x, y, itemID)
 }
 
+// DrawOfficialTextureIcon draws a vanilla 16x16 texture directly. Advancement
+// icons can name map variants that share one runtime item ID, so they need a
+// texture path instead of an item ID.
+func (fb *Framebuffer) DrawOfficialTextureIcon(x, y int, category, name string) bool {
+	if !framebufferHasPixels(fb) || name == "" {
+		return false
+	}
+	sprite, ok := GetOfficialTexture(category, name)
+	if !ok {
+		return false
+	}
+	for row := range sprite {
+		for column, pixel := range sprite[row] {
+			fb.BlendPixel(x+column, y+row, pixel)
+		}
+	}
+	return true
+}
+
 // DrawItemIconScaled renders an item icon scaled by scale factor.
 func (fb *Framebuffer) DrawItemIconScaled(x, y int, itemID int32, scale int) {
 	if scale <= 1 {

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -103,15 +104,21 @@ func buildAdvancementCatalog() []render.AdvancementNode {
 	nodes := make([]render.AdvancementNode, 0, len(catalog))
 	for _, entry := range catalog {
 		icon, ok := inventory.ItemIDByRegistryName(entry.Icon)
+		iconTexture := ""
 		if !ok {
-			// Some vanilla advancements use map variants that the current item
-			// catalog does not distinguish yet. Keep the node visible with the
-			// supported map icon instead of rendering an empty square.
-			icon = inventory.ItemMap
+			// Map variants share a runtime item ID, but Java uses their specific
+			// map texture in advancement nodes. Keep that icon exact without
+			// inventing another player-inventory item ID.
+			texture := strings.TrimPrefix(entry.Icon, "minecraft:")
+			if _, exists := render.GetOfficialTexture("item", texture); exists {
+				iconTexture = texture
+			} else {
+				icon = inventory.ItemMap
+			}
 		}
 		nodes = append(nodes, render.AdvancementNode{
 			ID: entry.ID, Title: entry.Title, Description: entry.Description,
-			IconItemID: icon, ParentID: entry.Parent, TabID: entry.Tab,
+			IconItemID: icon, IconTexture: iconTexture, ParentID: entry.Parent, TabID: entry.Tab,
 			TabTitle: entry.TabTitle, Frame: entry.Frame, Hidden: entry.Hidden,
 			Column: columns[entry.ID], Row: rows[entry.ID],
 		})

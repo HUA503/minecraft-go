@@ -729,6 +729,23 @@ func TestAdvancementScreenDrawsTreeNodesAndLinks(t *testing.T) {
 	}
 }
 
+func TestAdvancementScreenDrawsDirectVanillaTextureIcon(t *testing.T) {
+	withTexture := NewFramebuffer(640, 480)
+	withoutTexture := NewFramebuffer(640, 480)
+	base := AdvancementNode{ID: "map", Title: "藏宝图", TabID: "adventure", TabTitle: "冒险", Column: 0, Row: 0}
+	withTexture.DrawAdvancementScreen([]AdvancementNode{{ID: base.ID, Title: base.Title, TabID: base.TabID, TabTitle: base.TabTitle, Column: base.Column, Row: base.Row, IconTexture: "buried_treasure_map"}}, 0)
+	withoutTexture.DrawAdvancementScreen([]AdvancementNode{base}, 0)
+	differentPixels := 0
+	for index, pixel := range withTexture.Color {
+		if pixel != withoutTexture.Color[index] {
+			differentPixels++
+		}
+	}
+	if differentPixels < 8 {
+		t.Fatalf("direct advancement texture icon changed only %d pixels", differentPixels)
+	}
+}
+
 func TestAdvancementGridExpandsForDeepRows(t *testing.T) {
 	fb := NewFramebuffer(640, 480)
 	fb.DrawAdvancementScreen([]AdvancementNode{

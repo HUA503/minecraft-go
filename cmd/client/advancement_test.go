@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -757,7 +758,7 @@ func TestAdvancementCatalogHasComplete26_4Trees(t *testing.T) {
 		}
 		seen[node.ID] = true
 		counts[node.TabID]++
-		if node.Title == "" || node.Description == "" || node.IconItemID == 0 {
+		if node.Title == "" || node.Description == "" || (node.IconItemID == 0 && node.IconTexture == "") {
 			t.Errorf("incomplete advancement catalog entry: %+v", node)
 		}
 	}
@@ -770,6 +771,35 @@ func TestAdvancementCatalogHasComplete26_4Trees(t *testing.T) {
 		if node.ParentID != "" && !seen[node.ParentID] {
 			t.Errorf("advancement %s references missing parent %s", node.ID, node.ParentID)
 		}
+	}
+}
+
+func TestAdvancementCatalogIconsResolveToTheirItem(t *testing.T) {
+	var entries []advancementCatalogEntry
+	if err := json.Unmarshal(advancementCatalogJSON, &entries); err != nil {
+		t.Fatal(err)
+	}
+	nodes := (&Client{}).advancementNodes()
+	var missing []string
+	for _, entry := range entries {
+		node := advancementNodeByID(nodes, entry.ID)
+		if _, ok := inventory.ItemIDByRegistryName(entry.Icon); ok {
+			if node.IconItemID == 0 {
+				missing = append(missing, entry.ID+" lost item icon "+entry.Icon)
+			}
+			continue
+		}
+		texture := strings.TrimPrefix(entry.Icon, "minecraft:")
+		if node.IconTexture != texture {
+			missing = append(missing, entry.ID+" -> "+entry.Icon)
+			continue
+		}
+		if _, ok := render.GetOfficialTexture("item", node.IconTexture); !ok {
+			missing = append(missing, entry.ID+" missing texture "+node.IconTexture)
+		}
+	}
+	if len(missing) != 0 {
+		t.Fatalf("advancement icons did not resolve to their vanilla item or texture: %s", strings.Join(missing, ", "))
 	}
 }
 
