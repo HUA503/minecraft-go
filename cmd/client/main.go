@@ -10214,9 +10214,14 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 	}
 
 	log.Printf("[Client] Native 3D game window opened (%dx%d)! Controls: WASD to move, Space to jump, Mouse rotates camera directly, Left-click to mine, Right-click to place, 1-9 to select hotbar.", w, h)
+	enterUIPhase := func(name string) func() {
+		phase.Store(name)
+		return func() { phase.Store("main UI loop") }
+	}
 
 	// Single key-press actions
 	wnd.OnKeyClick = func(vkCode int) {
+		defer enterUIPhase("keyboard input callback")()
 		c.syncCreativeOperatorTabVisibility()
 		if c.worldInputBlocked() {
 			return
@@ -10575,6 +10580,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Mouse wheel hotbar switching
 	wnd.OnMouseWheel = func(delta int) {
+		defer enterUIPhase("mouse wheel callback")()
 		if c.worldInputBlocked() {
 			return
 		}
@@ -10601,6 +10607,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 	}
 	wnd.OnMouseMove = func() {
+		defer enterUIPhase("mouse move callback")()
 		if c.worldInputBlocked() {
 			c.creativeDrag.reset()
 			c.creativeScrollDrag = false
@@ -10640,6 +10647,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		c.creativeScrollRow = render.CreativeScrollRowAtPointer(c.framebuf.Width, c.framebuf.Height, my, maxScroll, c.creativeScrollOffset)
 	}
 	wnd.OnMouseCancel = func() {
+		defer enterUIPhase("mouse cancel callback")()
 		c.creativeDrag.reset()
 		c.creativeScrollDrag = false
 		c.creativeSearchDragging = false
@@ -10647,6 +10655,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Character input
 	wnd.OnCharInput = func(ch rune) {
+		defer enterUIPhase("character input callback")()
 		if c.worldInputBlocked() {
 			return
 		}
@@ -10777,6 +10786,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Mouse button clicks
 	wnd.OnMouseClick = func(btn int) {
+		defer enterUIPhase("mouse click callback")()
 		c.syncCreativeOperatorTabVisibility()
 		if btn == 1 {
 			c.creativeScrollDrag = false
@@ -11676,6 +11686,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 	}
 	wnd.OnMouseRelease = func(btn int) {
+		defer enterUIPhase("mouse release callback")()
 		if c.worldInputBlocked() {
 			c.creativeDrag.reset()
 			c.creativeScrollDrag = false
@@ -11770,8 +11781,11 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		if !polling {
 			break
 		}
+		phase.Store("network inventory snapshot application")
 		c.applyNetworkInventorySnapshots()
+		phase.Store("network item drop application")
 		c.applyNetworkItemDropUpdates()
+		phase.Store("main UI loop")
 		if c.connecting {
 			select {
 			case err := <-c.connectResult:
@@ -11817,6 +11831,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		// Detect window resize (Fullscreen toggle or maximize) and clamp internal software rasterizer resolution
 		// Internal CPU rasterizer target is optimized to max 960x540 (or 800x600 for 4:3), preserving exact window aspect ratio.
 		// Windows GDI's StretchDIBits hardware-upscales seamlessly to full 1080p/2K/4K display with zero CPU overhead.
+		phase.Store("framebuffer resize check")
 		if wnd.Width > 0 && wnd.Height > 0 {
 			targetW := wnd.Width
 			targetH := wnd.Height
@@ -11840,6 +11855,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 			c.framebuf.Resize(targetW, targetH)
 		}
+		phase.Store("main UI loop")
 
 		now := time.Now()
 		dt := now.Sub(lastTime).Seconds()
@@ -11860,7 +11876,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			c.autosaveRunning.CompareAndSwap(false, true) {
 			lastAutosave = now
 			engine, storage := c.engine, c.saveMgr
+			phase.Store("autosave level snapshot")
 			level, snapshotErr := c.snapshotLevelData()
+			phase.Store("main UI loop")
 			if level != nil {
 				c.autosaveWG.Add(1)
 				go func() {
