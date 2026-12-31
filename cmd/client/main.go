@@ -80,8 +80,10 @@ type translucentTriangle struct {
 }
 
 type visibleRenderSection struct {
-	mesh     *render.Mesh
-	chunkPos world.ChunkPos
+	mesh            *render.Mesh
+	chunkPos        world.ChunkPos
+	distanceSquared float64
+	sectionY        int32
 }
 
 var crashLogMu sync.Mutex
@@ -6902,7 +6904,11 @@ func (c *Client) RenderFrame() {
 		if !c.camera.SphereInFrustum(scx, scy, scz, 13.856406460551018, c.framebuf.Width, c.framebuf.Height, 0.10) {
 			continue
 		}
-		visibleSections = append(visibleSections, visibleRenderSection{mesh: mesh, chunkPos: world.ChunkPos{X: key[0], Z: key[2]}})
+		dx, dy, dz := scx-camX, scy-camY, scz-camZ
+		visibleSections = append(visibleSections, visibleRenderSection{
+			mesh: mesh, chunkPos: world.ChunkPos{X: key[0], Z: key[2]},
+			distanceSquared: dx*dx + dy*dy + dz*dz, sectionY: key[1],
+		})
 	}
 	if cap(visibleSections) > 1<<15 {
 		c.visibleSectionScratch = nil
@@ -6910,6 +6916,22 @@ func (c *Client) RenderFrame() {
 		c.visibleSectionScratch = visibleSections
 	}
 	c.meshMu.RUnlock()
+	// Opaque sections can be drawn front-to-back because depth testing makes
+	// their final pixels order independent. This lets near terrain populate the
+	// z-buffer first and avoids shading hidden fragments in farther sections.
+	sort.Slice(visibleSections, func(i, j int) bool {
+		a, b := visibleSections[i], visibleSections[j]
+		if a.distanceSquared != b.distanceSquared {
+			return a.distanceSquared < b.distanceSquared
+		}
+		if a.sectionY != b.sectionY {
+			return a.sectionY < b.sectionY
+		}
+		if a.chunkPos.Z != b.chunkPos.Z {
+			return a.chunkPos.Z < b.chunkPos.Z
+		}
+		return a.chunkPos.X < b.chunkPos.X
+	})
 	var visibleSigns []sim.SignSnapshot
 	if c.engine != nil {
 		chunks := c.visibleChunkScratch[:0]
