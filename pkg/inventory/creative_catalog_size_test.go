@@ -54,6 +54,9 @@ func TestOperatorCreativeCatalogMatchesJava264OrderAndStaysOutOfSearchAll(t *tes
 		if got := creativeItemRegistryName(item.ID); got != want[i] || item.Category != CreativeOperator {
 			t.Errorf("operator item %d = %q, category %d; want %q in operator tab", i, got, item.Category, want[i])
 		}
+		if got := CreativeStackDisplayName(ItemStack{ItemID: item.ID, Count: 1}); got != item.Name {
+			t.Errorf("operator item tooltip name = %q, want %q", got, item.Name)
+		}
 		for _, ordinary := range CreativeCatalogView(CreativeAll) {
 			if ordinary.ID == item.ID {
 				t.Errorf("operator-only item %q leaked into Search Items", want[i])

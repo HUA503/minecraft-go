@@ -407,6 +407,10 @@ func initializeCreativeDisplayNames() {
 		creativeDisplayNamesByID[item.ID] = item.Name
 		creativeDisplayNamesByName[creativeItemRegistryName(item.ID)] = item.Name
 	}
+	for _, item := range CreativeCatalogView(CreativeOperator) {
+		creativeDisplayNamesByID[item.ID] = item.Name
+		creativeDisplayNamesByName[creativeItemRegistryName(item.ID)] = item.Name
+	}
 }
 
 func CreativeItemDisplayName(itemID int32) string {
