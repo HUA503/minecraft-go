@@ -925,9 +925,16 @@ func generateChestItemSprite(trapped bool) [16][16]uint32 {
 }
 
 func generateChestItemSpriteWithTexture(texturePath string, itemID int32) [16][16]uint32 {
-	var out [16][16]uint32
 	texture, ok := GetOfficialImage(texturePath)
 	if !ok || texture.Width != 64 || texture.Height != 64 {
+		return RenderIsometricBlock16x16(itemID)
+	}
+	return generateChestItemSpriteWithImage(texture, itemID)
+}
+
+func generateChestItemSpriteWithImage(texture *RawImage, itemID int32) [16][16]uint32 {
+	var out [16][16]uint32
+	if texture == nil || texture.Width != 64 || texture.Height != 64 || len(texture.Pixels) < 64*64 {
 		return RenderIsometricBlock16x16(itemID)
 	}
 	project := func(point chestModelPoint) chestScreenPoint {

@@ -448,13 +448,12 @@ func GetOfficialItemSprite(itemID int32) ([16][16]uint32, bool) {
 	}
 	if inventory.IsCopperChestItem(itemID) {
 		oxidation, _, _ := inventory.CopperChestItemProperties(itemID)
-		sprite := generateChestItemSpriteWithTexture("entity/chest/normal.png", itemID)
-		for y := range sprite {
-			for x := range sprite[y] {
-				sprite[y][x] = tintCopperChestColor(sprite[y][x], oxidation)
-			}
+		texture, ok := GetOfficialImage("entity/chest/normal.png")
+		if !ok || texture.Width != 64 || texture.Height != 64 {
+			return RenderIsometricBlock16x16(itemID), true
 		}
-		return sprite, true
+		copperTexture := copperChestItemTexture(texture, oxidation)
+		return generateChestItemSpriteWithImage(copperTexture, itemID), true
 	}
 	if _, ok := inventory.CopperGolemStatueDefinitionByItem(itemID); ok {
 		return generateCopperGolemStatueSprite(itemID)

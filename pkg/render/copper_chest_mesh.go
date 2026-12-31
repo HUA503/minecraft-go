@@ -32,7 +32,9 @@ func initCopperChestModelTextures() {
 					Textures[id] = &BlockFaceTextures{Top: texture, Bottom: texture, Side: texture}
 				}
 			}
-			lock := tintCopperChestTexture(cropEnderChestTexture(image, 4, 1, 2, 4), oxidation)
+			// Java's lock has its own UV patch. Keep the gold pixels untouched;
+			// the surrounding wood patches are always copper-tinted below.
+			lock := cropEnderChestTexture(image, 4, 1, 2, 4)
 			Textures[copperChestModelTextureID(itemID, 2, 0)] = &BlockFaceTextures{Top: lock, Bottom: lock, Side: lock}
 		}
 	}
@@ -47,15 +49,29 @@ func tintCopperChestTexture(texture BlockTexture, oxidation int) BlockTexture {
 	return texture
 }
 
+func copperChestItemTexture(texture *RawImage, oxidation int) *RawImage {
+	if texture == nil || texture.Width != 64 || texture.Height != 64 || len(texture.Pixels) < 64*64 {
+		return nil
+	}
+	out := &RawImage{Width: texture.Width, Height: texture.Height, Pixels: append([]uint32(nil), texture.Pixels...)}
+	for y := 0; y < out.Height; y++ {
+		for x := 0; x < out.Width; x++ {
+			// Keep only the lock's 2x4 UV patch in its original gold color.
+			if x >= 4 && x < 6 && y >= 1 && y < 5 {
+				continue
+			}
+			index := y*out.Width + x
+			out.Pixels[index] = tintCopperChestColor(out.Pixels[index], oxidation)
+		}
+	}
+	return out
+}
+
 func tintCopperChestColor(color uint32, oxidation int) uint32 {
 	if color>>24 == 0 || oxidation < 0 || oxidation > 3 {
 		return color
 	}
 	red, green, blue := float64((color>>16)&0xFF), float64((color>>8)&0xFF), float64(color&0xFF)
-	// Keep the vanilla gold lock hue while recoloring wood for the four copper stages.
-	if red > green*1.24 && green > blue*1.18 {
-		return color
-	}
 	base := [...][3]float64{{184, 111, 62}, {174, 128, 100}, {112, 153, 126}, {66, 165, 154}}[oxidation]
 	luminance := (red*0.299 + green*0.587 + blue*0.114) / 128
 	if luminance > 1.45 {

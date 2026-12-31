@@ -72,3 +72,66 @@ func TestCopperChestUsesTintedChestModelItemSprites(t *testing.T) {
 		}
 	}
 }
+
+func TestCopperChestTintPreservesOnlyDedicatedLockUV(t *testing.T) {
+	image, ok := GetOfficialImage("entity/chest/normal.png")
+	if !ok || image.Width != 64 || image.Height != 64 {
+		t.Fatal("vanilla normal chest texture is unavailable")
+	}
+	lockBefore := cropEnderChestTexture(image, 4, 1, 2, 4)
+	var bodyX, bodyY int
+	foundBody := false
+	for y := 14; y < 19 && !foundBody; y++ {
+		for x := 28; x < 42; x++ {
+			if image.Pixels[y*image.Width+x]>>24 != 0 {
+				bodyX, bodyY, foundBody = x, y, true
+				break
+			}
+		}
+	}
+	if !foundBody {
+		t.Fatal("normal chest texture has no visible lid pixels")
+	}
+
+	var previousBody uint32
+	for oxidation := 0; oxidation < 4; oxidation++ {
+		itemID := inventory.CopperChestItem(oxidation, false)
+		lock := Textures[copperChestModelTextureID(itemID, 2, 0)]
+		if lock == nil || lock.Top != lockBefore {
+			t.Fatalf("oxidation=%d changed the dedicated gold lock texture", oxidation)
+		}
+		body := Textures[copperChestModelTextureID(itemID, 1, 0)]
+		if body == nil {
+			t.Fatalf("oxidation=%d has no lid texture", oxidation)
+		}
+		// The lid's front face uses the (28,14) crop; compare a known source
+		// texel through the same luminance-preserving recolor path.
+		source := image.Pixels[bodyY*image.Width+bodyX]
+		got := tintCopperChestColor(source, oxidation)
+		if stored := body.Top[bodyY-14][bodyX-28]; stored != got {
+			t.Fatalf("oxidation=%d lid texture texel=%#08x, want recolored source %#08x", oxidation, stored, got)
+		}
+		if got == source {
+			t.Fatalf("oxidation=%d left ordinary wood pixel %#08x unchanged", oxidation, source)
+		}
+		if oxidation > 0 && got == previousBody {
+			t.Fatalf("wood pixel did not change color at oxidation stage %d", oxidation)
+		}
+		previousBody = got
+	}
+
+	copperImage := copperChestItemTexture(image, 3)
+	if copperImage == nil {
+		t.Fatal("copper chest item texture was not generated")
+	}
+	for y := 1; y < 5; y++ {
+		for x := 4; x < 6; x++ {
+			if got, want := copperImage.Pixels[y*image.Width+x], image.Pixels[y*image.Width+x]; got != want {
+				t.Fatalf("item texture changed lock UV (%d,%d): got %#08x want %#08x", x, y, got, want)
+			}
+		}
+	}
+	if copperImage.Pixels[bodyY*image.Width+bodyX] == image.Pixels[bodyY*image.Width+bodyX] {
+		t.Fatal("item texture did not recolor ordinary wood outside the lock UV")
+	}
+}
