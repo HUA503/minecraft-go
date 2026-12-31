@@ -167,6 +167,35 @@ func TestMapSamplingUsesLoadedSurfaceAndPreservesUnloadedPixels(t *testing.T) {
 	}
 }
 
+func TestMapRefreshReplacesLegacyGrayTerrainPixel(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	chunk.SetBlock(8, 64, 8, inventory.ItemStone)
+	engine.World[world.ChunkPos{}] = chunk
+	data, err := engine.CreateMap(8, 8, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A gray base color persisted from a prior map update should be replaced
+	// by the loaded terrain's current map color when the map is refreshed.
+	colors := make([]byte, world.MapDataSide*world.MapDataSide)
+	center := 64*world.MapDataSide + 64
+	colors[center] = 59*4 + 1
+	if err := engine.UpdateMapColors(data.ID, colors); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("refresh stale map pixel: %v", err)
+	}
+	got, ok, err := engine.MapSnapshot(data.ID)
+	if err != nil || !ok {
+		t.Fatalf("snapshot refreshed map: present=%v err=%v", ok, err)
+	}
+	if got.Colors[center] != 45 {
+		t.Fatalf("refreshed stone pixel = %d, want stone base color with normal shade (45)", got.Colors[center])
+	}
+}
+
 func TestScaledMapSamplingUsesDominantColorAcrossPixelArea(t *testing.T) {
 	engine := NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})
