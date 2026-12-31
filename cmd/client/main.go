@@ -79,6 +79,11 @@ type translucentTriangle struct {
 	v0, v1, v2 render.ScreenVertex
 }
 
+type visibleRenderSection struct {
+	mesh     *render.Mesh
+	chunkPos world.ChunkPos
+}
+
 var crashLogMu sync.Mutex
 
 const (
@@ -205,7 +210,9 @@ type Client struct {
 	isLocal                  bool
 	meshCache                map[[3]int32]*render.Mesh
 	meshCacheRevisions       map[[3]int32]uint64
-	translucentScratch       []translucentTriangle // RenderFrame-owned; reused to avoid per-frame sort-buffer allocation.
+	translucentScratch       []translucentTriangle  // RenderFrame-owned; reused to avoid per-frame sort-buffer allocation.
+	visibleSectionScratch    []visibleRenderSection // RenderFrame-owned; retains the visible section list between frames.
+	visibleChunkScratch      []world.ChunkPos       // RenderFrame-owned; reused for block-entity snapshot lookup.
 	meshGeneration           uint64
 	meshRevisions            map[[3]int32]uint64
 	meshMu                   sync.RWMutex
@@ -6753,11 +6760,7 @@ func (c *Client) RenderFrame() {
 	c.meshMu.RLock()
 	camX, camY, camZ := c.camera.X, c.camera.Y, c.camera.Z
 
-	type visibleSection struct {
-		mesh     *render.Mesh
-		chunkPos world.ChunkPos
-	}
-	visibleSections := make([]visibleSection, 0, len(c.meshCache))
+	visibleSections := c.visibleSectionScratch[:0]
 	for key, mesh := range c.meshCache {
 		if mesh == nil {
 			continue
@@ -6771,14 +6774,24 @@ func (c *Client) RenderFrame() {
 		if !c.camera.SphereInFrustum(scx, scy, scz, 13.856406460551018, c.framebuf.Width, c.framebuf.Height, 0.10) {
 			continue
 		}
-		visibleSections = append(visibleSections, visibleSection{mesh: mesh, chunkPos: world.ChunkPos{X: key[0], Z: key[2]}})
+		visibleSections = append(visibleSections, visibleRenderSection{mesh: mesh, chunkPos: world.ChunkPos{X: key[0], Z: key[2]}})
+	}
+	if cap(visibleSections) > 1<<15 {
+		c.visibleSectionScratch = nil
+	} else {
+		c.visibleSectionScratch = visibleSections
 	}
 	c.meshMu.RUnlock()
 	var visibleSigns []sim.SignSnapshot
 	if c.engine != nil {
-		chunks := make([]world.ChunkPos, 0, len(visibleSections))
+		chunks := c.visibleChunkScratch[:0]
 		for _, section := range visibleSections {
 			chunks = append(chunks, section.chunkPos)
+		}
+		if cap(chunks) > 1<<15 {
+			c.visibleChunkScratch = nil
+		} else {
+			c.visibleChunkScratch = chunks
 		}
 		visibleSigns, _ = c.engine.SignSnapshotsInChunks(c.engine.GetDimension(), chunks)
 	}
