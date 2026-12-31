@@ -37,6 +37,7 @@ type Server struct {
 	mu              sync.Mutex
 	sessionWG       sync.WaitGroup
 	writeWG         sync.WaitGroup
+	mapUpdateWG     sync.WaitGroup
 	autosaveMu      sync.Mutex
 	autosaveWG      sync.WaitGroup
 	autosaveStop    chan struct{}
@@ -191,6 +192,8 @@ func (s *Server) Start() error {
 	s.simEngine.StartTickLoop()
 	go s.broadcastLoop()
 	go s.itemDropReplicationLoop()
+	s.mapUpdateWG.Add(1)
+	go s.mapUpdateLoop()
 	go func() {
 		<-s.simEngine.TickLoopDone()
 		s.mu.Lock()
@@ -260,6 +263,7 @@ func (s *Server) Stop() error {
 		}
 		s.sessionWG.Wait()
 		s.writeWG.Wait()
+		s.mapUpdateWG.Wait()
 
 		s.simEngine.Stop()
 		// Synchronize with a concurrent Start call so no WaitGroup.Add can race
@@ -847,6 +851,45 @@ func (s *Server) itemDropReplicationLoop() {
 			previous = s.replicateItemDrops(previous)
 		}
 	}
+}
+
+func (s *Server) mapUpdateLoop() {
+	defer s.mapUpdateWG.Done()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.autosaveStop:
+			return
+		case <-ticker.C:
+			for _, id := range s.simEngine.CarriedMapIDs() {
+				before, exists, err := s.simEngine.MapSnapshot(id)
+				if err != nil || !exists {
+					continue
+				}
+				if err := s.simEngine.UpdateMapFromLoadedWorld(id); err != nil {
+					continue
+				}
+				after, exists, err := s.simEngine.MapSnapshot(id)
+				if err != nil || !exists || sameReplicatedMapData(before, after) {
+					continue
+				}
+				s.broadcastMapDataUpdate(after)
+			}
+		}
+	}
+}
+
+func sameReplicatedMapData(a, b world.MapData) bool {
+	if a.ID != b.ID || a.Dimension != b.Dimension || a.CenterX != b.CenterX || a.CenterZ != b.CenterZ || a.Scale != b.Scale || a.Colors != b.Colors || len(a.Banners) != len(b.Banners) {
+		return false
+	}
+	for index := range a.Banners {
+		if a.Banners[index] != b.Banners[index] {
+			return false
+		}
+	}
+	return true
 }
 
 // replicateItemDrops sends changed authoritative item entity state and

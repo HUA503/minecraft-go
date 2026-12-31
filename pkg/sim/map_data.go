@@ -213,6 +213,35 @@ func (e *Engine) MapPlayerMarkers(id int32) []MapPlayerMarker {
 	return markers
 }
 
+// CarriedMapIDs returns unique filled-map IDs held by active players.
+func (e *Engine) CarriedMapIDs() []int32 {
+	if e == nil {
+		return nil
+	}
+	e.mu.RLock()
+	ids := make(map[int32]struct{})
+	for _, player := range e.Players {
+		if player == nil || player.Inventory == nil {
+			continue
+		}
+		for _, stack := range player.Inventory.Slots {
+			if id, filled := inventory.FilledMapID(stack); filled {
+				ids[id] = struct{}{}
+			}
+		}
+		if id, filled := inventory.FilledMapID(player.Inventory.Offhand); filled {
+			ids[id] = struct{}{}
+		}
+	}
+	e.mu.RUnlock()
+	result := make([]int32, 0, len(ids))
+	for id := range ids {
+		result = append(result, id)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
+	return result
+}
+
 func playerCarriesMap(playerInventory *inventory.PlayerInventory, id int32) bool {
 	for _, stack := range playerInventory.Slots {
 		if mapID, ok := inventory.FilledMapID(stack); ok && mapID == id {

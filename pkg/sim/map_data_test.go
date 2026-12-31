@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -152,6 +153,27 @@ func TestApplyMapSnapshotReplacesAndPersistsAuthoritativeState(t *testing.T) {
 	unchanged, _, err := engine.MapSnapshot(77)
 	if err != nil || len(unchanged.Banners) != 1 || unchanged.Banners[0].Name != "base" {
 		t.Fatalf("invalid snapshot changed map: %+v err=%v", unchanged, err)
+	}
+}
+
+func TestCarriedMapIDsAreUniqueAndIncludeOffhand(t *testing.T) {
+	engine := NewEngine()
+	first := engine.AddPlayer("first-map-carrier", [16]byte{10}, Vec3{})
+	second := engine.AddPlayer("second-map-carrier", [16]byte{11}, Vec3{})
+	for _, id := range []int32{9, 3, 9} {
+		stack, ok := inventory.FilledMapStack(id)
+		if !ok {
+			t.Fatalf("could not create filled map %d", id)
+		}
+		first.Inventory.AddItemStack(stack)
+	}
+	offhand, ok := inventory.FilledMapStack(7)
+	if !ok {
+		t.Fatal("could not create offhand map")
+	}
+	second.Inventory.Offhand = offhand
+	if got := engine.CarriedMapIDs(); !reflect.DeepEqual(got, []int32{3, 7, 9}) {
+		t.Fatalf("carried map IDs=%v want [3 7 9]", got)
 	}
 }
 
