@@ -58,6 +58,36 @@ func TestChiseledBookshelfHasVanillaInventorySprite(t *testing.T) {
 	}
 }
 
+func TestOperatorCreativeItemsHaveVisibleVanillaInventorySprites(t *testing.T) {
+	for _, item := range inventory.CreativeCatalog(inventory.CreativeOperator) {
+		texture := GetOfficialItemTextureName(item.ID)
+		if texture == "" {
+			t.Errorf("operator item %q (%d) has no vanilla texture mapping", item.Name, item.ID)
+			continue
+		}
+		sprite, ok := GetOfficialItemSprite(item.ID)
+		if !ok {
+			t.Errorf("operator item %q (%d) texture %q is missing from the embedded assets", item.Name, item.ID, texture)
+			continue
+		}
+		visible := false
+		for _, row := range sprite {
+			for _, pixel := range row {
+				if pixel>>24 != 0 {
+					visible = true
+					break
+				}
+			}
+			if visible {
+				break
+			}
+		}
+		if !visible {
+			t.Errorf("operator item %q (%d) rendered a fully transparent sprite", item.Name, item.ID)
+		}
+	}
+}
+
 func TestJava263IronChainHasOfficialSpriteAndAxisMeshes(t *testing.T) {
 	if got := GetOfficialItemTextureName(inventory.ItemIronChain); got != "iron_chain" {
 		t.Fatalf("iron chain texture = %q, want iron_chain", got)
