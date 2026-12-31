@@ -65,7 +65,7 @@ func TestHeldFilledMapRefreshesAutomaticallyAtInterval(t *testing.T) {
 	}
 	client.UpdateRightClick(false, .5)
 	updated, _, _ := engine.MapSnapshot(data.ID)
-	if updated.Colors[64*128+64] != 49 {
+	if updated.Colors[64*128+64] != 50 {
 		t.Fatalf("map did not refresh after interval: color=%d", updated.Colors[64*128+64])
 	}
 }

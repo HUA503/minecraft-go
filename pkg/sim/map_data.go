@@ -252,6 +252,7 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 	step := int32(1 << data.Scale)
 	var heights [world.MapDataSide * world.MapDataSide]int32
 	var sampled [world.MapDataSide * world.MapDataSide]bool
+	areaSize := int(step)
 	e.mu.RLock()
 	if e.CurrentDimension != int(data.Dimension) {
 		e.mu.RUnlock()
@@ -261,7 +262,7 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 		z := data.CenterZ + (int32(pixelZ)-world.MapDataSide/2)*step
 		for pixelX := 0; pixelX < world.MapDataSide; pixelX++ {
 			x := data.CenterX + (int32(pixelX)-world.MapDataSide/2)*step
-			base, height, ok := e.mapSurfaceColorLocked(x, z)
+			base, height, waterDepth, ok := e.mapSurfaceAreaLocked(x, z, areaSize)
 			if !ok {
 				continue
 			}
@@ -275,12 +276,20 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 				sampled[index] = false
 				continue
 			}
+			parity := (pixelX + pixelZ) & 1
 			shade := byte(1)
-			if pixelZ > 0 && sampled[index-world.MapDataSide] {
-				delta := height - heights[index-world.MapDataSide]
-				if delta > 0 {
+			if base == 12 {
+				brightness := float64(waterDepth)*0.1 + float64(parity)*0.2
+				if brightness < 0.5 {
 					shade = 2
-				} else if delta < 0 {
+				} else if brightness > 0.9 {
+					shade = 0
+				}
+			} else if pixelZ > 0 && sampled[index-world.MapDataSide] {
+				delta := float64(height-heights[index-world.MapDataSide])*4/float64(areaSize+4) + (float64(parity)-0.5)*0.4
+				if delta > 0.6 {
+					shade = 2
+				} else if delta < -0.6 {
 					shade = 0
 				}
 			}
@@ -293,17 +302,58 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 	return e.UpdateMapColors(id, colors[:])
 }
 
-func (e *Engine) mapSurfaceColorLocked(x, z int32) (byte, int32, bool) {
+// mapSurfaceAreaLocked follows the map sampling granularity: a scale-N pixel
+// represents a 2^N by 2^N block area. It returns the most common visible map
+// color, the mean surface height, and the mean depth of water columns. The
+// whole pixel is deferred when any contributing chunk is not loaded.
+func (e *Engine) mapSurfaceAreaLocked(startX, startZ int32, size int) (byte, int32, float64, bool) {
+	if size < 1 || size > 16 {
+		return 0, 0, 0, false
+	}
+	var counts [64]uint16
+	var firstSeen [64]uint8
+	var averageHeight float64
+	var waterDepth float64
+	var winning byte
+	var maxCount uint16
+	var ordinal uint8
+	for dz := 0; dz < size; dz++ {
+		for dx := 0; dx < size; dx++ {
+			x, z := startX+int32(dx), startZ+int32(dz)
+			base, height, depth, ok := e.mapSurfaceSampleLocked(x, z)
+			if !ok {
+				return 0, 0, 0, false
+			}
+			averageHeight += float64(height)
+			waterDepth += depth
+			if base == 0 {
+				continue
+			}
+			if counts[base] == 0 {
+				firstSeen[base] = ordinal
+				ordinal++
+			}
+			counts[base]++
+			if counts[base] > maxCount || (counts[base] == maxCount && firstSeen[base] < firstSeen[winning]) {
+				winning, maxCount = base, counts[base]
+			}
+		}
+	}
+	if winning == 0 {
+		return 0, int32(averageHeight / float64(size*size)), 0, true
+	}
+	return winning, int32(averageHeight / float64(size*size)), waterDepth / float64(size*size), true
+}
+
+func (e *Engine) mapSurfaceSampleLocked(x, z int32) (byte, int32, float64, bool) {
 	if !world.ValidBlockCoordinates(x, world.MinWorldY, z) {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	chunk := e.World[world.BlockPos{X: x, Y: world.MinWorldY, Z: z}.ToChunkPos()]
 	if chunk == nil {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	localX, localZ := int(x&15), int(z&15)
-	// Empty sections are common above terrain and in caves. Skip them as a
-	// unit instead of asking the block lookup path about every Y coordinate.
 	for sectionIndex := world.NumSections - 1; sectionIndex >= 0; sectionIndex-- {
 		section := chunk.Sections[sectionIndex]
 		if section == nil || section.IsEmpty() {
@@ -314,9 +364,19 @@ func (e *Engine) mapSurfaceColorLocked(x, z int32) (byte, int32, bool) {
 			state := section.GetBlock(localX, localY, localZ)
 			base := inventory.MapColorBaseID(state)
 			if base != 0 {
-				return base, sectionBaseY + int32(localY), true
+				waterDepth := 0
+				if inventory.IsWaterBlock(state) {
+					waterDepth = 1
+					for y := sectionBaseY + int32(localY) - 1; y >= world.MinWorldY; y-- {
+						if !inventory.IsWaterBlock(chunk.GetBlock(x, y, z)) {
+							break
+						}
+						waterDepth++
+					}
+				}
+				return base, sectionBaseY + int32(localY), float64(waterDepth), true
 			}
 		}
 	}
-	return 0, world.MinWorldY, true
+	return 0, world.MinWorldY, 0, true
 }

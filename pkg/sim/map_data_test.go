@@ -167,6 +167,62 @@ func TestMapSamplingUsesLoadedSurfaceAndPreservesUnloadedPixels(t *testing.T) {
 	}
 }
 
+func TestScaledMapSamplingUsesDominantColorAcrossPixelArea(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.World[world.ChunkPos{}] = chunk
+	// The center pixel of a scale-1 map covers a 2x2 area. Three grass
+	// columns must win over the lone stone column in the map color histogram.
+	chunk.SetBlock(8, 64, 8, inventory.ItemGrass)
+	chunk.SetBlock(9, 64, 8, inventory.ItemGrass)
+	chunk.SetBlock(8, 64, 9, inventory.ItemGrass)
+	chunk.SetBlock(9, 64, 9, inventory.ItemStone)
+	data, err := engine.CreateMap(8, 8, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("sample scale-1 map: %v", err)
+	}
+	got, ok, err := engine.MapSnapshot(data.ID)
+	if err != nil || !ok {
+		t.Fatalf("snapshot sampled map: present=%v err=%v", ok, err)
+	}
+	center := 64*world.MapDataSide + 64
+	if got.Colors[center] != 5 {
+		t.Fatalf("dominant area color = %d, want grass normal shade 5", got.Colors[center])
+	}
+}
+
+func TestScaledMapSamplingShadesWaterByDepth(t *testing.T) {
+	engine := NewEngine()
+	chunk := world.NewChunk(world.ChunkPos{})
+	engine.World[world.ChunkPos{}] = chunk
+	for x := int32(8); x < 10; x++ {
+		for z := int32(8); z < 10; z++ {
+			chunk.SetBlock(x, 60, z, inventory.ItemStone)
+			for y := int32(61); y <= 64; y++ {
+				chunk.SetBlock(x, y, z, inventory.FluidBlockState(false, 0))
+			}
+		}
+	}
+	data, err := engine.CreateMap(8, 8, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.UpdateMapFromLoadedWorld(data.ID); err != nil {
+		t.Fatalf("sample water map: %v", err)
+	}
+	got, _, err := engine.MapSnapshot(data.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	center := 64*world.MapDataSide + 64
+	if got.Colors[center] != 50 {
+		t.Fatalf("four-block water depth color = %d, want bright water shade 50", got.Colors[center])
+	}
+}
+
 func TestMapSamplingClearsExploredPixelWhenLoadedColumnBecomesEmpty(t *testing.T) {
 	engine := NewEngine()
 	chunkPos := world.ChunkPos{}
