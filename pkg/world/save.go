@@ -336,6 +336,9 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		if _, err := loadSavedFurnaces(existingData); err != nil {
 			return fmt.Errorf("refuse to replace invalid level.dat furnaces: %w", err)
 		}
+		if _, err := loadSavedBrewingStands(existingData); err != nil {
+			return fmt.Errorf("refuse to replace invalid level.dat brewing stands: %w", err)
+		}
 		if _, err := loadSavedMobGriefing(existingData); err != nil {
 			return fmt.Errorf("refuse to replace invalid level.dat game rules: %w", err)
 		}
