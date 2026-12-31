@@ -6404,6 +6404,21 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	}
 	if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded {
 		statueState := c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)
+		if inventory.IsCopperBulbState(statueState) {
+			if props, ok := inventory.GetToolProperties(sel.ItemID); ok && props.Type == inventory.ToolAxe {
+				if c.scrapeCopperBulbAt(c.targetedPos) {
+					c.RebuildAffectedMeshes(c.targetedPos)
+					if c.conn != nil {
+						_ = c.sendPacket(&protocol.BlockUseIntentPacket{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Action: protocol.BlockUseCopperInteraction})
+					}
+					sound.PlayHardwareFeedback("minecraft:item.axe.scrape")
+					c.placeCooldown = 0.3
+					c.isSwinging = true
+					c.swingProgress = 0
+				}
+				return
+			}
+		}
 		if inventory.IsCopperChestBlock(statueState) && sel.ItemID == inventory.ItemHoneycomb {
 			nextState, changed := inventory.CopperChestWax(statueState)
 			if changed && c.engine.SetBlockChecked(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z, nextState) {

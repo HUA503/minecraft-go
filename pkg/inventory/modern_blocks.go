@@ -2124,6 +2124,17 @@ func CopperBulbStateProperties(state int32) (itemID int32, lit, powered, ok bool
 	return itemID, offset&1 != 0, offset&2 != 0, true
 }
 
+// CopperBulbAxe removes one oxidation stage while preserving the bulb's
+// powered and lit state. The unoxidized copper bulb has no further stage to
+// scrape.
+func CopperBulbAxe(state int32) (int32, bool) {
+	itemID, lit, powered, ok := CopperBulbStateProperties(state)
+	if !ok || itemID == FirstCopperBulbItem {
+		return state, false
+	}
+	return CopperBulbBlockState(itemID-1, lit, powered), true
+}
+
 func IsCopperBulbState(state int32) bool {
 	_, _, _, ok := CopperBulbStateProperties(state)
 	return ok
