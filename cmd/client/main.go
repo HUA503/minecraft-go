@@ -3613,27 +3613,42 @@ func (c *Client) clickPlayerInventorySlot(slot int, button uint8, shift bool) bo
 	return true
 }
 
-func (c *Client) pickCreativeCatalogItem(item inventory.CreativeItem, button int) bool {
+func (c *Client) pickCreativeCatalogItem(item inventory.CreativeItem, button int, shiftClick ...bool) bool {
 	if c == nil || (button != 1 && button != 2) {
 		return false
 	}
+	shift := len(shiftClick) > 0 && shiftClick[0]
 	stack := inventory.CreativeStackFromItem(item, button)
 	if stack.IsEmpty() {
 		return false
 	}
+	if shift {
+		if c.player == nil || c.player.Inventory == nil {
+			return false
+		}
+		trial := *c.player.Inventory
+		if trial.AddItemStack(stack) == stack.Count {
+			return false
+		}
+	}
 	if c.conn != nil {
 		sequence := c.networkInventorySequence.Add(1)
+		c.creativePickCursor = c.cursorItem
 		if err := c.sendPacket(&protocol.CreativeCatalogPickIntentPacket{
 			Sequence: sequence,
 			ItemID:   item.ID,
 			Button:   uint8(button),
+			Shift:    shift,
 		}); err != nil {
 			return false
 		}
 		c.creativePickSeq = sequence
-		c.creativePickCursor = stack
 	}
-	c.cursorItem = stack
+	if shift {
+		c.player.Inventory.AddItemStack(stack)
+	} else {
+		c.cursorItem = stack
+	}
 	return true
 }
 
@@ -3667,10 +3682,10 @@ func (c *Client) applyNetworkInventorySnapshots() {
 					c.networkDisconnected.Store(true)
 					return
 				}
-				var authoritativeCursor inventory.ItemStack
+				var cursor inventory.ItemStack
 				for _, stack := range saved.Inventory {
 					if stack.Slot == -107 {
-						authoritativeCursor = inventory.ItemStack{
+						cursor = inventory.ItemStack{
 							ItemID: stack.ItemID, Count: stack.Count, Damage: stack.Damage,
 							Components: stack.Components, BundleContents: stack.BundleContents,
 							BundleContentCount: stack.BundleContentCount,
@@ -3678,11 +3693,10 @@ func (c *Client) applyNetworkInventorySnapshots() {
 						break
 					}
 				}
-				// Only reconcile the cursor if it still matches our prediction.
-				// Creative slot edits made while the packet was in flight remain
-				// local until their own protocol support is added.
+				// Inventory slots can have newer local edits while this pick is in
+				// flight. Reconcile only the cursor to avoid rolling those back.
 				if reflect.DeepEqual(c.cursorItem, c.creativePickCursor) {
-					c.cursorItem = authoritativeCursor
+					c.cursorItem = cursor
 				}
 				c.creativePickSeq = 0
 				c.creativePickCursor = inventory.ItemStack{}
@@ -10214,7 +10228,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 							if wnd.IsKeyDown(0x11) {
 								button = 2
 							}
-							c.cursorItem = inventory.CreativeStackFromItem(items[focus.Index], button)
+							c.pickCreativeCatalogItem(items[focus.Index], button, wnd.IsKeyDown(0x10))
 						}
 					}
 				}
@@ -10852,7 +10866,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					}
 					if hit.Index >= 0 && hit.Index < len(items) {
 						item := items[hit.Index]
-						if c.pickCreativeCatalogItem(item, btn) {
+						if c.pickCreativeCatalogItem(item, btn, wnd.IsKeyDown(0x10)) {
 							c.creativeDrag = creativeInventoryDrag{Active: true, Button: btn, StartIndex: -1}
 						}
 					}

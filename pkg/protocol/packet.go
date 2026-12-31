@@ -840,6 +840,7 @@ type CreativeCatalogPickIntentPacket struct {
 	Sequence uint32
 	ItemID   int32
 	Button   uint8 // 1 full stack, 2 single item
+	Shift    bool  // add the selected stack to inventory instead of the cursor
 }
 
 // DropHeldItemIntentPacket asks the server to drop one item (Count=1) or the
@@ -948,7 +949,14 @@ func (p *CreativeCatalogPickIntentPacket) Encode(w io.Writer) error {
 	if err := binary.Write(w, binary.BigEndian, p.ItemID); err != nil {
 		return err
 	}
-	return binary.Write(w, binary.BigEndian, p.Button)
+	if err := binary.Write(w, binary.BigEndian, p.Button); err != nil {
+		return err
+	}
+	var shift uint8
+	if p.Shift {
+		shift = 1
+	}
+	return binary.Write(w, binary.BigEndian, shift)
 }
 func (p *CreativeCatalogPickIntentPacket) Decode(r io.Reader) error {
 	if err := binary.Read(r, binary.BigEndian, &p.Sequence); err != nil {
@@ -960,6 +968,14 @@ func (p *CreativeCatalogPickIntentPacket) Decode(r io.Reader) error {
 	if err := binary.Read(r, binary.BigEndian, &p.Button); err != nil {
 		return err
 	}
+	var shift uint8
+	if err := binary.Read(r, binary.BigEndian, &shift); err != nil {
+		return err
+	}
+	if shift > 1 {
+		return fmt.Errorf("invalid creative catalog shift flag %d", shift)
+	}
+	p.Shift = shift == 1
 	if !p.valid() {
 		return fmt.Errorf("invalid creative catalog pick sequence=%d item=%d button=%d", p.Sequence, p.ItemID, p.Button)
 	}

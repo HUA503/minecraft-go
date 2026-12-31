@@ -96,6 +96,30 @@ func TestPickCreativeCatalogItemQueuesServerIntent(t *testing.T) {
 	}
 }
 
+func TestShiftPickCreativeCatalogItemAddsInventoryAndQueuesIntent(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("creative-shift-pick", [16]byte{91}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.GameMode = 1
+	client := &Client{
+		engine: engine, player: player, conn: &net.TCPConn{},
+		networkSendQueue: make(chan protocol.Packet, 1), networkSendStop: make(chan struct{}),
+	}
+	if !client.pickCreativeCatalogItem(inventory.CreativeItem{ID: inventory.ItemDirt}, 1, true) {
+		t.Fatal("shift creative catalog pick was not accepted")
+	}
+	if !client.cursorItem.IsEmpty() {
+		t.Fatalf("shift pick changed cursor: %+v", client.cursorItem)
+	}
+	if got := player.Inventory.Slots[0]; got != (inventory.ItemStack{ItemID: inventory.ItemDirt, Count: 64}) {
+		t.Fatalf("shift pick inventory slot 0 = %+v, want dirt x64", got)
+	}
+	packet := <-client.networkSendQueue
+	intent, ok := packet.(*protocol.CreativeCatalogPickIntentPacket)
+	if !ok || !intent.Shift || intent.ItemID != inventory.ItemDirt || intent.Button != 1 {
+		t.Fatalf("queued packet = %#v, want shift dirt pick", packet)
+	}
+}
+
 func TestCreativeInventorySlotClicksQueueServerActionsAndPredict(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("creative-slot-click", [16]byte{67}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})

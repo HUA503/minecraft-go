@@ -658,7 +658,11 @@ func (sess *ClientSession) handleCreativeCatalogPick(intent *protocol.CreativeCa
 					}
 					stack := inventory.CreativeStackFromItem(item, int(intent.Button))
 					if !stack.IsEmpty() {
-						sess.cursorItem = stack
+						if intent.Shift {
+							sess.server.simEngine.AddCreativeCatalogStack(playerID, stack)
+						} else {
+							sess.cursorItem = stack
+						}
 					}
 					break
 				}

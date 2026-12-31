@@ -263,6 +263,35 @@ func TestSessionCreativeCatalogPickUsesAuthoritativeGameModeAndReturnsCursor(t *
 	}
 }
 
+func TestSessionShiftCreativeCatalogPickAddsInventoryWithoutChangingCursor(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("creative-catalog-shift-pick", [16]byte{92}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})
+	player.GameMode = 1
+	session := &ClientSession{
+		server: &Server{simEngine: engine}, state: protocol.StatePlay, playerID: player.ID,
+		cursorItem: inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2},
+		outbound:   make(chan protocol.Packet, 1), done: make(chan struct{}),
+	}
+	intent := &protocol.CreativeCatalogPickIntentPacket{Sequence: 1, ItemID: inventory.ItemDirt, Button: 1, Shift: true}
+	var payload bytes.Buffer
+	if err := intent.Encode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handlePacket(&protocol.RawPacket{ID: intent.PacketID(), Data: payload.Bytes()}); err != nil {
+		t.Fatalf("handle shift creative catalog pick: %v", err)
+	}
+	snapshot := inventorySnapshotFromPacket(t, <-session.outbound)
+	if got := findSavedSlot(snapshot.Inventory, 0); got.ItemID != inventory.ItemDirt || got.Count != 64 {
+		t.Fatalf("shift pick inventory slot 0 = %+v, want dirt x64", got)
+	}
+	if got := findSavedSlot(snapshot.Inventory, -107); got.ItemID != inventory.ItemApple || got.Count != 2 {
+		t.Fatalf("shift pick cursor = %+v, want apple x2", got)
+	}
+	if session.cursorItem != (inventory.ItemStack{ItemID: inventory.ItemApple, Count: 2}) {
+		t.Fatalf("shift pick changed session cursor: %+v", session.cursorItem)
+	}
+}
+
 func TestSessionCreativeCatalogPickRejectsNonCreativeAndUnknownItems(t *testing.T) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("creative-catalog-pick-reject", [16]byte{64}, sim.Vec3{X: 8.5, Y: 65, Z: 8.5})

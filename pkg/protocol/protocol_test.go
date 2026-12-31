@@ -508,7 +508,7 @@ func TestPlayerInventorySnapshotPacketRoundTripAndBounds(t *testing.T) {
 }
 
 func TestCreativeCatalogPickIntentPacketRoundTripAndBounds(t *testing.T) {
-	want := &CreativeCatalogPickIntentPacket{Sequence: 12, ItemID: 1, Button: 2}
+	want := &CreativeCatalogPickIntentPacket{Sequence: 12, ItemID: 1, Button: 2, Shift: true}
 	var wire bytes.Buffer
 	if err := SendPacket(&wire, want); err != nil {
 		t.Fatalf("encode creative catalog pick: %v", err)

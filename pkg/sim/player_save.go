@@ -408,6 +408,22 @@ func (e *Engine) ApplyPlayerInventoryClick(playerID int32, cursor *inventory.Ite
 	return true
 }
 
+// AddCreativeCatalogStack grants a server-validated creative catalog stack to
+// the player's inventory. It is used by the catalog's shift-click action,
+// which leaves the cursor untouched.
+func (e *Engine) AddCreativeCatalogStack(playerID int32, stack inventory.ItemStack) bool {
+	if e == nil || stack.IsEmpty() || stack.Count > inventory.GetMaxStackSize(stack.ItemID) {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	player := e.Players[playerID]
+	if player == nil || player.GameMode != 1 || player.Inventory == nil {
+		return false
+	}
+	return player.Inventory.AddItemStack(stack) < stack.Count
+}
+
 func shiftPlayerStack(source *inventory.ItemStack, destinations []inventory.ItemStack) bool {
 	if source == nil || source.IsEmpty() {
 		return false
