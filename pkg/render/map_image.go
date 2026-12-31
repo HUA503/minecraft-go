@@ -77,29 +77,32 @@ func MapDataImageWithPlayers(data world.MapData, players []MapPlayerMarker) *Raw
 	return image
 }
 
-var mapBannerPalette = map[string]uint32{
-	"white": 8, "orange": 15, "magenta": 16, "light_blue": 17, "yellow": 18,
-	"lime": 19, "pink": 20, "gray": 21, "light_gray": 22, "cyan": 23,
-	"purple": 24, "blue": 25, "brown": 26, "green": 27, "red": 28, "black": 29,
-}
-
 func drawMapBannerMarker(image *RawImage, data world.MapData, marker world.MapBannerMarker) {
-	base, ok := mapBannerPalette[marker.Color]
-	if !ok {
+	if world.ValidateMapData(world.MapData{ID: data.ID, Banners: []world.MapBannerMarker{marker}}) != nil {
 		return
 	}
 	px := mapMarkerPixel(float64(marker.X), data.CenterX, data.Scale)
 	py := mapMarkerPixel(float64(marker.Z), data.CenterZ, data.Scale)
-	if px < 2 || py < 2 || px >= image.Width-2 || py >= image.Height-2 {
+	sprite, ok := GetOfficialImage("map/decorations/" + marker.Color + "_banner.png")
+	if !ok || sprite.Width <= 0 || sprite.Height <= 0 || sprite.Width > 16 || sprite.Height > 16 || sprite.Height > len(sprite.Pixels)/sprite.Width {
 		return
 	}
-	color := vanillaMapBaseColors[base]
-	set := func(dx, dy int, rgba uint32) { image.Pixels[(py+dy)*image.Width+px+dx] = rgba }
-	for _, p := range [][2]int{{0, -2}, {-1, -1}, {0, -1}, {1, -1}, {-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}, {-1, 1}, {0, 1}, {1, 1}, {0, 2}} {
-		set(p[0], p[1], 0xFF202020)
-	}
-	for _, p := range [][2]int{{0, -1}, {-1, 0}, {0, 0}, {1, 0}, {0, 1}} {
-		set(p[0], p[1], color)
+	left, top := px-sprite.Width/2, py-sprite.Height/2
+	for sy := 0; sy < sprite.Height; sy++ {
+		dy := top + sy
+		if dy < 0 || dy >= image.Height {
+			continue
+		}
+		for sx := 0; sx < sprite.Width; sx++ {
+			dx := left + sx
+			if dx < 0 || dx >= image.Width {
+				continue
+			}
+			pixel := sprite.Pixels[sy*sprite.Width+sx]
+			if pixel>>24 != 0 {
+				image.Pixels[dy*image.Width+dx] = pixel
+			}
+		}
 	}
 }
 

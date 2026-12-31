@@ -92,12 +92,35 @@ func TestMapDataImageWithPlayersDrawsPersistentBannerMarker(t *testing.T) {
 	if image == nil {
 		t.Fatal("map image is nil")
 	}
-	center := 64*128 + 64
-	if image.Pixels[center] != vanillaMapBaseColors[28] {
-		t.Fatalf("banner marker center=%#08X want %#08X", image.Pixels[center], vanillaMapBaseColors[28])
+	sprite, ok := GetOfficialImage("map/decorations/red_banner.png")
+	if !ok || sprite.Width != 8 || sprite.Height != 8 {
+		t.Fatalf("official red banner map sprite=%+v present=%v, want 8x8", sprite, ok)
 	}
-	if image.Pixels[center-2] != 0xFF202020 {
-		t.Fatalf("banner marker outline=%#08X", image.Pixels[center-2])
+	left, top := 64-sprite.Width/2, 64-sprite.Height/2
+	for y := 0; y < 128; y++ {
+		for x := 0; x < 128; x++ {
+			var want uint32
+			sx, sy := x-left, y-top
+			if sx >= 0 && sx < sprite.Width && sy >= 0 && sy < sprite.Height {
+				want = sprite.Pixels[sy*sprite.Width+sx]
+			}
+			if got := image.Pixels[y*128+x]; got != want {
+				t.Fatalf("map pixel (%d,%d)=%#08X want official sprite pixel %#08X", x, y, got, want)
+			}
+		}
+	}
+}
+
+func TestMapBannerSpritesIncludeEveryVanillaDyeColor(t *testing.T) {
+	for _, color := range []string{"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"} {
+		path := "map/decorations/" + color + "_banner.png"
+		if data, err := EmbeddedTextures.ReadFile("assets/textures/" + path); err != nil || len(data) == 0 {
+			t.Errorf("embedded %s banner map sprite missing: bytes=%d err=%v", color, len(data), err)
+		}
+		image, ok := GetOfficialImage(path)
+		if !ok || image.Width != 8 || image.Height != 8 {
+			t.Errorf("%s banner map sprite=%+v present=%v, want 8x8", color, image, ok)
+		}
 	}
 }
 
