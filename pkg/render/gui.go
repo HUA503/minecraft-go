@@ -1206,6 +1206,9 @@ func (fb *Framebuffer) DrawTitleScreen(mouseX, mouseY int) (spBtn, mpBtn, quitBt
 // DrawTitleScreenWithActions follows Java 26.3's menu row spacing, bottom
 // options/quit split, icon row and official sprite assets.
 func (fb *Framebuffer) DrawTitleScreenWithActions(mouseX, mouseY int) (buttons TitleScreenButtons) {
+	if !framebufferHasPixels(fb) {
+		return buttons
+	}
 	drawTitlePanorama(fb)
 
 	scale := CalculateGUIScaleFromDimensions(fb.Width, fb.Height)
@@ -1285,7 +1288,7 @@ func drawTitleIconButton(fb *Framebuffer, x, y, scale int, iconPath string, mous
 // DrawOptionsScreen presents the first functional client setting and its
 // return action. The chosen GUI scale is shared by rendering and hit testing.
 func (fb *Framebuffer) DrawOptionsScreen(guiScaleChoice, mouseX, mouseY int) (scaleButton, doneButton [4]int) {
-	if fb == nil || fb.Width < 1 || fb.Height < 1 {
+	if !framebufferHasPixels(fb) {
 		return scaleButton, doneButton
 	}
 	drawTitlePanorama(fb)
@@ -1377,7 +1380,7 @@ type AdvancementNode struct {
 
 // DrawAdvancementScreen renders advancement nodes and their parent links.
 func (fb *Framebuffer) DrawAdvancementScreen(nodes []AdvancementNode, selectedTab int, scrollRows ...int) {
-	if fb == nil || fb.Width <= 0 || fb.Height <= 0 || len(fb.Color) < fb.Width*fb.Height {
+	if !framebufferHasPixels(fb) {
 		return
 	}
 	fb.DrawRect(0, 0, fb.Width, fb.Height, 0xB0000000)
@@ -1561,6 +1564,9 @@ func (fb *Framebuffer) DrawWorldSelectScreen(worlds []WorldInfo, selectedIdx int
 // DrawWorldSelectScreenWithLoading keeps slow save-directory scans off the UI
 // thread while showing a distinct state from an actually empty save folder.
 func (fb *Framebuffer) DrawWorldSelectScreenWithLoading(worlds []WorldInfo, selectedIdx int, loading bool, mouseX, mouseY int) (playBtn, newBtn, backBtn [4]int, worldRects [][4]int) {
+	if !framebufferHasPixels(fb) {
+		return playBtn, newBtn, backBtn, nil
+	}
 	// Darkened background
 	for y := 0; y < fb.Height; y++ {
 		for x := 0; x < fb.Width; x++ {
@@ -1663,6 +1669,9 @@ func (fb *Framebuffer) DrawWorldSelectScreenWithLoading(worlds []WorldInfo, sele
 
 // DrawNewWorldScreen renders the world creation screen.
 func (fb *Framebuffer) DrawNewWorldScreen(worldName string, gameMode int, seedText string, activeInput int, mouseX, mouseY int) (createBtn, cancelBtn, modeBtn [4]int, nameBox, seedBox [4]int) {
+	if !framebufferHasPixels(fb) {
+		return createBtn, cancelBtn, modeBtn, nameBox, seedBox
+	}
 	// Darkened background
 	for y := 0; y < fb.Height; y++ {
 		for x := 0; x < fb.Width; x++ {

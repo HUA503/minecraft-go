@@ -770,7 +770,7 @@ func drawAirBubble(fb *Framebuffer, x, y, scale int, filled bool) {
 
 // DrawInventoryGUI renders an authentic full-screen Minecraft Inventory and Crafting dialog.
 func (fb *Framebuffer) DrawInventoryGUI(inv *inventory.PlayerInventory) {
-	if inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 
