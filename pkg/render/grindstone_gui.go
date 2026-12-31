@@ -4,7 +4,7 @@ import "github.com/HUA503/minecraft-go/pkg/inventory"
 
 // DrawGrindstoneGUI draws the grindstone container and player inventory.
 func (fb *Framebuffer) DrawGrindstoneGUI(inv *inventory.PlayerInventory, inputs [2]inventory.ItemStack, output, cursor inventory.ItemStack, mouseX, mouseY int) {
-	if inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	scale := fb.CalculateGUIScale()

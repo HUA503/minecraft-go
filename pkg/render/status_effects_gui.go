@@ -60,7 +60,7 @@ var statusEffectVisuals = map[string]statusEffectVisual{
 // DrawInventoryStatusEffects draws the vanilla inventory's right-side active
 // effect list. x/y are framebuffer pixels; availableWidth is in GUI units.
 func (fb *Framebuffer) DrawInventoryStatusEffects(effects []world.PlayerStatusEffect, x, y, availableWidth, scale int) {
-	if fb == nil || scale < 1 || availableWidth < 32 {
+	if !framebufferHasPixels(fb) || scale < 1 || availableWidth < 32 {
 		return
 	}
 	visible := make([]struct {
@@ -126,7 +126,7 @@ func (fb *Framebuffer) DrawInventoryStatusEffects(effects []world.PlayerStatusEf
 // of the in-game HUD. Unknown effects are omitted until their vanilla icons
 // are available; the remaining icons wrap into a second column on short viewports.
 func (fb *Framebuffer) DrawStatusEffectsHUD(effects []world.PlayerStatusEffect) {
-	if fb == nil || fb.Width <= 0 || fb.Height <= 0 {
+	if !framebufferHasPixels(fb) {
 		return
 	}
 	scale := fb.CalculateGUIScale()
@@ -173,7 +173,7 @@ func (fb *Framebuffer) DrawStatusEffectsHUD(effects []world.PlayerStatusEffect) 
 // caret and saved-hotbar state while rendering the vanilla side panel.
 func (fb *Framebuffer) DrawCreativeInventoryGUIWithEffects(inv *inventory.PlayerInventory, cursor inventory.ItemStack, category inventory.CreativeCategory, query string, scrollRow, mouseX, mouseY, searchCursor, searchAnchor int, searchFocused bool, presets inventory.CreativeHotbarPresets, effects []world.PlayerStatusEffect) {
 	fb.DrawCreativeInventoryGUIWithSearchState(inv, cursor, category, query, scrollRow, mouseX, mouseY, searchCursor, searchAnchor, searchFocused, presets)
-	if fb == nil {
+	if !framebufferHasPixels(fb) {
 		return
 	}
 	scale, px, py := creativeGUIOrigin(fb.Width, fb.Height)
@@ -186,7 +186,7 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithEffects(inv *inventory.Player
 // the same right-side status panel shown by vanilla.
 func (fb *Framebuffer) DrawCraftingGUIWithEffects(inv *inventory.PlayerInventory, craftGrid []inventory.ItemStack, craftResult inventory.ItemStack, is3x3 bool, cursorItem inventory.ItemStack, mouseX, mouseY int, effects []world.PlayerStatusEffect) {
 	fb.DrawCraftingGUI(inv, craftGrid, craftResult, is3x3, cursorItem, mouseX, mouseY)
-	if fb == nil {
+	if !framebufferHasPixels(fb) {
 		return
 	}
 	scale := fb.CalculateGUIScale()

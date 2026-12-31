@@ -2,7 +2,7 @@ package render
 
 // DrawSignEditor draws a compact sign editing screen over the world.
 func (fb *Framebuffer) DrawSignEditor(lines [4]string, activeLine int, back bool) {
-	if fb == nil || fb.Width <= 0 || fb.Height <= 0 {
+	if !framebufferHasPixels(fb) {
 		return
 	}
 	activeLine = max(0, min(3, activeLine))

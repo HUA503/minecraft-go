@@ -22,7 +22,7 @@ func LecternBookButtonRects(width, height int) (previous, next [4]int) {
 // DrawLecternBookGUI draws the open book panel and a single readable page.
 // Pages are plain text extracted from the book's vanilla data components.
 func (fb *Framebuffer) DrawLecternBookGUI(pages []string, page, mouseX, mouseY int) {
-	if fb == nil || fb.Width <= 0 || fb.Height <= 0 {
+	if !framebufferHasPixels(fb) {
 		return
 	}
 	if len(pages) == 0 {

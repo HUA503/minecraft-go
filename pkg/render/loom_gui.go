@@ -9,7 +9,7 @@ import (
 // DrawLoomGUI renders the loom controls and the regular player inventory.
 // The base container uses the same Java crafting-panel sizing as the loom.
 func (fb *Framebuffer) DrawLoomGUI(inv *inventory.PlayerInventory, inputs [3]inventory.ItemStack, output inventory.ItemStack, pattern string, cursor inventory.ItemStack, mouseX, mouseY int) {
-	if inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	scale := fb.CalculateGUIScale()

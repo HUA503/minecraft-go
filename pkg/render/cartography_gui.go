@@ -4,7 +4,7 @@ import "github.com/HUA503/minecraft-go/pkg/inventory"
 
 // DrawCartographyGUI draws the cartography station, two inputs, result, and player inventory.
 func (fb *Framebuffer) DrawCartographyGUI(inv *inventory.PlayerInventory, inputs [2]inventory.ItemStack, output, cursor inventory.ItemStack, mouseX, mouseY int) {
-	if inv == nil {
+	if !framebufferHasPixels(fb) || inv == nil {
 		return
 	}
 	scale := fb.CalculateGUIScale()
