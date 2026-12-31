@@ -67,6 +67,30 @@ func TestBannerPatternsRejectInvalidDataWithoutReplacingStoredEntity(t *testing.
 	}
 }
 
+func TestBannerCustomNameReadFromPlacedBlockEntity(t *testing.T) {
+	pos := world.BlockPos{X: 6, Y: 70, Z: -2}
+	engine := NewEngine()
+	engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.ColoredBannerBlockState(inventory.FirstColoredBannerItem+3, 0, false, 0))
+	entity := nbt.NewCompound()
+	entity.Put("id", &nbt.StringTag{Value: "minecraft:banner"})
+	entity.Put("x", &nbt.IntTag{Value: pos.X})
+	entity.Put("y", &nbt.IntTag{Value: pos.Y})
+	entity.Put("z", &nbt.IntTag{Value: pos.Z})
+	entity.Put("CustomName", &nbt.StringTag{Value: `{"text":"Home"}`})
+	if err := engine.World[pos.ToChunkPos()].SetBlockEntities([]*nbt.CompoundTag{entity}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := engine.BannerCustomNameInDimension(0, pos)
+	if err != nil || got != `{"text":"Home"}` {
+		t.Fatalf("banner custom name=%q err=%v", got, err)
+	}
+	unnamed := world.BlockPos{X: pos.X + 1, Y: pos.Y, Z: pos.Z}
+	engine.SetBlock(unnamed.X, unnamed.Y, unnamed.Z, inventory.ColoredBannerBlockState(inventory.FirstColoredBannerItem, 0, false, 0))
+	if got, err := engine.BannerCustomNameInDimension(0, unnamed); err != nil || got != "" {
+		t.Fatalf("unnamed banner custom name=%q err=%v", got, err)
+	}
+}
+
 func TestBreakingDecoratedBannerKeepsPatternsInCollectedAndDroppedItems(t *testing.T) {
 	newEngine := func() (*Engine, *PlayerEntity, world.BlockPos, int32) {
 		engine := NewEngine()

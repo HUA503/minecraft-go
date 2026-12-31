@@ -5606,7 +5606,8 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 				if itemID, _, _, _, ok := inventory.ColoredBannerStateProperties(c.engine.GetBlockIfLoaded(c.targetedPos.X, c.targetedPos.Y, c.targetedPos.Z)); ok {
 					if color, valid := inventory.ColoredBannerColorIndex(itemID); valid && color >= 0 && color < 16 {
 						bannerColors := [...]string{"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"}
-						_, _ = c.engine.ToggleMapBannerMarker(mapID, world.MapBannerMarker{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Color: bannerColors[color]})
+						name, _ := c.engine.BannerCustomNameInDimension(c.engine.GetDimension(), c.targetedPos)
+						_, _ = c.engine.ToggleMapBannerMarker(mapID, world.MapBannerMarker{X: c.targetedPos.X, Y: c.targetedPos.Y, Z: c.targetedPos.Z, Color: bannerColors[color], Name: name})
 						c.mapBannerClickLatched = true
 					}
 				}

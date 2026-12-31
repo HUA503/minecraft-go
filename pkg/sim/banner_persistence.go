@@ -138,6 +138,39 @@ func (e *Engine) BannerPatternsInDimension(dimension int, pos world.BlockPos) ([
 	return nil, nil
 }
 
+// BannerCustomNameInDimension reads an optional custom name from a placed
+// banner block entity without changing it.
+func (e *Engine) BannerCustomNameInDimension(dimension int, pos world.BlockPos) (string, error) {
+	if e == nil || !world.ValidBlockCoordinates(pos.X, pos.Y, pos.Z) {
+		return "", fmt.Errorf("invalid banner position %v", pos)
+	}
+	chunk, err := e.GetChunkInDimensionWithError(dimension, pos.ToChunkPos())
+	if err != nil {
+		return "", fmt.Errorf("load banner chunk: %w", err)
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if dimension < 0 || dimension >= len(e.DimensionWorlds) || chunk == nil || e.DimensionWorlds[dimension][pos.ToChunkPos()] != chunk || !inventory.IsColoredBannerBlock(chunk.GetBlock(pos.X, pos.Y, pos.Z)) {
+		return "", fmt.Errorf("block at %v is not a loaded banner", pos)
+	}
+	entities, err := chunk.BlockEntities()
+	if err != nil {
+		return "", fmt.Errorf("read banner block entities: %w", err)
+	}
+	for _, entity := range entities {
+		id, _ := entity.Get("id").(*nbt.StringTag)
+		if blockEntityPosition(entity) != pos || id == nil || id.Value != "minecraft:banner" {
+			continue
+		}
+		name, _ := entity.Get("CustomName").(*nbt.StringTag)
+		if name == nil {
+			return "", nil
+		}
+		return name.Value, nil
+	}
+	return "", nil
+}
+
 func bannerDyeIndex(color string) int32 {
 	for index, dye := range []string{"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"} {
 		if color == dye {
