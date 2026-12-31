@@ -87,7 +87,7 @@ func TestMapDataImageWithPlayersDrawsEachCarrier(t *testing.T) {
 }
 
 func TestMapDataImageWithPlayersDrawsPersistentBannerMarker(t *testing.T) {
-	data := world.MapData{ID: 1, CenterX: 0, CenterZ: 0, Scale: 0, Banners: []world.MapBannerMarker{{X: 0, Y: 64, Z: 0, Color: "red"}}}
+	data := world.MapData{ID: 1, CenterX: 0, CenterZ: 0, Scale: 1, Banners: []world.MapBannerMarker{{X: -1, Y: 64, Z: -1, Color: "red"}}}
 	image := MapDataImageWithPlayers(data, nil)
 	if image == nil {
 		t.Fatal("map image is nil")
@@ -98,5 +98,36 @@ func TestMapDataImageWithPlayersDrawsPersistentBannerMarker(t *testing.T) {
 	}
 	if image.Pixels[center-2] != 0xFF202020 {
 		t.Fatalf("banner marker outline=%#08X", image.Pixels[center-2])
+	}
+}
+
+func TestScaledMapPlayerMarkerFloorsBlockDeltaBeforeIntegerScale(t *testing.T) {
+	data := world.MapData{ID: 2, CenterX: 0, CenterZ: 0, Scale: 1}
+	image := MapDataImageWithPlayer(data, -1, -1, 0)
+	if image == nil {
+		t.Fatal("scaled map image is nil")
+	}
+	vanillaPixel := 64*128 + 64
+	if image.Pixels[vanillaPixel] != 0xFFFFFFFF {
+		t.Fatalf("marker at negative one-block delta landed at wrong pixel: center=%#08X", image.Pixels[vanillaPixel])
+	}
+	if image.Pixels[63*128+63] == 0xFFFFFFFF {
+		t.Fatal("marker incorrectly used floor(delta/scale) instead of floor(delta)/scale")
+	}
+}
+
+func TestMapMarkerPixelUsesVanillaIntegerDivisionForNegativeDeltas(t *testing.T) {
+	for _, test := range []struct {
+		position float64
+		center   int32
+		scale    uint8
+		want     int
+	}{
+		{-1, 0, 1, 64}, {-2, 0, 1, 63}, {-3, 0, 1, 63},
+		{1, 0, 1, 64}, {2, 0, 1, 65}, {-1, 0, 0, 63},
+	} {
+		if got := mapMarkerPixel(test.position, test.center, test.scale); got != test.want {
+			t.Errorf("mapMarkerPixel(%v,%d,%d)=%d want %d", test.position, test.center, test.scale, got, test.want)
+		}
 	}
 }

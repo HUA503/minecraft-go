@@ -88,9 +88,8 @@ func drawMapBannerMarker(image *RawImage, data world.MapData, marker world.MapBa
 	if !ok {
 		return
 	}
-	step := float64(int32(1) << data.Scale)
-	px := int(math.Floor(64 + (float64(marker.X)-float64(data.CenterX))/step))
-	py := int(math.Floor(64 + (float64(marker.Z)-float64(data.CenterZ))/step))
+	px := mapMarkerPixel(float64(marker.X), data.CenterX, data.Scale)
+	py := mapMarkerPixel(float64(marker.Z), data.CenterZ, data.Scale)
 	if px < 2 || py < 2 || px >= image.Width-2 || py >= image.Height-2 {
 		return
 	}
@@ -109,9 +108,8 @@ func drawMapPlayerMarker(image *RawImage, data world.MapData, player MapPlayerMa
 		math.IsNaN(player.Yaw) || math.IsInf(player.Yaw, 0) {
 		return
 	}
-	step := float64(int32(1) << data.Scale)
-	px := int(math.Floor(64 + (player.X-float64(data.CenterX))/step))
-	py := int(math.Floor(64 + (player.Z-float64(data.CenterZ))/step))
+	px := mapMarkerPixel(player.X, data.CenterX, data.Scale)
+	py := mapMarkerPixel(player.Z, data.CenterZ, data.Scale)
 	if px < 2 || py < 2 || px >= image.Width-2 || py >= image.Height-2 {
 		return
 	}
@@ -132,4 +130,17 @@ func drawMapPlayerMarker(image *RawImage, data world.MapData, player MapPlayerMa
 	tipX := int(math.Round(-math.Sin(angle) * 2))
 	tipY := int(math.Round(math.Cos(angle) * 2))
 	set(tipX, tipY, 0xFFFF5555)
+}
+
+// mapMarkerPixel follows MapItem's coordinate order: floor the block delta,
+// divide the integer delta by the scale (truncating toward zero), then offset
+// to the raster center. Dividing before flooring misplaces negative deltas on
+// scaled maps by one pixel.
+func mapMarkerPixel(position float64, center int32, scale uint8) int {
+	if math.IsNaN(position) || math.IsInf(position, 0) || scale > 4 {
+		return -1
+	}
+	blockScale := int(1) << scale
+	delta := int(math.Floor(position - float64(center)))
+	return world.MapDataSide/2 + delta/blockScale
 }
