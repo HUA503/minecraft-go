@@ -285,6 +285,12 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 			if !ok {
 				continue
 			}
+			if data.Dimension == world.MapDimensionNether {
+				// Vanilla maps use a coordinate-derived stone/dirt pattern in
+				// ceiling dimensions instead of exposing the terrain below.
+				base = netherMapColorBase(data.CenterX, data.CenterZ, pixelX, pixelZ, step)
+				height = 100
+			}
 			index := pixelZ*world.MapDataSide + pixelX
 			if base == 0 {
 				// A loaded column with no map-visible surface is blank. Clear a
@@ -319,6 +325,19 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 	}
 	e.mu.RUnlock()
 	return e.UpdateMapColors(id, colors[:])
+}
+
+func netherMapColorBase(centerX, centerZ int32, pixelX, pixelZ int, scale int32) byte {
+	// MapItem.update computes the sample origin from center/scale before
+	// multiplying back. Preserve Java's integer truncation and int32 overflow.
+	x := (centerX/scale + int32(pixelX) - world.MapDataSide/2) * scale
+	z := (centerZ/scale + int32(pixelZ) - world.MapDataSide/2) * scale
+	noise := x + z*231871
+	noise = noise*noise*31287121 + noise*11
+	if (noise>>20)&1 == 0 {
+		return inventory.MapColorBaseID(inventory.ItemDirt)
+	}
+	return inventory.MapColorBaseID(inventory.ItemStone)
 }
 
 func mapPixelDueForCarrier(pixelX, pixelZ int, carriers []Vec3, data world.MapData, updateColumn int) bool {
