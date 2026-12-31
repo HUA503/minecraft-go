@@ -7354,16 +7354,19 @@ func (c *Client) processLocalWorldEvents() {
 					c.recordKilledMobAt(event.MobType, event.Position)
 				}
 			}
-			if event.Type == "arrow_hit_entity" && event.PlayerID == c.player.ID && event.Killed {
-				c.recordKilledMobAt(event.MobType, event.Position)
-				if event.ShotID != 0 && event.ShotID == c.crossbowShotID {
-					if c.crossbowShotKills == nil {
-						c.crossbowShotKills = make(map[sim.MobType]bool)
-					}
-					c.crossbowShotKills[event.MobType] = true
-					if len(c.crossbowShotKills) >= 5 {
-						c.UnlockAdvancement("minecraft:adventure/arbalistic", "劲弩手")
-						c.crossbowShotKills = nil
+			if event.Type == "arrow_hit_entity" && event.PlayerID == c.player.ID {
+				c.UnlockAdvancement("minecraft:adventure/shoot_arrow", "用弓箭射点什么")
+				if event.Killed {
+					c.recordKilledMobAt(event.MobType, event.Position)
+					if event.ShotID != 0 && event.ShotID == c.crossbowShotID {
+						if c.crossbowShotKills == nil {
+							c.crossbowShotKills = make(map[sim.MobType]bool)
+						}
+						c.crossbowShotKills[event.MobType] = true
+						if len(c.crossbowShotKills) >= 5 {
+							c.UnlockAdvancement("minecraft:adventure/arbalistic", "劲弩手")
+							c.crossbowShotKills = nil
+						}
 					}
 				}
 			}

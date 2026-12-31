@@ -1187,3 +1187,23 @@ func TestArbalisticRequiresFiveDistinctKillsFromOneCrossbowShot(t *testing.T) {
 		t.Fatal("five distinct kills from one crossbow shot did not unlock Arbalistic")
 	}
 }
+
+func TestShootArrowAdvancementRequiresOwnedArrowHitButNotAKill(t *testing.T) {
+	engine := sim.NewEngine()
+	player := engine.AddPlayer("archer", [16]byte{91}, sim.Vec3{})
+	other := engine.AddPlayer("other archer", [16]byte{92}, sim.Vec3{})
+	client := &Client{isLocal: true, engine: engine, player: player, advancements: make(map[string]bool)}
+
+	engine.Events <- sim.WorldEvent{Type: "trident_hit_entity", PlayerID: player.ID, Killed: false}
+	engine.Events <- sim.WorldEvent{Type: "arrow_hit_entity", PlayerID: other.ID, Killed: false}
+	client.processLocalWorldEvents()
+	if client.advancements["minecraft:adventure/shoot_arrow"] {
+		t.Fatal("unrelated projectile or another player's arrow unlocked Shoot Arrow")
+	}
+
+	engine.Events <- sim.WorldEvent{Type: "arrow_hit_entity", PlayerID: player.ID, MobType: sim.MobCow, Killed: false}
+	client.processLocalWorldEvents()
+	if !client.advancements["minecraft:adventure/shoot_arrow"] {
+		t.Fatal("nonlethal arrow hit by the local player did not unlock Shoot Arrow")
+	}
+}
