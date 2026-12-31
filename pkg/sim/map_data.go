@@ -25,6 +25,11 @@ func (e *Engine) CreateMap(centerX, centerZ int32, scale uint8) (world.MapData, 
 	if e == nil || scale > 4 {
 		return world.MapData{}, fmt.Errorf("invalid map scale %d", scale)
 	}
+	// Map IDs are world-global even when the map is created in another
+	// dimension. Serialize the reservation independently from e.mu because
+	// reserving an ID may sync the save directory to disk.
+	e.mapIDMu.Lock()
+	defer e.mapIDMu.Unlock()
 	e.mu.Lock()
 	dimension := e.CurrentDimension
 	if dimension < 0 || dimension > 2 {
@@ -94,6 +99,10 @@ func (e *Engine) UseEmptyMap(playerID int32) (world.MapData, error) {
 	if e == nil {
 		return world.MapData{}, fmt.Errorf("missing simulation engine")
 	}
+	// Keep this lock order consistent with CreateMap. IDs share one world-wide
+	// counter across dimensions, while e.mu protects the inventory transaction.
+	e.mapIDMu.Lock()
+	defer e.mapIDMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	player := e.Players[playerID]

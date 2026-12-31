@@ -277,6 +277,7 @@ type Engine struct {
 	pressurePlatePowered    map[world.BlockPos]struct{}
 	composterReadyAt        map[composterRuntimeKey]int64
 	maps                    map[int32]world.MapData
+	mapIDMu                 sync.Mutex
 	nextMapID               int32
 	IsPaused                bool
 	Difficulty              int // 0: Peaceful, 1: Easy, 2: Normal, 3: Hard

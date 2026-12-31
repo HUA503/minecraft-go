@@ -2,11 +2,76 @@ package sim
 
 import (
 	"reflect"
+	"sync"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
+
+func TestConcurrentMapCreationReservesWorldGlobalIDsAcrossDimensions(t *testing.T) {
+	dir := t.TempDir()
+	storage, err := world.NewSaveManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := NewEngine()
+	if err := engine.SetStorage(storage); err != nil {
+		t.Fatal(err)
+	}
+	const mapCount = 48
+	created := make(chan world.MapData, mapCount)
+	errors := make(chan error, mapCount)
+	var workers sync.WaitGroup
+	for index := 0; index < mapCount; index++ {
+		workers.Add(1)
+		go func(dimension int) {
+			defer workers.Done()
+			engine.SwitchDimension(dimension)
+			data, err := engine.CreateMap(int32(dimension), int32(dimension), 0)
+			if err != nil {
+				errors <- err
+				return
+			}
+			created <- data
+		}(index % 3)
+	}
+	workers.Wait()
+	close(created)
+	close(errors)
+	for err := range errors {
+		t.Errorf("create concurrent map: %v", err)
+	}
+	ids := make(map[int32]struct{}, mapCount)
+	for data := range created {
+		if _, duplicate := ids[data.ID]; duplicate {
+			t.Fatalf("map ID %d was reserved more than once", data.ID)
+		}
+		ids[data.ID] = struct{}{}
+	}
+	if len(ids) != mapCount {
+		t.Fatalf("created %d unique maps, want %d", len(ids), mapCount)
+	}
+	if err := engine.CloseStorage(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := world.NewSaveManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := NewEngine()
+	if err := restored.SetStorage(reopened); err != nil {
+		t.Fatal(err)
+	}
+	for id := int32(0); id < mapCount; id++ {
+		if _, exists, err := restored.MapSnapshot(id); err != nil || !exists {
+			t.Errorf("map %d missing after reopening shared world map directory (exists=%v err=%v)", id, exists, err)
+		}
+	}
+	if err := restored.CloseStorage(); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestEngineMapCreationUpdateAndRestartPersistence(t *testing.T) {
 	dir := t.TempDir()
