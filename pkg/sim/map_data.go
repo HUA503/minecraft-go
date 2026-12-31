@@ -258,9 +258,28 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 		e.mu.RUnlock()
 		return fmt.Errorf("map %d belongs to dimension %d", id, data.Dimension)
 	}
+	carriers := make([]Vec3, 0, len(e.Players))
+	for playerID, player := range e.Players {
+		if player == nil || player.Inventory == nil || !playerCarriesMap(player.Inventory, id) {
+			continue
+		}
+		position := player.Position
+		if player.ClientDriven {
+			if snapshot, ok := e.clientPlayers[playerID]; ok {
+				position = snapshot.Position
+			}
+		}
+		if finiteVec3(position) {
+			carriers = append(carriers, position)
+		}
+	}
+	updateColumn := int(e.TickCount & 15)
 	for pixelZ := 0; pixelZ < world.MapDataSide; pixelZ++ {
 		z := data.CenterZ + (int32(pixelZ)-world.MapDataSide/2)*step
 		for pixelX := 0; pixelX < world.MapDataSide; pixelX++ {
+			if len(carriers) > 0 && !mapPixelDueForCarrier(pixelX, pixelZ, carriers, data, updateColumn) {
+				continue
+			}
 			x := data.CenterX + (int32(pixelX)-world.MapDataSide/2)*step
 			base, height, waterDepth, ok := e.mapSurfaceAreaLocked(x, z, areaSize)
 			if !ok {
@@ -300,6 +319,22 @@ func (e *Engine) UpdateMapFromLoadedWorld(id int32) error {
 	}
 	e.mu.RUnlock()
 	return e.UpdateMapColors(id, colors[:])
+}
+
+func mapPixelDueForCarrier(pixelX, pixelZ int, carriers []Vec3, data world.MapData, updateColumn int) bool {
+	if pixelX&15 != updateColumn {
+		return false
+	}
+	blockScale := float64(int32(1) << data.Scale)
+	radius := int(float64(128) / blockScale)
+	for _, carrier := range carriers {
+		mapX := int(math.Floor(64 + (carrier.X-float64(data.CenterX))/blockScale))
+		mapZ := int(math.Floor(64 + (carrier.Z-float64(data.CenterZ))/blockScale))
+		if math.Abs(float64(pixelX-mapX)) <= float64(radius) && math.Abs(float64(pixelZ-mapZ)) <= float64(radius) {
+			return true
+		}
+	}
+	return false
 }
 
 // mapSurfaceAreaLocked follows the map sampling granularity: a scale-N pixel

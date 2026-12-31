@@ -196,6 +196,26 @@ func TestMapRefreshReplacesLegacyGrayTerrainPixel(t *testing.T) {
 	}
 }
 
+func TestMapPixelRefreshUsesOneStripeNearCarriers(t *testing.T) {
+	data := world.MapData{Scale: 4}
+	carriers := []Vec3{{X: 0, Z: 0}}
+	if !mapPixelDueForCarrier(64, 64, carriers, data, 0) {
+		t.Fatal("center pixel in current stripe should refresh near carrier")
+	}
+	if mapPixelDueForCarrier(65, 64, carriers, data, 0) {
+		t.Fatal("pixel outside current stripe refreshed")
+	}
+	if mapPixelDueForCarrier(64, 64, carriers, data, 1) {
+		t.Fatal("pixel outside current stripe refreshed")
+	}
+	if mapPixelDueForCarrier(0, 64, carriers, data, 0) {
+		t.Fatal("pixel outside carrier radius refreshed")
+	}
+	if !mapPixelDueForCarrier(63, 64, carriers, data, 15) {
+		t.Fatal("nearby pixel in wrapped stripe should refresh")
+	}
+}
+
 func TestScaledMapSamplingUsesDominantColorAcrossPixelArea(t *testing.T) {
 	engine := NewEngine()
 	chunk := world.NewChunk(world.ChunkPos{})

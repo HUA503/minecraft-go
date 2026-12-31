@@ -5563,7 +5563,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 			c.mapRefreshCooldown -= max(dt, 0)
 			if c.mapRefreshCooldown <= 0 {
 				if err := c.engine.UpdateMapFromLoadedWorld(mapID); err == nil {
-					c.mapRefreshCooldown = 1
+					c.mapRefreshCooldown = 0.05
 				} else {
 					c.mapRefreshCooldown = 0.25
 				}

@@ -58,12 +58,13 @@ func TestHeldFilledMapRefreshesAutomaticallyAtInterval(t *testing.T) {
 		t.Fatalf("initial held-map refresh = %d err=%v", first.Colors[64*128+64], err)
 	}
 	chunk.SetBlock(8, 64, 8, 9)
-	client.UpdateRightClick(false, .5)
+	client.UpdateRightClick(false, .025)
 	unchanged, _, _ := engine.MapSnapshot(data.ID)
 	if unchanged.Colors[64*128+64] != 5 {
 		t.Fatal("map refreshed before its interval elapsed")
 	}
-	client.UpdateRightClick(false, .5)
+	engine.TickCount = 16 // the refresh advances through the full 16-column map stripe cycle
+	client.UpdateRightClick(false, .025)
 	updated, _, _ := engine.MapSnapshot(data.ID)
 	if updated.Colors[64*128+64] != 50 {
 		t.Fatalf("map did not refresh after interval: color=%d", updated.Colors[64*128+64])
