@@ -1685,8 +1685,15 @@ func (fb *Framebuffer) DrawWorldSelectScreenWithLoading(worlds []WorldInfo, sele
 
 // DrawNewWorldScreen renders the world creation screen.
 func (fb *Framebuffer) DrawNewWorldScreen(worldName string, gameMode int, seedText string, activeInput int, mouseX, mouseY int) (createBtn, cancelBtn, modeBtn [4]int, nameBox, seedBox [4]int) {
+	createBtn, cancelBtn, modeBtn, _, nameBox, seedBox = fb.DrawNewWorldScreenWithCommands(worldName, gameMode, false, seedText, activeInput, mouseX, mouseY)
+	return createBtn, cancelBtn, modeBtn, nameBox, seedBox
+}
+
+// DrawNewWorldScreenWithCommands exposes the vanilla allow-commands setting
+// separately from the game mode when creating a local world.
+func (fb *Framebuffer) DrawNewWorldScreenWithCommands(worldName string, gameMode int, allowCommands bool, seedText string, activeInput int, mouseX, mouseY int) (createBtn, cancelBtn, modeBtn, commandsBtn [4]int, nameBox, seedBox [4]int) {
 	if !framebufferHasPixels(fb) {
-		return createBtn, cancelBtn, modeBtn, nameBox, seedBox
+		return createBtn, cancelBtn, modeBtn, commandsBtn, nameBox, seedBox
 	}
 	// Darkened background
 	for y := 0; y < fb.Height; y++ {
@@ -1735,9 +1742,18 @@ func (fb *Framebuffer) DrawNewWorldScreen(worldName string, gameMode int, seedTe
 	fb.DrawButton(boxX, modeY, boxW, boxH, modeText, hoverMode)
 	modeBtn = [4]int{boxX, modeY, boxW, boxH}
 
+	commandsY := 134
+	commandsText := "允许命令: 关"
+	if allowCommands {
+		commandsText = "允许命令: 开"
+	}
+	hoverCommands := mouseX >= boxX && mouseX <= boxX+boxW && mouseY >= commandsY && mouseY <= commandsY+boxH
+	fb.DrawButton(boxX, commandsY, boxW, boxH, commandsText, hoverCommands)
+	commandsBtn = [4]int{boxX, commandsY, boxW, boxH}
+
 	// 3. Seed input
-	fb.DrawText5x7(boxX, 138, "世界种子 (留空则随机):", 0xFFAAAAAA, 1)
-	seedY := 152
+	fb.DrawText5x7(boxX, 172, "世界种子 (留空则随机):", 0xFFAAAAAA, 1)
+	seedY := 186
 	seedBox = [4]int{boxX, seedY, boxW, boxH}
 	fb.DrawRect(boxX, seedY, boxW, boxH, 0xFF000000)
 	seedBorder := uint32(0xFFA0A0A0)
@@ -1774,5 +1790,5 @@ func (fb *Framebuffer) DrawNewWorldScreen(worldName string, gameMode int, seedTe
 	fb.DrawButton(canX, bottomY, btnW, btnH, "取消", hoverCan)
 	cancelBtn = [4]int{canX, bottomY, btnW, btnH}
 
-	return createBtn, cancelBtn, modeBtn, nameBox, seedBox
+	return createBtn, cancelBtn, modeBtn, commandsBtn, nameBox, seedBox
 }

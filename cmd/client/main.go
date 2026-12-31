@@ -110,6 +110,7 @@ type Client struct {
 	selectedWorldIdx         int
 	newWorldName             string
 	newWorldMode             int // 0: Survival, 1: Creative
+	newWorldAllowCommands    bool
 	newWorldSeedText         string
 	newWorldActiveBox        int // 0: Name, 1: Seed
 	titleSpBtn               [4]int
@@ -143,6 +144,7 @@ type Client struct {
 	nwCreateBtn              [4]int
 	nwCancelBtn              [4]int
 	nwModeBtn                [4]int
+	nwCommandsBtn            [4]int
 	nwNameBox                [4]int
 	nwSeedBox                [4]int
 	cursorItem               inventory.ItemStack
@@ -212,6 +214,7 @@ type Client struct {
 	player                   *sim.PlayerEntity
 	craftingMgr              *inventory.CraftingManager
 	isLocal                  bool
+	allowCommands            bool
 	meshCache                map[[3]int32]*render.Mesh
 	meshCacheRevisions       map[[3]int32]uint64
 	translucentScratch       []translucentTriangle  // RenderFrame-owned; reused to avoid per-frame sort-buffer allocation.
@@ -916,6 +919,10 @@ func createUniqueWorldDirectory(dirName string) (string, error) {
 }
 
 func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed int64, newLevelName string, newGameMode int) {
+	c.StartSingleplayerWorldWithCommands(worldDirName, isNew, newSeed, newLevelName, newGameMode, isNew && c.newWorldAllowCommands)
+}
+
+func (c *Client) StartSingleplayerWorldWithCommands(worldDirName string, isNew bool, newSeed int64, newLevelName string, newGameMode int, allowCommands bool) {
 	if newGameMode != 1 {
 		newGameMode = 0
 	}
@@ -943,6 +950,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 	}
 	c.saveMgr = sm
 	c.isLocal = true
+	c.allowCommands = false
 	c.currentWorldDir = worldPath
 	c.currentWorldName = newLevelName
 	if c.currentWorldName == "" {
@@ -990,20 +998,22 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 		c.player.GameMode = newGameMode
 		c.player.Air = 300
 		c.isCreative = (newGameMode == 1)
+		c.allowCommands = allowCommands
 		if c.isCreative {
 			c.isFlying = true
 		}
 
 		// Initial level.dat save
 		lvlData := &world.LevelData{
-			Seed:        seed,
-			DayTime:     c.engine.GetWorldTime(),
-			SpawnX:      int32(spawnPos.X),
-			SpawnY:      int32(spawnPos.Y),
-			SpawnZ:      int32(spawnPos.Z),
-			LevelName:   c.currentWorldName,
-			GameMode:    newGameMode,
-			MobGriefing: c.engine.MobGriefing,
+			Seed:          seed,
+			DayTime:       c.engine.GetWorldTime(),
+			SpawnX:        int32(spawnPos.X),
+			SpawnY:        int32(spawnPos.Y),
+			SpawnZ:        int32(spawnPos.Z),
+			LevelName:     c.currentWorldName,
+			GameMode:      newGameMode,
+			AllowCommands: allowCommands,
+			MobGriefing:   c.engine.MobGriefing,
 		}
 		if sm != nil {
 			if err := sm.SaveLevel(lvlData); err != nil {
@@ -1064,6 +1074,7 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 		lvlData, err := sm.LoadLevel()
 		if err == nil && lvlData != nil {
 			c.engine.MobGriefing = lvlData.MobGriefing
+			c.allowCommands = lvlData.AllowCommands
 			if err := c.engine.RestoreFurnaces(lvlData.Furnaces); err != nil {
 				log.Printf("[Client] Refusing to load world %q because furnace data is invalid: %v", worldDirName, err)
 				_ = c.engine.CloseStorage()
@@ -1193,6 +1204,10 @@ func (c *Client) StartSingleplayerWorld(worldDirName string, isNew bool, newSeed
 }
 
 func (c *Client) beginSingleplayerWorldStart(worldDirName string, isNew bool, newSeed int64, newLevelName string, newGameMode int) {
+	c.beginSingleplayerWorldStartWithCommands(worldDirName, isNew, newSeed, newLevelName, newGameMode, isNew && c.newWorldAllowCommands)
+}
+
+func (c *Client) beginSingleplayerWorldStartWithCommands(worldDirName string, isNew bool, newSeed int64, newLevelName string, newGameMode int, allowCommands bool) {
 	if c.quitSaving.Load() || !c.worldStarting.CompareAndSwap(false, true) {
 		return
 	}
@@ -1221,7 +1236,7 @@ func (c *Client) beginSingleplayerWorldStart(worldDirName string, isNew bool, ne
 			}
 			c.worldStarting.Store(false)
 		}()
-		c.StartSingleplayerWorld(worldDirName, isNew, newSeed, newLevelName, newGameMode)
+		c.StartSingleplayerWorldWithCommands(worldDirName, isNew, newSeed, newLevelName, newGameMode, allowCommands)
 		if c.screenState == ScreenPlaying {
 			c.worldStartCapturePending.Store(true)
 		} else {
@@ -1368,15 +1383,16 @@ func (c *Client) SaveAndQuitToTitle() error {
 			spawnPos := savedWorldSpawn(c.player)
 			ticks, dayTime := c.engine.GetWorldClock()
 			lvl := &world.LevelData{
-				Seed:      seed,
-				Time:      ticks,
-				DayTime:   dayTime,
-				SpawnX:    int32(spawnPos.X),
-				SpawnY:    int32(spawnPos.Y),
-				SpawnZ:    int32(spawnPos.Z),
-				LevelName: c.currentWorldName,
-				GameMode:  gm,
-				Furnaces:  c.engine.SavedFurnaces(), BrewingStands: c.engine.SavedBrewingStands(),
+				Seed:          seed,
+				Time:          ticks,
+				DayTime:       dayTime,
+				SpawnX:        int32(spawnPos.X),
+				SpawnY:        int32(spawnPos.Y),
+				SpawnZ:        int32(spawnPos.Z),
+				LevelName:     c.currentWorldName,
+				GameMode:      gm,
+				AllowCommands: c.allowCommands,
+				Furnaces:      c.engine.SavedFurnaces(), BrewingStands: c.engine.SavedBrewingStands(),
 				Player: &world.PlayerSaveData{
 					X:                   saveX,
 					Y:                   saveY,
@@ -1613,7 +1629,7 @@ func (c *Client) snapshotLevelData() (*world.LevelData, error) {
 	return &world.LevelData{
 		Seed: seed, Time: ticks, DayTime: dayTime,
 		SpawnX: int32(spawnPos.X), SpawnY: int32(spawnPos.Y), SpawnZ: int32(spawnPos.Z),
-		LevelName: c.currentWorldName, GameMode: gm, MobGriefing: c.engine.MobGriefing, Furnaces: c.engine.SavedFurnaces(), BrewingStands: c.engine.SavedBrewingStands(),
+		LevelName: c.currentWorldName, GameMode: gm, AllowCommands: c.allowCommands, MobGriefing: c.engine.MobGriefing, Furnaces: c.engine.SavedFurnaces(), BrewingStands: c.engine.SavedBrewingStands(),
 		Player: &world.PlayerSaveData{
 			X: position.X, Y: position.Y, Z: position.Z,
 			Yaw: float32(c.camera.Yaw), Pitch: float32(c.camera.Pitch),
@@ -1715,42 +1731,43 @@ func NewClient(serverAddr, username string, isSingleplayer bool, width, height i
 	rand.Read(u[:])
 
 	cli := &Client{
-		serverAddr:         serverAddr,
-		username:           username,
-		uuid:               u,
-		state:              protocol.StateHandshake,
-		framebuf:           render.NewFramebuffer(width, height),
-		camera:             render.NewCamera(8.0, 66.62, 8.0),
-		craftingMgr:        inventory.NewCraftingManager(),
-		isLocal:            isSingleplayer,
-		meshCache:          make(map[[3]int32]*render.Mesh),
-		meshCacheRevisions: make(map[[3]int32]uint64),
-		bellSwingStarted:   make(map[world.BlockPos]time.Time),
-		meshRevisions:      make(map[[3]int32]uint64),
-		meshJobsPending:    make(map[[3]int32]sectionMeshJob),
-		meshJobsRunning:    make(map[[3]int32]sectionMeshJob),
-		meshJobsWake:       make(chan struct{}, 1),
-		streamJobsPending:  make(map[chunkStreamKey]chunkStreamJob),
-		streamJobsRunning:  make(map[chunkStreamKey]chunkStreamJob),
-		streamJobsWake:     make(chan struct{}, 1),
-		streamJobsIdle:     make(chan struct{}, 1),
-		loadedChunks:       make(map[world.ChunkPos]bool),
-		remotePlayers:      make(map[string]*RemotePlayer),
-		lastChunkX:         -999,
-		lastChunkZ:         -999,
-		currentEyeHeight:   1.62,
-		targetFov:          70.0,
-		equipProgress:      1.0,
-		lastSelectedSlot:   1,
-		creativeTab:        inventory.CreativeAll,
-		creativeHotbars:    loadCreativeHotbarPresets(),
-		guiScaleChoice:     loadClientGUIScaleChoice(),
-		operatorItemsTab:   loadClientOperatorItemsTab(),
-		multiplayerServers: loadClientServers(),
-		selectedServerIdx:  -1,
-		screenState:        ScreenTitle,
-		newWorldName:       "新世界",
-		newWorldMode:       0,
+		serverAddr:            serverAddr,
+		username:              username,
+		uuid:                  u,
+		state:                 protocol.StateHandshake,
+		framebuf:              render.NewFramebuffer(width, height),
+		camera:                render.NewCamera(8.0, 66.62, 8.0),
+		craftingMgr:           inventory.NewCraftingManager(),
+		isLocal:               isSingleplayer,
+		meshCache:             make(map[[3]int32]*render.Mesh),
+		meshCacheRevisions:    make(map[[3]int32]uint64),
+		bellSwingStarted:      make(map[world.BlockPos]time.Time),
+		meshRevisions:         make(map[[3]int32]uint64),
+		meshJobsPending:       make(map[[3]int32]sectionMeshJob),
+		meshJobsRunning:       make(map[[3]int32]sectionMeshJob),
+		meshJobsWake:          make(chan struct{}, 1),
+		streamJobsPending:     make(map[chunkStreamKey]chunkStreamJob),
+		streamJobsRunning:     make(map[chunkStreamKey]chunkStreamJob),
+		streamJobsWake:        make(chan struct{}, 1),
+		streamJobsIdle:        make(chan struct{}, 1),
+		loadedChunks:          make(map[world.ChunkPos]bool),
+		remotePlayers:         make(map[string]*RemotePlayer),
+		lastChunkX:            -999,
+		lastChunkZ:            -999,
+		currentEyeHeight:      1.62,
+		targetFov:             70.0,
+		equipProgress:         1.0,
+		lastSelectedSlot:      1,
+		creativeTab:           inventory.CreativeAll,
+		creativeHotbars:       loadCreativeHotbarPresets(),
+		guiScaleChoice:        loadClientGUIScaleChoice(),
+		operatorItemsTab:      loadClientOperatorItemsTab(),
+		multiplayerServers:    loadClientServers(),
+		selectedServerIdx:     -1,
+		screenState:           ScreenTitle,
+		newWorldName:          "新世界",
+		newWorldMode:          0,
+		newWorldAllowCommands: false,
 	}
 	render.SetGUIScaleOverride(cli.guiScaleChoice)
 
@@ -4989,6 +5006,10 @@ func (c *Client) ExecuteCommand(input string) {
 		c.AddChatMessage("<" + c.username + "> " + input)
 		return
 	}
+	if !c.allowCommands {
+		c.AddChatMessage("此世界未启用命令")
+		return
+	}
 
 	parts := strings.Fields(input)
 	cmd := strings.ToLower(parts[0])
@@ -7473,7 +7494,7 @@ func (c *Client) syncCreativeOperatorTabVisibility() {
 	if c == nil {
 		return
 	}
-	render.SetCreativeOperatorTabEnabled(c.operatorItemsTab && c.isLocal && c.isCreative && c.screenState == ScreenPlaying)
+	render.SetCreativeOperatorTabEnabled(c.operatorItemsTab && c.isLocal && c.allowCommands && c.isCreative && c.screenState == ScreenPlaying)
 }
 
 func (c *Client) processLocalWorldEvents() {
@@ -10912,6 +10933,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				if mx >= c.wsNewBtn[0] && mx <= c.wsNewBtn[0]+c.wsNewBtn[2] && my >= c.wsNewBtn[1] && my <= c.wsNewBtn[1]+c.wsNewBtn[3] {
 					c.newWorldName = "新世界"
 					c.newWorldMode = 0
+					c.newWorldAllowCommands = false
 					c.newWorldSeedText = ""
 					c.newWorldActiveBox = 0
 					c.screenState = ScreenNewWorld
@@ -10939,6 +10961,10 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.newWorldMode = 1 - c.newWorldMode
 					return
 				}
+				if mx >= c.nwCommandsBtn[0] && mx <= c.nwCommandsBtn[0]+c.nwCommandsBtn[2] && my >= c.nwCommandsBtn[1] && my <= c.nwCommandsBtn[1]+c.nwCommandsBtn[3] {
+					c.newWorldAllowCommands = !c.newWorldAllowCommands
+					return
+				}
 				if mx >= c.nwCreateBtn[0] && mx <= c.nwCreateBtn[0]+c.nwCreateBtn[2] && my >= c.nwCreateBtn[1] && my <= c.nwCreateBtn[1]+c.nwCreateBtn[3] {
 					dirName := fmt.Sprintf("world_%d", time.Now().Unix())
 					var seed int64
@@ -10947,7 +10973,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 							seed = sVal
 						}
 					}
-					c.beginSingleplayerWorldStart(dirName, true, seed, c.newWorldName, c.newWorldMode)
+					c.beginSingleplayerWorldStartWithCommands(dirName, true, seed, c.newWorldName, c.newWorldMode, c.newWorldAllowCommands)
 					return
 				}
 				if mx >= c.nwCancelBtn[0] && mx <= c.nwCancelBtn[0]+c.nwCancelBtn[2] && my >= c.nwCancelBtn[1] && my <= c.nwCancelBtn[1]+c.nwCancelBtn[3] {
@@ -11935,7 +11961,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			phase.Store("new world screen rendering")
-			c.nwCreateBtn, c.nwCancelBtn, c.nwModeBtn, c.nwNameBox, c.nwSeedBox = c.framebuf.DrawNewWorldScreen(c.newWorldName, c.newWorldMode, c.newWorldSeedText, c.newWorldActiveBox, mx, my)
+			c.nwCreateBtn, c.nwCancelBtn, c.nwModeBtn, c.nwCommandsBtn, c.nwNameBox, c.nwSeedBox = c.framebuf.DrawNewWorldScreenWithCommands(c.newWorldName, c.newWorldMode, c.newWorldAllowCommands, c.newWorldSeedText, c.newWorldActiveBox, mx, my)
 			if c.worldStartFailed.Load() {
 				msg := "世界创建失败，请检查日志"
 				textWidth := render.MeasureText5x7(msg, 1)

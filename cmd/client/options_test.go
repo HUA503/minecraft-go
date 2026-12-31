@@ -42,11 +42,17 @@ func TestClientGUIScaleChoicePersists(t *testing.T) {
 }
 
 func TestCreativeOperatorTabRequiresLocalCreativePlayerAndPreference(t *testing.T) {
-	client := &Client{operatorItemsTab: true, isLocal: true, isCreative: true, screenState: ScreenPlaying}
+	client := &Client{operatorItemsTab: true, allowCommands: true, isLocal: true, isCreative: true, screenState: ScreenPlaying}
 	client.syncCreativeOperatorTabVisibility()
 	if !render.CreativeOperatorTabEnabled() {
 		t.Fatal("local creative player with preference enabled cannot see operator tab")
 	}
+	client.allowCommands = false
+	client.syncCreativeOperatorTabVisibility()
+	if render.CreativeOperatorTabEnabled() {
+		t.Fatal("operator tab is visible when commands are disabled for the world")
+	}
+	client.allowCommands = true
 	client.isLocal = false
 	client.syncCreativeOperatorTabVisibility()
 	if render.CreativeOperatorTabEnabled() {

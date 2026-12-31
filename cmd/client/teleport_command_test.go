@@ -12,9 +12,10 @@ func newTeleportCommandClient() (*Client, *sim.PlayerEntity) {
 	player := engine.AddPlayer("tester", [16]byte{}, sim.Vec3{X: 1, Y: 64, Z: 2})
 	engine.SetPlayerClientDriven(player.ID, true)
 	return &Client{
-		engine: engine,
-		player: player,
-		camera: render.NewCamera(1, 65.62, 2),
+		engine:        engine,
+		player:        player,
+		camera:        render.NewCamera(1, 65.62, 2),
+		allowCommands: true,
 	}, player
 }
 

@@ -306,6 +306,21 @@ func TestManualGUIScaleAppliesToAllGUIGeometry(t *testing.T) {
 	}
 }
 
+func TestNewWorldScreenIncludesAllowCommandsToggle(t *testing.T) {
+	fb := NewFramebuffer(640, 480)
+	create, cancel, mode, commands, name, seed := fb.DrawNewWorldScreenWithCommands("World", 1, true, "", 0, -1, -1)
+	for label, rect := range map[string][4]int{
+		"create": create, "cancel": cancel, "mode": mode, "allow commands": commands, "name": name, "seed": seed,
+	} {
+		if rect[2] <= 0 || rect[3] <= 0 {
+			t.Errorf("%s control has invalid rectangle %v", label, rect)
+		}
+	}
+	if commands[1] <= mode[1] || seed[1] <= commands[1] {
+		t.Fatalf("allow-commands control overlaps neighboring rows: mode=%v commands=%v seed=%v", mode, commands, seed)
+	}
+}
+
 func TestCreativeInventoryCatalogAndHitTesting(t *testing.T) {
 	if tab := creativeTabForCategory(inventory.CreativeFood); tab.icon != inventory.ItemGoldenApple {
 		t.Fatalf("Java 26.3 food tab icon = %d, want golden apple (%d)", tab.icon, inventory.ItemGoldenApple)

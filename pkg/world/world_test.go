@@ -1574,6 +1574,51 @@ func TestMobGriefingMissingRuleUsesVanillaDefault(t *testing.T) {
 	}
 }
 
+func TestLevelAllowCommandsRoundTrips(t *testing.T) {
+	manager, err := NewSaveManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	for _, enabled := range []bool{false, true} {
+		if err := manager.SaveLevel(&LevelData{LevelName: "commands test", GameMode: 1, AllowCommands: enabled}); err != nil {
+			t.Fatalf("save allowCommands=%t: %v", enabled, err)
+		}
+		loaded, err := manager.LoadLevel()
+		if err != nil {
+			t.Fatalf("load allowCommands=%t: %v", enabled, err)
+		}
+		if loaded.AllowCommands != enabled {
+			t.Errorf("loaded allowCommands=%t, want %t", loaded.AllowCommands, enabled)
+		}
+	}
+}
+
+func TestLevelAllowCommandsDefaultsFalseWhenMissing(t *testing.T) {
+	data := nbt.NewCompound()
+	data.Put("RandomSeed", &nbt.LongTag{})
+	data.Put("Time", &nbt.LongTag{})
+	data.Put("DayTime", &nbt.LongTag{})
+	data.Put("SpawnX", &nbt.IntTag{})
+	data.Put("SpawnY", &nbt.IntTag{})
+	data.Put("SpawnZ", &nbt.IntTag{})
+	data.Put("LevelName", &nbt.StringTag{Value: "legacy world"})
+	data.Put("GameType", &nbt.IntTag{})
+	root := nbt.NewCompound()
+	root.Put("Data", data)
+	var encoded bytes.Buffer
+	if err := nbt.WriteGzipped(&encoded, "", root); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := decodeLevelData(encoded.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.AllowCommands {
+		t.Fatal("legacy level without allowCommands should default to disabled")
+	}
+}
+
 func TestSaveManagerStoresPlayersIndependently(t *testing.T) {
 	dir := t.TempDir()
 	manager, err := NewSaveManager(dir)

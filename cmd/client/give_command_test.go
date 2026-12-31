@@ -11,7 +11,7 @@ import (
 func newGiveCommandClient() (*Client, *sim.PlayerEntity) {
 	engine := sim.NewEngine()
 	player := engine.AddPlayer("tester", [16]byte{}, sim.Vec3{X: 1, Y: 64, Z: 2})
-	return &Client{engine: engine, player: player, username: "tester"}, player
+	return &Client{engine: engine, player: player, username: "tester", allowCommands: true}, player
 }
 
 func TestGiveCommandRejectsNumericItemIDThatWouldOverflowRuntimeID(t *testing.T) {
@@ -24,6 +24,18 @@ func TestGiveCommandRejectsNumericItemIDThatWouldOverflowRuntimeID(t *testing.T)
 	}
 	if len(client.chatMessages) != 1 || !strings.Contains(client.chatMessages[0].Text, "Unknown item") {
 		t.Fatalf("out-of-range ID was not rejected clearly: %+v", client.chatMessages)
+	}
+}
+
+func TestCommandsAreDisabledWhenWorldDoesNotAllowThem(t *testing.T) {
+	client, player := newGiveCommandClient()
+	client.allowCommands = false
+	client.ExecuteCommand("/gamemode creative")
+	if client.isCreative || player.GameMode != 0 {
+		t.Fatalf("command changed game mode while disabled: clientCreative=%t playerMode=%d", client.isCreative, player.GameMode)
+	}
+	if len(client.chatMessages) != 1 || !strings.Contains(client.chatMessages[0].Text, "未启用命令") {
+		t.Fatalf("disabled command did not report world setting: %+v", client.chatMessages)
 	}
 }
 

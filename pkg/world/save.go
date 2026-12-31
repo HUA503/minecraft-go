@@ -104,6 +104,7 @@ type LevelData struct {
 	SpawnZ        int32
 	LevelName     string
 	GameMode      int // 0: Survival, 1: Creative
+	AllowCommands bool
 	MobGriefing   bool
 	Player        *PlayerSaveData
 	Furnaces      []SavedFurnace
@@ -327,7 +328,7 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 		}{
 			{"RandomSeed", nbt.TagLong}, {"Time", nbt.TagLong}, {"DayTime", nbt.TagLong},
 			{"SpawnX", nbt.TagInt}, {"SpawnY", nbt.TagInt}, {"SpawnZ", nbt.TagInt},
-			{"LevelName", nbt.TagString}, {"GameType", nbt.TagInt},
+			{"LevelName", nbt.TagString}, {"GameType", nbt.TagInt}, {"allowCommands", nbt.TagByte},
 		} {
 			if err := validateOptionalTagType(existingData, field.name, field.typeID); err != nil {
 				return fmt.Errorf("refuse to replace invalid level.dat: %w", err)
@@ -409,6 +410,11 @@ func (sm *SaveManager) SaveLevel(data *LevelData) error {
 	dataTag.Put("SpawnZ", &nbt.IntTag{Value: data.SpawnZ})
 	dataTag.Put("LevelName", &nbt.StringTag{Value: data.LevelName})
 	dataTag.Put("GameType", &nbt.IntTag{Value: int32(data.GameMode)})
+	if data.AllowCommands {
+		dataTag.Put("allowCommands", &nbt.ByteTag{Value: 1})
+	} else {
+		dataTag.Put("allowCommands", &nbt.ByteTag{Value: 0})
+	}
 	gameRules, ok := dataTag.Get("GameRules").(*nbt.CompoundTag)
 	if !ok || gameRules == nil {
 		gameRules = nbt.NewCompound()
@@ -1539,7 +1545,7 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 	}{
 		{"RandomSeed", nbt.TagLong}, {"Time", nbt.TagLong}, {"DayTime", nbt.TagLong},
 		{"SpawnX", nbt.TagInt}, {"SpawnY", nbt.TagInt}, {"SpawnZ", nbt.TagInt},
-		{"LevelName", nbt.TagString}, {"GameType", nbt.TagInt},
+		{"LevelName", nbt.TagString}, {"GameType", nbt.TagInt}, {"allowCommands", nbt.TagByte},
 	} {
 		if err := validateOptionalTagType(dataTag, field.name, field.typeID); err != nil {
 			return nil, fmt.Errorf("invalid level.dat Data: %w", err)
@@ -1551,14 +1557,18 @@ func decodeLevelData(encoded []byte) (*LevelData, error) {
 	}
 
 	res := &LevelData{
-		Seed:        dataTag.GetLong("RandomSeed"),
-		Time:        dataTag.GetLong("Time"),
-		DayTime:     dataTag.GetLong("DayTime"),
-		SpawnX:      dataTag.GetInt("SpawnX"),
-		SpawnY:      dataTag.GetInt("SpawnY"),
-		SpawnZ:      dataTag.GetInt("SpawnZ"),
-		LevelName:   dataTag.GetString("LevelName"),
-		GameMode:    int(dataTag.GetInt("GameType")),
+		Seed:      dataTag.GetLong("RandomSeed"),
+		Time:      dataTag.GetLong("Time"),
+		DayTime:   dataTag.GetLong("DayTime"),
+		SpawnX:    dataTag.GetInt("SpawnX"),
+		SpawnY:    dataTag.GetInt("SpawnY"),
+		SpawnZ:    dataTag.GetInt("SpawnZ"),
+		LevelName: dataTag.GetString("LevelName"),
+		GameMode:  int(dataTag.GetInt("GameType")),
+		AllowCommands: func() bool {
+			value, ok := dataTag.Get("allowCommands").(*nbt.ByteTag)
+			return ok && value.Value != 0
+		}(),
 		MobGriefing: mobGriefing,
 	}
 	res.Furnaces, err = loadSavedFurnaces(dataTag)

@@ -15,6 +15,7 @@ func TestSingleplayerWorldStartupSaveAndReloadRoundTrip(t *testing.T) {
 	const seed int64 = 0x5A17C0DE
 	client := NewClient("", "PersistenceTester", false, 640, 480)
 	client.isLocal = true
+	client.newWorldAllowCommands = true
 	t.Cleanup(func() {
 		if client.engine != nil {
 			if err := client.SaveAndQuitToTitle(); err != nil {
@@ -92,6 +93,9 @@ func TestSingleplayerWorldStartupSaveAndReloadRoundTrip(t *testing.T) {
 	}
 	if !reloaded.isCreative {
 		t.Error("reloaded creative world lost its game mode")
+	}
+	if !reloaded.allowCommands {
+		t.Error("reloaded world lost its allow-commands setting")
 	}
 	ticks, dayTime := reloaded.engine.GetWorldClock()
 	if ticks != 123456 || dayTime != 9876 {
