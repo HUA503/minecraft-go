@@ -443,6 +443,40 @@ func TestMapDataUpdateRoundTripAndBounds(t *testing.T) {
 	if err := invalid.Encode(&bytes.Buffer{}); err == nil {
 		t.Fatal("encoded map snapshot with invalid marker color")
 	}
+	invalid = *want
+	invalid.Banners = []MapBannerMarkerUpdate{{Color: "red", Name: string([]byte{0xff})}}
+	if err := invalid.Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded map snapshot with invalid UTF-8 name")
+	}
+	oversized := &MapDataUpdatePacket{ID: 18, Colors: make([]byte, mapDataPacketRaster), Banners: make([]MapBannerMarkerUpdate, 65)}
+	for index := range oversized.Banners {
+		oversized.Banners[index] = MapBannerMarkerUpdate{X: int32(index), Color: "red", Name: strings.Repeat("x", mapDataPacketMaxName)}
+	}
+	if err := oversized.Encode(&bytes.Buffer{}); err == nil {
+		t.Fatal("encoded map snapshot larger than the packet frame limit")
+	}
+}
+
+func TestMapDataUpdateMaximumMarkersStayWithinFrameLimit(t *testing.T) {
+	packet := &MapDataUpdatePacket{ID: 1, Colors: make([]byte, mapDataPacketRaster), Banners: make([]MapBannerMarkerUpdate, mapDataPacketMaxMarks)}
+	for index := range packet.Banners {
+		packet.Banners[index] = MapBannerMarkerUpdate{X: int32(index), Y: 70, Z: -1, Color: "light_blue", Name: strings.Repeat("n", 256)}
+	}
+	var buffer bytes.Buffer
+	if err := SendPacket(&buffer, packet); err != nil {
+		t.Fatalf("maximum map snapshot exceeded protocol frame bound: %v", err)
+	}
+	raw, err := ReadRawPacket(&buffer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded MapDataUpdatePacket
+	if err := decoded.Decode(raw.Reader()); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Banners) != mapDataPacketMaxMarks || decoded.Banners[mapDataPacketMaxMarks-1] != packet.Banners[mapDataPacketMaxMarks-1] {
+		t.Fatalf("decoded maximum marker snapshot count=%d", len(decoded.Banners))
+	}
 }
 
 func TestSignGlowUpdateRoundTripAndFlags(t *testing.T) {
@@ -461,6 +495,63 @@ func TestSignGlowUpdateRoundTripAndFlags(t *testing.T) {
 	}
 	if err := got.Decode(bytes.NewReader([]byte{0x04})); err == nil {
 		t.Fatal("accepted invalid sign glow flags")
+	}
+}
+
+func FuzzBlockUseIntentDecodeMalformedInput(f *testing.F) {
+	f.Add([]byte{})
+	f.Add([]byte{0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, byte(BlockUseCreateMap)})
+	var seed bytes.Buffer
+	if err := (&BlockUseIntentPacket{X: -1, Y: 65, Z: 8, Action: BlockUsePowderSnowBucket, FaceZ: -1}).Encode(&seed); err == nil {
+		f.Add(seed.Bytes())
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > maxPacketSize {
+			t.Skip()
+		}
+		var packet BlockUseIntentPacket
+		_ = packet.Decode(bytes.NewReader(data))
+	})
+}
+
+func FuzzMapDataUpdateDecodeMalformedInput(f *testing.F) {
+	f.Add([]byte{})
+	f.Add(make([]byte, 16390))
+	want := &MapDataUpdatePacket{ID: 0, Colors: make([]byte, mapDataPacketRaster)}
+	var seed bytes.Buffer
+	if err := want.Encode(&seed); err == nil {
+		f.Add(seed.Bytes())
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > maxPacketSize {
+			t.Skip()
+		}
+		var packet MapDataUpdatePacket
+		_ = packet.Decode(bytes.NewReader(data))
+	})
+}
+
+func BenchmarkMapDataUpdateDecodeNearMaximumFrame(b *testing.B) {
+	packet := &MapDataUpdatePacket{ID: 1, Colors: make([]byte, mapDataPacketRaster), Banners: make([]MapBannerMarkerUpdate, 63)}
+	for index := range packet.Banners {
+		packet.Banners[index] = MapBannerMarkerUpdate{X: int32(index), Color: "red", Name: strings.Repeat("x", mapDataPacketMaxName)}
+	}
+	var encoded bytes.Buffer
+	if err := SendPacket(&encoded, packet); err != nil {
+		b.Fatal(err)
+	}
+	raw, err := ReadRawPacket(bytes.NewReader(encoded.Bytes()))
+	if err != nil {
+		b.Fatal(err)
+	}
+	payload := raw.Data
+	b.SetBytes(int64(len(payload)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		var decoded MapDataUpdatePacket
+		if err := decoded.Decode(bytes.NewReader(payload)); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 

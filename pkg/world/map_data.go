@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 
 	"github.com/HUA503/minecraft-go/pkg/nbt"
 )
@@ -70,6 +71,9 @@ func ValidateMapData(data MapData) error {
 	for _, marker := range data.Banners {
 		if _, ok := mapBannerColors[marker.Color]; !ok {
 			return fmt.Errorf("invalid map banner color %q", marker.Color)
+		}
+		if !utf8.ValidString(marker.Name) || len(marker.Name) > 32767 {
+			return fmt.Errorf("invalid map banner name")
 		}
 		key := [3]int32{marker.X, marker.Y, marker.Z}
 		if _, ok := seen[key]; ok {

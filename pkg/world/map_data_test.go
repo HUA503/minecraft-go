@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -98,6 +99,8 @@ func TestMapDataIDScaleAndDimensionValidation(t *testing.T) {
 		{name: "negative id", data: MapData{ID: -1}},
 		{name: "unsupported dimension", data: MapData{ID: 1, Dimension: MapDimension(3)}},
 		{name: "scale too large", data: MapData{ID: 1, Scale: 5}},
+		{name: "invalid banner name UTF-8", data: MapData{ID: 1, Banners: []MapBannerMarker{{Color: "red", Name: string([]byte{0xff})}}}},
+		{name: "oversized banner name", data: MapData{ID: 1, Banners: []MapBannerMarker{{Color: "red", Name: strings.Repeat("x", 32768)}}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := ValidateMapData(test.data); err == nil {
