@@ -216,7 +216,21 @@ const (
 
 const FirstSignItem int32 = 16700
 
+const FirstOperatorItem int32 = 21000
+
 var modernCreativeItemDefinitions = [...]ModernCreativeItemDefinition{
+	{FirstOperatorItem + 0, "minecraft:command_block", "命令方块", "command_block_front", CreativeOperator, 64},
+	{FirstOperatorItem + 1, "minecraft:chain_command_block", "连锁型命令方块", "chain_command_block_front", CreativeOperator, 64},
+	{FirstOperatorItem + 2, "minecraft:repeating_command_block", "循环型命令方块", "repeating_command_block_front", CreativeOperator, 64},
+	{FirstOperatorItem + 3, "minecraft:command_block_minecart", "命令方块矿车", "command_block_minecart", CreativeOperator, 1},
+	{FirstOperatorItem + 4, "minecraft:jigsaw", "拼图方块", "jigsaw_top", CreativeOperator, 64},
+	{FirstOperatorItem + 5, "minecraft:structure_block", "结构方块", "structure_block", CreativeOperator, 64},
+	{FirstOperatorItem + 6, "minecraft:structure_void", "结构空位", "structure_void", CreativeOperator, 64},
+	{FirstOperatorItem + 7, "minecraft:barrier", "屏障", "barrier", CreativeOperator, 64},
+	{FirstOperatorItem + 8, "minecraft:debug_stick", "调试棒", "stick", CreativeOperator, 1},
+	{FirstOperatorItem + 9, "minecraft:light", "光源方块", "light_15", CreativeOperator, 64},
+	{FirstOperatorItem + 10, "minecraft:knowledge_book", "知识之书", "knowledge_book", CreativeOperator, 1},
+	{FirstOperatorItem + 11, "minecraft:petrified_oak_slab", "石化橡木台阶", "stone", CreativeOperator, 64},
 	{ItemEnderChest, "minecraft:ender_chest", "末影箱", "ender_chest", CreativeFunctional, 64},
 	{FirstCopperChestItem + 0, "minecraft:copper_chest", "铜箱子", "copper_chest", CreativeFunctional, 64},
 	{FirstCopperChestItem + 1, "minecraft:waxed_copper_chest", "涂蜡铜箱子", "waxed_copper_chest", CreativeFunctional, 64},

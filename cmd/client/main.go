@@ -117,8 +117,10 @@ type Client struct {
 	titleQuitBtn             [4]int
 	titleOptionsBtn          [4]int
 	optionsScaleBtn          [4]int
+	optionsOperatorItemsBtn  [4]int
 	optionsDoneBtn           [4]int
 	guiScaleChoice           int
+	operatorItemsTab         bool
 	multiplayerServers       []render.ServerListEntry
 	selectedServerIdx        int
 	serverListButtons        render.MultiplayerScreenButtons
@@ -1743,6 +1745,7 @@ func NewClient(serverAddr, username string, isSingleplayer bool, width, height i
 		creativeTab:        inventory.CreativeAll,
 		creativeHotbars:    loadCreativeHotbarPresets(),
 		guiScaleChoice:     loadClientGUIScaleChoice(),
+		operatorItemsTab:   loadClientOperatorItemsTab(),
 		multiplayerServers: loadClientServers(),
 		selectedServerIdx:  -1,
 		screenState:        ScreenTitle,
@@ -1769,24 +1772,52 @@ func clientOptionsPath() (string, error) {
 }
 
 func loadClientGUIScaleChoice() int {
-	path, err := clientOptionsPath()
-	if err != nil {
-		return 0
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return 0
-	}
-	var options struct {
-		GUIScale int `json:"guiScale"`
-	}
-	if json.Unmarshal(data, &options) != nil || options.GUIScale < 0 || options.GUIScale > 8 {
-		return 0
-	}
+	options := loadClientOptions()
 	return options.GUIScale
 }
 
+func loadClientOperatorItemsTab() bool {
+	return loadClientOptions().OperatorItemsTab
+}
+
+type clientOptions struct {
+	GUIScale         int  `json:"guiScale"`
+	OperatorItemsTab bool `json:"operatorItemsTab"`
+}
+
+func loadClientOptions() clientOptions {
+	options := clientOptions{}
+	path, err := clientOptionsPath()
+	if err != nil {
+		return options
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return options
+	}
+	if json.Unmarshal(data, &options) != nil {
+		return clientOptions{}
+	}
+	if options.GUIScale < 0 || options.GUIScale > 8 {
+		options.GUIScale = 0
+	}
+	return options
+}
+
 func saveClientGUIScaleChoice(choice int) error {
+	return saveClientOptions(clientOptions{GUIScale: choice, OperatorItemsTab: loadClientOperatorItemsTab()})
+}
+
+func saveClientOperatorItemsTab(enabled bool) error {
+	options := loadClientOptions()
+	options.OperatorItemsTab = enabled
+	return saveClientOptions(options)
+}
+
+func saveClientOptions(options clientOptions) error {
+	if options.GUIScale < 0 || options.GUIScale > 8 {
+		return fmt.Errorf("GUI scale %d is outside 0..8", options.GUIScale)
+	}
 	path, err := clientOptionsPath()
 	if err != nil {
 		return err
@@ -1794,9 +1825,7 @@ func saveClientGUIScaleChoice(choice int) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(struct {
-		GUIScale int `json:"guiScale"`
-	}{GUIScale: choice}, "", "  ")
+	data, err := json.MarshalIndent(options, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -6863,6 +6892,7 @@ func renderFailureError(consecutivePanics int) error {
 
 // RenderFrame renders Minecraft sky, perspective-correct textured voxels, block outline, animated hand, and HUD.
 func (c *Client) RenderFrame() {
+	c.syncCreativeOperatorTabVisibility()
 	c.recordAllPotionsAdvancement()
 	c.processLocalWorldEvents()
 	c.UpdateRaycastTarget()
@@ -7437,6 +7467,13 @@ func (c *Client) RenderFrame() {
 	if toast := c.currentAdvancementToast(time.Now()); toast != nil {
 		c.framebuf.DrawAdvancementToast(toast.title, toast.iconItemID)
 	}
+}
+
+func (c *Client) syncCreativeOperatorTabVisibility() {
+	if c == nil {
+		return
+	}
+	render.SetCreativeOperatorTabEnabled(c.operatorItemsTab && c.isLocal && c.isCreative && c.screenState == ScreenPlaying)
 }
 
 func (c *Client) processLocalWorldEvents() {
@@ -10159,6 +10196,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Single key-press actions
 	wnd.OnKeyClick = func(vkCode int) {
+		c.syncCreativeOperatorTabVisibility()
 		if c.worldInputBlocked() {
 			return
 		}
@@ -10718,6 +10756,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 
 	// Mouse button clicks
 	wnd.OnMouseClick = func(btn int) {
+		c.syncCreativeOperatorTabVisibility()
 		if btn == 1 {
 			c.creativeScrollDrag = false
 		}
@@ -10843,6 +10882,13 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				render.SetGUIScaleOverride(c.guiScaleChoice)
 				if err := saveClientGUIScaleChoice(c.guiScaleChoice); err != nil {
 					log.Printf("[Client] Could not save GUI scale: %v", err)
+				}
+				return
+			}
+			if mx >= c.optionsOperatorItemsBtn[0] && mx <= c.optionsOperatorItemsBtn[0]+c.optionsOperatorItemsBtn[2] && my >= c.optionsOperatorItemsBtn[1] && my <= c.optionsOperatorItemsBtn[1]+c.optionsOperatorItemsBtn[3] {
+				c.operatorItemsTab = !c.operatorItemsTab
+				if err := saveClientOperatorItemsTab(c.operatorItemsTab); err != nil {
+					log.Printf("[Client] Could not save operator items tab setting: %v", err)
 				}
 			}
 			return
@@ -11866,7 +11912,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			time.Sleep(16 * time.Millisecond)
 			mx, my := wnd.GetCursorClientPos(c.framebuf.Width, c.framebuf.Height)
 			phase.Store("options screen rendering")
-			c.optionsScaleBtn, c.optionsDoneBtn = c.framebuf.DrawOptionsScreen(c.guiScaleChoice, mx, my)
+			c.optionsScaleBtn, c.optionsOperatorItemsBtn, c.optionsDoneBtn = c.framebuf.DrawOptionsScreenWithOperatorItems(c.guiScaleChoice, c.operatorItemsTab, mx, my)
 			presentFrame()
 			continue
 		}

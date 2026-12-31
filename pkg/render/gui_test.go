@@ -370,6 +370,36 @@ func TestCreativeInventoryCatalogAndHitTesting(t *testing.T) {
 	}
 }
 
+func TestCreativeOperatorTabIsHiddenByDefaultAndHitTestableWhenEnabled(t *testing.T) {
+	const width, height = 1280, 720
+	scale, px, py := creativeGUIOrigin(width, height)
+	tab := creativeTabForCategory(inventory.CreativeOperator)
+	x := px + (creativeTabX(tab)+10)*scale
+	y := py + (creativeTabY(tab)+10)*scale
+	SetCreativeOperatorTabEnabled(false)
+	hit := HitTestCreativeInventory(width, height, inventory.CreativeAll, "", 0, x, y)
+	if hit.Type == SlotCreativeTab && hit.Index == int(inventory.CreativeOperator) {
+		t.Fatal("operator tab is visible while the preference is disabled")
+	}
+	SetCreativeOperatorTabEnabled(true)
+	defer SetCreativeOperatorTabEnabled(false)
+	hit = HitTestCreativeInventory(width, height, inventory.CreativeAll, "", 0, x, y)
+	if hit.Type != SlotCreativeTab || hit.Index != int(inventory.CreativeOperator) {
+		t.Fatalf("enabled operator tab hit = %+v", hit)
+	}
+	for _, item := range inventory.CreativeCatalog(inventory.CreativeOperator) {
+		if _, ok := GetOfficialItemSprite(item.ID); !ok {
+			t.Errorf("operator item %s has no inventory icon", item.Name)
+		}
+	}
+	fb := NewFramebuffer(width, height)
+	scaleButton, operatorButton, doneButton := fb.DrawOptionsScreenWithOperatorItems(0, true, -1, -1)
+	if scaleButton[2] == 0 || operatorButton[2] == 0 || doneButton[2] == 0 ||
+		operatorButton[1] <= scaleButton[1] || doneButton[1] <= operatorButton[1] {
+		t.Fatalf("operator options controls have invalid geometry: scale=%v operator=%v done=%v", scaleButton, operatorButton, doneButton)
+	}
+}
+
 func TestCreativeKeyboardFocusCursorMatchesFocusedTabAndItem(t *testing.T) {
 	category := inventory.CreativeBlocks
 	tab := GUISlotHit{Type: SlotCreativeTab, Index: int(category)}

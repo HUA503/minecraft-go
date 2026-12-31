@@ -174,9 +174,13 @@ func moveCreativeKeyboardFocus(focus render.GUISlotHit, key int, shift bool, cat
 		return focus, category, scrollRow, false
 	}
 	if focus.Type == render.SlotCreativeTab {
+		operatorTab := inventory.CreativeCategory(-1)
+		if render.CreativeOperatorTabEnabled() {
+			operatorTab = inventory.CreativeOperator
+		}
 		rows := [2][7]inventory.CreativeCategory{
 			{inventory.CreativeBlocks, inventory.CreativeDecoration, inventory.CreativeNatural, inventory.CreativeFunctional, inventory.CreativeRedstone, inventory.CreativeHotbar, inventory.CreativeAll},
-			{inventory.CreativeTools, inventory.CreativeCombat, inventory.CreativeFood, inventory.CreativeMaterials, inventory.CreativeSpawnEggs, -1, inventory.CreativeInventory},
+			{inventory.CreativeTools, inventory.CreativeCombat, inventory.CreativeFood, inventory.CreativeMaterials, inventory.CreativeSpawnEggs, operatorTab, inventory.CreativeInventory},
 		}
 		row, col := 0, -1
 		for r := range rows {

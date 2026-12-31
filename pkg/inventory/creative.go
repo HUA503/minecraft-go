@@ -27,6 +27,7 @@ const (
 	CreativeSpawnEggs
 	CreativeHotbar
 	CreativeInventory
+	CreativeOperator
 )
 
 // CreativeHotbarPresets stores nine named player hotbars, each containing nine slots.
@@ -51,8 +52,8 @@ var (
 )
 
 func initializeCreativeCatalogs() {
-	creativeCatalogs = make(map[CreativeCategory][]CreativeItem, CreativeSpawnEggs+1)
-	for category := CreativeAll; category <= CreativeSpawnEggs; category++ {
+	creativeCatalogs = make(map[CreativeCategory][]CreativeItem, CreativeOperator+1)
+	for category := CreativeAll; category <= CreativeOperator; category++ {
 		creativeCatalogs[category] = buildCreativeCatalog(category)
 	}
 }
@@ -60,7 +61,7 @@ func initializeCreativeCatalogs() {
 // CreativeCatalogView returns the stable, cached catalog for rendering and
 // read-only lookups. Callers must not modify the returned slice or its items.
 func CreativeCatalogView(category CreativeCategory) []CreativeItem {
-	if category < CreativeAll || category > CreativeSpawnEggs {
+	if category < CreativeAll || category > CreativeOperator {
 		return nil
 	}
 	creativeCatalogsOnce.Do(initializeCreativeCatalogs)
@@ -107,6 +108,11 @@ func buildCreativeCatalog(category CreativeCategory) []CreativeItem {
 		itemIDs[definition.RuntimeID] = struct{}{}
 	}
 	for _, definition := range modernCreativeItemDefinitions {
+		// Operator-only entries live in their gated tab and must not leak into
+		// the ordinary Search Items catalog when the option is disabled.
+		if category == CreativeAll && definition.Category == CreativeOperator {
+			continue
+		}
 		if _, exists := itemIDs[definition.RuntimeID]; exists {
 			continue
 		}
@@ -303,7 +309,7 @@ func sortCreativeItemsByVanillaOrder(items []CreativeItem, groupByCategory bool)
 	categoryOrder := map[CreativeCategory]int{
 		CreativeBlocks: 0, CreativeDecoration: 1, CreativeNatural: 2, CreativeFunctional: 3,
 		CreativeRedstone: 4, CreativeTools: 5, CreativeCombat: 6, CreativeFood: 7,
-		CreativeMaterials: 8, CreativeSpawnEggs: 9,
+		CreativeMaterials: 8, CreativeSpawnEggs: 9, CreativeOperator: 10,
 	}
 	itemRank := func(item CreativeItem) int {
 		rank := vanillaCreativeTabRanks[item.Category]

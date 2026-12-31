@@ -1288,8 +1288,15 @@ func drawTitleIconButton(fb *Framebuffer, x, y, scale int, iconPath string, mous
 // DrawOptionsScreen presents the first functional client setting and its
 // return action. The chosen GUI scale is shared by rendering and hit testing.
 func (fb *Framebuffer) DrawOptionsScreen(guiScaleChoice, mouseX, mouseY int) (scaleButton, doneButton [4]int) {
+	scaleButton, _, doneButton = fb.DrawOptionsScreenWithOperatorItems(guiScaleChoice, false, mouseX, mouseY)
+	return scaleButton, doneButton
+}
+
+// DrawOptionsScreenWithOperatorItems draws the GUI scale and operator-tab
+// preferences and returns their hit rectangles with the Done button.
+func (fb *Framebuffer) DrawOptionsScreenWithOperatorItems(guiScaleChoice int, operatorItemsTab bool, mouseX, mouseY int) (scaleButton, operatorButton, doneButton [4]int) {
 	if !framebufferHasPixels(fb) {
-		return scaleButton, doneButton
+		return scaleButton, operatorButton, doneButton
 	}
 	drawTitlePanorama(fb)
 	for i, color := range fb.Color {
@@ -1302,15 +1309,15 @@ func (fb *Framebuffer) DrawOptionsScreen(guiScaleChoice, mouseX, mouseY int) (sc
 	panelW := min(320*scale, fb.Width-16*scale)
 	panelH := min(180*scale, fb.Height-16*scale)
 	if panelW < 120 || panelH < 90 {
-		return scaleButton, doneButton
+		return scaleButton, operatorButton, doneButton
 	}
 	x, y := (fb.Width-panelW)/2, (fb.Height-panelH)/2
 	fb.DrawRect(x, y, panelW, panelH, 0xFF282828)
 	fb.DrawRect(x+2*scale, y+2*scale, panelW-4*scale, panelH-4*scale, 0xFF3C3C3C)
 	fb.DrawText5x7(x+(panelW-MeasureText5x7("选项", 2*scale))/2, y+12*scale, "选项", 0xFFFFFFFF, 2*scale)
-	fb.DrawText5x7(x+18*scale, y+58*scale, "界面缩放", 0xFFFFFFFF, scale)
+	fb.DrawText5x7(x+18*scale, y+53*scale, "界面缩放", 0xFFFFFFFF, scale)
 	buttonW, buttonH := 90*scale, 20*scale
-	buttonX, buttonY := x+panelW-108*scale, y+52*scale
+	buttonX, buttonY := x+panelW-108*scale, y+46*scale
 	scaleButton = [4]int{buttonX, buttonY, buttonW, buttonH}
 	drawGUIOptionButton(fb, scaleButton, scale, mouseX, mouseY)
 	label := "自动"
@@ -1319,6 +1326,15 @@ func (fb *Framebuffer) DrawOptionsScreen(guiScaleChoice, mouseX, mouseY int) (sc
 	}
 	textW := MeasureText5x7(label, scale)
 	fb.DrawText5x7(buttonX+(buttonW-textW)/2, buttonY+(buttonH-7*scale)/2, label, 0xFFFFFFFF, scale)
+	fb.DrawText5x7(x+18*scale, y+86*scale, "管理员物品页签", 0xFFFFFFFF, scale)
+	operatorButton = [4]int{buttonX, y + 78*scale, buttonW, buttonH}
+	drawGUIOptionButton(fb, operatorButton, scale, mouseX, mouseY)
+	operatorLabel := "关"
+	if operatorItemsTab {
+		operatorLabel = "开"
+	}
+	operatorTextW := MeasureText5x7(operatorLabel, scale)
+	fb.DrawText5x7(operatorButton[0]+(buttonW-operatorTextW)/2, operatorButton[1]+(buttonH-7*scale)/2, operatorLabel, 0xFFFFFFFF, scale)
 	doneW, doneH := 100*scale, 20*scale
 	doneX, doneY := x+(panelW-doneW)/2, y+panelH-34*scale
 	doneButton = [4]int{doneX, doneY, doneW, doneH}
@@ -1326,7 +1342,7 @@ func (fb *Framebuffer) DrawOptionsScreen(guiScaleChoice, mouseX, mouseY int) (sc
 	doneLabel := "完成"
 	doneTextW := MeasureText5x7(doneLabel, scale)
 	fb.DrawText5x7(doneX+(doneW-doneTextW)/2, doneY+(doneH-7*scale)/2, doneLabel, 0xFFFFFFFF, scale)
-	return scaleButton, doneButton
+	return scaleButton, operatorButton, doneButton
 }
 
 func drawGUIOptionButton(fb *Framebuffer, rect [4]int, scale, mouseX, mouseY int) {

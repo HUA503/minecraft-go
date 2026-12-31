@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
@@ -65,7 +66,25 @@ var creativeTabs = [...]creativeTabLayout{
 	{category: inventory.CreativeFood, column: 2, bottom: true, icon: inventory.ItemGoldenApple, name: "食物与饮料"},
 	{category: inventory.CreativeMaterials, column: 3, bottom: true, icon: inventory.ItemIronIngot, name: "材料"},
 	{category: inventory.CreativeSpawnEggs, column: 4, bottom: true, icon: 11002, name: "刷怪蛋"},
+	{category: inventory.CreativeOperator, column: 5, bottom: true, icon: inventory.FirstOperatorItem, name: "管理员工具"},
 	{category: inventory.CreativeInventory, column: 6, bottom: true, alignedRight: true, icon: 54, name: "物品栏"},
+}
+
+var creativeOperatorTabEnabled atomic.Bool
+
+// SetCreativeOperatorTabEnabled controls visibility of the operator-only
+// creative tab. The caller is responsible for combining the user preference
+// with the current player's permission state.
+func SetCreativeOperatorTabEnabled(enabled bool) {
+	creativeOperatorTabEnabled.Store(enabled)
+}
+
+func CreativeOperatorTabEnabled() bool {
+	return creativeOperatorTabEnabled.Load()
+}
+
+func creativeTabVisible(tab creativeTabLayout) bool {
+	return tab.category != inventory.CreativeOperator || creativeOperatorTabEnabled.Load()
 }
 
 func creativeTabX(tab creativeTabLayout) int {
@@ -92,6 +111,9 @@ func CreativeInventoryFocusCursorPosition(w, h int, focus GUISlotHit, category i
 	scale, px, py := creativeGUIOrigin(w, h)
 	if focus.Type == SlotCreativeTab {
 		for _, tab := range creativeTabs {
+			if !creativeTabVisible(tab) {
+				continue
+			}
 			if int(tab.category) == focus.Index {
 				return px + (creativeTabX(tab)+13)*scale, py + (creativeTabY(tab)+16)*scale, true
 			}
@@ -193,12 +215,18 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 		}
 	}
 	for _, tab := range creativeTabs {
+		if !creativeTabVisible(tab) {
+			continue
+		}
 		if tab.category == category {
 			continue
 		}
 		drawTab(tab, false)
 	}
 	for _, tab := range creativeTabs {
+		if !creativeTabVisible(tab) {
+			continue
+		}
 		if tab.category == category {
 			drawTab(tab, true)
 			break
@@ -325,6 +353,9 @@ func (fb *Framebuffer) DrawCreativeInventoryGUIWithSearchState(inv *inventory.Pl
 		drawCreativeTooltipForStack(fb, hoveredInventoryName, hoveredInventoryStack, mouseX, mouseY, scale)
 	}
 	for _, tab := range creativeTabs {
+		if !creativeTabVisible(tab) {
+			continue
+		}
 		x, y := px+creativeTabX(tab)*scale, py+creativeTabY(tab)*scale
 		if mouseX >= x && mouseX < x+26*scale && mouseY >= y && mouseY < y+32*scale {
 			drawCreativeTooltip(fb, tab.name, mouseX, mouseY, scale)
@@ -1276,6 +1307,9 @@ func HitTestCreativeInventory(w, h int, category inventory.CreativeCategory, que
 		return GUISlotHit{Type: SlotCreativeSearch}
 	}
 	for _, tab := range creativeTabs {
+		if !creativeTabVisible(tab) {
+			continue
+		}
 		x, y := px+creativeTabX(tab)*scale, py+creativeTabY(tab)*scale
 		if mouseX >= x && mouseX <= x+26*scale && mouseY >= y && mouseY <= y+32*scale {
 			return GUISlotHit{Type: SlotCreativeTab, Index: int(tab.category)}

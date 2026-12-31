@@ -39,6 +39,30 @@ func TestFrostbiteSpawnEggIsPresentInCreativeCatalog(t *testing.T) {
 	}
 }
 
+func TestOperatorCreativeCatalogMatchesJava264OrderAndStaysOutOfSearchAll(t *testing.T) {
+	want := []string{
+		"minecraft:command_block", "minecraft:chain_command_block", "minecraft:repeating_command_block",
+		"minecraft:command_block_minecart", "minecraft:jigsaw", "minecraft:structure_block",
+		"minecraft:structure_void", "minecraft:barrier", "minecraft:debug_stick", "minecraft:light",
+		"minecraft:knowledge_book", "minecraft:petrified_oak_slab",
+	}
+	operatorItems := CreativeCatalog(CreativeOperator)
+	if len(operatorItems) != len(want) {
+		t.Fatalf("operator tab has %d items, want %d", len(operatorItems), len(want))
+	}
+	for i, item := range operatorItems {
+		if got := creativeItemRegistryName(item.ID); got != want[i] || item.Category != CreativeOperator {
+			t.Errorf("operator item %d = %q, category %d; want %q in operator tab", i, got, item.Category, want[i])
+		}
+		for _, ordinary := range CreativeCatalogView(CreativeAll) {
+			if ordinary.ID == item.ID {
+				t.Errorf("operator-only item %q leaked into Search Items", want[i])
+				break
+			}
+		}
+	}
+}
+
 func TestCreativeCatalogHasExpectedSize(t *testing.T) {
 	if got := len(CreativeCatalogView(CreativeAll)); got != expectedCreativeCatalogSize {
 		t.Fatalf("creative catalog has %d items, want %d", got, expectedCreativeCatalogSize)
@@ -107,7 +131,7 @@ func TestCreativePotionVariantsCreateDistinctComponentStacks(t *testing.T) {
 func TestCreativeCatalogHasUniqueRegistryItems(t *testing.T) {
 	for _, category := range []CreativeCategory{
 		CreativeAll, CreativeBlocks, CreativeDecoration, CreativeNatural, CreativeFunctional,
-		CreativeRedstone, CreativeTools, CreativeCombat, CreativeFood, CreativeMaterials, CreativeSpawnEggs,
+		CreativeRedstone, CreativeTools, CreativeCombat, CreativeFood, CreativeMaterials, CreativeSpawnEggs, CreativeOperator,
 	} {
 		seen := make(map[string]int32)
 		for _, item := range CreativeCatalog(category) {

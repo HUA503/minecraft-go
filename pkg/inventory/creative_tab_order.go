@@ -3,6 +3,20 @@ package inventory
 // vanillaCreativeTabOrder stores direct Java 26.3 CreativeModeTabs references in order.
 // Dynamic families retain their project order after entries with a direct vanilla reference.
 var vanillaCreativeTabOrder = map[CreativeCategory][]string{
+	CreativeOperator: {
+		"minecraft:command_block",
+		"minecraft:chain_command_block",
+		"minecraft:repeating_command_block",
+		"minecraft:command_block_minecart",
+		"minecraft:jigsaw",
+		"minecraft:structure_block",
+		"minecraft:structure_void",
+		"minecraft:barrier",
+		"minecraft:debug_stick",
+		"minecraft:light",
+		"minecraft:knowledge_book",
+		"minecraft:petrified_oak_slab",
+	},
 	CreativeBlocks: {
 		"minecraft:bricks",
 		"minecraft:oak_log",
