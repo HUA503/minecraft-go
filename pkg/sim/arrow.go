@@ -46,6 +46,15 @@ func (e *Engine) SpawnArrowProjectileStack(ownerID int32, stack inventory.ItemSt
 }
 
 func (e *Engine) SpawnArrowProjectileStackWithOptions(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool, options ArrowProjectileOptions) *ArrowProjectile {
+	if e == nil {
+		return nil
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.spawnArrowProjectileStackLocked(ownerID, stack, position, velocity, recoverable, options)
+}
+
+func (e *Engine) spawnArrowProjectileStackLocked(ownerID int32, stack inventory.ItemStack, position, velocity Vec3, recoverable bool, options ArrowProjectileOptions) *ArrowProjectile {
 	if options.PiercingLevel < 0 || options.PiercingLevel > 4 || options.ShotID < 0 {
 		return nil
 	}
@@ -55,8 +64,6 @@ func (e *Engine) SpawnArrowProjectileStackWithOptions(ownerID int32, stack inven
 	if !validPlayerKinematics(position, 0, 0) || !finiteMovementDelta(velocity) || velocity.Length() == 0 || velocity.Length() > 128 {
 		return nil
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
 	if e.ArrowProjectiles == nil {
 		e.ArrowProjectiles = make(map[int32]*ArrowProjectile)
 	}

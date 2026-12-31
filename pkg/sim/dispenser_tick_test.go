@@ -1,9 +1,11 @@
 package sim
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/HUA503/minecraft-go/pkg/inventory"
+	"github.com/HUA503/minecraft-go/pkg/nbt"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -109,6 +111,58 @@ func TestDispenserLaunchesWindChargeProjectile(t *testing.T) {
 	}
 	if drops := engine.GetItemDrops(); len(drops) != 0 {
 		t.Fatalf("wind charge was also ejected as an item: %+v", drops)
+	}
+}
+
+func TestDispenserLaunchesArrowVariantsAsProjectiles(t *testing.T) {
+	tipped := inventory.ItemStack{ItemID: inventory.ItemTippedArrow, Count: 2, Components: nbt.NewCompound()}
+	potionContents := nbt.NewCompound()
+	potionContents.Put("potion", &nbt.StringTag{Value: "minecraft:long_poison"})
+	tipped.Components.Put("minecraft:potion_contents", potionContents)
+	tests := []struct {
+		name  string
+		stack inventory.ItemStack
+	}{
+		{name: "arrow", stack: inventory.ItemStack{ItemID: inventory.ItemArrow, Count: 2}},
+		{name: "spectral arrow", stack: inventory.ItemStack{ItemID: inventory.ItemSpectralArrow, Count: 2}},
+		{name: "tipped arrow", stack: tipped},
+	}
+	for index, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := NewEngine()
+			defer engine.CloseStorage()
+			engine.LoadGeneratedChunk(world.ChunkPos{}, world.NewChunk(world.ChunkPos{}))
+			pos := world.BlockPos{X: 8, Y: 65, Z: 8}
+			facing := inventory.PistonFacingNorth
+			engine.SetBlock(pos.X, pos.Y, pos.Z, inventory.DispenserBlockState(facing, false))
+			if !engine.UpdateDispenser(pos, func(dispenser inventory.DispenserBlockEntity) inventory.DispenserBlockEntity {
+				dispenser.Slots[index] = tc.stack
+				return dispenser
+			}) {
+				t.Fatal("fill dispenser")
+			}
+			engine.SetBlock(pos.X+1, pos.Y, pos.Z, inventory.LeverBlockState(0, 0, true))
+			engine.Tick()
+
+			projectiles := engine.GetArrowProjectiles()
+			if len(projectiles) != 1 {
+				t.Fatalf("arrow projectiles=%+v, want one", projectiles)
+			}
+			projectile := projectiles[0]
+			if projectile.OwnerID != 0 || projectile.Recoverable || projectile.Stack.ItemID != tc.stack.ItemID || projectile.Stack.Count != 1 || projectile.Velocity.Z >= 0 {
+				t.Fatalf("dispenser projectile=%+v, want non-recoverable %s launched north", projectile, tc.name)
+			}
+			if tc.stack.Components != nil && !reflect.DeepEqual(projectile.Stack.Components, tc.stack.Components) {
+				t.Fatalf("tipped-arrow components=%v, want %v", projectile.Stack.Components, tc.stack.Components)
+			}
+			remaining := engine.DispenserSnapshot(pos).Slots[index]
+			if remaining.Count != tc.stack.Count-1 || remaining.ItemID != tc.stack.ItemID {
+				t.Fatalf("remaining dispenser stack=%+v, want %s x%d", remaining, tc.name, tc.stack.Count-1)
+			}
+			if drops := engine.GetItemDrops(); len(drops) != 0 {
+				t.Fatalf("arrow was also dropped as an item: %+v", drops)
+			}
+		})
 	}
 }
 

@@ -68,7 +68,10 @@ func (e *Engine) tickDispensersLocked() {
 		}
 		velocity := Vec3{X: float64(offset.X) * .2, Y: float64(offset.Y)*.2 + .1, Z: float64(offset.Z) * .2}
 		spawned := false
-		if stack.ItemID == inventory.ItemWindCharge {
+		if stack.ItemID == inventory.ItemArrow || stack.ItemID == inventory.ItemSpectralArrow || stack.ItemID == inventory.ItemTippedArrow {
+			arrowVelocity := Vec3{X: float64(offset.X) * 1.1, Y: float64(offset.Y)*1.1 + .1, Z: float64(offset.Z) * 1.1}
+			spawned = e.spawnArrowProjectileStackLocked(0, stack, output, arrowVelocity, false, ArrowProjectileOptions{}) != nil
+		} else if stack.ItemID == inventory.ItemWindCharge {
 			windVelocity := Vec3{X: float64(offset.X) * 1.1, Y: float64(offset.Y)*1.1 + .15, Z: float64(offset.Z) * 1.1}
 			spawned = e.spawnWindChargeProjectileLocked(0, output, windVelocity) != nil
 		} else if stack.ItemID == inventory.ItemSplashPotion || stack.ItemID == inventory.ItemLingeringPotion {
