@@ -1074,19 +1074,24 @@ func drawCreativeTooltipForStack(fb *Framebuffer, label string, item inventory.I
 	if scale < 1 {
 		scale = 1
 	}
+	maxTextWidth := min(240*scale, max(scale, fb.Width-16*scale))
+	lines := wrapCreativeTooltipLabel(label, maxTextWidth, scale)
 	contents := []inventory.BundleContentStack(nil)
 	if inventory.IsBundleItem(item.ItemID) && inventory.ValidateBundleContents(item.ItemID, item.Count, item.BundleContents, item.BundleContentCount) {
 		contents = item.BundleContents[:int(item.BundleContentCount)]
 	}
-	width := creativeTooltipWidth(label, scale)
+	width := 8 * scale
+	for _, line := range lines {
+		width = max(width, creativeTooltipWidth(line, scale))
+	}
 	rows := 0
 	if inventory.IsBundleItem(item.ItemID) {
 		width = max(width, 100*scale)
 		rows = (len(contents) + 3) / 4
 	}
-	height := 13 * scale
+	height := (13 + max(0, len(lines)-1)*9) * scale
 	if inventory.IsBundleItem(item.ItemID) {
-		height = (21 + rows*18) * scale
+		height = (21 + rows*18 + max(0, len(lines)-1)*9) * scale
 	}
 	x, y := mouseX+10*scale, mouseY+10*scale
 	if x+width > fb.Width {
@@ -1107,7 +1112,9 @@ func drawCreativeTooltipForStack(fb *Framebuffer, label string, item inventory.I
 	if hasFrame {
 		drawNineSliceRawImage(fb, frame, x, y, scale, width, height, 10, true)
 	}
-	fb.DrawText5x7(x+4*scale, y+3*scale, label, 0xFFFFFFFF, scale)
+	for index, line := range lines {
+		fb.DrawText5x7(x+4*scale, y+(3+index*9)*scale, line, 0xFFFFFFFF, scale)
+	}
 	if !inventory.IsBundleItem(item.ItemID) || !inventory.ValidateBundleContents(item.ItemID, item.Count, item.BundleContents, item.BundleContentCount) {
 		return
 	}
@@ -1115,7 +1122,7 @@ func drawCreativeTooltipForStack(fb *Framebuffer, label string, item inventory.I
 	slotTexture, hasSlot := GetOfficialImage("gui/sprites/container/slot.png")
 	for index, content := range contents {
 		col, row := index%4, index/4
-		slotX, slotY := x+(4+col*18)*scale, y+(11+row*18)*scale
+		slotX, slotY := x+(4+col*18)*scale, y+(11+(len(lines)-1)*9+row*18)*scale
 		if hasSlot {
 			fb.DrawRawImageScaled(slotX, slotY, scale, slotTexture)
 		} else {
@@ -1133,6 +1140,37 @@ func drawCreativeTooltipForStack(fb *Framebuffer, label string, item inventory.I
 		fb.DrawRect(x+5*scale, barY+scale, fill*scale, scale, 0xFFAA66DD)
 	}
 	fb.DrawText5x7(x+60*scale, barY-2*scale, fmt.Sprintf("%d/64", occupied), 0xFFFFFFFF, scale)
+}
+
+// wrapCreativeTooltipLabel keeps item tooltips readable on narrow windows and
+// preserves explicit line breaks from component-provided text.
+func wrapCreativeTooltipLabel(label string, maxWidth, scale int) []string {
+	if scale < 1 {
+		scale = 1
+	}
+	if maxWidth < scale {
+		maxWidth = scale
+	}
+	paragraphs := strings.Split(label, "\n")
+	lines := make([]string, 0, len(paragraphs))
+	for _, paragraph := range paragraphs {
+		if paragraph == "" {
+			lines = append(lines, "")
+			continue
+		}
+		line := ""
+		for _, character := range paragraph {
+			candidate := line + string(character)
+			if line != "" && MeasureText5x7(candidate, scale) > maxWidth {
+				lines = append(lines, line)
+				line = string(character)
+			} else {
+				line = candidate
+			}
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func drawNineSliceRawImage(fb *Framebuffer, image *RawImage, x, y, scale, width, height, border int, stretchInner bool) {

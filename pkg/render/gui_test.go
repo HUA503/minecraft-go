@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -807,6 +808,24 @@ func TestCreativeChineseTooltipsUseCJKTextWidth(t *testing.T) {
 	}
 	if MeasureText5x7(label, 1) != 12*len([]rune(label)) {
 		t.Fatal("creative tooltip text metrics do not account for 12-pixel CJK glyphs")
+	}
+}
+
+func TestCreativeTooltipWrapsLongTextAndPreservesExplicitBreaks(t *testing.T) {
+	label := "一段较长的物品提示文本需要在窄窗口中自动换行\n第二行内容"
+	const maxWidth, scale = 48, 1
+	lines := wrapCreativeTooltipLabel(label, maxWidth, scale)
+	if len(lines) < 3 {
+		t.Fatalf("wrapped tooltip has %d lines, want automatic and explicit breaks: %#v", len(lines), lines)
+	}
+	for _, line := range lines {
+		if width := MeasureText5x7(line, scale); width > maxWidth {
+			t.Errorf("tooltip line %q is %dpx wide, limit is %dpx", line, width, maxWidth)
+		}
+	}
+	joined := strings.Join(lines, "")
+	if want := strings.ReplaceAll(label, "\n", ""); joined != want {
+		t.Fatalf("wrapped tooltip text = %q, want all characters in %q", joined, want)
 	}
 }
 
