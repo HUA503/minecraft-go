@@ -296,6 +296,10 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 				if blockID == 0 {
 					continue // Air: no mesh
 				}
+				if isCommonSolidCube(blockID) {
+					addOpaqueCubeFaces(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
+					continue
+				}
 				if inventory.IsCopperGolemStatueBlock(blockID) {
 					addCopperGolemStatueMesh(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 					continue
@@ -562,29 +566,52 @@ func BuildSectionMeshWithBannerPatterns(getBlock func(x, y, z int32) int32, getB
 					continue
 				}
 
-				// Check each of 6 faces
-				for face := 0; face < 6; face++ {
-					off := NeighborOffsets[face]
-					neighborID := getBlock(originX+x+off[0], originY+y+off[1], originZ+z+off[2])
-
-					// If neighbor is an opaque full cube, this face is hidden
-					if isOpaque(neighborID) {
-						continue
-					}
-					// Internal face culling between transparent/translucent blocks (both water blocks 8 and 9 cull mutually)
-					isWaterA := inventory.IsWaterBlock(blockID)
-					isWaterB := inventory.IsWaterBlock(neighborID)
-					if (isWaterA && isWaterB) || (blockID == neighborID && (isCutoutCube(blockID) || blockID == inventory.ItemPowderSnow)) {
-						continue
-					}
-					addFaceQuad(mesh, originX+x, originY+y, originZ+z, face, blockID, getBlock, isOpaque)
-				}
+				addBlockFaces(mesh, originX+x, originY+y, originZ+z, blockID, getBlock, isOpaque)
 			}
 		}
 	}
 
 	partitionMeshIndices(mesh)
 	return mesh
+}
+
+// isCommonSolidCube keeps frequently meshed, fixed-shape terrain blocks out of
+// the long stateful-model dispatch below. Each listed item is a full cube with
+// no orientation or block-state-dependent geometry; texture selection still
+// receives the original item ID and face through addFaceQuad.
+func isCommonSolidCube(blockID int32) bool {
+	switch blockID {
+	case inventory.ItemStone, inventory.ItemGrass, inventory.ItemDirt, inventory.ItemCobblestone,
+		inventory.ItemOakPlanks, inventory.ItemOakLog, inventory.ItemIronBlock,
+		inventory.ItemObsidian, inventory.ItemHayBale, inventory.ItemSeaLantern:
+		return true
+	default:
+		return false
+	}
+}
+
+func addOpaqueCubeFaces(mesh *Mesh, x, y, z, blockID int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	for face, offset := range NeighborOffsets {
+		neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
+		if !isOpaque(neighbor) {
+			addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
+		}
+	}
+}
+
+func addBlockFaces(mesh *Mesh, x, y, z, blockID int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
+	for face, offset := range NeighborOffsets {
+		neighbor := getBlock(x+offset[0], y+offset[1], z+offset[2])
+		if isOpaque(neighbor) {
+			continue
+		}
+		isWaterA := inventory.IsWaterBlock(blockID)
+		isWaterB := inventory.IsWaterBlock(neighbor)
+		if (isWaterA && isWaterB) || (blockID == neighbor && (isCutoutCube(blockID) || blockID == inventory.ItemPowderSnow)) {
+			continue
+		}
+		addFaceQuad(mesh, x, y, z, face, blockID, getBlock, isOpaque)
+	}
 }
 
 func addGrindstoneMesh(mesh *Mesh, x, y, z, state int32, getBlock func(int32, int32, int32) int32, isOpaque func(int32) bool) {
