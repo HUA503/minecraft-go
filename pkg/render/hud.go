@@ -1159,16 +1159,24 @@ func (fb *Framebuffer) DrawButton(x, y, w, h int, text string, hovered bool) {
 // DrawPauseMenu dims the screen and renders the Minecraft Java Edition Game Menu (Pause).
 // Returns the clickable bounding rectangles [4]int{x, y, w, h} for "Back to Game" and "Quit Game".
 func (fb *Framebuffer) DrawPauseMenu(mouseX, mouseY int) (backBtnRect [4]int, quitBtnRect [4]int) {
-	return fb.drawPauseMenu(mouseX, mouseY, false)
+	backBtnRect, _, quitBtnRect = fb.DrawPauseMenuWithAdvancements(mouseX, mouseY)
+	return backBtnRect, quitBtnRect
+}
+
+// DrawPauseMenuWithAdvancements renders the game menu and returns hit boxes
+// for resume, advancements, and save-and-quit in that order.
+func (fb *Framebuffer) DrawPauseMenuWithAdvancements(mouseX, mouseY int) (backBtnRect, advancementsBtnRect, quitBtnRect [4]int) {
+	return fb.drawPauseMenu(mouseX, mouseY, false, true)
 }
 
 // DrawSimulationFailurePauseMenu blocks resuming a world after a simulation
 // panic and offers an exit path that preserves the last successfully saved data.
 func (fb *Framebuffer) DrawSimulationFailurePauseMenu(mouseX, mouseY int) (backBtnRect [4]int, quitBtnRect [4]int) {
-	return fb.drawPauseMenu(mouseX, mouseY, true)
+	backBtnRect, _, quitBtnRect = fb.drawPauseMenu(mouseX, mouseY, true, false)
+	return backBtnRect, quitBtnRect
 }
 
-func (fb *Framebuffer) drawPauseMenu(mouseX, mouseY int, simulationFailed bool) (backBtnRect [4]int, quitBtnRect [4]int) {
+func (fb *Framebuffer) drawPauseMenu(mouseX, mouseY int, simulationFailed, showAdvancements bool) (backBtnRect, advancementsBtnRect, quitBtnRect [4]int) {
 	// 1. Dim background by 60% with authentic translucent overlay
 	for i := 0; i < len(fb.Color); i++ {
 		c := fb.Color[i]
@@ -1193,6 +1201,9 @@ func (fb *Framebuffer) drawPauseMenu(mouseX, mouseY int, simulationFailed bool) 
 	btnH := 28
 	btnX := (fb.Width - btnW) / 2
 	btn1Y := fb.Height/2 - 30
+	if showAdvancements && !simulationFailed {
+		btn1Y -= 20
+	}
 	hover1 := mouseX >= btnX && mouseX <= btnX+btnW && mouseY >= btn1Y && mouseY <= btn1Y+btnH
 	if simulationFailed {
 		fb.DrawButton(btnX, btn1Y, btnW, btnH, "模拟已停止", false)
@@ -1201,8 +1212,19 @@ func (fb *Framebuffer) drawPauseMenu(mouseX, mouseY int, simulationFailed bool) 
 		backBtnRect = [4]int{btnX, btn1Y, btnW, btnH}
 	}
 
-	// 4. Button 2: "保存并退出"
-	btn2Y := fb.Height/2 + 10
+	// 4. Button 2: "进度" (Java advancement screen).
+	if showAdvancements && !simulationFailed {
+		advancementsY := fb.Height/2 - 10
+		hoverAdvancements := mouseX >= btnX && mouseX <= btnX+btnW && mouseY >= advancementsY && mouseY <= advancementsY+btnH
+		fb.DrawButton(btnX, advancementsY, btnW, btnH, "进度", hoverAdvancements)
+		advancementsBtnRect = [4]int{btnX, advancementsY, btnW, btnH}
+	}
+
+	// 5. Button 3: "保存并退出"
+	btn2Y := fb.Height/2 + 30
+	if !showAdvancements || simulationFailed {
+		btn2Y = fb.Height/2 + 10
+	}
 	hover2 := mouseX >= btnX && mouseX <= btnX+btnW && mouseY >= btn2Y && mouseY <= btn2Y+btnH
 	quitLabel := "保存并退出"
 	if simulationFailed {
@@ -1211,8 +1233,11 @@ func (fb *Framebuffer) drawPauseMenu(mouseX, mouseY int, simulationFailed bool) 
 	fb.DrawButton(btnX, btn2Y, btnW, btnH, quitLabel, hover2)
 	quitBtnRect = [4]int{btnX, btn2Y, btnW, btnH}
 
-	// 5. Bottom Instructions hint
+	// 6. Bottom Instructions hint
 	hint := "按 ESC 返回游戏 - 按 Q 立即退出"
+	if showAdvancements && !simulationFailed {
+		hint = "按 L 查看进度 - 按 ESC 返回游戏"
+	}
 	if simulationFailed {
 		hint = "退出将保留最近一次成功保存的数据"
 	}
@@ -1221,7 +1246,7 @@ func (fb *Framebuffer) drawPauseMenu(mouseX, mouseY int, simulationFailed bool) 
 	hintY := fb.Height - 32
 	fb.DrawText5x7(hintX, hintY, hint, 0xFFAAAAAA, 1)
 
-	return backBtnRect, quitBtnRect
+	return backBtnRect, advancementsBtnRect, quitBtnRect
 }
 
 // DrawDeathScreen renders the authentic Minecraft "You died!" / "你死了！" screen.

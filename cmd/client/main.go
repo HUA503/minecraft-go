@@ -322,12 +322,14 @@ type Client struct {
 	creativeDrag            creativeInventoryDrag
 	creativeHotbars         inventory.CreativeHotbarPresets
 	showAdvancementsGUI     bool
+	advancementsFromPause   bool
 	advancementTab          int
 	advancementScroll       int
 	advancementToast        *advancementToast
 	advancementToastQueue   []advancementToast
 	showPauseMenu           bool
 	backBtnRect             [4]int
+	advancementsBtnRect     [4]int
 	quitBtnRect             [4]int
 	isEating                bool
 	eatTimer                float64
@@ -4937,6 +4939,19 @@ func (c *Client) advancementIDs() []string {
 	}
 	sort.Strings(ids)
 	return ids
+}
+
+// closeAdvancementsGUI returns to the pause menu when the advancements screen
+// was opened from there, without resuming the world simulation.
+func (c *Client) closeAdvancementsGUI() {
+	if c == nil {
+		return
+	}
+	c.showAdvancementsGUI = false
+	if c.advancementsFromPause {
+		c.showPauseMenu = true
+		c.advancementsFromPause = false
+	}
 }
 
 func (c *Client) publishPlayerSnapshot() {
@@ -10360,8 +10375,8 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			}
 		}
 		if c.showAdvancementsGUI && (vkCode == 0x1B || vkCode == 0x4C) {
-			c.showAdvancementsGUI = false
-			wnd.SetMouseCaptured(true)
+			c.closeAdvancementsGUI()
+			wnd.SetMouseCaptured(!c.showPauseMenu)
 			return
 		}
 		if c.showAdvancementsGUI && (vkCode == 0x25 || vkCode == 0x27) {
@@ -10539,6 +10554,9 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		case 0x4C: // L: Advancements
 			if !c.showPauseMenu && !c.showInventoryGUI && !c.isFurnaceOpen && !c.isBrewingStandOpen && !c.isHopperOpen && !c.isCrafterOpen && !c.isChestOpen && !c.isChatOpen {
 				c.showAdvancementsGUI = !c.showAdvancementsGUI
+				if c.showAdvancementsGUI {
+					c.advancementsFromPause = false
+				}
 				wnd.SetMouseCaptured(!c.showAdvancementsGUI)
 			}
 		case 0x54: // T: Open Chat
@@ -10559,8 +10577,8 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 			} else if c.showInventoryGUI || c.isFurnaceOpen || c.isBrewingStandOpen || c.isHopperOpen || c.isCrafterOpen || c.isChestOpen {
 				c.CloseCurrentGUI()
 			} else if c.showAdvancementsGUI {
-				c.showAdvancementsGUI = false
-				wnd.SetMouseCaptured(true)
+				c.closeAdvancementsGUI()
+				wnd.SetMouseCaptured(!c.showPauseMenu)
 			} else {
 				c.showPauseMenu = !c.showPauseMenu
 				if c.engine != nil {
@@ -11042,6 +11060,14 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 						c.engine.SetPaused(false)
 					}
 					wnd.SetMouseCaptured(true)
+					return
+				}
+				a := c.advancementsBtnRect
+				if !c.simulationTickFailed.Load() && a[2] > 0 && mx >= a[0] && mx <= a[0]+a[2] && my >= a[1] && my <= a[1]+a[3] {
+					c.showPauseMenu = false
+					c.showAdvancementsGUI = true
+					c.advancementsFromPause = true
+					wnd.SetMouseCaptured(false)
 					return
 				}
 				q := c.quitBtnRect
@@ -12036,7 +12062,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				c.backBtnRect, c.quitBtnRect = c.framebuf.DrawSimulationFailurePauseMenu(mx, my)
 			} else {
 				phase.Store("pause menu rendering")
-				c.backBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenu(mx, my)
+				c.backBtnRect, c.advancementsBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenuWithAdvancements(mx, my)
 			}
 			if c.quitSaveFailed.Load() {
 				msg := "存档失败，世界仍保留；检查磁盘后重试退出"
