@@ -4844,8 +4844,11 @@ func (c *Client) recordBedSleep(itemID int32) {
 	c.UnlockAdvancement("minecraft:adventure/sleep_in_bed", "甜蜜的梦")
 }
 
-func (c *Client) recordCropPlanted() {
+func (c *Client) recordCropPlanted(itemID int32) {
 	c.UnlockAdvancement("minecraft:husbandry/plant_seed", "一粒种子")
+	if itemID == inventory.ItemTorchflowerSeeds || itemID == inventory.ItemPitcherPod {
+		c.UnlockAdvancement("minecraft:husbandry/plant_any_sniffer_seed", "种下往昔")
+	}
 }
 
 func balancedDietCriterionID(itemID int32) string {
@@ -6162,7 +6165,7 @@ func (c *Client) UpdateRightClick(isRightDown bool, dt float64) {
 	if cropKind, isCropItem := inventory.CropKindForPlantingItem(sel.ItemID); isCropItem {
 		if isRightDown && c.isLocal && c.placeCooldown <= 0 && targetLoaded &&
 			c.engine.PlantCrop(c.player.ID, c.targetedPos, cropKind) {
-			c.recordCropPlanted()
+			c.recordCropPlanted(sel.ItemID)
 			cropPos := world.BlockPos{X: c.targetedPos.X, Y: c.targetedPos.Y + 1, Z: c.targetedPos.Z}
 			c.RebuildAffectedMeshes(cropPos)
 			if c.conn != nil {

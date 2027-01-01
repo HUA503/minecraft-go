@@ -925,9 +925,22 @@ func TestHoneyBlockSlideUnlocksAdvancementFromRealMovement(t *testing.T) {
 
 func TestPlantSeedAdvancementIsRecorded(t *testing.T) {
 	client := &Client{advancements: make(map[string]bool)}
-	client.recordCropPlanted()
+	client.recordCropPlanted(inventory.ItemWheatSeeds)
 	if !client.advancements["minecraft:husbandry/plant_seed"] {
 		t.Fatal("successful crop planting did not unlock plant_seed")
+	}
+	if client.advancements["minecraft:husbandry/plant_any_sniffer_seed"] {
+		t.Fatal("ordinary crop planting unlocked plant_any_sniffer_seed")
+	}
+}
+
+func TestPlantSnifferSeedAdvancementRequiresSnifferSeed(t *testing.T) {
+	for _, itemID := range []int32{inventory.ItemTorchflowerSeeds, inventory.ItemPitcherPod} {
+		client := &Client{advancements: make(map[string]bool)}
+		client.recordCropPlanted(itemID)
+		if !client.advancements["minecraft:husbandry/plant_seed"] || !client.advancements["minecraft:husbandry/plant_any_sniffer_seed"] {
+			t.Errorf("planting sniffer seed %d did not unlock both seed advancements: %v", itemID, client.advancements)
+		}
 	}
 }
 
