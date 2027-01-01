@@ -35,6 +35,14 @@ func (s *SectionBlockSnapshot) BannerPatternsAt(x, y, z int32) []inventory.Banne
 	return append([]inventory.BannerPattern(nil), s.banners[world.BlockPos{X: x, Y: y, Z: z}]...)
 }
 
+// BannerPatternsAtLocal reads banner layers with section-local coordinates.
+func (s *SectionBlockSnapshot) BannerPatternsAtLocal(x, y, z int32) []inventory.BannerPattern {
+	if s == nil || x < 0 || x >= 16 || y < 0 || y >= 16 || z < 0 || z >= 16 {
+		return nil
+	}
+	return s.BannerPatternsAt(s.originX+x, s.originY+y, s.originZ+z)
+}
+
 // SectionIsEmpty reports whether the loaded section at the aligned world-space
 // origin contains only air. Empty sections cannot contribute mesh geometry, so
 // callers can skip allocating and copying a block snapshot altogether.
@@ -73,6 +81,20 @@ func (s *SectionBlockSnapshot) GetBlock(x, y, z int32) int32 {
 	return s.blocks[(yi*sectionSnapshotWidth+zi)*sectionSnapshotWidth+xi]
 }
 
+// GetBlockLocal returns a block using coordinates relative to the captured
+// section origin. Mesh workers use local coordinates for every sample, so this
+// avoids translating the coordinate to world space and back for each lookup.
+func (s *SectionBlockSnapshot) GetBlockLocal(x, y, z int32) int32 {
+	if s == nil {
+		return 0
+	}
+	xi, yi, zi := int(x)+sectionSnapshotBorder, int(y)+sectionSnapshotBorder, int(z)+sectionSnapshotBorder
+	if xi < 0 || xi >= sectionSnapshotWidth || yi < 0 || yi >= sectionSnapshotWidth || zi < 0 || zi >= sectionSnapshotWidth {
+		return 0
+	}
+	return s.blocks[(yi*sectionSnapshotWidth+zi)*sectionSnapshotWidth+xi]
+}
+
 // GetBiome returns the detached 4x4x4 biome sample containing the block
 // position. Coordinates outside this snapshot's section use plains (biome 0).
 func (s *SectionBlockSnapshot) GetBiome(x, y, z int32) int32 {
@@ -82,6 +104,16 @@ func (s *SectionBlockSnapshot) GetBiome(x, y, z int32) int32 {
 	qx := int((x - s.originX) >> 2)
 	qy := int((y - s.originY) >> 2)
 	qz := int((z - s.originZ) >> 2)
+	return s.biomes[(qy*4+qz)*4+qx]
+}
+
+// GetBiomeLocal reads the detached biome cell addressed in section-local
+// coordinates. Positions outside the section use plains, matching GetBiome.
+func (s *SectionBlockSnapshot) GetBiomeLocal(x, y, z int32) int32 {
+	if s == nil || x < 0 || x >= 16 || y < 0 || y >= 16 || z < 0 || z >= 16 {
+		return 0
+	}
+	qx, qy, qz := int(x>>2), int(y>>2), int(z>>2)
 	return s.biomes[(qy*4+qz)*4+qx]
 }
 

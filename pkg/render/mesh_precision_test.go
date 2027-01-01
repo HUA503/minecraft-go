@@ -2,8 +2,10 @@ package render
 
 import (
 	"math"
+	"reflect"
 	"testing"
 
+	"github.com/HUA503/minecraft-go/pkg/inventory"
 	"github.com/HUA503/minecraft-go/pkg/world"
 )
 
@@ -52,5 +54,36 @@ func TestBuildSectionMeshAtOriginPreservesBlockSizeAtWorldBorder(t *testing.T) {
 	}
 	if float32(originX) != float32(originX+1) {
 		t.Fatal("test setup does not reproduce absolute float32 coordinate collapse")
+	}
+}
+
+func TestBuildSectionMeshAtOriginWithLocalDataMatchesWorldCallbacks(t *testing.T) {
+	const originX, originY, originZ = int32(32), int32(64), int32(-48)
+	blockAt := func(x, y, z int32) int32 {
+		if x == originX && y == originY && z == originZ {
+			return 1
+		}
+		if x == originX+1 && y == originY && z == originZ {
+			return 9
+		}
+		return 0
+	}
+	biomeAt := func(x, y, z int32) int32 {
+		return (x/4 + y/4 + z/4) & 3
+	}
+	worldMesh := BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(
+		blockAt,
+		func(int32, int32, int32) []inventory.BannerPattern { return nil },
+		biomeAt,
+		originX, originY, originZ,
+	)
+	localMesh := BuildSectionMeshAtOriginWithLocalData(
+		func(x, y, z int32) int32 { return blockAt(originX+x, originY+y, originZ+z) },
+		func(int32, int32, int32) []inventory.BannerPattern { return nil },
+		func(x, y, z int32) int32 { return biomeAt(originX+x, originY+y, originZ+z) },
+		originX, originY, originZ,
+	)
+	if !reflect.DeepEqual(localMesh, worldMesh) {
+		t.Fatal("local-coordinate mesh differs from world-coordinate mesh")
 	}
 }

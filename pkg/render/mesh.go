@@ -867,6 +867,18 @@ func BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(getBlock func(x, y, z in
 	return mesh
 }
 
+// BuildSectionMeshAtOriginWithLocalData builds from callbacks that already use
+// section-local coordinates. Snapshot-backed callers avoid a world-origin
+// translate on every block and neighbor sample while the resulting mesh keeps
+// the supplied world origin for rendering.
+func BuildSectionMeshAtOriginWithLocalData(getBlockLocal func(x, y, z int32) int32, getBannerPatternsLocal func(x, y, z int32) []inventory.BannerPattern, getBiomeLocal func(x, y, z int32) int32, originX, originY, originZ int32) *Mesh {
+	mesh := BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(getBlockLocal, getBannerPatternsLocal, getBiomeLocal, 0, 0, 0)
+	mesh.OriginX = originX
+	mesh.OriginY = originY
+	mesh.OriginZ = originZ
+	return mesh
+}
+
 func faceBiomeSample(x, y, z float64, face uint8) (float64, float64, float64) {
 	// Shift boundary faces a small distance into the block whose texture is
 	// being tinted, so a face on a biome boundary uses its own block's biome.

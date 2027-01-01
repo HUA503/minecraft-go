@@ -63,6 +63,9 @@ func TestSnapshotSectionBlocksMatchesLoadedWorldAcrossNineChunks(t *testing.T) {
 				if got := snapshot.GetBlock(x, y, z); got != want {
 					t.Fatalf("snapshot block (%d,%d,%d)=%d, live loaded world=%d", x, y, z, got, want)
 				}
+				if got := snapshot.GetBlockLocal(x, y, z); got != want {
+					t.Fatalf("local snapshot block (%d,%d,%d)=%d, live loaded world=%d", x, y, z, got, want)
+				}
 			}
 		}
 	}

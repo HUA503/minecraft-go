@@ -373,7 +373,7 @@ func buildSectionMeshSafely(engine *sim.Engine, key [3]int32) (mesh *render.Mesh
 			return &render.Mesh{}
 		}
 		blocks := engine.SnapshotSectionBlocks(originX, originY, originZ)
-		return render.BuildSectionMeshAtOriginWithBiomeAndBannerPatterns(blocks.GetBlock, blocks.BannerPatternsAt, blocks.GetBiome, originX, originY, originZ)
+		return render.BuildSectionMeshAtOriginWithLocalData(blocks.GetBlockLocal, blocks.BannerPatternsAtLocal, blocks.GetBiomeLocal, originX, originY, originZ)
 	})
 }
 
