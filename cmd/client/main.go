@@ -323,6 +323,7 @@ type Client struct {
 	creativeHotbars         inventory.CreativeHotbarPresets
 	showAdvancementsGUI     bool
 	advancementsFromPause   bool
+	optionsFromPause        bool
 	advancementTab          int
 	advancementScroll       int
 	advancementToast        *advancementToast
@@ -330,6 +331,7 @@ type Client struct {
 	showPauseMenu           bool
 	backBtnRect             [4]int
 	advancementsBtnRect     [4]int
+	pauseOptionsBtnRect     [4]int
 	quitBtnRect             [4]int
 	isEating                bool
 	eatTimer                float64
@@ -4952,6 +4954,19 @@ func (c *Client) closeAdvancementsGUI() {
 		c.showPauseMenu = true
 		c.advancementsFromPause = false
 	}
+}
+
+func (c *Client) closeOptionsScreen() {
+	if c == nil {
+		return
+	}
+	if c.optionsFromPause {
+		c.screenState = ScreenPlaying
+		c.showPauseMenu = true
+		c.optionsFromPause = false
+		return
+	}
+	c.screenState = ScreenTitle
 }
 
 func (c *Client) publishPlayerSnapshot() {
@@ -10288,7 +10303,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 		}
 		if c.screenState == ScreenOptions {
 			if vkCode == 0x1B {
-				c.screenState = ScreenTitle
+				c.closeOptionsScreen()
 			}
 			return
 		}
@@ -10864,6 +10879,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					return
 				}
 				if mx >= c.titleOptionsBtn[0] && mx <= c.titleOptionsBtn[0]+c.titleOptionsBtn[2] && my >= c.titleOptionsBtn[1] && my <= c.titleOptionsBtn[1]+c.titleOptionsBtn[3] {
+					c.optionsFromPause = false
 					c.screenState = ScreenOptions
 					return
 				}
@@ -10940,7 +10956,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				return
 			}
 			if mx >= c.optionsDoneBtn[0] && mx <= c.optionsDoneBtn[0]+c.optionsDoneBtn[2] && my >= c.optionsDoneBtn[1] && my <= c.optionsDoneBtn[1]+c.optionsDoneBtn[3] {
-				c.screenState = ScreenTitle
+				c.closeOptionsScreen()
 				return
 			}
 			if mx >= c.optionsScaleBtn[0] && mx <= c.optionsScaleBtn[0]+c.optionsScaleBtn[2] && my >= c.optionsScaleBtn[1] && my <= c.optionsScaleBtn[1]+c.optionsScaleBtn[3] {
@@ -11068,6 +11084,13 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 					c.showAdvancementsGUI = true
 					c.advancementsFromPause = true
 					wnd.SetMouseCaptured(false)
+					return
+				}
+				o := c.pauseOptionsBtnRect
+				if !c.simulationTickFailed.Load() && o[2] > 0 && mx >= o[0] && mx <= o[0]+o[2] && my >= o[1] && my <= o[1]+o[3] {
+					c.showPauseMenu = false
+					c.optionsFromPause = true
+					c.screenState = ScreenOptions
 					return
 				}
 				q := c.quitBtnRect
@@ -12062,7 +12085,7 @@ func runGraphicalWindowWithFactory(c *Client, w, h int, createWindow func(string
 				c.backBtnRect, c.quitBtnRect = c.framebuf.DrawSimulationFailurePauseMenu(mx, my)
 			} else {
 				phase.Store("pause menu rendering")
-				c.backBtnRect, c.advancementsBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenuWithAdvancements(mx, my)
+				c.backBtnRect, c.advancementsBtnRect, c.pauseOptionsBtnRect, c.quitBtnRect = c.framebuf.DrawPauseMenuWithActions(mx, my)
 			}
 			if c.quitSaveFailed.Load() {
 				msg := "存档失败，世界仍保留；检查磁盘后重试退出"

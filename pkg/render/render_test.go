@@ -862,16 +862,16 @@ func TestPauseMenuAndFont(t *testing.T) {
 func TestPauseMenuIncludesAdvancementsAction(t *testing.T) {
 	fb := NewFramebuffer(800, 600)
 	fb.Clear(0xFF102030)
-	backRect, advancementsRect, quitRect := fb.DrawPauseMenuWithAdvancements(0, 0)
+	backRect, advancementsRect, optionsRect, quitRect := fb.DrawPauseMenuWithActions(0, 0)
 	for name, rect := range map[string][4]int{
-		"back": backRect, "advancements": advancementsRect, "quit": quitRect,
+		"back": backRect, "advancements": advancementsRect, "options": optionsRect, "quit": quitRect,
 	} {
 		if rect[2] <= 0 || rect[3] <= 0 {
 			t.Errorf("invalid %s button rect: %v", name, rect)
 		}
 	}
-	if !(backRect[1] < advancementsRect[1] && advancementsRect[1] < quitRect[1]) {
-		t.Fatalf("pause actions are not ordered vertically: back=%v advancements=%v quit=%v", backRect, advancementsRect, quitRect)
+	if !(backRect[1] < advancementsRect[1] && advancementsRect[1] < optionsRect[1] && optionsRect[1] < quitRect[1]) {
+		t.Fatalf("pause actions are not ordered vertically: back=%v advancements=%v options=%v quit=%v", backRect, advancementsRect, optionsRect, quitRect)
 	}
 }
 

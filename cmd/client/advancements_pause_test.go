@@ -19,3 +19,21 @@ func TestClosingAdvancementsOpenedInGameDoesNotPauseWorld(t *testing.T) {
 			client.showAdvancementsGUI, client.showPauseMenu, client.advancementsFromPause)
 	}
 }
+
+func TestClosingOptionsOpenedFromPauseReturnsToPausedMenu(t *testing.T) {
+	client := &Client{screenState: ScreenOptions, optionsFromPause: true}
+	client.closeOptionsScreen()
+	if client.screenState != ScreenPlaying || !client.showPauseMenu || client.optionsFromPause {
+		t.Fatalf("close from pause options: screen=%v pause=%v origin=%v",
+			client.screenState, client.showPauseMenu, client.optionsFromPause)
+	}
+}
+
+func TestClosingOptionsOpenedFromTitleReturnsToTitle(t *testing.T) {
+	client := &Client{screenState: ScreenOptions}
+	client.closeOptionsScreen()
+	if client.screenState != ScreenTitle || client.showPauseMenu || client.optionsFromPause {
+		t.Fatalf("close title options: screen=%v pause=%v origin=%v",
+			client.screenState, client.showPauseMenu, client.optionsFromPause)
+	}
+}
