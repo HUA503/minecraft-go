@@ -37,6 +37,37 @@ func TestSnapshotSectionBlocksIncludesBorderAndStaysStable(t *testing.T) {
 	}
 }
 
+func TestSnapshotSectionBlocksMatchesLoadedWorldAcrossNineChunks(t *testing.T) {
+	engine := NewEngine()
+	for chunkZ := int32(-1); chunkZ <= 1; chunkZ++ {
+		for chunkX := int32(-1); chunkX <= 1; chunkX++ {
+			position := world.ChunkPos{X: chunkX, Z: chunkZ}
+			chunk := world.NewChunk(position)
+			for y := int32(-1); y <= 16; y++ {
+				for z := chunkZ * 16; z < chunkZ*16+16; z++ {
+					for x := chunkX * 16; x < chunkX*16+16; x++ {
+						block := int32(1 + ((x*31 + y*17 + z*13) & 0x3FFF))
+						chunk.SetBlock(x, y, z, block)
+					}
+				}
+			}
+			engine.LoadGeneratedChunkInDimension(0, position, chunk)
+		}
+	}
+
+	snapshot := engine.SnapshotSectionBlocks(0, 0, 0)
+	for y := int32(-1); y <= 16; y++ {
+		for z := int32(-1); z <= 16; z++ {
+			for x := int32(-1); x <= 16; x++ {
+				want := engine.GetBlockIfLoaded(x, y, z)
+				if got := snapshot.GetBlock(x, y, z); got != want {
+					t.Fatalf("snapshot block (%d,%d,%d)=%d, live loaded world=%d", x, y, z, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestSnapshotSectionBlocksTreatsWorldBoundsAsAir(t *testing.T) {
 	engine := NewEngine()
 	snapshot := engine.SnapshotSectionBlocks(0, world.MinWorldY, 0)

@@ -92,24 +92,57 @@ func (e *Engine) SnapshotSectionBlocks(originX, originY, originZ int32) *Section
 	snapshot := &SectionBlockSnapshot{originX: originX, originY: originY, originZ: originZ}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
+	var xs, zs [sectionSnapshotWidth]int32
+	var chunkXs, chunkZs [sectionSnapshotWidth]int32
+	for i := 0; i < sectionSnapshotWidth; i++ {
+		xs[i] = originX + int32(i-sectionSnapshotBorder)
+		zs[i] = originZ + int32(i-sectionSnapshotBorder)
+		chunkXs[i] = (world.BlockPos{X: xs[i]}).ToChunkPos().X
+		chunkZs[i] = (world.BlockPos{Z: zs[i]}).ToChunkPos().Z
+	}
+	// An 18-block snapshot can touch at most three chunks on each horizontal
+	// axis. Reuse the chunk pointer across the whole plane instead of looking it
+	// up in the world map for every copied block.
+	var chunks [sectionSnapshotWidth][sectionSnapshotWidth]*world.Chunk
+	for zi := 0; zi < sectionSnapshotWidth; zi++ {
+		for xi := 0; xi < sectionSnapshotWidth; xi++ {
+			switch {
+			case zi > 0 && chunkZs[zi] == chunkZs[zi-1]:
+				chunks[zi][xi] = chunks[zi-1][xi]
+			case xi > 0 && chunkXs[xi] == chunkXs[xi-1]:
+				chunks[zi][xi] = chunks[zi][xi-1]
+			default:
+				chunks[zi][xi] = e.World[world.ChunkPos{X: chunkXs[xi], Z: chunkZs[zi]}]
+			}
+		}
+	}
 	for yi := 0; yi < sectionSnapshotWidth; yi++ {
 		y := originY + int32(yi-sectionSnapshotBorder)
+		if !world.ValidBlockCoordinates(0, y, 0) {
+			continue
+		}
+		sectionIndex := (world.BlockPos{Y: y}).ToSectionY()
+		if sectionIndex < 0 || sectionIndex >= world.NumSections {
+			continue
+		}
+		localY := int(y & 15)
 		for zi := 0; zi < sectionSnapshotWidth; zi++ {
-			z := originZ + int32(zi-sectionSnapshotBorder)
+			z := zs[zi]
 			for xi := 0; xi < sectionSnapshotWidth; xi++ {
-				x := originX + int32(xi-sectionSnapshotBorder)
+				x := xs[xi]
 				if !world.ValidBlockCoordinates(x, y, z) {
 					continue
 				}
-				chunk := e.World[(world.BlockPos{X: x, Y: y, Z: z}).ToChunkPos()]
-				if chunk != nil {
-					snapshot.blocks[(yi*sectionSnapshotWidth+zi)*sectionSnapshotWidth+xi] = chunk.GetBlock(x, y, z)
+				if chunk := chunks[zi][xi]; chunk != nil {
+					section := chunk.Sections[sectionIndex]
+					if section != nil {
+						snapshot.blocks[(yi*sectionSnapshotWidth+zi)*sectionSnapshotWidth+xi] = section.GetBlock(int(x&15), localY, int(z&15))
+					}
 				}
 			}
 		}
 	}
-	chunkPos := (world.BlockPos{X: originX, Z: originZ}).ToChunkPos()
-	if chunk := e.World[chunkPos]; chunk != nil {
+	if chunk := chunks[sectionSnapshotBorder][sectionSnapshotBorder]; chunk != nil {
 		for by := int32(0); by < 4; by++ {
 			for bz := int32(0); bz < 4; bz++ {
 				for bx := int32(0); bx < 4; bx++ {
